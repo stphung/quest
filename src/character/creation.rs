@@ -58,7 +58,7 @@ pub fn process_creation_input(
                     new_name,
                     chrono::Utc::now().timestamp(),
                 );
-                match manager.save_character(&new_state) {
+                match manager.create_character(&new_state) {
                     Ok(()) => CreationResult::Created,
                     Err(e) => {
                         screen.validation_error = Some(format!("Save failed: {}", e));
@@ -218,5 +218,19 @@ mod tests {
             other => panic!("expected SaveFailed, got {:?}", other),
         }
         assert!(screen.validation_error.is_some());
+    }
+
+    #[test]
+    fn test_creation_with_a_taken_name_stays_and_explains() {
+        let (manager, _dir) = temp_manager();
+        for (name, created) in [("My Hero", true), ("my_hero", false)] {
+            let mut screen = CharacterCreationScreen::new();
+            for c in name.chars() {
+                process_creation_input(&mut screen, CreationInput::Char(c), &manager, true);
+            }
+            let result = process_creation_input(&mut screen, CreationInput::Submit, &manager, true);
+            assert_eq!(result == CreationResult::Created, created, "{name}");
+            assert_eq!(screen.validation_error.is_none(), created, "{name}");
+        }
     }
 }

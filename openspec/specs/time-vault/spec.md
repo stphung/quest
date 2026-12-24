@@ -97,6 +97,7 @@ The system SHALL let the player select an earlier snapshot on the active timelin
 - **THEN** the Haven, Soulforge, achievements, Deep, and Loom are all reloaded from those files along with the character
 - **AND** the next save writes the reloaded progress rather than the progress held before the reload
 - **AND** the Power Core and Woven Pattern Prestige Rank clocks restart, so the time since the snapshot pays out nothing
+- **AND** Deep missions keep their original end times, so any that ended after the snapshot was taken complete at once
 
 #### Scenario: The hero is not in the restored files
 

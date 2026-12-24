@@ -1892,4 +1892,27 @@ mod tests {
             .expect("character should still load after rename");
         assert_eq!(loaded.character_name, "HERO");
     }
+
+    /// "My Hero" and "my_hero" are different names for the same save file.
+    #[test]
+    fn a_hero_cannot_take_another_heros_file() {
+        let (manager, _dir) = temp_manager();
+        manager
+            .create_character(&make_test_state("My Hero"))
+            .unwrap();
+        manager.create_character(&make_test_state("Other")).unwrap();
+        let before = fs::read(manager.quest_dir.join("my_hero.json")).unwrap();
+
+        for name in ["My Hero", "my_hero", "MY HERO"] {
+            let created = manager.create_character(&make_test_state(name));
+            let renamed = manager.rename_character("other.json", name.to_string());
+            for result in [created, renamed] {
+                assert_eq!(result.unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+            }
+        }
+        let after = fs::read(manager.quest_dir.join("my_hero.json")).unwrap();
+        assert_eq!(before, after, "the first hero is untouched");
+        let other = manager.load_character("other.json").unwrap();
+        assert_eq!(other.character_name, "Other");
+    }
 }

@@ -167,12 +167,17 @@ The system SHALL use Prestige Rank as the primary gate for progression and endga
 
 ### Requirement: Character Identity And Naming
 
-The system SHALL assign each character a stable unique identifier and a player-chosen display name, persisting both across every prestige. A valid name SHALL be 1–16 characters using letters, digits, spaces, hyphens, or underscores, with no leading or trailing spaces and excluding reserved names. The system SHALL also surface derived titles from progression state — a prestige tier name from the current Prestige Rank and an adventurer rank derived from average level.
+The system SHALL assign each character a stable unique identifier and a player-chosen display name, persisting both across every prestige. A valid name SHALL be 1–16 characters using letters, digits, spaces, hyphens, or underscores, with no leading or trailing spaces and excluding reserved names. Every account save file's name SHALL be reserved. Creating or renaming a character SHALL be refused when another character already uses the resulting save file, which ignores case and treats spaces and underscores as the same. The system SHALL also surface derived titles from progression state — a prestige tier name from the current Prestige Rank and an adventurer rank derived from average level.
 
 #### Scenario: Name validation rejects an over-length name
 
 - **WHEN** a proposed character name exceeds 16 characters
 - **THEN** the name is rejected as invalid
+
+#### Scenario: A name that would share a save file is refused
+
+- **WHEN** a hero named "My Hero" exists and the player creates another hero, or renames one, to "my_hero"
+- **THEN** the change is refused with an explanation and both heroes' saves are unchanged
 
 #### Scenario: Identity survives prestige
 

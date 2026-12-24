@@ -54,6 +54,24 @@ impl CharacterManager {
         Ok(())
     }
 
+    /// Save a new character. Fails if another character already uses the file:
+    /// different names can share one ("My Hero" and "my_hero").
+    pub fn create_character(&self, state: &crate::core::game_state::GameState) -> io::Result<()> {
+        self.check_file_is_free(&state.character_name)?;
+        self.save_character(state)
+    }
+
+    fn check_file_is_free(&self, name: &str) -> io::Result<()> {
+        let filename = format!("{}.json", sanitize_name(name));
+        if self.quest_dir.join(filename).exists() {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "another hero has this name or one too similar",
+            ));
+        }
+        Ok(())
+    }
+
     pub fn load_character(&self, filename: &str) -> io::Result<crate::core::game_state::GameState> {
         let filepath = self.quest_dir.join(filename);
         let json_content = fs::read_to_string(filepath)?;
@@ -251,6 +269,13 @@ impl CharacterManager {
         // Validate new name
         validate_name(&new_name).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
 
+        // Renaming onto another character's file would overwrite it. Keeping the
+        // same file (e.g. "Hero" -> "HERO") is fine.
+        let new_filename = format!("{}.json", sanitize_name(&new_name));
+        if old_filename != new_filename {
+            self.check_file_is_free(&new_name)?;
+        }
+
         // Load existing character
         let mut state = self.load_character(old_filename)?;
 
@@ -265,7 +290,6 @@ impl CharacterManager {
         // the *same* filename, and save_character() above already overwrote it
         // in place; removing "the old file" in that case would delete the
         // character we just renamed instead of leaving it intact.
-        let new_filename = format!("{}.json", sanitize_name(&new_name));
         if old_filename != new_filename {
             let old_filepath = self.quest_dir.join(old_filename);
             fs::remove_file(old_filepath)?;
