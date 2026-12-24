@@ -120,9 +120,7 @@ pub fn route_game_input(
         | InputResult::PushCloud
         | InputResult::PullCloud
         | InputResult::UnlinkCloud
-        | InputResult::ResolveKeepLocal
-        | InputResult::ResolveUseCloud
-        | InputResult::ResolveKeepBoth
+        | InputResult::ResolveConflict { .. }
         | InputResult::UpdateToken { .. } => InputAction::Continue,
     }
 }

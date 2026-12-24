@@ -89,6 +89,9 @@ pub enum CloudOpResult {
     },
     /// All branches pushed to remote.
     Pushed,
+    /// "Keep local" overwrote the cloud's copy of a diverged branch. The pull it
+    /// interrupted can go on: handle this like [`Fetched`](Self::Fetched).
+    LocalKept,
     /// The cloud's branches were downloaded. No save file has changed yet: the
     /// thread that saves the game must call [`apply_fetched`].
     Fetched,
@@ -126,6 +129,17 @@ pub struct BranchDivergence {
     pub remote_level: u32,
     pub remote_prestige: u32,
     pub remote_playtime: u64,
+}
+
+/// How the player settles a [`BranchDivergence`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConflictChoice {
+    /// Overwrite the cloud's version with the local one.
+    KeepLocal,
+    /// Take the cloud's version and discard the local one.
+    UseCloud,
+    /// Take the cloud's version and keep the local one as a backup branch.
+    KeepBoth,
 }
 
 // ── Config persistence ───────────────────────────────────────────────────
@@ -999,7 +1013,10 @@ pub fn force_push_branch(quest_dir: &Path, branch_name: &str, token: &str) -> Re
 
 /// Reset a local branch to match the remote, discarding local commits.
 /// Unlike `fast_forward_all`, this works even when the branch has diverged.
-pub fn reset_to_remote(quest_dir: &Path, branch_name: &str) -> Result<(), String> {
+///
+/// Returns `Ok(true)` only if this is the current branch, which means the save
+/// files on disk were replaced. Another branch leaves them alone.
+pub fn reset_to_remote(quest_dir: &Path, branch_name: &str) -> Result<bool, String> {
     let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
 
     // Resolve remote head.
@@ -1017,7 +1034,8 @@ pub fn reset_to_remote(quest_dir: &Path, branch_name: &str) -> Result<(), String
         .head()
         .ok()
         .and_then(|r| r.shorthand().ok().map(|s| s.to_string()));
-    if head_branch.as_deref() == Some(branch_name) {
+    let is_current = head_branch.as_deref() == Some(branch_name);
+    if is_current {
         repo.reset(remote_commit.as_object(), git2::ResetType::Hard, None)
             .map_err(|e| format!("Failed to reset to remote: {e}"))?;
     } else {
@@ -1032,23 +1050,20 @@ pub fn reset_to_remote(quest_dir: &Path, branch_name: &str) -> Result<(), String
         .map_err(|e| format!("Failed to reset branch: {e}"))?;
     }
 
-    Ok(())
+    Ok(is_current)
 }
 
-/// Create a backup branch at the current local head, then reset the local
-/// branch to match the remote.
+/// Create a backup branch at the current local head (e.g.
+/// `backup-main-20260223-1430`), then [`reset_to_remote`].
 ///
 /// The backup holds only what is committed, so commit the current progress
 /// first (#840).
-///
-/// Returns the backup branch name (e.g. `backup-main-20260223-1430`).
-pub fn backup_and_reset(quest_dir: &Path, branch_name: &str) -> Result<String, String> {
+pub fn backup_and_reset(quest_dir: &Path, branch_name: &str) -> Result<bool, String> {
     let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
 
     // Resolve local head.
-    let local_ref = format!("refs/heads/{branch_name}");
     let local_oid = repo
-        .refname_to_id(&local_ref)
+        .refname_to_id(&format!("refs/heads/{branch_name}"))
         .map_err(|e| format!("Branch '{branch_name}' not found: {e}"))?;
     let local_commit = repo
         .find_commit(local_oid)
@@ -1062,36 +1077,7 @@ pub fn backup_and_reset(quest_dir: &Path, branch_name: &str) -> Result<String, S
     repo.branch(&backup_name, &local_commit, false)
         .map_err(|e| format!("Failed to create backup branch: {e}"))?;
 
-    // Resolve remote head.
-    let remote_ref = format!("refs/remotes/{REMOTE_NAME}/{branch_name}");
-    let remote_oid = repo
-        .refname_to_id(&remote_ref)
-        .map_err(|e| format!("Remote branch '{branch_name}' not found: {e}"))?;
-    let remote_commit = repo
-        .find_commit(remote_oid)
-        .map_err(|e| format!("Failed to find remote commit: {e}"))?;
-
-    // If this is the current branch, use git reset --hard which atomically
-    // moves the branch ref, updates the index, and resets the working tree.
-    let head_branch = repo
-        .head()
-        .ok()
-        .and_then(|r| r.shorthand().ok().map(|s| s.to_string()));
-    if head_branch.as_deref() == Some(branch_name) {
-        repo.reset(remote_commit.as_object(), git2::ResetType::Hard, None)
-            .map_err(|e| format!("Failed to reset to remote: {e}"))?;
-    } else {
-        // Not on this branch — just move the ref directly.
-        repo.reference(
-            &local_ref,
-            remote_oid,
-            true,
-            &format!("cloud sync: reset {branch_name} to remote"),
-        )
-        .map_err(|e| format!("Failed to reset branch: {e}"))?;
-    }
-
-    Ok(backup_name)
+    reset_to_remote(quest_dir, branch_name)
 }
 
 // ── Internal helpers ─────────────────────────────────────────────────────

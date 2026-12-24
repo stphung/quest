@@ -606,7 +606,7 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
         }
         BrowserMode::ConfirmPush | BrowserMode::ConfirmPull | BrowserMode::ConfirmUnlink => 7,
         BrowserMode::GitHubMenu => 10,
-        BrowserMode::DivergenceResolution => 12,
+        BrowserMode::DivergenceResolution => 13,
         BrowserMode::Browse => return,
     }
     .min(buf_h.saturating_sub(2));
@@ -1017,13 +1017,16 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
             );
 
             if let Some(div) = &state.cloud_divergence {
+                let branch = format!("Branch: {}", div.branch_name);
+                put_text(buffer, cy + 2, cx, &branch, Color::White);
+
                 let local_h = div.local_playtime / 3600;
                 let local_m = (div.local_playtime % 3600) / 60;
                 let local_stats = format!(
                     "Local:  Lv{} \u{00b7} P{} \u{00b7} {}h {:02}m",
                     div.local_level, div.local_prestige, local_h, local_m
                 );
-                put_text(buffer, cy + 2, cx, &local_stats, Color::White);
+                put_text(buffer, cy + 3, cx, &local_stats, Color::White);
 
                 let remote_h = div.remote_playtime / 3600;
                 let remote_m = (div.remote_playtime % 3600) / 60;
@@ -1031,35 +1034,35 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
                     "Cloud:  Lv{} \u{00b7} P{} \u{00b7} {}h {:02}m",
                     div.remote_level, div.remote_prestige, remote_h, remote_m
                 );
-                put_text(buffer, cy + 3, cx, &remote_stats, Color::Cyan);
+                put_text(buffer, cy + 4, cx, &remote_stats, Color::Cyan);
             }
 
-            put_text(buffer, cy + 5, cx, "[K]", Color::Cyan);
-            put_text(
-                buffer,
-                cy + 5,
-                cx + 4,
-                "Keep my saves, upload to cloud",
-                Color::DarkGray,
-            );
-            put_text(buffer, cy + 6, cx, "[C]", Color::Cyan);
+            put_text(buffer, cy + 6, cx, "[K]", Color::Cyan);
             put_text(
                 buffer,
                 cy + 6,
                 cx + 4,
-                "Use cloud saves (backup kept)",
+                "Keep my saves, upload to cloud",
                 Color::DarkGray,
             );
-            put_text(buffer, cy + 7, cx, "[B]", Color::Cyan);
+            put_text(buffer, cy + 7, cx, "[C]", Color::Cyan);
             put_text(
                 buffer,
                 cy + 7,
                 cx + 4,
+                "Use cloud saves, discard mine",
+                Color::DarkGray,
+            );
+            put_text(buffer, cy + 8, cx, "[B]", Color::Cyan);
+            put_text(
+                buffer,
+                cy + 8,
+                cx + 4,
                 "Keep both (create backup branch)",
                 Color::DarkGray,
             );
-            put_text(buffer, cy + 8, cx, "[Esc]", Color::Cyan);
-            put_text(buffer, cy + 8, cx + 6, "Cancel", Color::DarkGray);
+            put_text(buffer, cy + 9, cx, "[Esc]", Color::Cyan);
+            put_text(buffer, cy + 9, cx + 6, "Cancel", Color::DarkGray);
         }
         BrowserMode::GitHubMenu => {
             put_text(buffer, cy, cx, "GitHub", Color::White);

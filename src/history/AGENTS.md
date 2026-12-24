@@ -54,9 +54,10 @@ Uses `ureq` for GitHub API calls and `git2` for remote operations. Cloud operati
 - `fetch_all()` -- downloads the remote's branches; safe on a background thread because no save file changes
 - `apply_fetched()` -- fast-forwards local branches to what was downloaded, unless one has diverged. This can replace the save files, so call it only from the thread that saves, after `finish_background_save()`, and reload before the next save
 - `check_divergence()` -- detects branches that are both ahead AND behind remote
-- `reset_to_remote()` -- discards local changes, resets to cloud state
-- `backup_and_reset()` -- keeps the local branch's last commit as a backup branch, then resets to cloud. Commit the current progress first
+- `reset_to_remote()` -- discards a branch's local commits and takes the cloud's version. Returns whether the save files were replaced, which is only the case for the current branch
+- `backup_and_reset()` -- keeps the local branch's last commit as a backup branch, then does the same. Commit the current progress first
 - `force_push_branch()` -- force-pushes local state to cloud (local wins)
+- These three settle a conflict on one branch: always pass `BranchDivergence.branch_name`, never `"main"` (#856). Go through `main_helpers::cloud_ops::resolve_conflict()`, which also finishes the interrupted pull and asks about the next conflict
 - `update_token()` -- replaces expired PAT while preserving repo link
 - `is_auth_error()` -- detects HTTP 401/403 (excludes rate-limiting)
 - `sanitize_cloud_error()` -- converts raw API errors to user-friendly messages
