@@ -3,27 +3,11 @@ use rand::Rng;
 
 use crate::core::game_state::GameState;
 use crate::fishing::logic::{FishingTickResult, HavenFishingBonuses};
-use crate::fishing::types::{FishingSession, FishingState};
-
-/// Explicit inputs for the fishing tick facade.
-/// Documents the decomposed interface — the fields the fishing system needs.
-/// During migration, the facade takes `&mut GameState` and delegates to
-/// `tick_fishing_with_haven_result`.
-pub struct FishingInput<'a> {
-    pub fishing: &'a mut FishingState,
-    pub active_fishing: &'a mut Option<FishingSession>,
-    pub player_level: u32,
-    pub prestige_rank: u32,
-    pub haven_bonuses: HavenFishingBonuses,
-    pub stormglass: &'a mut u64,
-    pub storm_lure_active: bool,
-}
 
 /// Facade: tick the fishing system.
 ///
-/// Delegates to `logic::tick_fishing_with_haven_result()` which still
-/// requires `&mut GameState`. The `FishingInput` struct above documents
-/// the aspirational decomposed interface.
+/// Delegates to `logic::tick_fishing_with_haven_result()`, which requires
+/// `&mut GameState`.
 pub fn tick_fishing_facade<R: Rng>(
     state: &mut GameState,
     rng: &mut R,

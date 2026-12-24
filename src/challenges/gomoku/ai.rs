@@ -10,8 +10,6 @@ const SCORE_FIVE: i32 = 100_000;
 const SCORE_OPEN_FOUR: i32 = 10_000;
 const SCORE_CLOSED_FOUR: i32 = 1_000;
 const SCORE_OPEN_THREE: i32 = 500;
-#[allow(dead_code)]
-const SCORE_CLOSED_THREE: i32 = 100;
 const SCORE_OPEN_TWO: i32 = 50;
 const SCORE_CENTER_BONUS: i32 = 5;
 

@@ -205,10 +205,7 @@ impl CharacterManager {
                                 prestige_rank: state.prestige_rank,
                                 play_time_seconds: state.play_time_seconds,
                                 last_save_time: state.last_save_time,
-                                attributes: state.attributes,
-                                equipment: state.equipment,
                                 ascension_level: state.ascension_level,
-                                storm_sigils: state.storm_sigils,
                                 is_corrupted: false,
                             });
                         }
@@ -223,10 +220,7 @@ impl CharacterManager {
                                 prestige_rank: header.prestige_rank,
                                 play_time_seconds: header.play_time_seconds,
                                 last_save_time: header.last_save_time,
-                                attributes: super::attributes::Attributes::new(),
-                                equipment: crate::items::Equipment::new(),
                                 ascension_level: header.ascension_level,
-                                storm_sigils: crate::stormglass::sigils::StormSigils::new(),
                                 is_corrupted: true,
                             });
                         }
@@ -243,10 +237,7 @@ impl CharacterManager {
                         prestige_rank: 0,
                         play_time_seconds: 0,
                         last_save_time: 0,
-                        attributes: super::attributes::Attributes::new(),
-                        equipment: crate::items::Equipment::new(),
                         ascension_level: 0,
-                        storm_sigils: crate::stormglass::sigils::StormSigils::new(),
                         is_corrupted: true,
                     });
                 }

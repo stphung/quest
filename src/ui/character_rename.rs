@@ -351,10 +351,4 @@ impl CharacterRenameScreen {
     pub fn get_name(&self) -> String {
         self.new_name_input.trim().to_string()
     }
-
-    pub fn reset(&mut self) {
-        self.new_name_input.clear();
-        self.cursor_position = 0;
-        self.validation_error = None;
-    }
 }

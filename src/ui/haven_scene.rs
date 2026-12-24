@@ -178,39 +178,6 @@ fn render_summary_bar(buffer: &mut [Vec<SceneCell>], row: i32, haven: &Haven) {
     }
 }
 
-/// Render a small Haven status indicator (for character select screen)
-#[allow(dead_code)] // Planned for compact display mode
-pub fn render_haven_indicator(
-    frame: &mut Frame,
-    area: Rect,
-    haven: &Haven,
-    _ctx: &super::responsive::LayoutContext,
-) {
-    if !haven.discovered {
-        return; // Don't show anything if Haven not discovered
-    }
-
-    // Position in bottom-left corner
-    let indicator_width = 30;
-    let indicator_height = 2;
-    let x = area.x + 2;
-    let y = area.y + area.height.saturating_sub(indicator_height + 2);
-    let indicator_area = Rect::new(x, y, indicator_width.min(area.width), indicator_height);
-
-    let rooms_built = haven.rooms_built();
-    let total_rooms = haven.total_rooms();
-
-    let text = Paragraph::new(vec![Line::from(vec![
-        Span::styled("🏠 Haven: ", Style::default().fg(Color::Cyan)),
-        Span::styled(
-            format!("{}/{} rooms", rooms_built, total_rooms),
-            Style::default().fg(Color::White),
-        ),
-        Span::styled(" [H] View", Style::default().fg(Color::DarkGray)),
-    ])]);
-    frame.render_widget(text, indicator_area);
-}
-
 /// Render the Haven skill tree screen
 #[allow(clippy::too_many_arguments)]
 pub fn render_haven_tree(
