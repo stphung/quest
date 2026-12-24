@@ -1704,20 +1704,13 @@ mod tests {
         use crate::core::paths::QUEST_DIR_ENV;
         use std::env;
 
-        let saved = env::var(QUEST_DIR_ENV).ok();
-
-        let dir = tempfile::tempdir().expect("tempdir");
-        let target = dir.path().join("quest_new_test");
+        let quest_dir = crate::core::paths::test_support::QuestDirGuard::new();
+        let target = quest_dir.path().join("quest_new_test");
         env::set_var(QUEST_DIR_ENV, &target);
 
         let manager = CharacterManager::new().expect("CharacterManager::new should succeed");
         assert_eq!(manager.quest_dir, target);
         assert!(target.exists(), "quest dir should be created by new()");
-
-        match saved {
-            Some(v) => env::set_var(QUEST_DIR_ENV, v),
-            None => env::remove_var(QUEST_DIR_ENV),
-        }
     }
 
     #[test]

@@ -476,3 +476,615 @@ fn refresh_vault_browser(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::achievements::AchievementId;
+    use crate::challenges::{create_challenge, ActiveMinigame, ChallengeType, ChessResult};
+    use crate::core::paths::test_support::QuestDirGuard;
+    use crate::fixtures;
+    use crate::haven::HavenRoomId;
+    use crate::input::harness::InputHarness;
+    use crate::stormglass::sigils::{Sigil, SigilEffectType, SigilGrade};
+    use crate::stormglass::types::CHRONO_SURGE_OPTIONS;
+    use crate::ui::time_vault_scene::{BrowserMode, TimeVaultState};
+    use rand::SeedableRng;
+    use std::time::Duration;
+
+    /// The character's save file, `sanitize_name("hero")` plus the extension.
+    const HERO: &str = "hero.json";
+
+    const ALL_FILES: [&str; 6] = [
+        "achievements.json",
+        "deep.json",
+        "enhancement.json",
+        "haven.json",
+        HERO,
+        "loom.json",
+    ];
+
+    /// A game session over a temp quest dir. Keys go through the real input
+    /// dispatcher and then the real routing, in the order `main.rs` uses.
+    struct Session {
+        h: InputHarness,
+        manager: CharacterManager,
+        repo: Option<HistoryRepo>,
+        cloud: CloudSyncState,
+        last_save_instant: Option<Instant>,
+        last_save_time: Option<chrono::DateTime<Local>>,
+        last_commit_instant: Option<Instant>,
+        last_commit_time: Option<chrono::DateTime<Local>>,
+        dir: QuestDirGuard,
+    }
+
+    /// What one key press led to.
+    enum Routed {
+        Game(InputAction),
+        Vault(TimeVaultAction),
+    }
+
+    impl Session {
+        /// Every account system discovered, so every file is due on a save.
+        fn new() -> Self {
+            let dir = QuestDirGuard::new();
+            // Time Vault reloads `{character_name}.json`, so use a name that
+            // already equals its sanitized file name.
+            let mut h = InputHarness::new(fixtures::fresh("hero", 0));
+            h.haven.discovered = true;
+            h.enhancement.discovered = true;
+            h.deep_state.persistent.discovered = true;
+            h.loom_state.persistent.discovered = true;
+            Self {
+                h,
+                manager: CharacterManager::with_dir(dir.path().into()).unwrap(),
+                repo: None,
+                cloud: CloudSyncState::new(dir.path()),
+                last_save_instant: None,
+                last_save_time: None,
+                last_commit_instant: None,
+                last_commit_time: None,
+                dir,
+            }
+        }
+
+        /// A session with history: the hero was committed at level 10, then
+        /// again at level 20, and has reached level 30 without saving. The
+        /// Time Vault is open, focused on the branch list.
+        fn with_history() -> Self {
+            let mut s = Self::new();
+            s.repo = Some(HistoryRepo::init(s.dir.path()).unwrap());
+            for level in [10, 20] {
+                s.h.state.character_level = level;
+                assert!(matches!(
+                    s.route(InputResult::NeedsSave),
+                    InputAction::Continue
+                ));
+                let event = SaveEvent::LevelUp(level);
+                assert!(commit_save(&s.h.state, &event, s.repo.as_ref().unwrap()));
+            }
+            s.h.state.character_level = 30;
+            s.last_save_instant = None;
+            s.last_save_time = None;
+            assert!(matches!(
+                s.press("t"),
+                Routed::Vault(TimeVaultAction::Handled)
+            ));
+            s
+        }
+
+        fn route(&mut self, result: InputResult) -> InputAction {
+            route_game_input(
+                result,
+                &self.h.ctx(),
+                &self.manager,
+                &mut self.last_save_instant,
+                &mut self.last_save_time,
+            )
+        }
+
+        fn dispatch_vault(&mut self, result: &InputResult) -> TimeVaultAction {
+            dispatch_time_vault_action(
+                result,
+                &self.h.state,
+                &mut self.h.overlay,
+                self.repo.as_ref(),
+                &mut self.cloud,
+                self.dir.path(),
+                &self.manager,
+                &self.h.achievements,
+                &self.h.haven,
+                &self.h.enhancement,
+                &self.h.deep_state,
+                &self.h.loom_state,
+                self.h.debug_mode,
+                &mut self.last_save_instant,
+                &mut self.last_save_time,
+                &mut self.last_commit_instant,
+                &mut self.last_commit_time,
+            )
+        }
+
+        /// Replay a key script, routing every key; returns the last outcome.
+        fn press(&mut self, script: &str) -> Routed {
+            let mut last = None;
+            for key in script.split_whitespace() {
+                let result = self.h.replay(key);
+                last = Some(match self.dispatch_vault(&result) {
+                    TimeVaultAction::NotHandled => Routed::Game(self.route(result)),
+                    handled => Routed::Vault(handled),
+                });
+            }
+            last.unwrap()
+        }
+
+        /// Press keys whose last one must reload the character, and return it.
+        fn press_and_reload(&mut self, script: &str) -> GameState {
+            match self.press(script) {
+                Routed::Vault(TimeVaultAction::StateReloaded(state)) => *state,
+                _ => panic!("`{script}` did not reload the character"),
+            }
+        }
+
+        /// Press keys whose last one must save and hand back a commit event.
+        fn press_and_defer(&mut self, script: &str) -> SaveEvent {
+            match self.press(script) {
+                Routed::Game(InputAction::DeferCommit(event)) => event,
+                _ => panic!("`{script}` did not save with an event"),
+            }
+        }
+
+        fn files(&self) -> Vec<String> {
+            let mut names: Vec<_> = std::fs::read_dir(self.dir.path())
+                .unwrap()
+                .map(|e| e.unwrap().file_name().into_string().unwrap())
+                .filter(|n| n.ends_with(".json"))
+                .collect();
+            names.sort();
+            names
+        }
+
+        fn on_disk(&self) -> GameState {
+            self.manager.load_character(HERO).unwrap()
+        }
+
+        fn save_is_stamped(&self) -> bool {
+            assert_eq!(
+                self.last_save_instant.is_some(),
+                self.last_save_time.is_some()
+            );
+            self.last_save_instant.is_some()
+        }
+
+        fn browser(&mut self) -> &mut TimeVaultState {
+            match &mut self.h.overlay {
+                GameOverlay::TimeVault { browser } => browser,
+                _ => panic!("the Time Vault is not open"),
+            }
+        }
+
+        fn branches(&self) -> Vec<(String, bool)> {
+            let branches = self.repo.as_ref().unwrap().list_branches().unwrap();
+            branches
+                .into_iter()
+                .map(|b| (b.name, b.is_active))
+                .collect()
+        }
+
+        /// Levels recorded on a branch, newest first.
+        fn levels(&self, branch: &str) -> Vec<u32> {
+            let commits = self.repo.as_ref().unwrap().list_commits(branch).unwrap();
+            commits.into_iter().map(|c| c.level).collect()
+        }
+    }
+
+    fn active(names: &[(&str, bool)]) -> Vec<(String, bool)> {
+        names.iter().map(|(n, a)| (n.to_string(), *a)).collect()
+    }
+
+    // ── route_game_input ────────────────────────────────────────────
+
+    #[test]
+    fn every_save_variant_writes_all_files_and_only_events_defer_a_commit() {
+        let event = SaveEvent::PrestigeRank(3);
+        for (result, deferred) in [
+            (InputResult::NeedsSave, None),
+            (InputResult::NeedsSaveAll, None),
+            (
+                InputResult::NeedsSaveWithEvent(event.clone()),
+                Some(event.clone()),
+            ),
+            (
+                InputResult::NeedsSaveAllWithEvent(event.clone()),
+                Some(event.clone()),
+            ),
+        ] {
+            let mut s = Session::new();
+            s.h.state.character_level = 42;
+            let action = match s.route(result.clone()) {
+                InputAction::Continue => None,
+                InputAction::DeferCommit(e) => Some(e),
+                InputAction::QuitToSelect => panic!("{result:?} quit the game"),
+            };
+            assert_eq!(action, deferred, "{result:?}");
+            assert_eq!(s.files(), ALL_FILES, "{result:?}");
+            assert_eq!(s.on_disk().character_level, 42, "{result:?}");
+            assert!(s.save_is_stamped(), "{result:?}");
+        }
+    }
+
+    #[test]
+    fn quitting_saves_before_leaving() {
+        let mut s = Session::new();
+        s.h.state.character_level = 42;
+        assert!(matches!(
+            s.press("Esc"),
+            Routed::Game(InputAction::QuitToSelect)
+        ));
+        assert_eq!(s.files(), ALL_FILES);
+        assert_eq!(s.on_disk().character_level, 42);
+    }
+
+    #[test]
+    fn debug_mode_never_writes_a_save_or_defers_a_commit() {
+        for result in [
+            InputResult::NeedsSave,
+            InputResult::NeedsSaveAll,
+            InputResult::NeedsSaveWithEvent(SaveEvent::ManualSave),
+            InputResult::NeedsSaveAllWithEvent(SaveEvent::ManualSave),
+        ] {
+            let mut s = Session::new();
+            s.h.debug_mode = true;
+            assert!(
+                matches!(s.route(result.clone()), InputAction::Continue),
+                "{result:?}"
+            );
+            assert!(s.files().is_empty(), "{result:?}");
+            assert!(!s.save_is_stamped(), "{result:?}");
+        }
+        let mut s = Session::new();
+        s.h.debug_mode = true;
+        assert!(matches!(
+            s.route(InputResult::QuitToSelect),
+            InputAction::QuitToSelect
+        ));
+        assert!(s.files().is_empty());
+    }
+
+    #[test]
+    fn results_owned_by_other_dispatchers_do_not_save() {
+        for result in [
+            InputResult::Continue,
+            InputResult::StartChronoSurge { ticks: 1 },
+            InputResult::OpenTimeVault,
+            InputResult::PushCloud,
+        ] {
+            let mut s = Session::new();
+            assert!(
+                matches!(s.route(result.clone()), InputAction::Continue),
+                "{result:?}"
+            );
+            assert!(s.files().is_empty(), "{result:?}");
+            assert!(!s.save_is_stamped(), "{result:?}");
+        }
+    }
+
+    // ── Key press to save file ──────────────────────────────────────
+
+    #[test]
+    fn prestiging_reaches_the_save_file_and_the_history() {
+        let mut s = Session::new();
+        let repo = HistoryRepo::init(s.dir.path()).unwrap();
+        s.h.state.character_level = 999;
+        let event = s.press_and_defer("p y");
+        assert_eq!(event, SaveEvent::PrestigeRank(1));
+        let saved = s.on_disk();
+        assert_eq!((saved.prestige_rank, saved.character_level), (1, 1));
+
+        // `main.rs` commits the deferred event on a later tick.
+        assert!(commit_save(&s.h.state, &event, &repo));
+        let newest = &repo.list_commits("main").unwrap()[0];
+        assert!(newest.message.starts_with("Prestige to rank 1 | "));
+        assert_eq!(newest.prestige, 1);
+    }
+
+    #[test]
+    fn building_a_haven_room_saves_the_room_and_the_prestige_spent() {
+        let mut s = Session::new();
+        s.h.state.prestige_rank = 10;
+        assert_eq!(
+            s.press_and_defer("h Enter Enter"),
+            SaveEvent::HavenRoomBuilt("Hearthstone".into())
+        );
+        let haven = crate::haven::load_haven();
+        assert_eq!(haven.room_tier(HavenRoomId::Hearthstone), 1);
+        assert_eq!(s.on_disk().prestige_rank, s.h.state.prestige_rank);
+        assert!(s.on_disk().prestige_rank < 10);
+    }
+
+    #[test]
+    fn forging_stormbreaker_saves_the_unlock_and_the_prestige_spent() {
+        let mut s = Session::new();
+        s.h.state.prestige_rank = 30;
+        s.h.haven.rooms.insert(HavenRoomId::StormForge, 1);
+        s.h.achievements.unlock(AchievementId::StormLeviathan, None);
+        s.press("h");
+        let forge = HavenRoomId::ALL
+            .iter()
+            .position(|r| *r == HavenRoomId::StormForge);
+        s.h.haven_ui.selected_room = forge.unwrap();
+        assert!(matches!(
+            s.press("Enter Enter"),
+            Routed::Game(InputAction::Continue)
+        ));
+        let achievements = crate::achievements::load_achievements();
+        assert!(achievements.is_unlocked(AchievementId::TheStormbreaker));
+        assert_eq!(s.on_disk().prestige_rank, 5);
+    }
+
+    #[test]
+    fn choosing_a_title_saves_it() {
+        let mut s = Session::new();
+        s.h.achievements.unlock(AchievementId::Level100, None);
+        s.press("a t Enter");
+        assert_eq!(
+            crate::achievements::load_achievements().selected_title,
+            Some(AchievementId::Level100)
+        );
+    }
+
+    #[test]
+    fn winning_a_challenge_saves_the_reward() {
+        let mut s = Session::new();
+        let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(7);
+        let chess =
+            fixtures::all_challenges(&mut rng)
+                .into_iter()
+                .find_map(|(_, game)| match game {
+                    ActiveMinigame::Chess(mut g) => {
+                        g.game_result = Some(ChessResult::Win);
+                        Some(ActiveMinigame::Chess(g))
+                    }
+                    _ => None,
+                });
+        s.h.state.active_minigame = chess;
+        s.h.state.game_over_shown_at = Instant::now().checked_sub(Duration::from_secs(60));
+        assert!(matches!(
+            s.press_and_defer("Enter"),
+            SaveEvent::ChallengeWon(..)
+        ));
+        let saved = s.on_disk();
+        assert!(saved.prestige_rank > 0, "chess pays out prestige ranks");
+        assert_eq!(saved.prestige_rank, s.h.state.prestige_rank);
+    }
+
+    #[test]
+    fn cancelled_actions_write_nothing() {
+        let mut s = Session::new();
+        s.h.state.character_level = 999;
+        s.h.state.prestige_rank = 10;
+        s.h.state
+            .challenge_menu
+            .add_challenge(create_challenge(&ChallengeType::Chess));
+        // Prestige, a Haven build, and quitting, each backed out of.
+        s.press("p n h Enter Esc Esc Esc x");
+        assert!(s.files().is_empty());
+        assert!(!s.save_is_stamped());
+    }
+
+    // ── dispatch_chrono_surge ───────────────────────────────────────
+
+    #[test]
+    fn chrono_surge_runs_for_the_ticks_bought() {
+        let (ticks, cost, _) = CHRONO_SURGE_OPTIONS[0];
+        let mut s = Session::new();
+        s.h.state.stormglass_discovered = true;
+        s.h.state.stormglass = cost;
+        let result = s.h.replay("g Down Enter Enter");
+        let surge = dispatch_chrono_surge(&result, &mut s.h.state).unwrap();
+        assert_eq!((surge.ticks_total, surge.ticks_remaining), (ticks, ticks));
+        assert!(!surge.overcharged);
+
+        assert!(dispatch_chrono_surge(&InputResult::Continue, &mut s.h.state).is_none());
+    }
+
+    #[test]
+    fn overcharge_extends_a_chrono_surge_by_half() {
+        let result = InputResult::StartChronoSurge { ticks: 1000 };
+
+        let mut state = fixtures::fresh("hero", 0);
+        state.debug_force_overcharge = true;
+        let surge = dispatch_chrono_surge(&result, &mut state).unwrap();
+        assert_eq!((surge.ticks_total, surge.overcharged), (1500, true));
+        // The debug flag forces only one surge.
+        let surge = dispatch_chrono_surge(&result, &mut state).unwrap();
+        assert_eq!((surge.ticks_total, surge.overcharged), (1000, false));
+
+        // A 100% sigil always procs, whatever the thread RNG rolls.
+        state.storm_sigils.slots_unlocked = 1;
+        state.storm_sigils.sigils[0] = Some(Sigil {
+            effect: SigilEffectType::ChronoOverchargePercent,
+            value: 100.0,
+            grade: SigilGrade::from_percentile(1.0),
+        });
+        let surge = dispatch_chrono_surge(&result, &mut state).unwrap();
+        assert_eq!((surge.ticks_total, surge.overcharged), (1500, true));
+    }
+
+    // ── Time Vault ──────────────────────────────────────────────────
+
+    #[test]
+    fn opening_the_vault_lists_the_active_branch() {
+        let mut s = Session::with_history();
+        let browser = s.browser();
+        assert_eq!(browser.branches.len(), 1);
+        assert!(browser.selected_branch_is_active());
+        let levels: Vec<_> = browser.commits.iter().map(|c| c.level).collect();
+        assert_eq!(levels[..2], [20, 10]);
+        assert!(!s.save_is_stamped(), "opening the vault is not a save");
+    }
+
+    #[test]
+    fn vault_actions_without_a_history_repo_change_nothing() {
+        let (commit_id, branch_name) = (String::from("abc1234"), String::from("alt"));
+        for result in [
+            InputResult::OpenTimeVault,
+            InputResult::RefreshSaveHistoryCommits {
+                branch_name: branch_name.clone(),
+            },
+            InputResult::RestoreSave {
+                commit_id: commit_id.clone(),
+            },
+            InputResult::ForkSave {
+                commit_id,
+                branch_name: branch_name.clone(),
+            },
+            InputResult::SwitchSaveBranch {
+                branch_name: branch_name.clone(),
+            },
+            InputResult::DeleteSaveBranch { branch_name },
+        ] {
+            let mut s = Session::new();
+            assert!(
+                matches!(s.dispatch_vault(&result), TimeVaultAction::Handled),
+                "{result:?}"
+            );
+            assert!(s.h.overlay_is_none(), "{result:?}");
+            assert!(s.files().is_empty(), "{result:?}");
+        }
+    }
+
+    #[test]
+    fn restoring_reloads_the_chosen_save_from_disk() {
+        let mut s = Session::with_history();
+        let before = Utc::now().timestamp();
+        // Right panel, second-newest commit, confirm.
+        let restored = s.press_and_reload("Tab Down Enter Enter");
+
+        assert_eq!(restored.character_level, 10);
+        assert_eq!(s.on_disk().character_level, 10);
+        assert!(
+            restored.last_save_time >= before,
+            "a restored save must not earn offline XP for its age"
+        );
+        assert!(restored
+            .combat_state
+            .combat_log
+            .iter()
+            .any(|e| e.message.contains("Save restored")));
+        assert!(s.save_is_stamped());
+        assert!(s.last_commit_instant.is_some() && s.last_commit_time.is_some());
+        assert_eq!(s.levels("main")[0], 10);
+        let browser = s.browser();
+        assert!(matches!(browser.mode, BrowserMode::Browse));
+        assert_eq!((browser.commits[0].level, browser.selected_commit), (10, 0));
+    }
+
+    #[test]
+    fn a_failed_restore_still_saves_and_commits_current_progress() {
+        let mut s = Session::with_history();
+        let commit_id = "0000000000000000000000000000000000000000".into();
+        assert!(matches!(
+            s.dispatch_vault(&InputResult::RestoreSave { commit_id }),
+            TimeVaultAction::Handled
+        ));
+        assert_eq!(s.on_disk().character_level, 30);
+        assert_eq!(s.levels("main")[..3], [30, 20, 10]);
+    }
+
+    #[test]
+    fn branching_keeps_current_progress_on_the_old_branch() {
+        let mut s = Session::with_history();
+        let forked = s.press_and_reload("Tab Down b a l t Enter");
+
+        assert_eq!(forked.character_level, 10);
+        assert_eq!(s.on_disk().character_level, 10);
+        assert_eq!(s.branches(), active(&[("alt", true), ("main", false)]));
+        assert_eq!(s.levels("alt")[0], 10);
+        assert_eq!(s.levels("main")[..3], [30, 20, 10]);
+        assert!(s.save_is_stamped());
+        let browser = s.browser();
+        assert_eq!(browser.branches.len(), 2);
+        assert_eq!(browser.commits[0].level, 10);
+    }
+
+    #[test]
+    fn switching_saves_the_branch_left_behind_and_loads_the_other() {
+        let mut s = Session::with_history();
+        s.h.state = s.press_and_reload("Tab Down b a l t Enter");
+        s.h.state.character_level = 15;
+        s.last_save_instant = None;
+        s.last_save_time = None;
+
+        // Back to the branch list, down to main, confirm the switch.
+        let switched = s.press_and_reload("Tab Down Enter Enter");
+
+        assert_eq!(switched.character_level, 30);
+        assert_eq!(s.on_disk().character_level, 30);
+        assert_eq!(s.levels("alt")[..2], [15, 10]);
+        assert_eq!(s.branches(), active(&[("main", true), ("alt", false)]));
+        assert!(s.save_is_stamped());
+        // main moved to the top of the list; the selection follows it.
+        let browser = s.browser();
+        assert_eq!(browser.selected_branch_name(), Some("main"));
+        assert_eq!(browser.commits[0].level, 30);
+    }
+
+    #[test]
+    fn browsing_another_branch_loads_its_commits_and_leaves_the_game_alone() {
+        let mut s = Session::with_history();
+        s.h.state = s.press_and_reload("Tab Down b a l t Enter");
+        s.last_save_instant = None;
+        s.last_save_time = None;
+        assert!(matches!(
+            s.press("Tab Down"),
+            Routed::Vault(TimeVaultAction::Handled)
+        ));
+        assert_eq!(s.browser().commits[0].level, 30);
+        assert_eq!(s.on_disk().character_level, 10);
+        assert!(!s.save_is_stamped());
+    }
+
+    #[test]
+    fn deleting_a_branch_removes_only_that_branch() {
+        let mut s = Session::with_history();
+        s.h.state = s.press_and_reload("Tab Down b a l t Enter");
+        // Switch to main; "alt" is then inactive and can be deleted.
+        s.h.state = s.press_and_reload("Tab Down Enter Enter");
+        assert!(matches!(
+            s.press("Down d a l t Enter"),
+            Routed::Vault(TimeVaultAction::Handled)
+        ));
+        assert_eq!(s.branches(), active(&[("main", true)]));
+        assert_eq!(s.on_disk().character_level, 30);
+        let browser = s.browser();
+        assert_eq!(browser.selected_branch_name(), Some("main"));
+        assert_eq!(browser.commits[0].level, 30);
+    }
+
+    #[test]
+    fn refused_branch_operations_do_not_reload() {
+        let mut s = Session::with_history();
+        let head = s.browser().commits[0].id.clone();
+        for result in [
+            // Not a valid name, no such branch, and the active branch.
+            InputResult::ForkSave {
+                commit_id: head,
+                branch_name: "main".into(),
+            },
+            InputResult::SwitchSaveBranch {
+                branch_name: "nope".into(),
+            },
+            InputResult::DeleteSaveBranch {
+                branch_name: "main".into(),
+            },
+        ] {
+            assert!(
+                matches!(s.dispatch_vault(&result), TimeVaultAction::Handled),
+                "{result:?}"
+            );
+            assert_eq!(s.branches(), active(&[("main", true)]), "{result:?}");
+        }
+        assert_eq!(s.on_disk().character_level, 30);
+    }
+}
