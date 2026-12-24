@@ -58,6 +58,8 @@ Up to 5 sigil slots that provide permanent percentage-based bonuses. Character-l
 | RegenDelayPercent | 2-10% | Sigil of Renewal |
 | ChronoOverchargePercent | 5-20% | Sigil of Overcharge |
 
+The table shows `sigil_name()`. Any row that also shows the value uses `short_name()` ("Wisdom", "Twin Strike"), because the full name doesn't fit beside it (#852).
+
 ### Sigil Grades
 Values are rolled on an exponential curve (`e^(3p) - 1`) that compresses low rolls and stretches high rolls. Grades are assigned by percentile (F- through S+), with 21 total grades across 7 letter tiers (F, E, D, C, B, A, S).
 

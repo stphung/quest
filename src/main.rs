@@ -44,7 +44,9 @@ use main_helpers::input_routing::{
 };
 use main_helpers::offline::apply_offline_xp;
 use main_helpers::overlay::draw_game_overlays;
-use main_helpers::persistence::{commit_save, save_files, spawn_background_save};
+use main_helpers::persistence::{
+    commit_save, finish_background_save, save_files, spawn_background_save,
+};
 use main_helpers::scene::{current_scene_kind, is_realtime_minigame, is_wide_scene};
 use main_helpers::update::{
     jittered_update_interval, show_startup_splash_screen, StartupSplashResult,
@@ -254,25 +256,22 @@ fn main() -> io::Result<()> {
     // Auto-fetch from cloud on launch
     if let Some(ref config) = cloud.config {
         if history::cloud::fetch_all(&quest_dir, &config.token).is_ok() {
-            match history::cloud::check_divergence(&quest_dir) {
-                Ok(Some(_divergence)) => {
+            match history::cloud::apply_fetched(&quest_dir) {
+                Ok(history::cloud::PullOutcome::Diverged(_)) => {
                     cloud.status = history::cloud::CloudStatus::OutOfSync;
                     // Divergence dialog will be shown when Time Vault opens
                 }
-                Ok(None) => {
-                    if let Ok(updated) = history::cloud::fast_forward_all(&quest_dir) {
-                        if updated {
-                            // Reload state from disk since files changed
-                            main_helpers::cloud_ops::reload_account_state(
-                                &mut haven,
-                                &mut enhancement,
-                                &mut global_achievements,
-                                &mut deep_state,
-                                &mut loom_state,
-                            );
-                        }
-                    }
+                Ok(history::cloud::PullOutcome::Pulled) => {
+                    // Reload state from disk since files changed
+                    main_helpers::cloud_ops::reload_account_state(
+                        &mut haven,
+                        &mut enhancement,
+                        &mut global_achievements,
+                        &mut deep_state,
+                        &mut loom_state,
+                    );
                 }
+                Ok(history::cloud::PullOutcome::UpToDate) => {}
                 Err(_) => {} // Non-fatal
             }
         }
@@ -554,6 +553,41 @@ fn main() -> io::Result<()> {
                     };
 
                     'game_loop: loop {
+                        // Apply finished cloud operations. This comes before the
+                        // voyage branch so that both loops do it, and it reloads
+                        // before anything can save.
+                        if let Some(cloud_result) = main_helpers::cloud_sync::poll_cloud_result(
+                            &mut cloud,
+                            &mut overlay,
+                            &quest_dir,
+                            &character_manager,
+                            &state.character_name,
+                            &enhancement,
+                            &mut autosave_handle,
+                        ) {
+                            if cloud_result.pushed {
+                                last_push_instant = Some(Instant::now());
+                                last_push_time = Some(Local::now());
+                            }
+                            if cloud_result.account_state_reloaded {
+                                // The voyage branch loads these again from disk.
+                                voyage = None;
+                                voyage_ui = vessel::VoyageUiState::default();
+                            }
+                            if !main_helpers::cloud_ops::apply_cloud_action(
+                                cloud_result,
+                                &mut state,
+                                &mut haven,
+                                &mut enhancement,
+                                &mut global_achievements,
+                                &mut deep_state,
+                                &mut loom_state,
+                                Utc::now().timestamp(),
+                            ) {
+                                break 'game_loop;
+                            }
+                        }
+
                         // ── Act 2: The Crossing ─────────────────────────────
                         // After the launch burn, the loop belongs to the
                         // voyage: chart, holds, junctions. This branch ends in
@@ -1056,48 +1090,6 @@ fn main() -> io::Result<()> {
                             }
                         }
 
-                        // Poll cloud sync results
-                        if let Some(cloud_result) = main_helpers::cloud_sync::poll_cloud_result(
-                            &mut cloud,
-                            &mut overlay,
-                            &quest_dir,
-                            &character_manager,
-                            &state.character_name,
-                            &enhancement,
-                        ) {
-                            if cloud_result.account_state_reloaded {
-                                main_helpers::cloud_ops::reload_account_state(
-                                    &mut haven,
-                                    &mut enhancement,
-                                    &mut global_achievements,
-                                    &mut deep_state,
-                                    &mut loom_state,
-                                );
-                            }
-                            match cloud_result.reloaded_state {
-                                Some(reloaded) => state = reloaded,
-                                // The hero is not in the new save files. Saving
-                                // would overwrite them, so leave without it.
-                                None if cloud_result.account_state_reloaded => break 'game_loop,
-                                None => {}
-                            }
-                            if cloud_result.account_state_reloaded {
-                                main_helpers::cloud_ops::finish_in_game_reload(
-                                    &mut state,
-                                    &mut deep_state,
-                                    &mut loom_state,
-                                    Utc::now().timestamp(),
-                                );
-                            }
-                            if cloud_result.needs_save_timestamp {
-                                state.last_save_time = Utc::now().timestamp();
-                            }
-                            if cloud_result.pushed {
-                                last_push_instant = Some(Instant::now());
-                                last_push_time = Some(Local::now());
-                            }
-                        }
-
                         // Process deferred commit after save spinner has been
                         // visible for at least 500ms. The handler runs before
                         // render, so without this delay the save spinner would
@@ -1371,6 +1363,12 @@ fn main() -> io::Result<()> {
                                     continue;
                                 }
 
+                                // An autosave still being written would land on top
+                                // of the files these actions put in place.
+                                if result.replaces_save_files() {
+                                    finish_background_save(&mut autosave_handle);
+                                }
+
                                 // Handle Time Vault actions before routing
                                 match dispatch_time_vault_action(
                                     &result,
@@ -1442,39 +1440,26 @@ fn main() -> io::Result<()> {
                                         &mut overlay,
                                         &quest_dir,
                                         &character_manager,
-                                        &state.character_name,
+                                        &state,
+                                        &global_achievements,
+                                        &haven,
                                         &enhancement,
+                                        &deep_state,
+                                        &loom_state,
                                         history_repo.as_ref(),
                                     )
                                 {
-                                    if resolve_result.account_state_reloaded {
-                                        main_helpers::cloud_ops::reload_account_state(
-                                            &mut haven,
-                                            &mut enhancement,
-                                            &mut global_achievements,
-                                            &mut deep_state,
-                                            &mut loom_state,
-                                        );
-                                    }
-                                    match resolve_result.reloaded_state {
-                                        Some(reloaded) => state = reloaded,
-                                        // The hero is not in the new save files. Saving
-                                        // would overwrite them, so leave without it.
-                                        None if resolve_result.account_state_reloaded => {
-                                            break 'game_loop
-                                        }
-                                        None => {}
-                                    }
-                                    if resolve_result.account_state_reloaded {
-                                        main_helpers::cloud_ops::finish_in_game_reload(
-                                            &mut state,
-                                            &mut deep_state,
-                                            &mut loom_state,
-                                            Utc::now().timestamp(),
-                                        );
-                                    }
-                                    if resolve_result.needs_save_timestamp {
-                                        state.last_save_time = Utc::now().timestamp();
+                                    if !main_helpers::cloud_ops::apply_cloud_action(
+                                        resolve_result,
+                                        &mut state,
+                                        &mut haven,
+                                        &mut enhancement,
+                                        &mut global_achievements,
+                                        &mut deep_state,
+                                        &mut loom_state,
+                                        Utc::now().timestamp(),
+                                    ) {
+                                        break 'game_loop;
                                     }
                                     continue;
                                 }
@@ -1889,6 +1874,9 @@ fn main() -> io::Result<()> {
                             next_update_check_interval = jittered_update_interval();
                         }
                     }
+
+                    // The start screen can pull new files as soon as it opens.
+                    finish_background_save(&mut autosave_handle);
                 } // end of game block
 
                 // After game loop exits (QuitToSelect), transition back to splash

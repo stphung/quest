@@ -198,3 +198,17 @@ pub enum InputResult {
     /// Update the stored PAT with a new token.
     UpdateToken { token: String },
 }
+
+impl InputResult {
+    /// True for actions that replace the save files with another version.
+    pub fn replaces_save_files(&self) -> bool {
+        matches!(
+            self,
+            Self::RestoreSave { .. }
+                | Self::ForkSave { .. }
+                | Self::SwitchSaveBranch { .. }
+                | Self::ResolveUseCloud
+                | Self::ResolveKeepBoth
+        )
+    }
+}

@@ -24,6 +24,7 @@
 //!   `None`.
 
 use super::responsive::LayoutContext;
+use super::scene_fx::display_width;
 use super::time_vault_scene::TimeVaultState;
 use super::{
     clock, deep_scene, haven_scene, loom_scene, soulforge_scene, stormglass_scene, time_vault_scene,
@@ -36,7 +37,8 @@ use crate::enhancement::{
 use crate::fixtures;
 use crate::history::types::{CommitInfo, TimelineInfo};
 use crate::loom::types::LoomUiState;
-use crate::stormglass::types::ExchangeUiState;
+use crate::stormglass::sigils::{Sigil, SigilEffectType, SigilGrade, StormSigils, MAX_SIGIL_SLOTS};
+use crate::stormglass::types::{ExchangePhase, ExchangeUiState};
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 use ratatui::{backend::TestBackend, Frame, Terminal};
@@ -55,6 +57,27 @@ fn render_overlay(draw: impl FnOnce(&mut Frame)) -> String {
     let mut terminal = Terminal::new(TestBackend::new(160, 45)).unwrap();
     terminal.draw(draw).unwrap();
     format!("{:?}", terminal.backend().buffer())
+}
+
+/// Like [`render_overlay`], but returns the text of each terminal row.
+fn render_overlay_rows(draw: impl FnOnce(&mut Frame)) -> Vec<String> {
+    let _clock = clock::freeze_at_millis(FROZEN_MILLIS);
+    let mut terminal = Terminal::new(TestBackend::new(160, 45)).unwrap();
+    terminal.draw(draw).unwrap();
+    let buffer = terminal.backend().buffer();
+    (0..buffer.area.height)
+        .map(|y| {
+            let mut row = String::new();
+            let mut x = 0;
+            while x < buffer.area.width {
+                let symbol = buffer[(x, y)].symbol();
+                row.push_str(symbol);
+                // A wide character also owns the cell after it.
+                x += display_width(symbol).max(1) as u16;
+            }
+            row
+        })
+        .collect()
 }
 
 /// Builds the frame twice (fresh state each time via `make_frame`), asserts
@@ -200,6 +223,132 @@ fn snapshot_stormglass_overlay_menu() {
         let state = fixtures::midgame("Stormglass", CREATED_AT, &mut ChaCha8Rng::seed_from_u64(42));
         let mut ui = ExchangeUiState::new();
         ui.open = true;
+        render_overlay(|f| {
+            let area = f.area();
+            let ctx = LayoutContext::from_frame(f);
+            stormglass_scene::render_stormglass_exchange(f, area, &ui, &state, &ctx);
+        })
+    });
+}
+
+/// The sigil at the top of its range, which gives its longest value text.
+fn best_sigil(effect: SigilEffectType) -> Sigil {
+    Sigil {
+        effect,
+        value: effect.range().1,
+        grade: SigilGrade::SPlus,
+    }
+}
+
+/// Renders a sigil screen where `sigil` is both etched in the first slot and
+/// the first of the rolled choices, `roll_ms` into the rolling animation.
+fn sigil_screen_rows(phase: ExchangePhase, sigil: &Sigil, roll_ms: u64) -> Vec<String> {
+    let mut state = fixtures::midgame("Stormglass", CREATED_AT, &mut ChaCha8Rng::seed_from_u64(42));
+    state.storm_sigils.slots_unlocked = MAX_SIGIL_SLOTS as u8;
+    state.storm_sigils.sigils[0] = Some(sigil.clone());
+    let mut ui = ExchangeUiState::new();
+    ui.open = true;
+    ui.phase = phase;
+    ui.sigil_choices[0] = Some(sigil.clone());
+    ui.sigil_animation_start_ms = Some((FROZEN_MILLIS - roll_ms) as u128);
+    render_overlay_rows(|f| {
+        let area = f.area();
+        let ctx = LayoutContext::from_frame(f);
+        stormglass_scene::render_stormglass_exchange(f, area, &ui, &state, &ctx);
+    })
+}
+
+/// The part of the sigil's row that starts at its icon.
+fn sigil_row_text(rows: &[String], sigil: &Sigil) -> String {
+    let icon = sigil.effect.icon();
+    let row = rows.iter().find(|row| row.contains(icon));
+    let row = row.unwrap_or_else(|| panic!("no row shows {icon}"));
+    row[row.find(icon).unwrap()..].to_string()
+}
+
+/// The sigil's name as shown on its row, or what is wrong with the row. Accepts
+/// the long and the short name: only a cut or crowded one is a problem.
+fn shown_sigil_name(rows: &[String], sigil: &Sigil) -> Result<String, String> {
+    let text = sigil_row_text(rows, sigil);
+    let value = sigil.effect.format_value(sigil.value);
+    let Some((name, _)) = text.split_once(&value) else {
+        return Err(format!("value is cut off: {text}"));
+    };
+    let name = &name[sigil.effect.icon().len()..];
+    let whole = [sigil.effect.short_name(), sigil.effect.sigil_name()].contains(&name.trim());
+    if whole && name.ends_with(' ') {
+        Ok(name.trim().to_string())
+    } else {
+        Err(format!("name and value run together: {text}"))
+    }
+}
+
+/// Every sigil shows its whole name, then a space, then its whole value, even
+/// when the value is as long as it gets (#852).
+#[test]
+fn stormglass_sigil_names_and_values_never_overlap() {
+    let mut problems = Vec::new();
+    for phase in [
+        ExchangePhase::SigilsList,
+        ExchangePhase::SigilPick,
+        ExchangePhase::SigilRerollConfirm,
+    ] {
+        for effect in SigilEffectType::ALL {
+            let sigil = best_sigil(effect);
+            if let Err(problem) = shown_sigil_name(&sigil_screen_rows(phase, &sigil, 0), &sigil) {
+                problems.push(format!("{phase:?}: {problem}"));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// The rolling animation types, reveals and settles on the text the pick screen
+/// then shows, so nothing jumps when it ends.
+#[test]
+fn stormglass_sigil_rolling_ends_on_the_pick_screen_text() {
+    for effect in SigilEffectType::ALL {
+        let sigil = best_sigil(effect);
+        let pick = sigil_screen_rows(ExchangePhase::SigilPick, &sigil, 0);
+        let picked = sigil_row_text(&pick, &sigil);
+        let name = shown_sigil_name(&pick, &sigil).unwrap();
+        let rolling = |ms| {
+            sigil_row_text(
+                &sigil_screen_rows(ExchangePhase::SigilRolling, &sigil, ms),
+                &sigil,
+            )
+        };
+
+        // Last frame of each phase: name typed, value revealed, settled.
+        let typed = rolling(2_799);
+        let typed = typed.trim_end_matches(|c: char| !c.is_alphabetic());
+        assert_eq!(typed, format!("{} {name}", effect.icon()));
+        assert_eq!(rolling(3_499), picked);
+        assert_eq!(rolling(3_999), picked);
+    }
+}
+
+/// Five etched sigils: the ones whose name and value need the most room.
+#[test]
+fn snapshot_stormglass_overlay_etched_sigils() {
+    assert_overlay_snapshot("overlay_stormglass_sigils_xl_160x45", || {
+        let mut state =
+            fixtures::midgame("Stormglass", CREATED_AT, &mut ChaCha8Rng::seed_from_u64(42));
+        state.storm_sigils = StormSigils {
+            slots_unlocked: MAX_SIGIL_SLOTS as u8,
+            sigils: [
+                SigilEffectType::DoubleStrikePercent,
+                SigilEffectType::AttackSpeedPercent,
+                SigilEffectType::ChronoOverchargePercent,
+                SigilEffectType::FishingSpeedPercent,
+                SigilEffectType::RegenDelayPercent,
+            ]
+            .map(|effect| Some(best_sigil(effect)))
+            .to_vec(),
+        };
+        let mut ui = ExchangeUiState::new();
+        ui.open = true;
+        ui.phase = ExchangePhase::SigilsList;
         render_overlay(|f| {
             let area = f.area();
             let ctx = LayoutContext::from_frame(f);

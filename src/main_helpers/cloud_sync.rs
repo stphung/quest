@@ -3,11 +3,17 @@
 //! Bundles all cloud-related variables and provides helper functions for polling
 //! cloud operation results and dispatching cloud input actions.
 
+use super::persistence::{finish_background_save, snapshot_current};
+use crate::achievements::Achievements;
 use crate::character::manager::CharacterManager;
+use crate::core::game_state::GameState;
+use crate::deep::DeepState;
 use crate::enhancement;
+use crate::haven::Haven;
 use crate::history;
-use crate::history::cloud::{CloudConfig, CloudOpResult, CloudStatus};
+use crate::history::cloud::{CloudConfig, CloudOpResult, CloudStatus, PullOutcome};
 use crate::input::{GameOverlay, InputResult};
+use crate::loom::LoomState;
 use chrono::Utc;
 
 /// All cloud sync runtime state, previously scattered as locals in main.rs.
@@ -43,15 +49,15 @@ impl CloudSyncState {
 }
 
 /// Return value from `poll_cloud_result` when a cloud operation completes.
+/// Pass it to `cloud_ops::apply_cloud_action`.
+#[derive(Default)]
 pub struct CloudActionResult {
     /// Reloaded game state when character data was refreshed from disk. `None`
     /// with `account_state_reloaded` set means the hero is not in the new save
     /// files: the caller must leave the game without saving.
-    pub reloaded_state: Option<crate::core::game_state::GameState>,
+    pub reloaded_state: Option<GameState>,
     /// True when account-level state (haven/enhancement/achievements) was reloaded.
     pub account_state_reloaded: bool,
-    /// True when `last_save_time` should be updated to now.
-    pub needs_save_timestamp: bool,
     /// True when a cloud push completed successfully.
     pub pushed: bool,
 }
@@ -60,7 +66,9 @@ pub struct CloudActionResult {
 ///
 /// Call once per frame when `cloud.op_in_flight` is true. Returns `Some` when an
 /// operation completed (whether successfully or not). The caller is responsible for
-/// applying `CloudActionResult` fields to the surrounding game state.
+/// applying `CloudActionResult` fields to the surrounding game state before it saves.
+///
+/// Applying a pull replaces the save files, so `autosave` is finished first.
 pub fn poll_cloud_result(
     cloud: &mut CloudSyncState,
     overlay: &mut GameOverlay,
@@ -68,6 +76,7 @@ pub fn poll_cloud_result(
     character_manager: &CharacterManager,
     character_name: &str,
     enhancement: &enhancement::EnhancementProgress,
+    autosave: &mut Option<std::thread::JoinHandle<()>>,
 ) -> Option<CloudActionResult> {
     if !cloud.op_in_flight {
         return None;
@@ -75,12 +84,7 @@ pub fn poll_cloud_result(
     let result = cloud.rx.try_recv().ok()?;
     cloud.op_in_flight = false;
 
-    let mut action_result = CloudActionResult {
-        reloaded_state: None,
-        account_state_reloaded: false,
-        needs_save_timestamp: false,
-        pushed: false,
-    };
+    let mut action_result = CloudActionResult::default();
 
     match result {
         CloudOpResult::TokenValidated {
@@ -137,27 +141,31 @@ pub fn poll_cloud_result(
             cloud.status = CloudStatus::Linked;
             action_result.pushed = true;
         }
-        CloudOpResult::UpToDate => {
-            cloud.status = CloudStatus::Linked;
-        }
-        CloudOpResult::Pulled => {
-            cloud.status = CloudStatus::Linked;
-            action_result.account_state_reloaded = true;
-            action_result.reloaded_state =
-                reload_character(character_manager, character_name, enhancement);
-            action_result.needs_save_timestamp = true;
+        CloudOpResult::Fetched => {
+            finish_background_save(autosave);
+            match history::cloud::apply_fetched(quest_dir) {
+                Ok(PullOutcome::Pulled) => {
+                    cloud.status = CloudStatus::Linked;
+                    action_result.account_state_reloaded = true;
+                    action_result.reloaded_state =
+                        reload_character(character_manager, character_name, enhancement);
+                }
+                Ok(PullOutcome::UpToDate) => cloud.status = CloudStatus::Linked,
+                Ok(PullOutcome::Diverged(div)) => {
+                    cloud.status = CloudStatus::OutOfSync;
+                    if let GameOverlay::TimeVault { ref mut browser } = overlay {
+                        browser.cloud_divergence = Some(div);
+                        browser.mode =
+                            crate::ui::time_vault_scene::BrowserMode::DivergenceResolution;
+                    }
+                }
+                Err(msg) => cloud.status = CloudStatus::Error(msg),
+            }
         }
         CloudOpResult::Unlinked => {
             cloud.config = None;
             cloud.username = None;
             cloud.status = CloudStatus::Offline;
-        }
-        CloudOpResult::Diverged(div) => {
-            cloud.status = CloudStatus::OutOfSync;
-            if let GameOverlay::TimeVault { ref mut browser } = overlay {
-                browser.cloud_divergence = Some(div);
-                browser.mode = crate::ui::time_vault_scene::BrowserMode::DivergenceResolution;
-            }
         }
         CloudOpResult::TokenUpdated(new_config) => {
             cloud.status = CloudStatus::Linked;
@@ -305,35 +313,12 @@ pub fn dispatch_cloud_action(
             if !cloud.op_in_flight {
                 if let Some(ref config) = cloud.config {
                     cloud.status = CloudStatus::Syncing;
-                    cloud.op_in_flight = true;
-                    let tx = cloud.tx.clone();
-                    let dir = quest_dir.to_path_buf();
-                    let tok = config.token.clone();
-                    std::thread::spawn(move || {
-                        let tx2 = tx.clone();
-                        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                            let res = (|| -> CloudOpResult {
-                                if let Err(e) = history::cloud::fetch_all(&dir, &tok) {
-                                    return CloudOpResult::Failed(e);
-                                }
-                                match history::cloud::check_divergence(&dir) {
-                                    Ok(Some(div)) => CloudOpResult::Diverged(div),
-                                    Ok(None) => match history::cloud::fast_forward_all(&dir) {
-                                        Ok(true) => CloudOpResult::Pulled,
-                                        Ok(false) => CloudOpResult::UpToDate,
-                                        Err(e) => CloudOpResult::Failed(e),
-                                    },
-                                    Err(e) => CloudOpResult::Failed(e),
-                                }
-                            })();
-                            let _ = tx.send(res);
-                        }));
-                        if result.is_err() {
-                            let _ = tx2.send(CloudOpResult::Failed(
-                                "Cloud operation failed unexpectedly".to_string(),
-                            ));
-                        }
-                    });
+                    super::cloud_ops::spawn_cloud_pull(
+                        &mut cloud.op_in_flight,
+                        &cloud.tx,
+                        quest_dir,
+                        &config.token,
+                    );
                     if let GameOverlay::TimeVault { ref mut browser } = overlay {
                         browser.cloud_status = cloud.status.clone();
                     }
@@ -426,7 +411,8 @@ pub fn dispatch_cloud_action(
 
 /// Handle blocking resolve variants that need character reload.
 ///
-/// Handles: `ResolveUseCloud`, `ResolveKeepBoth`.
+/// Handles: `ResolveUseCloud`, `ResolveKeepBoth`. Both replace the save files,
+/// so finish any background save first.
 ///
 /// Returns `Some(CloudActionResult)` if the result was handled, `None` otherwise.
 #[allow(clippy::too_many_arguments)]
@@ -436,8 +422,12 @@ pub fn apply_cloud_resolve(
     overlay: &mut GameOverlay,
     quest_dir: &std::path::Path,
     character_manager: &CharacterManager,
-    character_name: &str,
+    state: &GameState,
+    global_achievements: &Achievements,
+    haven: &Haven,
     enhancement: &enhancement::EnhancementProgress,
+    deep: &DeepState,
+    loom_state: &LoomState,
     history_repo: Option<&history::HistoryRepo>,
 ) -> Option<CloudActionResult> {
     match result {
@@ -449,11 +439,10 @@ pub fn apply_cloud_resolve(
                 let action_result = CloudActionResult {
                     reloaded_state: reload_character(
                         character_manager,
-                        character_name,
+                        &state.character_name,
                         enhancement,
                     ),
                     account_state_reloaded: true,
-                    needs_save_timestamp: true,
                     pushed: false,
                 };
 
@@ -468,16 +457,41 @@ pub fn apply_cloud_resolve(
             }
         }
         InputResult::ResolveKeepBoth => {
-            let _ = history::cloud::backup_and_reset(quest_dir, "main");
+            let repo = history_repo?;
+            // The backup is a copy of the last snapshot, so take one now (#840).
+            // Not pushed: the cloud would reject the diverged timeline.
+            let backed_up = snapshot_current(
+                character_manager,
+                state,
+                global_achievements,
+                haven,
+                enhancement,
+                deep,
+                loom_state,
+                repo,
+            )
+            .map_err(|e| format!("Failed to back up: {e}"))
+            .and_then(|()| history::cloud::backup_and_reset(quest_dir, "main"));
 
-            let action_result = CloudActionResult {
-                reloaded_state: reload_character(character_manager, character_name, enhancement),
-                account_state_reloaded: true,
-                needs_save_timestamp: true,
-                pushed: false,
+            let action_result = match backed_up {
+                Ok(_) => {
+                    cloud.status = CloudStatus::Linked;
+                    CloudActionResult {
+                        reloaded_state: reload_character(
+                            character_manager,
+                            &state.character_name,
+                            enhancement,
+                        ),
+                        account_state_reloaded: true,
+                        pushed: false,
+                    }
+                }
+                // The local saves are still in place, so keep playing on them.
+                Err(msg) => {
+                    cloud.status = CloudStatus::Error(msg);
+                    CloudActionResult::default()
+                }
             };
-
-            cloud.status = CloudStatus::Linked;
             if let GameOverlay::TimeVault { ref mut browser } = overlay {
                 browser.cloud_status = cloud.status.clone();
                 browser.cloud_username = cloud.username.clone();
@@ -494,7 +508,7 @@ fn reload_character(
     character_manager: &CharacterManager,
     character_name: &str,
     enhancement: &enhancement::EnhancementProgress,
-) -> Option<crate::core::game_state::GameState> {
+) -> Option<GameState> {
     let filename = format!(
         "{}.json",
         crate::character::manager::sanitize_name(character_name)
@@ -544,47 +558,74 @@ mod tests {
         assert_eq!(reloaded.unwrap().character_name, "My Hero");
     }
 
-    fn poll(dir: &std::path::Path, result: CloudOpResult) -> CloudActionResult {
+    /// A vault whose current timeline is at one snapshot, and a cloud copy
+    /// already downloaded that `change` made one snapshot newer.
+    fn vault_behind_cloud(change: impl FnOnce(&CharacterManager)) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = CharacterManager::with_dir(dir.path().to_path_buf()).unwrap();
+        manager
+            .save_character(&crate::fixtures::fresh("My Hero", 0))
+            .unwrap();
+        let vault = history::HistoryRepo::init(dir.path()).unwrap();
+        let repo = git2::Repository::open(dir.path()).unwrap();
+        let old = repo.head().unwrap().peel_to_commit().unwrap();
+        change(&manager);
+        let _ = vault.commit_raw("from another machine");
+        let new = repo.head().unwrap().target().unwrap();
+        let remote_main = format!("refs/remotes/{}/main", history::cloud::REMOTE_NAME);
+        repo.reference(&remote_main, new, true, "test").unwrap();
+        repo.reset(old.as_object(), git2::ResetType::Hard, None)
+            .unwrap();
+        dir
+    }
+
+    fn poll_fetched(dir: &std::path::Path) -> (CloudActionResult, CloudStatus) {
         let manager = CharacterManager::with_dir(dir.to_path_buf()).unwrap();
         let mut cloud = CloudSyncState::new(dir);
         cloud.op_in_flight = true;
-        cloud.tx.send(result).unwrap();
-        let mut overlay = GameOverlay::None;
+        cloud.tx.send(CloudOpResult::Fetched).unwrap();
         let action = poll_cloud_result(
             &mut cloud,
-            &mut overlay,
+            &mut GameOverlay::None,
             dir,
             &manager,
             "My Hero",
             &Default::default(),
+            &mut None,
         );
-        assert!(matches!(cloud.status, CloudStatus::Linked));
-        action.unwrap()
+        (action.unwrap(), cloud.status)
     }
 
     /// The files are older than the running game, which may hold offline
     /// progress that has not been saved yet.
     #[test]
     fn a_pull_that_changed_nothing_does_not_reload() {
-        let dir = tempfile::tempdir().unwrap();
-        CharacterManager::with_dir(dir.path().to_path_buf())
-            .unwrap()
-            .save_character(&crate::fixtures::fresh("My Hero", 0))
-            .unwrap();
-
-        let unchanged = poll(dir.path(), CloudOpResult::UpToDate);
+        let dir = vault_behind_cloud(|_| {});
+        let (unchanged, status) = poll_fetched(dir.path());
+        assert!(matches!(status, CloudStatus::Linked));
         assert!(!unchanged.account_state_reloaded);
         assert!(unchanged.reloaded_state.is_none());
+    }
 
-        let pulled = poll(dir.path(), CloudOpResult::Pulled);
+    #[test]
+    fn a_pull_with_newer_saves_reloads_the_hero() {
+        let dir = vault_behind_cloud(|manager| {
+            let mut hero = crate::fixtures::fresh("My Hero", 0);
+            hero.character_level = 42;
+            manager.save_character(&hero).unwrap();
+        });
+        let (pulled, status) = poll_fetched(dir.path());
+        assert!(matches!(status, CloudStatus::Linked));
         assert!(pulled.account_state_reloaded);
-        assert!(pulled.reloaded_state.is_some());
+        assert_eq!(pulled.reloaded_state.unwrap().character_level, 42);
     }
 
     #[test]
     fn a_pull_without_the_hero_reports_it_missing() {
-        let dir = tempfile::tempdir().unwrap();
-        let pulled = poll(dir.path(), CloudOpResult::Pulled);
+        let dir = vault_behind_cloud(|manager| {
+            manager.delete_character("my_hero.json").unwrap();
+        });
+        let (pulled, _) = poll_fetched(dir.path());
         assert!(pulled.account_state_reloaded);
         assert!(pulled.reloaded_state.is_none());
     }

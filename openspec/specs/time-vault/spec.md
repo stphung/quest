@@ -119,6 +119,27 @@ The system SHALL let the player select an earlier snapshot on the active timelin
 - **WHEN** a cloud pull completes without changing the active timeline
 - **THEN** the running game is not reloaded and keeps progress that has not been saved yet
 
+### Requirement: Cloud Pulls and Local Saves Do Not Overwrite Each Other
+
+A cloud pull SHALL download in the background without changing any save file. The game SHALL then replace the save files and reload from them in one step, with no save in between, and SHALL first wait for any autosave still being written. This SHALL also hold for restores, forks, timeline switches, and conflict resolutions, and while a voyage is under way. Before backing up the local timeline for "Keep both", the system SHALL save and snapshot the current state so that the backup holds all progress. If the backup cannot be made, the system SHALL leave the local saves in place and show the error.
+
+#### Scenario: A save lands while a pull is finishing
+
+- **WHEN** the game saves after a pull has downloaded newer saves but before the game has loaded them
+- **THEN** the pulled saves replace that save, and the game reloads from them
+- **AND** the next save writes the pulled progress
+
+#### Scenario: A snapshot is taken while a pull downloads
+
+- **WHEN** a new snapshot is added to the active timeline while a pull is downloading newer saves for it
+- **THEN** the local saves stay in place and the player is asked to resolve the conflict
+
+#### Scenario: Keep both includes the latest progress
+
+- **WHEN** the player resolves a conflict with "Keep both" after making progress that is in no snapshot
+- **THEN** the backup timeline holds that progress
+- **AND** the game reloads from the cloud version
+
 ### Requirement: Fork and Switch Timelines
 
 The system SHALL let the player branch a new timeline from any snapshot under a chosen name and switch between existing timelines. Forking or switching SHALL first save and snapshot the current state, then check out the target timeline and reload the game. A new timeline name SHALL contain only lowercase letters, digits, hyphens, and underscores, SHALL be at most 16 characters, SHALL NOT be empty, SHALL NOT be "main", and SHALL NOT start with a hyphen; a name that is invalid or already in use SHALL be rejected without creating a timeline.

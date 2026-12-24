@@ -51,10 +51,11 @@ Uses `ureq` for GitHub API calls and `git2` for remote operations. Cloud operati
 - `github_list_repos(token)` -- lists the authenticated user's repos
 - `link_github()` -- validates PAT, ensures remote repo exists (creates if needed), adds git remote, fetches, saves config
 - `push_all_branches()` -- pushes all local branches to the cloud remote
-- `fetch_all()` / `fast_forward_all()` -- fetches from remote and fast-forwards local branches
+- `fetch_all()` -- downloads the remote's branches; safe on a background thread because no save file changes
+- `apply_fetched()` -- fast-forwards local branches to what was downloaded, unless one has diverged. This can replace the save files, so call it only from the thread that saves, after `finish_background_save()`, and reload before the next save
 - `check_divergence()` -- detects branches that are both ahead AND behind remote
 - `reset_to_remote()` -- discards local changes, resets to cloud state
-- `backup_and_reset()` -- renames diverged local branches as backups, then resets to cloud
+- `backup_and_reset()` -- keeps the local branch's last commit as a backup branch, then resets to cloud. Commit the current progress first
 - `force_push_branch()` -- force-pushes local state to cloud (local wins)
 - `update_token()` -- replaces expired PAT while preserving repo link
 - `is_auth_error()` -- detects HTTP 401/403 (excludes rate-limiting)

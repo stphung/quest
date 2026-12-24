@@ -7,7 +7,7 @@ use crate::core::constants::{UPDATE_CHECK_INTERVAL_SECONDS, UPDATE_CHECK_JITTER_
 use crate::core::game_state::GameState;
 use crate::enhancement;
 use crate::haven;
-use crate::history::cloud::{CloudConfig, CloudOpResult, CloudStatus};
+use crate::history::cloud::{CloudConfig, CloudOpResult, CloudStatus, PullOutcome};
 use crate::history::HistoryRepo;
 use crate::input::time_vault_input::{handle_time_vault_input, TimeVaultAction};
 use crate::ui;
@@ -750,36 +750,13 @@ pub fn show_startup_splash_screen(
     // Auto-pull on load if cloud is linked and no operation is in flight
     if !*cloud_op_in_flight {
         if let Some(ref config) = cloud_config {
-            *cloud_op_in_flight = true;
             *cloud_status = CloudStatus::Syncing;
-            let tx = cloud_tx.clone();
-            let dir = quest_dir.to_path_buf();
-            let tok = config.token.clone();
-            std::thread::spawn(move || {
-                let tx2 = tx.clone();
-                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    let res = (|| -> CloudOpResult {
-                        if let Err(e) = crate::history::cloud::fetch_all(&dir, &tok) {
-                            return CloudOpResult::Failed(e);
-                        }
-                        match crate::history::cloud::check_divergence(&dir) {
-                            Ok(Some(div)) => CloudOpResult::Diverged(div),
-                            Ok(None) => match crate::history::cloud::fast_forward_all(&dir) {
-                                Ok(true) => CloudOpResult::Pulled,
-                                Ok(false) => CloudOpResult::UpToDate,
-                                Err(e) => CloudOpResult::Failed(e),
-                            },
-                            Err(e) => CloudOpResult::Failed(e),
-                        }
-                    })();
-                    let _ = tx.send(res);
-                }));
-                if result.is_err() {
-                    let _ = tx2.send(CloudOpResult::Failed(
-                        "Cloud sync failed unexpectedly".to_string(),
-                    ));
-                }
-            });
+            crate::main_helpers::cloud_ops::spawn_cloud_pull(
+                cloud_op_in_flight,
+                cloud_tx,
+                quest_dir,
+                &config.token,
+            );
         }
     }
 
@@ -855,31 +832,36 @@ pub fn show_startup_splash_screen(
                             );
                         }
                     }
-                    CloudOpResult::Pushed | CloudOpResult::UpToDate => {
+                    CloudOpResult::Pushed => {
                         *cloud_status = CloudStatus::Linked;
                     }
-                    CloudOpResult::Pulled => {
-                        *cloud_status = CloudStatus::Linked;
-                        crate::main_helpers::cloud_ops::reload_account_state(
-                            haven,
-                            enhancement,
-                            global_achievements,
-                            deep_state,
-                            loom_state,
-                        );
+                    CloudOpResult::Fetched => {
+                        match crate::history::cloud::apply_fetched(quest_dir) {
+                            Ok(PullOutcome::Pulled) => {
+                                *cloud_status = CloudStatus::Linked;
+                                crate::main_helpers::cloud_ops::reload_account_state(
+                                    haven,
+                                    enhancement,
+                                    global_achievements,
+                                    deep_state,
+                                    loom_state,
+                                );
+                            }
+                            Ok(PullOutcome::UpToDate) => *cloud_status = CloudStatus::Linked,
+                            Ok(PullOutcome::Diverged(div)) => {
+                                *cloud_status = CloudStatus::OutOfSync;
+                                if let Some(ref mut browser) = time_vault_browser {
+                                    browser.cloud_divergence = Some(div);
+                                    browser.mode = crate::ui::time_vault_scene::BrowserMode::DivergenceResolution;
+                                }
+                            }
+                            Err(msg) => *cloud_status = CloudStatus::Error(msg),
+                        }
                     }
                     CloudOpResult::Unlinked => {
                         *cloud_config = None;
                         *cloud_username = None;
                         *cloud_status = CloudStatus::Offline;
-                    }
-                    CloudOpResult::Diverged(div) => {
-                        *cloud_status = CloudStatus::OutOfSync;
-                        if let Some(ref mut browser) = time_vault_browser {
-                            browser.cloud_divergence = Some(div);
-                            browser.mode =
-                                crate::ui::time_vault_scene::BrowserMode::DivergenceResolution;
-                        }
                     }
                     CloudOpResult::TokenUpdated(new_config) => {
                         *cloud_username = Some(new_config.username.clone());
@@ -1533,38 +1515,13 @@ fn handle_time_vault_action(
             if !*cloud_op_in_flight {
                 if let Some(ref config) = cloud_config {
                     *cloud_status = CloudStatus::Syncing;
-                    *cloud_op_in_flight = true;
                     browser.cloud_status = cloud_status.clone();
-                    let tx = cloud_tx.clone();
-                    let dir = quest_dir.to_path_buf();
-                    let tok = config.token.clone();
-                    std::thread::spawn(move || {
-                        let tx2 = tx.clone();
-                        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                            let res = (|| -> CloudOpResult {
-                                if let Err(e) = crate::history::cloud::fetch_all(&dir, &tok) {
-                                    return CloudOpResult::Failed(e);
-                                }
-                                match crate::history::cloud::check_divergence(&dir) {
-                                    Ok(Some(div)) => CloudOpResult::Diverged(div),
-                                    Ok(None) => {
-                                        match crate::history::cloud::fast_forward_all(&dir) {
-                                            Ok(true) => CloudOpResult::Pulled,
-                                            Ok(false) => CloudOpResult::UpToDate,
-                                            Err(e) => CloudOpResult::Failed(e),
-                                        }
-                                    }
-                                    Err(e) => CloudOpResult::Failed(e),
-                                }
-                            })();
-                            let _ = tx.send(res);
-                        }));
-                        if result.is_err() {
-                            let _ = tx2.send(CloudOpResult::Failed(
-                                "Cloud operation failed unexpectedly".to_string(),
-                            ));
-                        }
-                    });
+                    crate::main_helpers::cloud_ops::spawn_cloud_pull(
+                        cloud_op_in_flight,
+                        cloud_tx,
+                        quest_dir,
+                        &config.token,
+                    );
                 }
             }
         }
@@ -1624,18 +1581,28 @@ fn handle_time_vault_action(
             }
         }
         TimeVaultAction::ResolveKeepBoth => {
-            let _ = crate::history::cloud::backup_and_reset(quest_dir, "main");
-            crate::main_helpers::cloud_ops::reload_account_state(
-                haven,
-                enhancement,
-                global_achievements,
-                deep_state,
-                loom_state,
-            );
-            *cloud_status = CloudStatus::Linked;
-            browser.cloud_status = cloud_status.clone();
-            browser.cloud_username = cloud_username.clone();
             if let Some(repo) = history_repo {
+                // The backup is a copy of the last snapshot, so add whatever was
+                // saved since (#840).
+                let backed_up = repo
+                    .commit_uncommitted()
+                    .map_err(|e| format!("Failed to back up: {e}"))
+                    .and_then(|()| crate::history::cloud::backup_and_reset(quest_dir, "main"));
+                match backed_up {
+                    Ok(_) => {
+                        crate::main_helpers::cloud_ops::reload_account_state(
+                            haven,
+                            enhancement,
+                            global_achievements,
+                            deep_state,
+                            loom_state,
+                        );
+                        *cloud_status = CloudStatus::Linked;
+                    }
+                    Err(msg) => *cloud_status = CloudStatus::Error(msg),
+                }
+                browser.cloud_status = cloud_status.clone();
+                browser.cloud_username = cloud_username.clone();
                 refresh_vault_browser(repo, browser, None);
             }
         }
@@ -1838,5 +1805,61 @@ mod tests {
         let url = crate::core::constants::wiki_url_for_browser();
         assert!(url.starts_with("https://") || url.starts_with("http://"));
         assert!(url.ends_with(crate::core::constants::WIKI_URL));
+    }
+
+    /// #840, on the start screen. The hero's last autosave is on disk but in no
+    /// snapshot.
+    #[test]
+    fn keep_both_on_the_start_screen_backs_up_the_last_autosave() {
+        let dir = crate::core::paths::test_support::QuestDirGuard::new();
+        let manager = CharacterManager::with_dir(dir.path().to_path_buf()).unwrap();
+        let repo = HistoryRepo::init(dir.path()).unwrap();
+        let git = git2::Repository::open(dir.path()).unwrap();
+        let save = |level| {
+            let mut hero = crate::fixtures::fresh("Hero", 0);
+            hero.character_level = level;
+            manager.save_character(&hero).unwrap();
+        };
+        let level = || manager.load_character("hero.json").unwrap().character_level;
+        let base = git.head().unwrap().peel_to_commit().unwrap();
+
+        save(9);
+        repo.commit_raw("from another machine").unwrap();
+        let remote_main = format!("refs/remotes/{}/main", crate::history::cloud::REMOTE_NAME);
+        let cloud_tip = git.head().unwrap().target().unwrap();
+        git.reference(&remote_main, cloud_tip, true, "test")
+            .unwrap();
+        git.reset(base.as_object(), git2::ResetType::Hard, None)
+            .unwrap();
+        save(2);
+        repo.commit_raw("snapshot").unwrap();
+        save(7);
+
+        let mut browser = TimeVaultState::new(repo.list_branches().unwrap(), vec![]);
+        let mut status = CloudStatus::OutOfSync;
+        handle_time_vault_action(
+            TimeVaultAction::ResolveKeepBoth,
+            &mut browser,
+            Some(&repo),
+            &mut haven::Haven::new(),
+            &mut Default::default(),
+            &mut Default::default(),
+            &mut crate::deep::DeepState::new(),
+            &mut crate::loom::LoomState::new(),
+            dir.path(),
+            &mut None,
+            &mut status,
+            &mut None,
+            &std::sync::mpsc::channel().0,
+            &mut false,
+        );
+        assert!(matches!(status, CloudStatus::Linked));
+        assert_eq!(level(), 9);
+
+        let mut names = browser.branches.iter().map(|branch| &branch.name);
+        let backup = names.find(|name| name.starts_with("backup-main-"));
+        repo.switch_timeline(backup.expect("a backup timeline"))
+            .unwrap();
+        assert_eq!(level(), 7);
     }
 }
