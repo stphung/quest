@@ -8,7 +8,7 @@ use crate::core::game_state::GameState;
 use crate::deep;
 use crate::enhancement;
 use crate::haven;
-use crate::history::{CommitMetadata, HistoryRepo, SaveEvent};
+use crate::history::{CommitMetadata, HistoryError, HistoryRepo, SaveEvent};
 use crate::loom;
 
 /// Save all game state files to disk (JSON only, no git commit).
@@ -45,6 +45,14 @@ pub fn save_files(
 ///
 /// Returns `true` if the commit was created successfully.
 pub fn commit_save(state: &GameState, save_event: &SaveEvent, history_repo: &HistoryRepo) -> bool {
+    commit_state(state, save_event, history_repo).is_ok()
+}
+
+fn commit_state(
+    state: &GameState,
+    save_event: &SaveEvent,
+    history_repo: &HistoryRepo,
+) -> Result<(), HistoryError> {
     let meta = CommitMetadata {
         level: state.character_level,
         prestige: state.prestige_rank,
@@ -53,7 +61,37 @@ pub fn commit_save(state: &GameState, save_event: &SaveEvent, history_repo: &His
         play_time_seconds: state.play_time_seconds,
         character_name: state.character_name.clone(),
     };
-    history_repo.commit(save_event, &meta).is_ok()
+    history_repo.commit(save_event, &meta)
+}
+
+/// Save the running game and make sure a snapshot holds it.
+///
+/// Succeeds when the last snapshot already matches. On an error the current
+/// progress is not in the history, so don't replace the save files.
+#[allow(clippy::too_many_arguments)]
+pub fn snapshot_current(
+    character_manager: &CharacterManager,
+    state: &GameState,
+    global_achievements: &achievements::Achievements,
+    haven: &haven::Haven,
+    enhancement: &enhancement::EnhancementProgress,
+    deep: &deep::DeepState,
+    loom_state: &loom::LoomState,
+    history_repo: &HistoryRepo,
+) -> Result<(), HistoryError> {
+    save_files(
+        character_manager,
+        state,
+        global_achievements,
+        haven,
+        enhancement,
+        deep,
+        loom_state,
+    );
+    match commit_state(state, &SaveEvent::AutoSave, history_repo) {
+        Err(HistoryError::NothingToCommit) => Ok(()),
+        result => result,
+    }
 }
 
 /// Save all game state files and optionally create a git commit.
@@ -115,6 +153,16 @@ pub fn spawn_background_save(
     std::thread::spawn(move || {
         save_files(&cm, &st, &ach, &hv, &enh, &dp, &lm);
     })
+}
+
+/// Wait for a save started by [`spawn_background_save`].
+///
+/// Call this before replacing the save files. A save still being written would
+/// land on top of the new ones.
+pub fn finish_background_save(handle: &mut Option<JoinHandle<()>>) {
+    if let Some(handle) = handle.take() {
+        let _ = handle.join();
+    }
 }
 
 #[cfg(test)]

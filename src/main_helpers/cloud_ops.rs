@@ -1,34 +1,70 @@
 //! Shared helpers for cloud sync operations to avoid duplication
 //! between the game loop (main.rs) and character screens.
 
+use super::cloud_sync::CloudActionResult;
+use crate::history::cloud::CloudOpResult;
+
 /// Spawn a background thread to push all branches to cloud.
 ///
 /// Sets `cloud_op_in_flight` to `true` and sends the result via `tx`.
 /// Callers must check `cloud_op_in_flight` and `cloud_config` before calling.
 pub fn spawn_cloud_push(
     cloud_op_in_flight: &mut bool,
-    tx: &std::sync::mpsc::Sender<crate::history::cloud::CloudOpResult>,
+    tx: &std::sync::mpsc::Sender<CloudOpResult>,
     quest_dir: &std::path::Path,
     token: &str,
 ) {
-    *cloud_op_in_flight = true;
-    let tx = tx.clone();
     let dir = quest_dir.to_path_buf();
     let tok = token.to_string();
+    spawn_cloud_op(
+        cloud_op_in_flight,
+        tx,
+        move || match crate::history::cloud::push_all_branches(&dir, &tok) {
+            Ok(()) => CloudOpResult::Pushed,
+            Err(e) => CloudOpResult::Failed(e),
+        },
+    );
+}
+
+/// Spawn a background thread that downloads the cloud's branches.
+///
+/// The thread never touches the save files. It sends
+/// [`CloudOpResult::Fetched`], and whoever receives that applies the pull with
+/// `history::cloud::apply_fetched()` and reloads, with no save in between.
+///
+/// Callers must check `cloud_op_in_flight` and `cloud_config` before calling.
+pub fn spawn_cloud_pull(
+    cloud_op_in_flight: &mut bool,
+    tx: &std::sync::mpsc::Sender<CloudOpResult>,
+    quest_dir: &std::path::Path,
+    token: &str,
+) {
+    let dir = quest_dir.to_path_buf();
+    let tok = token.to_string();
+    spawn_cloud_op(
+        cloud_op_in_flight,
+        tx,
+        move || match crate::history::cloud::fetch_all(&dir, &tok) {
+            Ok(()) => CloudOpResult::Fetched,
+            Err(e) => CloudOpResult::Failed(e),
+        },
+    );
+}
+
+/// Run `op` on a background thread and send its result, or a failure if it
+/// panics.
+fn spawn_cloud_op(
+    cloud_op_in_flight: &mut bool,
+    tx: &std::sync::mpsc::Sender<CloudOpResult>,
+    op: impl FnOnce() -> CloudOpResult + Send + 'static,
+) {
+    *cloud_op_in_flight = true;
+    let tx = tx.clone();
     std::thread::spawn(move || {
-        let tx2 = tx.clone();
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let res = match crate::history::cloud::push_all_branches(&dir, &tok) {
-                Ok(()) => crate::history::cloud::CloudOpResult::Pushed,
-                Err(e) => crate::history::cloud::CloudOpResult::Failed(e),
-            };
-            let _ = tx.send(res);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(op));
+        let _ = tx.send(result.unwrap_or_else(|_| {
+            CloudOpResult::Failed("Cloud operation failed unexpectedly".to_string())
         }));
-        if result.is_err() {
-            let _ = tx2.send(crate::history::cloud::CloudOpResult::Failed(
-                "Cloud operation failed unexpectedly".to_string(),
-            ));
-        }
     });
 }
 
@@ -87,6 +123,36 @@ pub fn finish_in_game_reload(
     }
 }
 
+/// Put the running game onto the save files a cloud pull or conflict
+/// resolution left on disk, if it replaced them.
+///
+/// Returns `false` if the hero is not in the new files. Saving would write it
+/// over them, so the caller must leave the game without saving.
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn apply_cloud_action(
+    action: CloudActionResult,
+    state: &mut crate::core::game_state::GameState,
+    haven: &mut crate::haven::types::Haven,
+    enhancement: &mut crate::enhancement::types::EnhancementProgress,
+    global_achievements: &mut crate::achievements::types::Achievements,
+    deep: &mut crate::deep::DeepState,
+    loom: &mut crate::loom::LoomState,
+    now: i64,
+) -> bool {
+    if !action.account_state_reloaded {
+        return true;
+    }
+    reload_account_state(haven, enhancement, global_achievements, deep, loom);
+    let Some(reloaded) = action.reloaded_state else {
+        return false;
+    };
+    *state = reloaded;
+    finish_in_game_reload(state, deep, loom, now);
+    state.last_save_time = now;
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -98,13 +164,17 @@ mod tests {
     use crate::enhancement::EnhancementProgress;
     use crate::fixtures;
     use crate::haven::Haven;
+    use crate::history::cloud::{self, CloudConfig, CloudStatus};
     use crate::history::{HistoryRepo, SaveEvent};
     use crate::input::{GameOverlay, InputResult};
     use crate::loom::LoomState;
-    use crate::main_helpers::cloud_sync::CloudSyncState;
+    use crate::main_helpers::cloud_sync::{
+        apply_cloud_resolve, dispatch_cloud_action, poll_cloud_result, CloudSyncState,
+    };
     use crate::main_helpers::input_routing::{dispatch_time_vault_action, TimeVaultAction};
-    use crate::main_helpers::persistence::{commit_save, save_files};
+    use crate::main_helpers::persistence::{commit_save, save_files, spawn_background_save};
     use chrono::Utc;
+    use std::thread::JoinHandle;
 
     /// One running game: everything the main loop holds and `save_files()`
     /// writes, over a real vault in a temp directory.
@@ -199,6 +269,103 @@ mod tests {
             );
         }
 
+        /// Link the vault to a cloud where another machine has reached
+        /// `ahead`. This machine still has the snapshot from before that, and
+        /// goes on playing from it. The cloud is a repository in a temp folder.
+        fn link_cloud(&mut self, ahead: u8) -> (tempfile::TempDir, CloudSyncState) {
+            let quest_dir = self.dir.path().to_path_buf();
+            let remote = tempfile::tempdir().unwrap();
+            git2::Repository::init_bare(remote.path()).unwrap();
+            let url = remote.path().to_str().unwrap().to_string();
+            let repo = git2::Repository::open(&quest_dir).unwrap();
+            repo.remote(cloud::REMOTE_NAME, &url).unwrap();
+            let config = CloudConfig {
+                token: "token".to_string(),
+                username: "user".to_string(),
+                repo_url: url,
+            };
+            cloud::save_config(&quest_dir, &config).unwrap();
+
+            let base = repo.head().unwrap().target().unwrap();
+            self.set_progress(ahead);
+            self.snapshot();
+            cloud::force_push_branch(&quest_dir, "main", "token").unwrap();
+            let base = repo.find_commit(base).unwrap();
+            repo.reset(base.as_object(), git2::ResetType::Hard, None)
+                .unwrap();
+            (remote, CloudSyncState::new(&quest_dir))
+        }
+
+        /// Press "pull" and wait for the background thread to finish. Nothing
+        /// is applied yet: that is the moment before the main loop looks.
+        fn start_pull(&self, cloud: &mut CloudSyncState) {
+            let handled = dispatch_cloud_action(
+                &InputResult::PullCloud,
+                cloud,
+                &mut GameOverlay::None,
+                self.dir.path(),
+            );
+            assert!(handled && cloud.op_in_flight);
+            let result = cloud.rx.recv().unwrap();
+            cloud.tx.send(result).unwrap();
+        }
+
+        /// What the main loop does with a finished cloud operation. Returns
+        /// whether the game goes on.
+        fn poll(
+            &mut self,
+            cloud: &mut CloudSyncState,
+            autosave: &mut Option<JoinHandle<()>>,
+        ) -> bool {
+            let action = poll_cloud_result(
+                cloud,
+                &mut GameOverlay::None,
+                self.dir.path(),
+                &self.manager,
+                &self.state.character_name,
+                &self.enhancement,
+                autosave,
+            );
+            self.apply(action.expect("a cloud operation should have finished"))
+        }
+
+        fn resolve(&mut self, choice: InputResult, cloud: &mut CloudSyncState) -> bool {
+            let action = apply_cloud_resolve(
+                &choice,
+                cloud,
+                &mut GameOverlay::None,
+                self.dir.path(),
+                &self.manager,
+                &self.state,
+                &self.achievements,
+                &self.haven,
+                &self.enhancement,
+                &self.deep,
+                &self.loom,
+                Some(&self.repo),
+            );
+            self.apply(action.expect("the choice should be handled"))
+        }
+
+        fn apply(&mut self, action: CloudActionResult) -> bool {
+            apply_cloud_action(
+                action,
+                &mut self.state,
+                &mut self.haven,
+                &mut self.enhancement,
+                &mut self.achievements,
+                &mut self.deep,
+                &mut self.loom,
+                Utc::now().timestamp(),
+            )
+        }
+
+        fn backup_branch(&self) -> Option<String> {
+            let branches = self.repo.list_branches().unwrap();
+            let mut names = branches.into_iter().map(|branch| branch.name);
+            names.find(|name| name.starts_with("backup-main-"))
+        }
+
         /// Give every account system recognisable progress.
         fn set_progress(&mut self, n: u8) {
             self.haven.discovered = true;
@@ -224,6 +391,119 @@ mod tests {
             self.reload();
             self.assert_progress(n);
         }
+    }
+
+    /// #841: the pull used to replace the files on its own thread, so a save
+    /// before the main loop noticed put the old progress back.
+    #[test]
+    fn a_save_just_before_a_pull_is_applied_does_not_undo_it() {
+        let mut game = Game::new();
+        game.set_progress(1);
+        game.snapshot();
+        let (_remote, mut cloud) = game.link_cloud(9);
+
+        game.set_progress(1);
+        game.start_pull(&mut cloud);
+        game.save();
+        assert!(game.poll(&mut cloud, &mut None));
+
+        assert!(matches!(cloud.status, CloudStatus::Linked));
+        game.assert_progress_survives_save(9);
+    }
+
+    /// The autosave runs on its own thread, with the progress from before the
+    /// pull.
+    #[test]
+    fn an_autosave_in_progress_does_not_undo_a_pull() {
+        let mut game = Game::new();
+        game.set_progress(1);
+        game.snapshot();
+        let (_remote, mut cloud) = game.link_cloud(9);
+
+        game.set_progress(1);
+        game.start_pull(&mut cloud);
+        let save = {
+            let (manager, state) = (game.manager.clone(), game.state.clone());
+            let (achievements, haven) = (game.achievements.clone(), game.haven.clone());
+            let (enhancement, deep) = (game.enhancement.clone(), game.deep.clone());
+            let loom = game.loom.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                spawn_background_save(
+                    &manager,
+                    &state,
+                    &achievements,
+                    &haven,
+                    &enhancement,
+                    &deep,
+                    &loom,
+                )
+                .join()
+                .unwrap();
+            })
+        };
+        let mut autosave = Some(save);
+        assert!(game.poll(&mut cloud, &mut autosave));
+
+        assert!(autosave.is_none(), "the pull should wait for the autosave");
+        game.reload();
+        game.assert_progress(9);
+    }
+
+    #[test]
+    fn a_snapshot_taken_while_a_pull_downloads_is_a_conflict_not_a_loss() {
+        let mut game = Game::new();
+        game.set_progress(1);
+        game.snapshot();
+        let (_remote, mut cloud) = game.link_cloud(9);
+
+        game.set_progress(4);
+        game.start_pull(&mut cloud);
+        game.snapshot();
+        assert!(game.poll(&mut cloud, &mut None));
+
+        assert!(matches!(cloud.status, CloudStatus::OutOfSync));
+        game.assert_progress_survives_save(4);
+    }
+
+    /// #840: the backup used to hold only the last snapshot.
+    #[test]
+    fn keep_both_backs_up_progress_made_since_the_last_snapshot() {
+        let mut game = Game::new();
+        game.set_progress(1);
+        game.snapshot();
+        let (_remote, mut cloud) = game.link_cloud(9);
+        game.set_progress(2);
+        game.snapshot();
+        game.start_pull(&mut cloud);
+        assert!(game.poll(&mut cloud, &mut None));
+        assert!(matches!(cloud.status, CloudStatus::OutOfSync));
+
+        game.set_progress(7);
+        game.state.character_level = 42;
+        assert!(game.resolve(InputResult::ResolveKeepBoth, &mut cloud));
+        assert!(matches!(cloud.status, CloudStatus::Linked));
+        game.assert_progress_survives_save(9);
+        assert_ne!(game.state.character_level, 42);
+
+        let branch_name = game.backup_branch().expect("a backup timeline");
+        game.vault(InputResult::SwitchSaveBranch { branch_name }, 1_000);
+        game.assert_progress_survives_save(7);
+        assert_eq!(game.state.character_level, 42);
+    }
+
+    #[test]
+    fn keep_both_leaves_the_game_alone_when_it_cannot_finish() {
+        let mut game = Game::new();
+        game.set_progress(1);
+        game.snapshot();
+        let mut cloud = CloudSyncState::new(game.dir.path());
+
+        // Nothing was ever downloaded, so there is no cloud version to take.
+        game.set_progress(7);
+        assert!(game.resolve(InputResult::ResolveKeepBoth, &mut cloud));
+        assert!(matches!(cloud.status, CloudStatus::Error(_)));
+        game.assert_progress_survives_save(7);
     }
 
     #[test]

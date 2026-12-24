@@ -89,20 +89,28 @@ pub enum CloudOpResult {
     },
     /// All branches pushed to remote.
     Pushed,
-    /// The remote was newer: the save files on disk have been replaced, so the
-    /// game must reload them.
-    Pulled,
-    /// Fetched, but the save files on disk did not change. The game must not
-    /// reload: the files are older than what it holds in memory.
-    UpToDate,
+    /// The cloud's branches were downloaded. No save file has changed yet: the
+    /// thread that saves the game must call [`apply_fetched`].
+    Fetched,
     /// Cloud remote and config removed.
     Unlinked,
-    /// At least one branch has diverged (ahead AND behind).
-    Diverged(BranchDivergence),
     /// Token was successfully updated. Contains the new config.
     TokenUpdated(CloudConfig),
     /// Operation failed with an error message.
     Failed(String),
+}
+
+/// What [`apply_fetched`] did with the downloaded branches.
+#[derive(Debug, Clone)]
+pub enum PullOutcome {
+    /// The remote was newer: the save files on disk have been replaced, so the
+    /// game must reload them.
+    Pulled,
+    /// The save files on disk did not change. The game must not reload: the
+    /// files are older than what it holds in memory.
+    UpToDate,
+    /// At least one branch has diverged (ahead AND behind). Nothing changed.
+    Diverged(BranchDivergence),
 }
 
 /// Describes a single branch that has diverged between local and remote.
@@ -729,6 +737,23 @@ pub fn check_divergence(quest_dir: &Path) -> Result<Option<BranchDivergence>, St
     Ok(None)
 }
 
+/// Second half of a pull: bring the branches downloaded by [`fetch_all`] into
+/// the local timelines, unless one has diverged.
+///
+/// This can replace the save files. Call it from the thread that saves the
+/// game, with no background save running, and reload before the next save.
+/// Otherwise that save writes the old progress over the pulled files (#841).
+pub fn apply_fetched(quest_dir: &Path) -> Result<PullOutcome, String> {
+    if let Some(divergence) = check_divergence(quest_dir)? {
+        return Ok(PullOutcome::Diverged(divergence));
+    }
+    Ok(if fast_forward_all(quest_dir)? {
+        PullOutcome::Pulled
+    } else {
+        PullOutcome::UpToDate
+    })
+}
+
 /// Fast-forward all local branches that are behind their remote counterpart.
 ///
 /// Also creates local branches for remote-only branches. If the current
@@ -737,7 +762,7 @@ pub fn check_divergence(quest_dir: &Path) -> Result<Option<BranchDivergence>, St
 /// Returns `Ok(true)` only if the current branch was updated, which means the
 /// save files on disk changed. Updates to other branches leave the files, and
 /// any saves not yet committed, alone.
-pub fn fast_forward_all(quest_dir: &Path) -> Result<bool, String> {
+fn fast_forward_all(quest_dir: &Path) -> Result<bool, String> {
     let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
     let mut updated = false;
 
@@ -871,7 +896,9 @@ pub fn link_github(
 
 /// Link and pull: validate PAT, ensure repo, add remote, fetch, fast-forward, save config.
 ///
-/// Designed for new machines restoring saves from the cloud.
+/// Designed for new machines restoring saves from the cloud. It replaces save
+/// files from a background thread, so the caller must block everything that
+/// saves until it finishes. The restore prompt does that.
 pub fn link_and_pull(
     quest_dir: &Path,
     token: &str,
@@ -970,10 +997,6 @@ pub fn force_push_branch(quest_dir: &Path, branch_name: &str, token: &str) -> Re
     push_branch(&repo, branch_name, token, true)
 }
 
-/// Create a backup branch at the current local head, then reset the local
-/// branch to match the remote.
-///
-/// Returns the backup branch name (e.g. `backup-main-20260223-1430`).
 /// Reset a local branch to match the remote, discarding local commits.
 /// Unlike `fast_forward_all`, this works even when the branch has diverged.
 pub fn reset_to_remote(quest_dir: &Path, branch_name: &str) -> Result<(), String> {
@@ -1012,6 +1035,13 @@ pub fn reset_to_remote(quest_dir: &Path, branch_name: &str) -> Result<(), String
     Ok(())
 }
 
+/// Create a backup branch at the current local head, then reset the local
+/// branch to match the remote.
+///
+/// The backup holds only what is committed, so commit the current progress
+/// first (#840).
+///
+/// Returns the backup branch name (e.g. `backup-main-20260223-1430`).
 pub fn backup_and_reset(quest_dir: &Path, branch_name: &str) -> Result<String, String> {
     let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
 
