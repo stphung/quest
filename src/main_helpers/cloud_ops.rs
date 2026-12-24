@@ -2,7 +2,9 @@
 //! between the game loop (main.rs) and character screens.
 
 use super::cloud_sync::CloudActionResult;
-use crate::history::cloud::{self, CloudOpResult, CloudStatus, ConflictChoice, PullOutcome};
+use crate::history::cloud::{
+    self, CloudConfig, CloudOpResult, CloudStatus, ConflictChoice, PullOutcome,
+};
 use crate::history::HistoryRepo;
 use crate::ui::time_vault_scene::{BrowserMode, TimeVaultState};
 
@@ -85,7 +87,12 @@ pub fn finish_pull(
     let outcome = cloud::apply_fetched(quest_dir);
     let pulled = matches!(outcome, Ok(PullOutcome::Pulled));
     *status = match outcome {
-        Ok(PullOutcome::Pulled | PullOutcome::UpToDate) => CloudStatus::Linked,
+        Ok(PullOutcome::Pulled | PullOutcome::UpToDate) => {
+            if let Some(browser) = browser {
+                browser.conflict_settled();
+            }
+            CloudStatus::Linked
+        }
         Ok(PullOutcome::Diverged(divergence)) => {
             if let Some(browser) = browser {
                 browser.ask_about(divergence);
@@ -95,6 +102,31 @@ pub fn finish_pull(
         Err(msg) => CloudStatus::Error(msg),
     };
     pulled
+}
+
+/// Open the Time Vault at the timeline being played. Asks about a conflict that
+/// is not settled yet.
+pub fn open_vault(
+    repo: &HistoryRepo,
+    quest_dir: &std::path::Path,
+    config: Option<&CloudConfig>,
+    status: &CloudStatus,
+    username: Option<&String>,
+) -> Option<TimeVaultState> {
+    let branches = repo.list_branches().ok()?;
+    let commits = branches
+        .first()
+        .and_then(|branch| repo.list_commits(&branch.name).ok())
+        .unwrap_or_default();
+    let mut browser = TimeVaultState::new(branches, commits);
+    browser.cloud_status = status.clone();
+    browser.cloud_username = username.cloned();
+    browser.cloud_current_repo = config.map(|c| cloud::repo_name_from_url(&c.repo_url));
+    // Whatever the status: a failed upload replaces "out of sync".
+    if config.is_some() {
+        ask_about_conflict(quest_dir, &mut browser);
+    }
+    Some(browser)
 }
 
 /// Ask the player about a conflict that is not settled yet, if there is one.
@@ -190,11 +222,9 @@ pub fn resolve_conflict(
             });
             return false;
         }
-        ConflictChoice::UseCloud => {
-            // Best effort: without a connection, use what was downloaded.
-            let _ = cloud::fetch_all(quest_dir, token);
-            cloud::reset_to_remote(quest_dir, branch_name)
-        }
+        // The version the player was shown. The cloud may have another one by
+        // now, but the next pull brings that, or asks.
+        ConflictChoice::UseCloud => cloud::reset_to_remote(quest_dir, branch_name),
         ConflictChoice::KeepBoth => cloud::backup_and_reset(quest_dir, branch_name),
     };
     match replaced {
@@ -303,8 +333,7 @@ mod tests {
     use crate::enhancement::EnhancementProgress;
     use crate::fixtures;
     use crate::haven::Haven;
-    use crate::history::cloud::CloudConfig;
-    use crate::history::SaveEvent;
+    use crate::history::{HistoryError, SaveEvent};
     use crate::input::{GameOverlay, InputResult};
     use crate::loom::LoomState;
     use crate::main_helpers::cloud_sync::{
@@ -769,8 +798,10 @@ mod tests {
 
         game.set_progress(7);
         game.state.character_level = 42;
+        game.open_vault();
         game.resolve(ConflictChoice::KeepBoth, "main", &mut cloud);
         assert!(matches!(cloud.status, CloudStatus::Linked));
+        assert_eq!(game.browser().branches.len(), 2, "the backup is listed");
         game.assert_progress_survives_save(9);
         assert_ne!(game.state.character_level, 42);
 
@@ -949,7 +980,12 @@ mod tests {
         cloud.tx.send(done).unwrap();
 
         game.set_progress(6);
-        let action = game.poll_frame(&mut cloud, &mut None).unwrap();
+        let mut autosave = Some(std::thread::spawn(|| {}));
+        let action = game.poll_frame(&mut cloud, &mut autosave).unwrap();
+        assert!(
+            autosave.is_none(),
+            "an autosave would land on the new files"
+        );
         assert!(action.pushed);
         assert!(game.apply(action));
         assert!(matches!(cloud.status, CloudStatus::OutOfSync));
@@ -981,13 +1017,122 @@ mod tests {
         assert!(matches!(cloud.status, CloudStatus::Linked));
     }
 
+    /// The newer version may be a worse one, and the local one is discarded.
     #[test]
-    fn use_cloud_takes_the_newest_cloud_version() {
+    fn use_cloud_takes_the_version_the_player_has_seen() {
         let (mut game, _remote, mut cloud) = side_conflict();
-        game.play_elsewhere_unseen(10);
+        game.play_elsewhere_unseen(2);
         game.set_progress(4);
         assert!(game.resolve(ConflictChoice::UseCloud, "side", &mut cloud));
-        game.assert_progress_survives_save(10);
+        assert!(matches!(cloud.status, CloudStatus::Linked));
+        game.assert_progress_survives_save(9);
+
+        game.open_vault();
+        game.start_pull(&mut cloud);
+        assert!(game.poll(&mut cloud, &mut None));
+        assert_eq!(game.asked_about(), Some("side"));
+        game.assert_progress(9);
+    }
+
+    /// Without the download, there is no telling what would be overwritten.
+    #[test]
+    fn keep_local_uploads_nothing_if_it_cannot_look_at_the_cloud_first() {
+        let (mut game, remote, mut cloud) = side_conflict();
+        let repo = git2::Repository::open(game.dir.path()).unwrap();
+        // Downloads fail: this can't be stored next to `cloud/side`.
+        let impossible = "+refs/heads/side:refs/remotes/cloud/side/x";
+        repo.remote_add_fetch(cloud::REMOTE_NAME, impossible)
+            .unwrap();
+
+        game.resolve(ConflictChoice::KeepLocal, "side", &mut cloud);
+        assert!(matches!(cloud.status, CloudStatus::Error(_)));
+        assert_eq!(level_in(remote.path(), "side"), 9);
+    }
+
+    #[test]
+    fn keep_local_replaces_nothing_if_the_progress_since_cannot_be_snapshotted() {
+        let (mut game, _remote, mut cloud) = side_conflict();
+        game.switch("main");
+        game.play_elsewhere(8);
+        game.repo.switch_timeline("side").unwrap();
+        cloud::force_push_branch(game.dir.path(), "side", "token").unwrap();
+        game.repo.switch_timeline("main").unwrap();
+        cloud.op_in_flight = true;
+        let done = CloudOpResult::LocalKept { pushed: true };
+        cloud.tx.send(done).unwrap();
+
+        let action = poll_cloud_result(
+            &mut cloud,
+            &mut game.overlay,
+            game.dir.path(),
+            &game.manager,
+            "My Hero",
+            &game.enhancement,
+            &mut None,
+            Some(&game.repo),
+            || Err(HistoryError::BranchNotFound("test".to_string())),
+        );
+        assert!(!action.unwrap().account_state_reloaded);
+        assert!(matches!(&cloud.status, CloudStatus::Error(e) if e.contains("back up")));
+        assert_eq!(game.level_on("main"), 2);
+    }
+
+    /// Reopening the vault during the upload asks again. Once the upload is
+    /// done, that question is out of date: [C] would discard new progress.
+    #[test]
+    fn a_question_is_taken_back_when_its_conflict_is_settled() {
+        let (mut game, _remote, mut cloud) = side_conflict();
+        cloud::force_push_branch(game.dir.path(), "main", "token").unwrap();
+        for waiting in [false, true] {
+            game.open_vault();
+            let divergence = cloud::check_divergence(game.dir.path()).unwrap();
+            let divergence = divergence.expect("a conflict");
+            if waiting {
+                game.browser().mode = BrowserMode::ConfirmPush;
+            }
+            game.browser().ask_about(divergence);
+
+            let repo = git2::Repository::open(game.dir.path()).unwrap();
+            let theirs = repo.refname_to_id("refs/remotes/cloud/side").unwrap();
+            cloud::force_push_branch(game.dir.path(), "side", "token").unwrap();
+            cloud.op_in_flight = true;
+            let done = CloudOpResult::LocalKept { pushed: true };
+            cloud.tx.send(done).unwrap();
+            assert!(game.poll(&mut cloud, &mut None));
+            assert!(matches!(cloud.status, CloudStatus::Linked));
+            assert_eq!(game.asked_about(), None);
+            assert!(!game.browser().conflict_waiting);
+            let expected = if waiting {
+                BrowserMode::ConfirmPush
+            } else {
+                BrowserMode::Browse
+            };
+            assert_eq!(game.browser().mode, expected);
+
+            // The conflict again, for the next round.
+            repo.reference("refs/remotes/cloud/side", theirs, true, "test")
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn an_open_question_shows_what_a_later_pull_brings() {
+        let (mut game, _remote, mut cloud) = side_conflict();
+        game.open_vault();
+        game.start_pull(&mut cloud);
+        assert!(game.poll(&mut cloud, &mut None));
+        assert_eq!(game.asked_about(), Some("side"));
+
+        game.state.character_level = 77;
+        game.play_elsewhere_unseen(10);
+        game.state.character_level = 1;
+        game.set_progress(4);
+        game.snapshot();
+        game.start_pull(&mut cloud);
+        assert!(game.poll(&mut cloud, &mut None));
+        assert_eq!(game.asked_about(), Some("side"));
+        let divergence = game.browser().cloud_divergence.as_ref().unwrap();
+        assert_eq!(divergence.remote_level, 77);
     }
 
     /// A result arrives at any time. It must not take over a dialog the player

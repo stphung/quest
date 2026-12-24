@@ -28,8 +28,9 @@ const PARTICLE_COUNT: usize = 5;
 /// Particle drift speed (lower = slower).
 const PARTICLE_SPEED: f64 = 0.8;
 
-/// How long the conflict dialog ignores keys after it opens.
-const CONFLICT_KEY_DELAY_MS: u128 = 500;
+/// How long the conflict dialog ignores keys after it opens. A held key starts
+/// to repeat after 660 ms on some systems, and must not count as a new press.
+const CONFLICT_KEY_DELAY_MS: u128 = 750;
 
 /// Which panel has keyboard focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -164,6 +165,15 @@ impl TimeVaultState {
         self.cloud_divergence = Some(divergence);
         self.mode = BrowserMode::DivergenceResolution;
         self.conflict_keys_since = current_millis();
+    }
+
+    /// No conflict is left, so take back the question if it is still open.
+    pub fn conflict_settled(&mut self) {
+        self.conflict_waiting = false;
+        self.cloud_divergence = None;
+        if self.mode == BrowserMode::DivergenceResolution {
+            self.mode = BrowserMode::Browse;
+        }
     }
 
     /// Whether the conflict dialog should ignore a key pressed now.

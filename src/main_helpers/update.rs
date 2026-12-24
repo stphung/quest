@@ -31,8 +31,8 @@ use std::time::Duration;
 
 use super::achievements::log_synced_achievements;
 use super::cloud_ops::{
-    ask_about_conflict, ask_about_waiting_conflict, finish_pull, refresh_after_sync,
-    reload_account_state, resolve_conflict, spawn_cloud_pull,
+    ask_about_waiting_conflict, finish_pull, open_vault, refresh_after_sync, reload_account_state,
+    resolve_conflict, spawn_cloud_pull,
 };
 use super::offline::apply_offline_xp;
 use super::persistence::snapshot_files;
@@ -775,34 +775,23 @@ pub fn show_startup_splash_screen(
             }
         }
 
-        // Poll cloud sync results
-        if let Some(ref mut browser) = time_vault_browser {
-            ask_about_waiting_conflict(quest_dir, browser);
-        }
-        if *cloud_op_in_flight {
-            if let Ok(result) = cloud_rx.try_recv() {
-                *cloud_op_in_flight = false;
-                let was_cloud_restore = select_screen.cloud_restore_in_flight;
-                select_screen.cloud_restore_in_flight = false;
-                apply_cloud_result(
-                    result,
-                    was_cloud_restore,
-                    select_screen,
-                    time_vault_browser.as_mut(),
-                    history_repo,
-                    character_manager,
-                    haven,
-                    enhancement,
-                    global_achievements,
-                    deep_state,
-                    loom_state,
-                    quest_dir,
-                    cloud_config,
-                    cloud_status,
-                    cloud_username,
-                );
-            }
-        }
+        poll_cloud(
+            cloud_rx,
+            cloud_op_in_flight,
+            select_screen,
+            time_vault_browser.as_mut(),
+            history_repo,
+            character_manager,
+            haven,
+            enhancement,
+            global_achievements,
+            deep_state,
+            loom_state,
+            quest_dir,
+            cloud_config,
+            cloud_status,
+            cloud_username,
+        );
 
         crate::utils::perf_log::mark("splash_update");
         // Refresh character list
@@ -1192,22 +1181,15 @@ pub fn show_startup_splash_screen(
                         }
                     }
                     StartupKeyAction::OpenTimeVault => {
-                        if let Some(repo) = history_repo {
-                            if let Ok(branches) = repo.list_branches() {
-                                let commits = branches
-                                    .first()
-                                    .and_then(|b| repo.list_commits(&b.name).ok())
-                                    .unwrap_or_default();
-                                let mut vault_state = TimeVaultState::new(branches, commits);
-                                vault_state.cloud_status = cloud_status.clone();
-                                vault_state.cloud_username = cloud_username.clone();
-                                // Whatever the status: a failed upload replaces "out of sync".
-                                if cloud_config.is_some() {
-                                    ask_about_conflict(quest_dir, &mut vault_state);
-                                }
-                                time_vault_browser = Some(vault_state);
-                            }
-                        }
+                        time_vault_browser = history_repo.and_then(|repo| {
+                            open_vault(
+                                repo,
+                                quest_dir,
+                                cloud_config.as_ref(),
+                                cloud_status,
+                                cloud_username.as_ref(),
+                            )
+                        });
                     }
                     StartupKeyAction::Ignore => {}
                 }
@@ -1218,13 +1200,12 @@ pub fn show_startup_splash_screen(
     Ok(action)
 }
 
-/// Apply a finished cloud operation on the start screen.
-///
-/// `was_cloud_restore` is set for the restore offered on first launch.
+/// Apply a cloud operation once it has finished. Call this every frame of the
+/// start screen. The game has `cloud_sync::poll_cloud_result()`.
 #[allow(clippy::too_many_arguments)]
-fn apply_cloud_result(
-    result: CloudOpResult,
-    was_cloud_restore: bool,
+fn poll_cloud(
+    cloud_rx: &std::sync::mpsc::Receiver<CloudOpResult>,
+    cloud_op_in_flight: &mut bool,
     select_screen: &mut CharacterSelectScreen,
     mut browser: Option<&mut TimeVaultState>,
     history_repo: Option<&HistoryRepo>,
@@ -1239,6 +1220,19 @@ fn apply_cloud_result(
     cloud_status: &mut CloudStatus,
     cloud_username: &mut Option<String>,
 ) {
+    if let Some(browser) = browser.as_deref_mut() {
+        ask_about_waiting_conflict(quest_dir, browser);
+    }
+    if !*cloud_op_in_flight {
+        return;
+    }
+    let Ok(result) = cloud_rx.try_recv() else {
+        return;
+    };
+    *cloud_op_in_flight = false;
+    // The restore offered on first launch.
+    let was_cloud_restore = select_screen.cloud_restore_in_flight;
+    select_screen.cloud_restore_in_flight = false;
     match result {
         CloudOpResult::TokenValidated {
             username,
@@ -1763,6 +1757,7 @@ fn refresh_vault_browser(
 mod tests {
     use super::*;
     use crate::history::cloud::{self, ConflictChoice};
+    use crate::ui::time_vault_scene::BrowserMode;
     use ratatui::crossterm::event::KeyModifiers;
 
     #[test]
@@ -1894,6 +1889,16 @@ mod tests {
             let mut hero = crate::fixtures::fresh("Hero", 0);
             hero.character_level = level;
             self.manager.save_character(&hero).unwrap();
+            let mut soulforge = enhancement::EnhancementProgress::new();
+            soulforge.discovered = true;
+            soulforge.levels = [level as u8; 7];
+            enhancement::save_enhancement(&soulforge).unwrap();
+        }
+
+        /// The next save writes this. It must match the files on disk.
+        fn assert_playing(&self, level: u32) {
+            assert_eq!(self.level(), level);
+            assert_eq!(self.enhancement.levels, [level as u8; 7]);
         }
 
         fn level(&self) -> u32 {
@@ -1930,14 +1935,20 @@ mod tests {
             );
         }
 
-        /// What the start screen does once a cloud operation has finished.
+        /// Wait for the running cloud operation and apply it.
         fn finish(&mut self) {
             assert!(self.in_flight);
             let result = self.rx.recv().unwrap();
-            self.in_flight = false;
-            apply_cloud_result(
-                result,
-                false,
+            self.tx.send(result).unwrap();
+            self.frame();
+            assert!(!self.in_flight);
+        }
+
+        /// One frame of the start screen.
+        fn frame(&mut self) {
+            poll_cloud(
+                &self.rx,
+                &mut self.in_flight,
                 &mut CharacterSelectScreen::new(),
                 Some(&mut self.browser),
                 Some(&self.repo),
@@ -1954,6 +1965,12 @@ mod tests {
             );
         }
 
+        /// Make every snapshot fail. Restores fail too, but only after they
+        /// have moved the timeline.
+        fn block_snapshots(&self) {
+            std::fs::write(self.git.path().join("index.lock"), "").unwrap();
+        }
+
         fn asked_about(&self) -> Option<&cloud::BranchDivergence> {
             self.browser.cloud_divergence.as_ref()
         }
@@ -1968,7 +1985,7 @@ mod tests {
             let main = screen.tip("main");
             screen.resolve(ConflictChoice::KeepBoth, branch);
             assert!(matches!(screen.status, CloudStatus::Linked), "{branch}");
-            assert_eq!(screen.level(), 9, "{branch}");
+            screen.assert_playing(9);
             if branch != "main" {
                 assert_eq!(screen.tip("main"), main);
             }
@@ -2004,9 +2021,67 @@ mod tests {
 
         screen.resolve(ConflictChoice::UseCloud, "main");
         assert!(matches!(screen.status, CloudStatus::Linked));
-        assert_eq!(screen.level(), 8);
+        screen.assert_playing(8);
         let remote = git2::Repository::open(screen.remote.path()).unwrap();
         let uploaded = remote.refname_to_id("refs/heads/side").unwrap();
         assert_eq!(uploaded, screen.tip("side"));
+    }
+
+    #[test]
+    fn a_pull_on_the_start_screen_reloads_the_account() {
+        let mut screen = StartScreen::with_conflict_on("main");
+        screen.resolve(ConflictChoice::UseCloud, "main");
+        screen.play_elsewhere(12);
+        screen.assert_playing(9);
+        let (dir, tx) = (screen.dir.path(), &screen.tx);
+        spawn_cloud_pull(&mut screen.in_flight, tx, dir, "token");
+        screen.finish();
+        assert!(matches!(screen.status, CloudStatus::Linked));
+        screen.assert_playing(12);
+    }
+
+    #[test]
+    fn nothing_is_replaced_on_the_start_screen_without_a_snapshot() {
+        let backup_failed =
+            |status: &CloudStatus| matches!(status, CloudStatus::Error(e) if e.contains("back up"));
+        for choice in [ConflictChoice::UseCloud, ConflictChoice::KeepBoth] {
+            let mut screen = StartScreen::with_conflict_on("main");
+            let main = screen.tip("main");
+            screen.block_snapshots();
+            screen.resolve(choice, "main");
+            assert!(backup_failed(&screen.status), "{:?}", screen.status);
+            assert_eq!(screen.tip("main"), main);
+            assert_eq!(screen.level(), 7);
+        }
+
+        // The same when "Keep local" is done and the rest of the pull follows.
+        let mut screen = StartScreen::with_conflict_on("main");
+        screen.resolve(ConflictChoice::UseCloud, "main");
+        screen.play_elsewhere(12);
+        let main = screen.tip("main");
+        screen.save(10);
+        screen.block_snapshots();
+        screen.in_flight = true;
+        let done = CloudOpResult::LocalKept { pushed: true };
+        screen.tx.send(done).unwrap();
+        screen.finish();
+        assert!(backup_failed(&screen.status), "{:?}", screen.status);
+        assert_eq!(screen.tip("main"), main);
+        assert_eq!(screen.level(), 10);
+    }
+
+    #[test]
+    fn a_conflict_on_the_start_screen_waits_until_another_dialog_is_closed() {
+        let mut screen = StartScreen::with_conflict_on("side");
+        screen.browser.mode = BrowserMode::ConfirmPush;
+        let (dir, tx) = (screen.dir.path(), &screen.tx);
+        spawn_cloud_pull(&mut screen.in_flight, tx, dir, "token");
+        screen.finish();
+        screen.frame();
+        assert!(screen.asked_about().is_none());
+
+        screen.browser.mode = BrowserMode::Browse;
+        screen.frame();
+        assert_eq!(screen.asked_about().unwrap().branch_name, "side");
     }
 }

@@ -54,12 +54,12 @@ Uses `ureq` for GitHub API calls and `git2` for remote operations. Cloud operati
 - `fetch_all()` -- downloads the remote's branches; safe on a background thread because no save file changes
 - `apply_fetched()` -- fast-forwards local branches to what was downloaded, unless one has diverged. This can replace the save files, so call it only from the thread that saves, after `finish_background_save()`, and reload before the next save
 - `check_divergence()` -- detects branches that are both ahead AND behind remote
-- `reset_to_remote()` -- discards a branch's local commits and takes the cloud's version. Returns whether the save files were replaced, which is only the case for the current branch
+- `reset_to_remote()` -- discards a branch's local commits and takes the cloud's version as downloaded last. Don't download first: the player has only seen that version. Returns whether the save files were replaced, which is only the case for the current branch
 - `backup_and_reset()` -- keeps the local branch's last commit as a backup branch, then does the same. Commit the current progress first
 - `keep_local()` -- downloads, then overwrites the cloud's branch with the local one. Uploads nothing if the cloud changed since the last download: the player has not seen that version
 - These three settle a conflict on one branch: always pass `BranchDivergence.branch_name`, never `"main"` (#856). Go through `main_helpers::cloud_ops::resolve_conflict()`, which also finishes the interrupted pull and asks about the next conflict
 - `force_push_branch()` -- overwrites the cloud's branch without looking. To settle a conflict, use `keep_local()`
-- `update_token()` -- replaces expired PAT while preserving repo link
+- `update_token()` -- replaces expired PAT while preserving repo link and the downloaded branches (deleting a git remote deletes those too)
 - `is_auth_error()` -- detects HTTP 401/403 (excludes rate-limiting)
 - `sanitize_cloud_error()` -- converts raw API errors to user-friendly messages
 

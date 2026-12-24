@@ -962,8 +962,8 @@ pub fn link_and_pull(
 
 /// Update the PAT for an existing cloud link.
 ///
-/// Validates the new token, updates the saved config, and re-creates the
-/// git remote with the new auth URL. The existing repo link is preserved.
+/// Validates the new token, then updates the saved config and the git remote.
+/// The existing repo link is preserved.
 pub fn update_token(
     quest_dir: &Path,
     new_token: &str,
@@ -972,17 +972,9 @@ pub fn update_token(
     // 1. Validate the new token.
     let username = github_get_username(new_token)?;
 
-    // 2. Re-create the git remote with updated credentials.
+    // 2. Put the new credentials in the git remote.
     let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
-    let auth_url = authenticated_url(&config.repo_url, new_token);
-
-    if repo.find_remote(REMOTE_NAME).is_ok() {
-        repo.remote_delete(REMOTE_NAME)
-            .map_err(|e| format!("Failed to remove old remote: {e}"))?;
-    }
-    repo.remote(REMOTE_NAME, &auth_url)
-        .map_err(|e| format!("Failed to add remote: {e}"))?;
-
+    set_remote_url(&repo, &authenticated_url(&config.repo_url, new_token))?;
     configure_fetch_refspec(&repo)?;
 
     // 3. Save updated config.
@@ -994,6 +986,19 @@ pub fn update_token(
     save_config(quest_dir, &new_config)?;
 
     Ok(new_config)
+}
+
+/// Point the cloud remote at `url`, which must be the same repository.
+///
+/// Don't delete the remote and add it again: that also deletes the branches
+/// downloaded from it, and with them any conflict that is still open.
+fn set_remote_url(repo: &Repository, url: &str) -> Result<(), String> {
+    if repo.find_remote(REMOTE_NAME).is_ok() {
+        repo.remote_set_url(REMOTE_NAME, url)
+    } else {
+        repo.remote(REMOTE_NAME, url).map(|_| ())
+    }
+    .map_err(|e| format!("Failed to update remote: {e}"))
 }
 
 /// Remove the cloud remote and delete the saved config.
@@ -1248,6 +1253,26 @@ mod tests {
         remote_at("main", new);
         assert_eq!(fast_forward_all(dir.path()), Ok(true));
         assert_eq!(std::fs::read_to_string(&save).unwrap(), "new");
+    }
+
+    #[test]
+    fn a_new_token_keeps_an_open_conflict() {
+        let dir = tempfile::tempdir().unwrap();
+        crate::history::HistoryRepo::init(dir.path()).unwrap();
+        let repo = Repository::open(dir.path()).unwrap();
+        let theirs = format!("refs/remotes/{REMOTE_NAME}/main");
+        for token in ["old", "new"] {
+            let url = authenticated_url("https://github.com/u/r.git", token);
+            set_remote_url(&repo, &url).unwrap();
+            configure_fetch_refspec(&repo).unwrap();
+            if token == "old" {
+                let main = repo.refname_to_id("refs/heads/main").unwrap();
+                repo.reference(&theirs, main, true, "test").unwrap();
+            }
+        }
+        let url = repo.find_remote(REMOTE_NAME).unwrap();
+        assert!(url.url().unwrap().contains("new@"));
+        assert!(repo.refname_to_id(&theirs).is_ok());
     }
 
     /// A restore first pushes the current progress, so the cloud already has

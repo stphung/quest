@@ -1369,14 +1369,14 @@ mod tests {
                 let _clock = crate::ui::clock::freeze_at_millis(10_000);
                 state.ask_about(divergence());
             }
-            // Holding the key down never answers.
-            for at in [10_000, 10_400, 10_800, 11_200] {
+            // Holding the key down doesn't answer. It repeats after a pause.
+            for at in [10_000, 10_660, 10_690, 11_300] {
                 let result = press(&mut state, at);
                 assert!(matches!(result, TimeVaultAction::Continue));
                 assert_eq!(state.mode, BrowserMode::DivergenceResolution);
                 assert!(state.cloud_divergence.is_some());
             }
-            press(&mut state, 11_700);
+            press(&mut state, 12_100);
             assert_eq!(state.mode, BrowserMode::Browse);
         }
     }
