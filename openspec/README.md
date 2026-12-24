@@ -20,8 +20,8 @@ folded back into those specs.
 The specs in `specs/` were **reverse-engineered from the existing
 implementation** — they document the game as it is actually coded today, not a
 wishlist. Twenty capability specs (217 requirements, 532 scenarios) were each
-produced by reading the relevant `src/<module>/` code, its module `CLAUDE.md`,
-the root `CLAUDE.md` "Key Constants", and the design notes under `docs/`, then
+produced by reading the relevant `src/<module>/` code, its module `AGENTS.md`,
+the root `AGENTS.md` "Key Constants", and the design notes under `docs/`, then
 grounding every number against the source. All twenty pass
 `openspec validate --specs --strict` with zero errors.
 
@@ -71,7 +71,7 @@ Use the OpenSpec skills (installed under `.claude/`):
 1. **`/opsx:propose "<idea>"`** — scaffolds a change with proposal, design, and
    tasks, plus delta specs against the affected capability.
 2. **`/opsx:apply`** — implement the change's tasks. Verify with the targeted
-   commands in the root `CLAUDE.md` "How to Verify Your Change" table, then
+   commands in the root `AGENTS.md` "How to Verify Your Change" table, then
    `make check`.
 3. **`/opsx:sync`** or **`/opsx:archive`** — fold the change's delta specs back
    into `specs/` so the baseline stays true.
@@ -87,7 +87,7 @@ candidates (fix the doc, or fix the code if the code is the regression):
 
 - **`game-loop` — update-check interval.** The inline comment in the main loop
   says "~30 minutes"; the actual jittered interval is **10–20 min** (uniform
-  600–1200s), matching the root `CLAUDE.md` "15min ±5min".
+  600–1200s), matching the root `AGENTS.md` "15min ±5min".
 - **`combat` — boss-death retreat.** Docs say "resets to subzone 1"; the code
   retreats to the **highest zone with a defeated boss** (fallback Zone 1) at
   subzone 1. Overworld *mob* death retries the same enemy and only retreats
@@ -103,7 +103,7 @@ candidates (fix the doc, or fix the code if the code is the regression):
   **-15/-30/-45%**, not the "-10/-20/-30%" in the enum comments.
 - **`power-cores` — 48 PR/day is emergent**, not an enforced clamp; it is simply
   the sum of the six rates when all cores are unlocked.
-- **`fishing` — Storm Lure is not a guarantee.** `src/fishing/CLAUDE.md` calls it
+- **`fishing` — Storm Lure is not a guarantee.** `src/fishing/AGENTS.md` calls it
   a guaranteed-encounter item; the code only **adds a modest odds bonus**.
 - **`dungeon` — dead-code multipliers & stale comments.** An unused helper
   returns Elite 1.5 / Boss 2.0, but live enemies use **2.2 / 3.5** table values.

@@ -20,4 +20,4 @@ Dossiers complement, not replace:
 - `openspec/changes/archive/` — point-in-time design intent per shipped change
   (what a system was *meant* to be, with its proposal/design/tasks)
 - `docs/decisions.md` — the log of resolved design decisions
-- `src/<module>/CLAUDE.md` — implementation-eye documentation for developers
+- `src/<module>/AGENTS.md` — implementation-eye documentation for developers
