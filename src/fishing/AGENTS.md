@@ -49,10 +49,10 @@ pub struct FishingState {
     pub fish_toward_next_rank: u32,  // Excess carries over on rank-up
     pub legendary_catches: u32,
     pub leviathan_encounters: u8,    // 0-10 progressive hunt
-    pub storm_lure_active: bool,     // Stormglass consumable for guaranteed Leviathan encounters
+    pub storm_lure_active: bool,     // Stormglass consumable that raises Leviathan encounter odds
     pub lure_miss_ramp: f64,         // +0.5% per legendary miss, caps at 10%; resets on encounter/catch
     pub lure_tracking_bonus: f64,    // +1.5% per completed encounter, permanent; active when lure is on
-    pub leviathan_caught: bool,      // Whether the Storm Leviathan has been caught; disables Storm Lure purchases
+    pub leviathan_caught: bool,      // Whether the Storm Leviathan has been caught
 }
 ```
 
@@ -128,7 +128,7 @@ Progressive 10-encounter hunt, only available at rank 40 on legendary fish catch
 3. After 10 encounters: 25% catch chance per legendary fish
 4. Catching awards 10,000-15,000 XP and enables Stormbreaker forging at Storm Forge
 
-**Storm Lure**: A Stormglass consumable (50,000 SG) that guarantees Leviathan encounters on every legendary fish catch at rank 40. When `storm_lure_active` is true, the normal encounter probability checks are bypassed — every legendary catch triggers an encounter (or catch attempt after 10 encounters). The lure is consumed after a successful Leviathan encounter. Available via the Stormglass Exchange overlay.
+**Storm Lure**: A Stormglass consumable (50,000 SG) that raises the odds of a Leviathan encounter; it does not guarantee one. While `storm_lure_active` is true, `lure_tracking_bonus + lure_miss_ramp` is added to the encounter chance. The lure is consumed when an encounter fires. The Stormglass Exchange stops selling it after 10 encounters, because its job is to bring the Leviathan to the hero (#834). A lure bought before that limit existed can still be active in the catch phase, where it adds the same bonus to the catch chance.
 
 **Full path**: Max fishing rank (40) -> catch legendary fish -> 10 Leviathan encounters -> catch Leviathan -> build Storm Forge in Haven -> forge Stormbreaker -> fight Zone 10 final boss.
 

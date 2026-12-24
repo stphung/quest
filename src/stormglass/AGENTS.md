@@ -27,7 +27,7 @@ Overlay with four spending options:
 1. **Invoke Challenge** (3,000 SG): Presents 3 random challenge types to choose from, bypassing normal discovery
 2. **Chrono Surge** (500-16,000 SG): Fast-forwards game ticks with animated summary (15 min to 8 hours of gameplay)
 3. **Storm Sigils**: Unlock slots, etch sigils, and reroll for persistent bonuses
-4. **Storm Lure** (50,000 SG): Consumable that guarantees Storm Leviathan encounters on legendary fish catches at rank 40. Requires fishing rank 40, no active lure, and the Leviathan not yet caught
+4. **Storm Lure** (50,000 SG): Consumable that raises the odds of a Storm Leviathan encounter on legendary fish catches at rank 40. Requires fishing rank 40, no active lure, and fewer than 10 encounters. The menu says why when it is unavailable
 
 ### Storm Sigils
 Up to 5 sigil slots that provide permanent percentage-based bonuses. Character-level, persists through prestige.
@@ -103,4 +103,4 @@ A single etched sigil: `effect: SigilEffectType`, `value: f64`, `grade: SigilGra
 - **ui/stormglass_scene.rs**: Exchange overlay rendering (menu, trial selection, surge animation, sigils list, pick-1-of-3)
 - **input/stormglass_input.rs**: Exchange overlay input handling
 - **fishing/types.rs**: `FishingState.storm_lure_active` flag, consumed on Leviathan encounter
-- **spending.rs**: `can_purchase_storm_lure()` checks balance, active status, Leviathan not yet caught, and fishing rank. Currently `#[allow(dead_code)]`: the real gating logic is duplicated inline in `src/input/stormglass_input.rs`
+- **spending.rs**: `storm_lure_block()` returns why a Storm Lure cannot be bought (`StormLureBlock`), or `None`. The only gate: the menu, the confirmation screen and the rendering all use it

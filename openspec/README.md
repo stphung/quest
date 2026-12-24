@@ -103,8 +103,6 @@ candidates (fix the doc, or fix the code if the code is the regression):
   **-15/-30/-45%**, not the "-10/-20/-30%" in the enum comments.
 - **`power-cores` — 48 PR/day is emergent**, not an enforced clamp; it is simply
   the sum of the six rates when all cores are unlocked.
-- **`fishing` — Storm Lure is not a guarantee.** `src/fishing/AGENTS.md` calls it
-  a guaranteed-encounter item; the code only **adds a modest odds bonus**.
 - **`dungeon` — dead-code multipliers & stale comments.** An unused helper
   returns Elite 1.5 / Boss 2.0, but live enemies use **2.2 / 3.5** table values.
   "Not yet integrated" header comments are stale — discovery is fully wired.

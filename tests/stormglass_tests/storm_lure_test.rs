@@ -2,10 +2,21 @@ use quest::core::game_state::GameState;
 use quest::fishing::generation::{generate_fish_with_rank, LeviathanResult};
 use quest::fishing::logic::{tick_fishing_with_haven_result, HavenFishingBonuses};
 use quest::fishing::types::{FishRarity, FishingPhase, FishingSession, FishingState};
-use quest::stormglass::spending::can_purchase_storm_lure;
+use quest::stormglass::spending::storm_lure_block;
 use quest::stormglass::types::{EXCHANGE_MENU_ITEMS, STORM_LURE_COST};
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
+
+/// Whether the Exchange would sell a lure, before the 10th encounter.
+fn can_purchase_storm_lure(stormglass: u64, active: bool, caught: bool, rank: u32) -> bool {
+    let fishing = FishingState {
+        rank,
+        storm_lure_active: active,
+        leviathan_caught: caught,
+        ..Default::default()
+    };
+    storm_lure_block(stormglass, &fishing).is_none()
+}
 
 fn seeded_rng() -> ChaCha8Rng {
     ChaCha8Rng::seed_from_u64(42)

@@ -3,7 +3,7 @@ use quest::core::game_state::GameState;
 use quest::fishing::generation::{generate_fish_with_rank, LeviathanResult};
 use quest::fishing::logic::{tick_fishing_with_haven_result, HavenFishingBonuses};
 use quest::fishing::types::{FishRarity, FishingPhase, FishingSession, FishingState};
-use quest::stormglass::spending::can_purchase_storm_lure;
+use quest::stormglass::spending::{storm_lure_block, StormLureBlock};
 use quest::stormglass::types::{EXCHANGE_MENU_ITEMS, STORM_LURE_COST};
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
@@ -227,25 +227,85 @@ fn test_lure_inactive_by_default() {
 
 #[test]
 fn test_cannot_have_two_lures() {
-    // If lure is already active, cannot purchase another
-    assert!(!can_purchase_storm_lure(1_000_000, true, false, 40));
+    let mut state = rank40_state();
+    state.fishing.storm_lure_active = true;
+    assert_eq!(
+        storm_lure_block(1_000_000, &state.fishing),
+        Some(StormLureBlock::AlreadyActive)
+    );
 }
 
 #[test]
 fn test_cannot_purchase_lure_below_rank_40() {
-    assert!(!can_purchase_storm_lure(1_000_000, false, false, 39));
-    assert!(!can_purchase_storm_lure(1_000_000, false, false, 1));
+    let mut state = rank40_state();
+    for rank in [1, 39] {
+        state.fishing.rank = rank;
+        assert_eq!(
+            storm_lure_block(1_000_000, &state.fishing),
+            Some(StormLureBlock::RankTooLow)
+        );
+    }
 }
 
 #[test]
 fn test_cannot_purchase_lure_without_enough_stormglass() {
-    assert!(!can_purchase_storm_lure(49_999, false, false, 40));
-    assert!(!can_purchase_storm_lure(0, false, false, 40));
+    let state = rank40_state();
+    for stormglass in [0, STORM_LURE_COST - 1] {
+        assert_eq!(
+            storm_lure_block(stormglass, &state.fishing),
+            Some(StormLureBlock::NotEnoughStormglass)
+        );
+    }
 }
 
 #[test]
 fn test_can_purchase_lure_at_exact_cost() {
-    assert!(can_purchase_storm_lure(STORM_LURE_COST, false, false, 40));
+    let state = rank40_state();
+    assert_eq!(storm_lure_block(STORM_LURE_COST, &state.fishing), None);
+}
+
+#[test]
+fn test_lure_is_sold_until_the_tenth_encounter() {
+    let mut state = rank40_state();
+    for encounters in 0..=9 {
+        state.fishing.leviathan_encounters = encounters;
+        assert_eq!(storm_lure_block(1_000_000, &state.fishing), None);
+    }
+    state.fishing.leviathan_encounters = 10;
+    assert_eq!(
+        storm_lure_block(1_000_000, &state.fishing),
+        Some(StormLureBlock::EncountersComplete)
+    );
+}
+
+#[test]
+fn test_cannot_purchase_lure_after_catching_the_leviathan() {
+    let mut state = rank40_state();
+    state.fishing.leviathan_encounters = 10;
+    state.fishing.leviathan_caught = true;
+    assert_eq!(
+        storm_lure_block(1_000_000, &state.fishing),
+        Some(StormLureBlock::LeviathanCaught)
+    );
+}
+
+/// Saves from before the limit can hold a lure bought after 10 encounters.
+/// It still works: its bonus applies, and the next catch attempt uses it up.
+#[test]
+fn test_lure_already_active_after_ten_encounters_still_works() {
+    let mut state = rank40_state();
+    state.fishing.leviathan_encounters = 10;
+    state.fishing.storm_lure_active = true;
+    state.fishing.lure_tracking_bonus = 1.0; // makes the catch certain
+    let mut rng = rng_from(7);
+    let caught = (0..20_000).any(|_| {
+        state.active_fishing = Some(reeling_1tick());
+        let result = tick_fishing_with_haven_result(&mut state, &mut rng, &haven_default(), 0.0);
+        assert!(!result.leviathan_catch_miss);
+        result.caught_storm_leviathan
+    });
+    assert!(caught);
+    assert!(!state.fishing.storm_lure_active);
 }
 
 #[test]
