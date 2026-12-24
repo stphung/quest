@@ -77,7 +77,7 @@ The Time Vault overlay SHALL present the player's timelines and, for a selected 
 
 ### Requirement: Restore a Past Snapshot
 
-The system SHALL let the player select an earlier snapshot on the active timeline and, after an explicit confirmation, restore the save to that snapshot's state. Before restoring, the system SHALL save and snapshot the current state so no progress is silently lost. Restoring SHALL move the active timeline back to the chosen snapshot, discarding snapshots taken after it from that timeline, then reload the game from the restored save and suppress offline-progress accrual for the reload.
+The system SHALL let the player select an earlier snapshot on the active timeline and, after an explicit confirmation, restore the save to that snapshot's state. Before restoring, the system SHALL save and snapshot the current state so no progress is silently lost. Restoring SHALL add a new snapshot to the active timeline, labeled "Restored: " followed by the chosen snapshot's label and holding that snapshot's saves. It SHALL keep the snapshots taken after the chosen one, and SHALL NOT move the timeline backwards. The game SHALL then reload from the restored save and suppress offline-progress accrual for the reload.
 
 #### Scenario: Restore reloads earlier state
 
@@ -85,6 +85,16 @@ The system SHALL let the player select an earlier snapshot on the active timelin
 - **THEN** the current state is first saved and snapshotted as a safety point
 - **AND** the game reloads at the chosen snapshot's state
 - **AND** offline progress is not accrued for the reload
+
+#### Scenario: A restore can be undone
+
+- **WHEN** the player restores an earlier snapshot and then restores the safety point taken just before it
+- **THEN** the game reloads at the progress from before the first restore
+
+#### Scenario: A cloud pull does not undo a restore
+
+- **WHEN** the player restores an earlier snapshot after the later ones were pushed to the cloud, and an automatic pull follows
+- **THEN** the restored save stays in place, and the next push sends the restore to the cloud
 
 #### Scenario: Restore requires confirmation
 

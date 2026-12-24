@@ -263,6 +263,8 @@ This enables systematic balance validation: "does a P0 character reach Zone 2 in
 
 **Rationale**: Players invest significant time in idle RPG progression. Git provides built-in branching, history, and diffing without inventing a custom versioning system. Cloud sync via GitHub PAT enables cross-device play while keeping the system simple (no custom server infrastructure).
 
+**Restores add a snapshot instead of rewinding (#843)**: Rewinding the timeline made it look out of date next to the cloud copy, so the next automatic pull undid the restore. A restore now adds a "Restored" snapshot on top. Later snapshots stay in the list, and a restore can be undone. Force-pushing the rewound timeline was rejected because it deletes cloud history and leaves other machines in conflict.
+
 ## Combat Retreat: Death Loop Prevention
 
 **Decision**: Add a combat retreat system (`DEATH_LOOP_THRESHOLD = 3`, `MOB_FIGHT_TIMEOUT_SECONDS = 30.0`) that automatically retreats the player to a safer zone when they die repeatedly or stall against a mob.

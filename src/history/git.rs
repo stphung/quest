@@ -58,6 +58,9 @@ impl From<git2::Error> for HistoryError {
 
 // ── HistoryRepo ─────────────────────────────────────────────────────────
 
+/// Starts the message of a commit made by [`HistoryRepo::restore_to`].
+const RESTORED_PREFIX: &str = "Restored: ";
+
 /// A git repository used for save-state history tracking.
 pub struct HistoryRepo {
     repo: Repository,
@@ -263,21 +266,38 @@ impl HistoryRepo {
         Ok(commits)
     }
 
-    /// Reset the current branch to the given commit and force-checkout.
+    /// Bring back the saves from the given commit, as a new commit on top of
+    /// the current branch.
     ///
-    /// This moves the current branch pointer back to the target commit,
-    /// discarding any commits after it. The old commits remain in git's
-    /// reflog for recovery if needed.
+    /// The branch never moves backwards. If it did, it would look out of date
+    /// next to a cloud copy that already has the later commits, and the next
+    /// pull would undo the restore (#843). It also keeps the later snapshots,
+    /// so a restore can itself be undone.
     pub fn restore_to(&self, commit_id: &str) -> Result<(), HistoryError> {
         let oid = self.resolve_commit_id(commit_id)?;
-        let commit = self
+        let target = self
             .repo
             .find_commit(oid)
             .map_err(|_| HistoryError::CommitNotFound(commit_id.to_string()))?;
+        let head = self.head_commit()?;
 
-        // Reset the current branch ref to point at the target commit.
+        let restored = if target.tree_id() == head.tree_id() {
+            head
+        } else {
+            let sig = Self::signature()?;
+            // Keep the target's suffix: it describes the restored save.
+            let original = target.message().unwrap_or("");
+            let original = original.strip_prefix(RESTORED_PREFIX).unwrap_or(original);
+            let message = format!("{RESTORED_PREFIX}{original}");
+            // Not committed to HEAD here: the reset below moves the branch and
+            // needs the old HEAD to know which files to remove.
+            let oid = self
+                .repo
+                .commit(None, &sig, &sig, &message, &target.tree()?, &[&head])?;
+            self.repo.find_commit(oid)?
+        };
         self.repo
-            .reset(commit.as_object(), git2::ResetType::Hard, None)?;
+            .reset(restored.as_object(), git2::ResetType::Hard, None)?;
 
         Ok(())
     }

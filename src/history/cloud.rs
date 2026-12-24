@@ -1182,7 +1182,13 @@ mod tests {
         std::fs::write(&save, "new").unwrap();
         vault.commit_raw("new").unwrap();
         let new = head();
-        vault.restore_to(&old.to_string()).unwrap();
+        // Another machine made the newer save; this one is still on the old.
+        repo.reset(
+            repo.find_commit(old).unwrap().as_object(),
+            git2::ResetType::Hard,
+            None,
+        )
+        .unwrap();
 
         // The remote matches, or only has news about another timeline.
         std::fs::write(&save, "not committed yet").unwrap();
@@ -1198,6 +1204,32 @@ mod tests {
         remote_at("main", new);
         assert_eq!(fast_forward_all(dir.path()), Ok(true));
         assert_eq!(std::fs::read_to_string(&save).unwrap(), "new");
+    }
+
+    /// A restore first pushes the current progress, so the cloud already has
+    /// everything the player is going back from.
+    #[test]
+    fn a_pull_does_not_undo_a_restore() {
+        let dir = tempfile::tempdir().unwrap();
+        let save = dir.path().join("save.json");
+        let vault = crate::history::HistoryRepo::init(dir.path()).unwrap();
+        let repo = Repository::open(dir.path()).unwrap();
+        let head = || repo.refname_to_id("refs/heads/main").unwrap();
+        for content in ["old", "new"] {
+            std::fs::write(&save, content).unwrap();
+            vault.commit_raw(content).unwrap();
+        }
+        let old = vault.list_commits("main").unwrap()[1].id.clone();
+        let pushed = head();
+        let remote_main = format!("refs/remotes/{REMOTE_NAME}/main");
+        repo.reference(&remote_main, pushed, true, "test").unwrap();
+
+        vault.restore_to(&old).unwrap();
+        assert!(check_divergence(dir.path()).unwrap().is_none());
+        assert_eq!(fast_forward_all(dir.path()), Ok(false));
+        assert_eq!(std::fs::read_to_string(&save).unwrap(), "old");
+        // The next push is a plain update, so other machines get the restore.
+        assert_eq!(repo.graph_ahead_behind(head(), pushed).unwrap(), (1, 0));
     }
 
     #[test]
