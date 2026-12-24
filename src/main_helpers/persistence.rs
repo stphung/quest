@@ -402,23 +402,37 @@ mod tests {
         assert_eq!(repo.list_commits("main").unwrap().len(), 1);
     }
 
+    /// Each hero is the latest in turn: the order in which the system lists
+    /// the files must not matter.
     #[test]
     fn a_snapshot_of_the_files_describes_the_hero_saved_last() {
-        let mut account = Account::new(true);
+        let account = Account::new(true);
         let repo = HistoryRepo::init(account.dir.path()).unwrap();
-        account.state.last_save_time = 2_000;
         account.save_files();
-        account.state = fixtures::fresh("Earlier", 0);
-        account.state.last_save_time = 1_000;
-        account.manager.save_character(&account.state).unwrap();
-
+        let other = fixtures::fresh("Another", 0);
+        account.manager.save_character(&other).unwrap();
+        let set_saved_at = |file: &str, time: i64| {
+            let path = account.dir.path().join(file);
+            let json = std::fs::read_to_string(&path).unwrap();
+            let mut json: serde_json::Value = serde_json::from_str(&json).unwrap();
+            json["last_save_time"] = time.into();
+            std::fs::write(&path, json.to_string()).unwrap();
+        };
         let commits = || repo.list_commits("main").unwrap();
+
+        set_saved_at("another.json", 1_000);
+        set_saved_at("hero.json", 2_000);
         snapshot_files(&account.manager, &repo).unwrap();
-        assert_eq!(commits()[0].message, "Auto-save | Lv42 P7 Z1-1 2h15m @Hero");
-        assert_eq!(commits()[0].level, 42);
+        let hero = "Auto-save | Lv42 P7 Z1-1 2h15m @Hero";
+        assert_eq!(commits()[0].message, hero);
 
         snapshot_files(&account.manager, &repo).unwrap();
         assert_eq!(commits().len(), 2, "nothing new to snapshot");
+
+        set_saved_at("another.json", 3_000);
+        snapshot_files(&account.manager, &repo).unwrap();
+        let another = "Auto-save | Lv1 P0 Z1-1 0h00m @Another";
+        assert_eq!(commits()[0].message, another);
     }
 
     #[test]
