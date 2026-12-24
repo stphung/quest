@@ -441,6 +441,77 @@ fn snapshot_time_vault_conflict_dialog() {
     });
 }
 
+/// A vault with backups made by "Keep both" (#865), linked to the cloud.
+/// The first backup is selected.
+fn vault_with_backups() -> TimeVaultState {
+    let commit = |id: &str, message: &str, age_secs: i64| CommitInfo {
+        id: id.to_string(),
+        message: message.to_string(),
+        timestamp: CREATED_AT + age_secs,
+        level: 45,
+        prestige: 5,
+        zone: 8,
+        playtime: 60 * 60 * 30,
+    };
+    let commits = vec![
+        commit("a1b2c3d", "Before conflict resolution", 500_000),
+        commit("e4f5a6b", "Prestige 4 -> 5", 300_000),
+    ];
+    let branch = |name: &str| TimelineInfo {
+        name: name.to_string(),
+        is_active: name == "main",
+        head_commit: Some(commits[0].clone()),
+    };
+    let branches = vec![
+        branch("main"),
+        branch("backup-before-ascension-20261224-1430"),
+        branch("backup-main-20261224-1430"),
+        branch("backup-main-20261225-0900"),
+        branch("before-ascension"),
+    ];
+    let mut vault = TimeVaultState::new(branches, commits);
+    vault.selected_branch = 1;
+    vault.cloud_status = crate::history::cloud::CloudStatus::Linked;
+    vault.cloud_username = Some("player".to_string());
+    vault.cloud_current_repo = Some("quest-saves".to_string());
+    vault
+}
+
+/// Long names stay in the timeline list, next to the snapshots (#865).
+#[test]
+fn snapshot_time_vault_long_names() {
+    for (name, width, height) in [
+        ("overlay_time_vault_long_names_80x24", 80, 24),
+        ("overlay_time_vault_long_names_xl_160x45", 160, 45),
+    ] {
+        assert_overlay_snapshot(name, || {
+            let vault = vault_with_backups();
+            render_overlay_sized(width, height, |f| {
+                let area = f.area();
+                let ctx = LayoutContext::from_frame(f);
+                time_vault_scene::draw_time_vault(f, area, &vault, &ctx);
+            })
+        });
+    }
+}
+
+/// The dialog grows so that the player can read the name to type (#865).
+#[test]
+fn snapshot_time_vault_delete_long_name() {
+    assert_overlay_snapshot("overlay_time_vault_delete_long_name_80x24", || {
+        let mut vault = vault_with_backups();
+        vault.mode = time_vault_scene::BrowserMode::ConfirmDelete {
+            branch_name: vault.branches[1].name.clone(),
+        };
+        vault.delete_confirm_input = "backup-before-".to_string();
+        render_overlay_sized(80, 24, |f| {
+            let area = f.area();
+            let ctx = LayoutContext::from_frame(f);
+            time_vault_scene::draw_time_vault(f, area, &vault, &ctx);
+        })
+    });
+}
+
 /// Renders one overlay frame at an arbitrary size under a frozen clock
 /// (the Act 2 strip layout needs a small tier).
 fn render_overlay_sized(width: u16, height: u16, draw: impl FnOnce(&mut Frame)) -> String {
