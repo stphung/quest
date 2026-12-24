@@ -2,13 +2,13 @@
 
 > Last refreshed: 2026-07-15 @ 304d015 (corrected the "Act 1 idles beneath
 > Act 2" premise — Act 1 stops, it does not idle, per `main.rs:562`'s
-> `continue`; see Refresh History for the full session log) | Sources: `src/vessel/`, `src/main.rs` (vessel wiring), `src/vessel/CLAUDE.md`, `openspec/changes/archive/the-vessel-act2/design.md` (the 15 backported vessel specs, now consolidated into one file), `openspec/changes/archive/2026-07-05-act2-dock-wormhole-crossing/` (Dock/Wormhole, including its `tasks.md` balance validation), `openspec/specs/vessel-act2/spec.md`, `src/ui/vessel_transition_fx.rs` (the Ignition transition renderer), `docs/explorations/2026-07-05-act2-systems-braiding.md` (Dock/Wormhole's originating exploration and the deferred Session 5 braid), `tests/ferryman_tests.rs`, `src/vessel/colony.rs` unit tests, `src/vessel/transition.rs`, voyage_simulator + ferryman `strategy_sweep`/`dock_time_across_charge_policies` runs, `overlay_snapshot_tests.rs`, played via `QUEST_ACT2=1` fixtures
+> `continue`; see Refresh History for the full session log) | Sources: `src/vessel/`, `src/main.rs` (vessel wiring), `src/vessel/AGENTS.md`, `openspec/changes/archive/the-vessel-act2/design.md` (the 15 backported vessel specs, now consolidated into one file), `openspec/changes/archive/2026-07-05-act2-dock-wormhole-crossing/` (Dock/Wormhole, including its `tasks.md` balance validation), `openspec/specs/vessel-act2/spec.md`, `src/ui/vessel_transition_fx.rs` (the Ignition transition renderer), `docs/explorations/2026-07-05-act2-systems-braiding.md` (Dock/Wormhole's originating exploration and the deferred Session 5 braid), `tests/ferryman_tests.rs`, `src/vessel/colony.rs` unit tests, `src/vessel/transition.rs`, voyage_simulator + ferryman `strategy_sweep`/`dock_time_across_charge_policies` runs, `overlay_snapshot_tests.rs`, played via `QUEST_ACT2=1` fixtures
 
 > **Status: living, deep-refreshed across several sessions.** This dossier
 > holds Act 2's cross-system, player-eye synthesis — how the launch gate,
 > the Voyage, and the ferry-era Reckoning feel as one act, and where the
 > shipped mechanics diverge from the archived spec tree.
-> `openspec/specs/vessel-act2/spec.md` and `src/vessel/CLAUDE.md` are the
+> `openspec/specs/vessel-act2/spec.md` and `src/vessel/AGENTS.md` are the
 > living per-capability truth this dossier complements, not replaces;
 > `docs/decisions.md` holds resolved design calls with rationale. Act 1's
 > mirror dossier is [`act1-ascent.md`](act1-ascent.md); the cross-act
@@ -112,7 +112,7 @@ The de-facto design bible is scattered but real (no single consolidated doc
   Wormhole's own balance validation moved the measured figures further
   (balanced now 29 crossings/87.5%, Ward-lean 49/93.9% — see Balance
   Evidence); this design-doc line was never updated to match; `src/vessel/
-  CLAUDE.md`'s mirror of it was fixed 2026-07-12 (Open Questions #7,
+  AGENTS.md`'s mirror of it was fixed 2026-07-12 (Open Questions #7,
   resolved).
 - **The Ferryman's "Elevation"**: the design explicitly *amends* Act 2's own
   anti-goal — "no resettable loop" — rather than breaking it: "the crossing
@@ -410,14 +410,14 @@ saved, 3.9 → 4.9 months sailing... the intended risk/reward tension holds.
 No constant adjustment needed"). The gap is that neither the shipped
 change's own doc updates (task 7.1/7.2) nor the dossier's prior refresh
 propagated that validated number into this table or into
-`src/vessel/CLAUDE.md`'s own plain-English era-length line, which still
+`src/vessel/AGENTS.md`'s own plain-English era-length line, which still
 reads "~19–24 crossings, ~3 real months, ~88% saved" — a claim that file's
 own commit already knew, from its own balance validation, no longer
 matched its reference policy (29 crossings, 87.5%). The committed CI gate
 itself is unaffected (29 crossings sits inside its 15–30 band, 87,533
 delivered clears its ≥78,000 floor) — this is a documentation-propagation
 gap, not an unvalidated design regression. See Open Questions for the
-`CLAUDE.md` line specifically.
+`AGENTS.md` line specifically.
 
 ## Fun Assessment
 
@@ -472,23 +472,23 @@ Eight of nine questions raised across this dossier's refreshes are resolved
    openspec coverage.~~ **Resolved (2026-07-12)**: the
    `act2-release-hardening` change adds "The Last Crossing Ends The Era"
    to the vessel-act2 spec (plus a "never docks" carve-out on Dock Phase
-   Entry) and names the flag in `src/vessel/CLAUDE.md`'s GameState-fields
+   Entry) and names the flag in `src/vessel/AGENTS.md`'s GameState-fields
    list. Original finding, kept for history: it's implemented (`main.rs:746-747,834`, `colony.rs:571-572`)
    and named outright in `colony.rs`'s own module doc ("the next arrival is
    the Last Crossing: Act 3's gate"), but `openspec/specs/vessel-act2/
    spec.md:119` still describes only `vessel_arrived` as "the durable hook
-   a future Act 3 keys off," and `src/vessel/CLAUDE.md` doesn't mention the
+   a future Act 3 keys off," and `src/vessel/AGENTS.md` doesn't mention the
    flag at all. Not urgent while the act stays dark-shipped and Act 3 is
    undesigned, but whoever eventually designs Act 3 should know the deeper
    hook exists before assuming `vessel_arrived` is the only one. A
-   documentation sync (spec + CLAUDE.md), not a code change. Slightly more
+   documentation sync (spec + AGENTS.md), not a code change. Slightly more
    pressing than before: a pre-commitment exploration,
    `docs/explorations/2026-07-05-act-3-4-story-arc.md`, now names
    `last_crossing_complete` outright as the entire gate for a concrete (if
    unshipped) Act 3 direction — nothing here is decided or built, but it's
    a second, independent signal that the spec gap should close before
    anyone starts building against the flag.
-7. ~~`src/vessel/CLAUDE.md`'s own era-length intent line contradicts its
+7. ~~`src/vessel/AGENTS.md`'s own era-length intent line contradicts its
    own commit's balance validation.~~ **Resolved (2026-07-12)**: the
    `act2-release-hardening` change rewrote the prose line to the measured
    figures (balanced 29 crossings / ~4.0 mo / 87.5%, ward-lean ~57 / ~9 mo
@@ -497,15 +497,15 @@ Eight of nine questions raised across this dossier's refreshes are resolved
    change's archived `tasks.md` (task 6.2) measured and explicitly accepted
    balanced spend at 29 crossings / 87.5% saved / 4.0 months ("the intended
    risk/reward tension holds. No constant adjustment needed") — but that
-   same commit left `src/vessel/CLAUDE.md`'s narrative "How It Works" line
+   same commit left `src/vessel/AGENTS.md`'s narrative "How It Works" line
    reading "~19–24 crossings, ~3 real months, ~88% saved with a balanced
    spend" unchanged, even though its own validation already knew that
    figure was stale. This dossier's Balance Evidence table is now caught up
-   to the accepted numbers (see above); `CLAUDE.md`'s prose line is the one
+   to the accepted numbers (see above); `AGENTS.md`'s prose line is the one
    place this still needs a documentation-only fix, following the same
    "re-state the range" precedent as Open Questions #3 and #5. Not urgent
    while the CI gate (15–30 crossings) is unaffected.
-8. ~~`src/vessel/CLAUDE.md`'s Launch Transition section is stale.~~
+8. ~~`src/vessel/AGENTS.md`'s Launch Transition section is stale.~~
    **Resolved (2026-07-12)**: rewritten by the `act2-release-hardening`
    change to describe the animated "Ignition" sequence
    (`ui/vessel_transition_fx.rs`). Original finding: It still reads "no animation... static text screens per
@@ -513,7 +513,7 @@ Eight of nine questions raised across this dossier's refreshes are resolved
    its constants table doesn't mention `ui/vessel_transition_fx.rs` at all,
    but the transition has since been rebuilt as a fully animated sequence
    ("Ignition," PR #684) — see Mechanics & Constants and Refresh History.
-   A documentation fix to that CLAUDE.md, not a dossier-only correction
+   A documentation fix to that AGENTS.md, not a dossier-only correction
    (per this skill's own anti-pattern guidance, not silently fixed here).
 9. **Session 5 of the Dock/Wormhole's own originating exploration — a
    ship-tier/district mutual-gating "system of systems" braid, complete
@@ -540,7 +540,7 @@ mode-transition spec's abandoned continuous-distance shell vs. the built
 district thresholds, era-length estimates) — is still valid after the
 OpenSpec migration moved the whole tree into
 `openspec/changes/archive/the-vessel-act2/design.md` (see Refresh History,
-2026-07-05). A stale `src/vessel/CLAUDE.md` "Known Invariants" doc-drift
+2026-07-05). A stale `src/vessel/AGENTS.md` "Known Invariants" doc-drift
 item (a `game_state.rs` 100k/250k PR mismatch) was fixed and re-confirmed
 absent.
 
@@ -606,7 +606,7 @@ updated; the pre-retune table kept as historical record.
 The `act2-release-hardening` change (release-readiness follow-through, not
 a dossier refresh) closed three of the four open questions: the Last
 Crossing is now specced in `openspec/specs/vessel-act2` (#6), `src/vessel/
-CLAUDE.md`'s era-length prose matches the measured, now-CI-asserted
+AGENTS.md`'s era-length prose matches the measured, now-CI-asserted
 figures (#7), and its Launch Transition section describes Ignition (#8).
 The same change promoted the `#[ignore]`d ferryman sweeps into asserted
 balance gates (adding the previously-missing ward-lean policy: measured
@@ -634,7 +634,7 @@ root cause and surfaced a real, previously-uncited exploration document:
   drifting line-by-line (a real alignment bug the build's two rejected
   comparison variants surfaced and fixed). Added to Player's Experience and
   Mechanics & Constants; Fun Assessment heuristic 7's evidence updated.
-  Flagged as a new Open Question (#8) that `src/vessel/CLAUDE.md`'s Launch
+  Flagged as a new Open Question (#8) that `src/vessel/AGENTS.md`'s Launch
   Transition section still describes the old static version.
 - **Balance Evidence's drift is the Dock/Wormhole change's own already-
   accepted result, not new or unexplained.** The prior refresh's table (24
@@ -651,7 +651,7 @@ root cause and surfaced a real, previously-uncited exploration document:
   adjustment needed." What was actually missing was propagation: neither
   that change's own doc tasks (7.1/7.2) nor the dossier's prior refresh
   carried the validated number into this table or into `src/vessel/
-  CLAUDE.md`'s own "~19–24 crossings, ~3 real months, ~88% saved" line,
+  AGENTS.md`'s own "~19–24 crossings, ~3 real months, ~88% saved" line,
   which the same commit's own validation had already outdated. Reframed
   from "new drift, worth investigating" to "known and accepted, just
   never propagated" — Open Question #7 rewritten accordingly, and Design
@@ -719,7 +719,7 @@ fun-assessment content changed.
 
 ### 2026-07-05 — rewritten concept-first
 
-The dossier had drifted into reading like a second `CLAUDE.md` — every
+The dossier had drifted into reading like a second `AGENTS.md` — every
 mechanic accompanied by its exact formula, cost curve, or percentage
 table. Rewritten per an updated `write-dossier` skill: Mechanics &
 Constants now leads with what each system *is* and how it *relates* to the
@@ -736,7 +736,7 @@ content changed — this is a legibility pass, not a factual one.
 
 A `/goal` to verify both act dossiers reflect the current design prompted a
 dedicated completeness audit against the archived design.md, `src/vessel/
-CLAUDE.md`, and `docs/decisions.md` — specifically hunting for other named
+AGENTS.md`, and `docs/decisions.md` — specifically hunting for other named
 concepts missing the way the Ferryman was. Found three, all still live in
 `src/vessel/voyage.rs` and `src/vessel/pilgrims.rs` and none previously
 mentioned anywhere in this dossier: **Strain & hull wear** (`StrainCause`/
@@ -763,7 +763,7 @@ persistent flag, `GameState::last_crossing_complete`, distinct from
 `main.rs:740-741,805`) and named outright in `colony.rs`'s own module doc
 ("sub-project 9, The Ferryman" / "the next arrival is the Last Crossing:
 Act 3's gate") — but were absent from this dossier, from
-`openspec/specs/vessel-act2/spec.md`, and from `src/vessel/CLAUDE.md`
+`openspec/specs/vessel-act2/spec.md`, and from `src/vessel/AGENTS.md`
 alike. Added to Player's Experience (naming the Ferryman and the Last
 Crossing), Design Intent (the Ferryman design's "Elevation" pillar
 amendment), Mechanics & Constants (era-end mechanics under Colony),
@@ -837,7 +837,7 @@ alignment:
   shell vs. its now-built 5-beat transition, and a scatter of smaller
   numeric drift (road count, district thresholds, era-length estimates, a
   dead Lantern Mast refit, a stale Mourning Colors number). `src/vessel/
-  CLAUDE.md` also picked up two small pre-existing drift items found along
+  AGENTS.md` also picked up two small pre-existing drift items found along
   the way: a stale "two yard tracks" phrase (now three) and an inaccurate
   claim about which persistence path is load-bearing (`character/
   persistence.rs`, not `core/game_state_serde.rs`'s `FlatGameState`, which
@@ -869,11 +869,11 @@ question outright: **d39ad67 "retire Hope into a three-yard Reckoning"**.
   too, not just the new Ward yard — all three purchases point at the same
   outcome for the first time.
 - **Era-length intent was widened, not re-tuned.** The old target was a
-  single number (~19 crossings); the shipped intent (CLAUDE.md, era test
+  single number (~19 crossings); the shipped intent (AGENTS.md, era test
   gate) now reads "~19–24 crossings" and the test asserts a `15..=30` band.
 - **Housekeeping**: this refresh also fixed a doc-drift item the last
-  refresh introduced and then this commit's CLAUDE.md pass missed —
-  `src/vessel/CLAUDE.md`'s "Known Invariants" section still described the
+  refresh introduced and then this commit's AGENTS.md pass missed —
+  `src/vessel/AGENTS.md`'s "Known Invariants" section still described the
   `game_state.rs` 100k/250k PR mismatch as current; it was already fixed in
   source. Re-worded to say there's no drift.
 
@@ -884,7 +884,7 @@ question outright: **d39ad67 "retire Hope into a three-yard Reckoning"**.
   the-vessel-act2/design.md` (all 15 original vessel specs, consolidated),
   `openspec/changes/archive/2026-07-05-act2-dock-wormhole-crossing/`
   (Dock/Wormhole)
-- Implementation docs: `src/vessel/CLAUDE.md`
+- Implementation docs: `src/vessel/AGENTS.md`
 - Launch transition animation: `src/ui/vessel_transition_fx.rs`
 - Design rationale: `docs/decisions.md`
 - Dock/Wormhole's originating exploration (Session 6), and the

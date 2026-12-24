@@ -86,7 +86,7 @@ fn xp_multiplier_at_rank_100_matches_formula() {
 
 #[test]
 fn xp_multiplier_specific_values() {
-    // Spot-check exact values for ranks documented in CLAUDE.md
+    // Spot-check exact values for ranks documented in AGENTS.md
     // P1: ~1.5, P5: ~2.54, P10: ~3.51, P20: ~5.07, P30: ~6.41
     let cases: &[(u32, f64, f64)] = &[
         (1, 1.5, 0.01),
