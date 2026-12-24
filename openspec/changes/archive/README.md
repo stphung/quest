@@ -14,7 +14,8 @@ OpenSpec's native structure:
 These are **archived** (not active) changes: they are excluded from `openspec list`
 and `openspec validate`. They are history — read them for *how and why* a system
 was built. What each system *does now* lives in `openspec/specs/`. **Do not delete
-this directory.**
+this directory.** Where an older doc names a `CLAUDE.md`, read the `AGENTS.md` in the
+same folder.
 
 The big systems are grouped so each is one rich change (e.g. `the-deep/` carries
 21 source docs, `the-vessel-act2/` 16, `loom/` 15). Distinct decisions mined from

@@ -15,9 +15,9 @@ context: |
       the UI module is private (terminal-coupled).
 
   Repository conventions:
-    - Larger modules each carry their own src/<module>/CLAUDE.md describing
+    - Larger modules each carry their own src/<module>/AGENTS.md describing
       implementation patterns, integration points, and extension guides. The
-      root CLAUDE.md holds the authoritative "Key Constants" list and a
+      root AGENTS.md holds the authoritative "Key Constants" list and a
       per-change verification matrix — treat those as the source of truth for
       numeric balance values.
     - Feature work happens on isolated git worktrees/branches.
@@ -32,7 +32,7 @@ context: |
     4. cargo run --release --bin simulator -- --check-progression
     5. cargo audit --deny yanked
     6. cargo llvm-cov --lib --fail-under-lines 90 (when installed)
-  Targeted verification per area is documented in the root CLAUDE.md
+  Targeted verification per area is documented in the root AGENTS.md
   "How to Verify Your Change" table (snapshot tests for UI, progression check
   for balance, save_compat_tests for persistence, etc.).
 
@@ -52,7 +52,7 @@ rules:
     - Include a "Non-goals" section and call out balance/progression impact.
   design:
     - Name the exact source modules touched and the verification command(s)
-      from the root CLAUDE.md "How to Verify Your Change" table.
+      from the root AGENTS.md "How to Verify Your Change" table.
     - >-
       This is the home for forward design that the behavioral spec can't hold.
       Include, when relevant: Alternatives considered and why rejected; the
@@ -70,4 +70,4 @@ rules:
     - Requirements use SHALL/MUST; every requirement has at least one
       WHEN/THEN scenario.
     - Balance numbers are part of the requirement text — keep them exact and in
-      sync with the root CLAUDE.md "Key Constants" list.
+      sync with the root AGENTS.md "Key Constants" list.
