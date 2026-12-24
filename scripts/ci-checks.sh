@@ -26,9 +26,10 @@ echo ""
 
 echo "🧪 3/5 Running tests..."
 cargo test --quiet
-# Screenshot-pipeline converter (scripts/screenshot.sh dependency)
+# Screenshot-pipeline converter and game driver (used by the drive-game skill)
 if command -v python3 &> /dev/null; then
     python3 "$(dirname "$0")/ansi2html.py" --self-test
+    python3 "$(dirname "$0")/drive.py" --self-test
 fi
 # Act 2 flag-ON smoke tests: the flag_on_* tests self-skip while
 # dark-shipped, so this fresh process (OnceLock caches the flag ON) is

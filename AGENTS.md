@@ -99,7 +99,7 @@ Agent-invocable skills — ask in natural language to trigger them.
 | `write-dossier` | "write a dossier", "refresh the dossier", "does the dossier reflect the current design" | Writes a new `docs/dossiers/*.md` or refreshes an existing one: parallel grounded research, a real simulator run for balance evidence, and a dedicated pass hunting for named design concepts the mechanical description missed |
 | `clean-workspace` | "clean up workspace", "reset workspace" | Resets the repo to a fresh-clone-like state: removes stale branches and uncommitted files |
 | `ship` | "ship it", `/ship` | Push branch, create PR with automerge, watch CI until merged, fix failures |
-| `drive-game` | "drive the game", "screenshot the game" | Runs the real game in tmux against `mkstate` fixtures (isolated via `QUEST_DIR`), sends keystrokes, captures PNG screenshots for PR review |
+| `drive-game` | "drive the game", "screenshot the game" | Plays the real game with `scripts/drive.py` against `mkstate` fixtures (isolated via `QUEST_DIR`): presses keys, checks what is on screen, captures PNG screenshots for PR review |
 | `meta-audit` | (auto-triggered after 5 runs of a domain audit skill) | Evaluates accuracy/scope coverage of the other audit skills by re-verifying past findings, then improves their SKILL.md files |
 | `opsx:propose` | "propose a change" | Scaffold an OpenSpec change (proposal + design + tasks + delta specs) under `openspec/changes/` |
 | `opsx:apply` | "implement this change" | Implement tasks from an OpenSpec change |
@@ -153,7 +153,7 @@ Keep agent instructions in `AGENTS.md` only: a `CLAUDE.md` or `CLAUDE.local.md` 
 
 **Voyage Simulator** (`src/bin/voyage_simulator.rs`): Headless Act 2 voyage simulator — plays crossings in simulated wall-clock time and asserts every strategy completes. Supports `--runs`, `--seed`, `--strategy`, `--checkin-hours`.
 
-**Fixture Generator** (`src/bin/mkstate.rs`): Writes character save fixtures for named scenarios (`fresh`, `midgame`, `endgame`, `boss`, plus `custom` shaped entirely by override flags). Pair with the `QUEST_DIR` env var (honored by `core::paths::get_quest_dir()`) to run the game against an isolated save directory. Used by the `drive-game` skill for UI verification; `scripts/screenshot.sh` captures a tmux pane as a color PNG. The scenario builders live in `src/fixtures.rs` (`quest::fixtures`), shared with the UI snapshot tests — mkstate feeds them the wall clock and thread RNG, tests feed a fixed timestamp and a seeded RNG.
+**Fixture Generator** (`src/bin/mkstate.rs`): Writes character save fixtures for named scenarios (`fresh`, `midgame`, `endgame`, `boss`, plus `custom` shaped entirely by override flags). Pair with the `QUEST_DIR` env var (honored by `core::paths::get_quest_dir()`) to run the game against an isolated save directory. `scripts/drive.py` then plays the real game against those saves: it presses keys, checks what is on screen and takes color PNG screenshots, with no tmux needed (the `drive-game` skill has the recipe). The scenario builders live in `src/fixtures.rs` (`quest::fixtures`), shared with the UI snapshot tests — mkstate feeds them the wall clock and thread RNG, tests feed a fixed timestamp and a seeded RNG.
 
 ### UI Snapshot Tests (`src/ui/snapshot_tests.rs`)
 
