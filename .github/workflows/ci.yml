@@ -124,33 +124,35 @@ jobs:
           echo "All CI checks passed"
 
   build:
-    name: Build ${{ matrix.target }}
+    name: Build ${{ matrix.name }}
     if: github.event_name == 'push'
     runs-on: ${{ matrix.os }}
+    env:
+      TARGETS: ${{ matrix.targets }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - target: x86_64-unknown-linux-gnu
+          - name: Linux
             os: ubuntu-latest
-            artifact: quest
-          - target: x86_64-apple-darwin
+            targets: x86_64-unknown-linux-gnu
+          # Both Mac targets share one job. GitHub often runs short of Mac
+          # runners, and a release needs every job to get one.
+          - name: macOS
             os: macos-latest
-            artifact: quest
-          - target: aarch64-apple-darwin
-            os: macos-latest
-            artifact: quest
+            targets: x86_64-apple-darwin aarch64-apple-darwin
 
     steps:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
+
+      - name: Add Rust targets
+        run: rustup target add $TARGETS
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.target }}
+          key: release-${{ matrix.name }}
 
       - name: Install mold linker
         if: runner.os == 'Linux'
@@ -167,23 +169,29 @@ jobs:
           export BUILD_COMMIT="${BUILD_COMMIT:0:7}"
           # Extract date from timestamp (YYYY-MM-DD)
           export BUILD_DATE="${BUILD_DATE:0:10}"
-          cargo build --release --target ${{ matrix.target }}
+          for target in $TARGETS; do
+            cargo build --release --target "$target"
+          done
 
       - name: Sign binary (macOS)
         if: runner.os == 'macOS'
         run: |
-          codesign -s - -f target/${{ matrix.target }}/release/${{ matrix.artifact }}
+          for target in $TARGETS; do
+            codesign -s - -f "target/$target/release/quest"
+          done
 
       - name: Package
         run: |
-          cd target/${{ matrix.target }}/release
-          tar czf ../../../quest-${{ matrix.target }}.tar.gz ${{ matrix.artifact }}
+          for target in $TARGETS; do
+            tar czf "quest-$target.tar.gz" -C "target/$target/release" quest
+          done
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: quest-${{ matrix.target }}
-          path: quest-${{ matrix.target }}.*
+          name: quest-${{ matrix.name }}
+          path: quest-*.tar.gz
+          if-no-files-found: error
 
   release:
     name: Create Release
