@@ -215,14 +215,14 @@ pub fn handle_game_input(key: KeyEvent, ctx: &mut GameContext<'_>) -> InputResul
             TimeVaultAction::UnlinkCloud => {
                 return InputResult::UnlinkCloud;
             }
-            TimeVaultAction::ResolveKeepLocal => {
-                return InputResult::ResolveKeepLocal;
-            }
-            TimeVaultAction::ResolveUseCloud => {
-                return InputResult::ResolveUseCloud;
-            }
-            TimeVaultAction::ResolveKeepBoth => {
-                return InputResult::ResolveKeepBoth;
+            TimeVaultAction::ResolveConflict {
+                choice,
+                branch_name,
+            } => {
+                return InputResult::ResolveConflict {
+                    choice,
+                    branch_name,
+                };
             }
             TimeVaultAction::UpdateToken { token } => {
                 return InputResult::UpdateToken { token };

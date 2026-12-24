@@ -28,7 +28,7 @@ Git-based save versioning system. Every meaningful game event creates a git comm
 
 `HistoryRepo::init(quest_dir)` initializes or opens a git repo at `~/.quest/`. On first run, it stages all files, creates an initial commit, and renames master to main. It also ensures `.cloud.json` is in `.gitignore`.
 
-**Commit flow**: `commit()` checks for working tree changes, stages everything with `index.add_all(["*"])`, writes the tree, and creates a commit with the formatted message. The message format is `"{event description} | Lv{N} P{N} Z{N}-{N} {N}h{NN}m @{name}"`. `commit_raw()` is a simpler variant for auto-saves.
+**Commit flow**: `commit()` checks for working tree changes, stages everything with `index.add_all(["*"])`, writes the tree, and creates a commit with the formatted message. The message format is `"{event description} | Lv{N} P{N} Z{N}-{N} {N}h{NN}m @{name}"`. `commit_raw()` takes the message as it is. Its snapshots carry no level or playtime, so prefer `commit()`: a cloud conflict shows those details to the player.
 
 **Branch operations**:
 - `list_branches()` -- lists all local branches sorted by active-first, then alphabetical
@@ -53,11 +53,15 @@ Uses `ureq` for GitHub API calls and `git2` for remote operations. Cloud operati
 - `push_all_branches()` -- pushes all local branches to the cloud remote
 - `fetch_all()` -- downloads the remote's branches; safe on a background thread because no save file changes
 - `apply_fetched()` -- fast-forwards local branches to what was downloaded, unless one has diverged. This can replace the save files, so call it only from the thread that saves, after `finish_background_save()`, and reload before the next save
+- `link_and_pull()` -- the start screen's restore prompt: validates the PAT, then `link_and_restore()` adds the remote, fetches, brings in the cloud's timelines, and saves the config
+- `take_cloud_main_if_unplayed()` -- private; used by both `apply_fetched()` and `link_and_restore()`. Every computer starts its own history, so a new one shares no commit with the cloud and would count as diverged (#857). It takes the cloud's `main` only if `is_unplayed()`: one timeline (`main`, checked out), one snapshot holding at most `.gitignore`, and nothing in the save folder but `.git`, `.gitignore`, and `.cloud.json`. **Anything else, or an error, counts as progress and stays a conflict.** If `init()` or the game ever writes another file before a hero is played, add it to that list, or new computers get the conflict again. It also refuses a cloud `main` without the `.cloud.json` ignore rule: that isn't a save history, and the next commit would include the token
 - `check_divergence()` -- detects branches that are both ahead AND behind remote
-- `reset_to_remote()` -- discards local changes, resets to cloud state
-- `backup_and_reset()` -- keeps the local branch's last commit as a backup branch, then resets to cloud. Commit the current progress first
-- `force_push_branch()` -- force-pushes local state to cloud (local wins)
-- `update_token()` -- replaces expired PAT while preserving repo link
+- `reset_to_remote()` -- discards a branch's local commits and takes the cloud's version as downloaded last. Don't download first: the player has only seen that version. Returns whether the save files were replaced, which is only the case for the current branch
+- `backup_and_reset()` -- keeps the local branch's last commit as a backup branch, then does the same. Commit the current progress first
+- `keep_local()` -- downloads, then overwrites the cloud's branch with the local one. Uploads nothing if the cloud changed since the last download: the player has not seen that version
+- These three settle a conflict on one branch: always pass `BranchDivergence.branch_name`, never `"main"` (#856). Go through `main_helpers::cloud_ops::resolve_conflict()`, which also finishes the interrupted pull and asks about the next conflict
+- `force_push_branch()` -- overwrites the cloud's branch without looking. To settle a conflict, use `keep_local()`
+- `update_token()` -- replaces expired PAT while preserving repo link and the downloaded branches (deleting a git remote deletes those too)
 - `is_auth_error()` -- detects HTTP 401/403 (excludes rate-limiting)
 - `sanitize_cloud_error()` -- converts raw API errors to user-friendly messages
 

@@ -89,6 +89,14 @@ pub enum CloudOpResult {
     },
     /// All branches pushed to remote.
     Pushed,
+    /// "Keep local" is done, and the pull it interrupted can go on. Handle this
+    /// like [`Fetched`](Self::Fetched), but commit the current progress first:
+    /// the game went on during the upload, and the player only agreed to keep
+    /// their saves.
+    LocalKept {
+        /// False if nothing was uploaded, see [`keep_local`].
+        pushed: bool,
+    },
     /// The cloud's branches were downloaded. No save file has changed yet: the
     /// thread that saves the game must call [`apply_fetched`].
     Fetched,
@@ -126,6 +134,17 @@ pub struct BranchDivergence {
     pub remote_level: u32,
     pub remote_prestige: u32,
     pub remote_playtime: u64,
+}
+
+/// How the player settles a [`BranchDivergence`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConflictChoice {
+    /// Overwrite the cloud's version with the local one.
+    KeepLocal,
+    /// Take the cloud's version and discard the local one.
+    UseCloud,
+    /// Take the cloud's version and keep the local one as a backup branch.
+    KeepBoth,
 }
 
 // ── Config persistence ───────────────────────────────────────────────────
@@ -686,55 +705,61 @@ pub fn check_divergence(quest_dir: &Path) -> Result<Option<BranchDivergence>, St
         .collect();
 
     for branch_name in &branches {
-        let remote_ref = format!("refs/remotes/{REMOTE_NAME}/{branch_name}");
-        let remote_oid = match repo.refname_to_id(&remote_ref) {
-            Ok(oid) => oid,
-            Err(_) => continue, // No remote tracking branch — skip.
-        };
-
-        let local_ref = format!("refs/heads/{branch_name}");
-        let local_oid = match repo.refname_to_id(&local_ref) {
-            Ok(oid) => oid,
-            Err(_) => continue,
-        };
-
-        if local_oid == remote_oid {
-            continue;
-        }
-
-        let (ahead, behind) = repo
-            .graph_ahead_behind(local_oid, remote_oid)
-            .map_err(|e| format!("Failed to compare '{branch_name}': {e}"))?;
-
-        if ahead > 0 && behind > 0 {
-            // Diverged — extract metadata from both heads.
-            let local_commit = repo
-                .find_commit(local_oid)
-                .map_err(|e| format!("Failed to find local commit: {e}"))?;
-            let remote_commit = repo
-                .find_commit(remote_oid)
-                .map_err(|e| format!("Failed to find remote commit: {e}"))?;
-
-            let local_msg = local_commit.message().unwrap_or("");
-            let remote_msg = remote_commit.message().unwrap_or("");
-
-            let (local_level, local_prestige, _, local_playtime) = parse_commit_suffix(local_msg);
-            let (remote_level, remote_prestige, _, remote_playtime) =
-                parse_commit_suffix(remote_msg);
-
-            return Ok(Some(BranchDivergence {
-                branch_name: branch_name.clone(),
-                local_level,
-                local_prestige,
-                local_playtime,
-                remote_level,
-                remote_prestige,
-                remote_playtime,
-            }));
+        if let Some(divergence) = compare_with_cloud(&repo, branch_name)? {
+            return Ok(Some(divergence));
         }
     }
 
     Ok(None)
+}
+
+/// Whether this branch has diverged. See [`check_divergence`].
+pub fn has_diverged(quest_dir: &Path, branch_name: &str) -> Result<bool, String> {
+    let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
+    Ok(compare_with_cloud(&repo, branch_name)?.is_some())
+}
+
+/// Both versions of a branch if it has diverged, otherwise `None`.
+fn compare_with_cloud(
+    repo: &Repository,
+    branch_name: &str,
+) -> Result<Option<BranchDivergence>, String> {
+    let remote_ref = format!("refs/remotes/{REMOTE_NAME}/{branch_name}");
+    let local_ref = format!("refs/heads/{branch_name}");
+    let (Ok(remote_oid), Ok(local_oid)) = (
+        repo.refname_to_id(&remote_ref),
+        repo.refname_to_id(&local_ref),
+    ) else {
+        return Ok(None); // Only on one side.
+    };
+    let (ahead, behind) = repo
+        .graph_ahead_behind(local_oid, remote_oid)
+        .map_err(|e| format!("Failed to compare '{branch_name}': {e}"))?;
+    if ahead == 0 || behind == 0 {
+        return Ok(None);
+    }
+
+    // Diverged — extract metadata from both heads.
+    let local_commit = repo
+        .find_commit(local_oid)
+        .map_err(|e| format!("Failed to find local commit: {e}"))?;
+    let remote_commit = repo
+        .find_commit(remote_oid)
+        .map_err(|e| format!("Failed to find remote commit: {e}"))?;
+    let (local_level, local_prestige, _, local_playtime) =
+        parse_commit_suffix(local_commit.message().unwrap_or(""));
+    let (remote_level, remote_prestige, _, remote_playtime) =
+        parse_commit_suffix(remote_commit.message().unwrap_or(""));
+
+    Ok(Some(BranchDivergence {
+        branch_name: branch_name.to_string(),
+        local_level,
+        local_prestige,
+        local_playtime,
+        remote_level,
+        remote_prestige,
+        remote_playtime,
+    }))
 }
 
 /// Second half of a pull: bring the branches downloaded by [`fetch_all`] into
@@ -744,14 +769,83 @@ pub fn check_divergence(quest_dir: &Path) -> Result<Option<BranchDivergence>, St
 /// game, with no background save running, and reload before the next save.
 /// Otherwise that save writes the old progress over the pulled files (#841).
 pub fn apply_fetched(quest_dir: &Path) -> Result<PullOutcome, String> {
+    let restored = take_cloud_main_if_unplayed(quest_dir)?;
     if let Some(divergence) = check_divergence(quest_dir)? {
         return Ok(PullOutcome::Diverged(divergence));
     }
-    Ok(if fast_forward_all(quest_dir)? {
+    Ok(if fast_forward_all(quest_dir)? || restored {
         PullOutcome::Pulled
     } else {
         PullOutcome::UpToDate
     })
+}
+
+/// Take the cloud's `main` if nothing has ever been played on this computer.
+/// Returns whether it did.
+///
+/// Every computer starts its own history, so the `main` of a new one shares no
+/// snapshot with the cloud's and would count as a conflict (#857).
+///
+/// Does nothing if the cloud has no `main`, or one that isn't from this game:
+/// the player can type any repo name.
+fn take_cloud_main_if_unplayed(quest_dir: &Path) -> Result<bool, String> {
+    let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
+    let Ok(cloud_main) = repo.refname_to_id(&format!("refs/remotes/{REMOTE_NAME}/main")) else {
+        return Ok(false);
+    };
+    if repo.refname_to_id("refs/heads/main") == Ok(cloud_main)
+        || !is_unplayed(&repo, quest_dir).unwrap_or(false)
+        || !is_save_history(&repo, cloud_main).unwrap_or(false)
+    {
+        return Ok(false);
+    }
+    reset_to_remote(quest_dir, "main")?;
+    Ok(true)
+}
+
+/// Whether this computer holds nothing but what `HistoryRepo::init` creates.
+///
+/// The caller overwrites the history and the save files, so anything else
+/// counts as progress: a second timeline, a second snapshot, a file in the
+/// first snapshot, or any file on disk, even one the game doesn't know. Treat
+/// an error as progress too.
+fn is_unplayed(repo: &Repository, quest_dir: &Path) -> Result<bool, Box<dyn std::error::Error>> {
+    let head = repo.head()?;
+    let only_main =
+        head.name()? == "refs/heads/main" && repo.branches(Some(BranchType::Local))?.count() == 1;
+    let snapshot = head.peel_to_commit()?;
+    let only_first_snapshot = snapshot.parent_count() == 0;
+    let empty_snapshot = snapshot
+        .tree()?
+        .iter()
+        .all(|entry| entry.name() == Ok(".gitignore"));
+    if !(only_main && only_first_snapshot && empty_snapshot) {
+        return Ok(false);
+    }
+    // Look at the folder itself. Git's status leaves out ignored files.
+    for entry in std::fs::read_dir(quest_dir)? {
+        let name = entry?.file_name();
+        if ![".git", ".gitignore", ".cloud.json"]
+            .iter()
+            .any(|own| name == *own)
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Whether a commit holds the ignore rule that every save history has.
+///
+/// Without that rule, the next snapshot would include the GitHub token.
+fn is_save_history(repo: &Repository, commit: git2::Oid) -> Result<bool, git2::Error> {
+    let tree = repo.find_commit(commit)?.tree()?;
+    let Some(ignore) = tree.get_name(".gitignore") else {
+        return Ok(false);
+    };
+    let ignore = repo.find_blob(ignore.id())?;
+    let rules = String::from_utf8_lossy(ignore.content());
+    Ok(rules.lines().any(|rule| rule.trim() == ".cloud.json"))
 }
 
 /// Fast-forward all local branches that are behind their remote counterpart.
@@ -894,7 +988,7 @@ pub fn link_github(
     Ok(config)
 }
 
-/// Link and pull: validate PAT, ensure repo, add remote, fetch, fast-forward, save config.
+/// Link and pull: validate PAT, ensure repo, then [`link_and_restore`].
 ///
 /// Designed for new machines restoring saves from the cloud. It replaces save
 /// files from a background thread, so the caller must block everything that
@@ -904,15 +998,24 @@ pub fn link_and_pull(
     token: &str,
     repo_name: &str,
 ) -> Result<CloudConfig, String> {
-    // 1. Validate the token and get the username.
     let username = github_get_username(token)?;
+    // Creates the repo if there is none with this name.
+    let repo_url = github_ensure_repo(token, repo_name, true)?;
+    let config = CloudConfig {
+        token: token.to_string(),
+        username,
+        repo_url,
+    };
+    link_and_restore(quest_dir, &config)?;
+    Ok(config)
+}
 
-    // 2. Ensure the remote repo exists (repo already exists when updating token).
-    let clone_url = github_ensure_repo(token, repo_name, true)?;
-
-    // 3. Add or update the git remote.
+/// The part of [`link_and_pull`] that doesn't need GitHub's API: add remote,
+/// fetch, bring in the cloud's timelines, save config.
+pub fn link_and_restore(quest_dir: &Path, config: &CloudConfig) -> Result<(), String> {
+    // 1. Add or update the git remote.
     let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
-    let auth_url = authenticated_url(&clone_url, token);
+    let auth_url = authenticated_url(&config.repo_url, &config.token);
 
     if repo.find_remote(REMOTE_NAME).is_ok() {
         repo.remote_delete(REMOTE_NAME)
@@ -921,30 +1024,27 @@ pub fn link_and_pull(
     repo.remote(REMOTE_NAME, &auth_url)
         .map_err(|e| format!("Failed to add remote: {e}"))?;
 
-    // 4. Configure fetch refspec so `fetch_all` works.
+    // 2. Configure fetch refspec so `fetch_all` works.
     configure_fetch_refspec(&repo)?;
 
-    // 5. Fetch all branches from remote.
-    fetch_all(quest_dir, token)?;
+    // 3. Fetch all branches from remote.
+    fetch_all(quest_dir, &config.token)?;
 
-    // 6. Fast-forward local branches.
+    // 4. Take the cloud's saves if there are none here. Do this before the next
+    // step adds the cloud's other timelines, which would count as local ones.
+    take_cloud_main_if_unplayed(quest_dir)?;
+
+    // 5. Fast-forward local branches.
     fast_forward_all(quest_dir)?;
 
-    // 7. Save config.
-    let config = CloudConfig {
-        token: token.to_string(),
-        username,
-        repo_url: clone_url,
-    };
-    save_config(quest_dir, &config)?;
-
-    Ok(config)
+    // 6. Save config.
+    save_config(quest_dir, config)
 }
 
 /// Update the PAT for an existing cloud link.
 ///
-/// Validates the new token, updates the saved config, and re-creates the
-/// git remote with the new auth URL. The existing repo link is preserved.
+/// Validates the new token, then updates the saved config and the git remote.
+/// The existing repo link is preserved.
 pub fn update_token(
     quest_dir: &Path,
     new_token: &str,
@@ -953,17 +1053,9 @@ pub fn update_token(
     // 1. Validate the new token.
     let username = github_get_username(new_token)?;
 
-    // 2. Re-create the git remote with updated credentials.
+    // 2. Put the new credentials in the git remote.
     let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
-    let auth_url = authenticated_url(&config.repo_url, new_token);
-
-    if repo.find_remote(REMOTE_NAME).is_ok() {
-        repo.remote_delete(REMOTE_NAME)
-            .map_err(|e| format!("Failed to remove old remote: {e}"))?;
-    }
-    repo.remote(REMOTE_NAME, &auth_url)
-        .map_err(|e| format!("Failed to add remote: {e}"))?;
-
+    set_remote_url(&repo, &authenticated_url(&config.repo_url, new_token))?;
     configure_fetch_refspec(&repo)?;
 
     // 3. Save updated config.
@@ -975,6 +1067,19 @@ pub fn update_token(
     save_config(quest_dir, &new_config)?;
 
     Ok(new_config)
+}
+
+/// Point the cloud remote at `url`, which must be the same repository.
+///
+/// Don't delete the remote and add it again: that also deletes the branches
+/// downloaded from it, and with them any conflict that is still open.
+fn set_remote_url(repo: &Repository, url: &str) -> Result<(), String> {
+    if repo.find_remote(REMOTE_NAME).is_ok() {
+        repo.remote_set_url(REMOTE_NAME, url)
+    } else {
+        repo.remote(REMOTE_NAME, url).map(|_| ())
+    }
+    .map_err(|e| format!("Failed to update remote: {e}"))
 }
 
 /// Remove the cloud remote and delete the saved config.
@@ -989,9 +1094,32 @@ pub fn unlink(quest_dir: &Path) -> Result<(), String> {
     delete_config(quest_dir)
 }
 
+/// Settle a conflict by overwriting the cloud's copy of a branch with the
+/// local one.
+///
+/// The player compared the local version with the one downloaded last. If the
+/// cloud has a different one by now, this uploads nothing and returns
+/// `Ok(false)`, and the player must be asked again.
+pub fn keep_local(quest_dir: &Path, branch_name: &str, token: &str) -> Result<bool, String> {
+    let cloud_head = || {
+        Repository::open(quest_dir)
+            .and_then(|repo| {
+                repo.refname_to_id(&format!("refs/remotes/{REMOTE_NAME}/{branch_name}"))
+            })
+            .ok()
+    };
+    let compared = cloud_head();
+    fetch_all(quest_dir, token)?;
+    if cloud_head() != compared {
+        return Ok(false);
+    }
+    force_push_branch(quest_dir, branch_name, token)?;
+    Ok(true)
+}
+
 /// Force-push a single branch to the cloud remote (overwrites remote history).
 ///
-/// Used to resolve divergence by choosing the local version.
+/// To settle a conflict, use [`keep_local`].
 pub fn force_push_branch(quest_dir: &Path, branch_name: &str, token: &str) -> Result<(), String> {
     let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
     push_branch(&repo, branch_name, token, true)
@@ -999,7 +1127,10 @@ pub fn force_push_branch(quest_dir: &Path, branch_name: &str, token: &str) -> Re
 
 /// Reset a local branch to match the remote, discarding local commits.
 /// Unlike `fast_forward_all`, this works even when the branch has diverged.
-pub fn reset_to_remote(quest_dir: &Path, branch_name: &str) -> Result<(), String> {
+///
+/// Returns `Ok(true)` only if this is the current branch, which means the save
+/// files on disk were replaced. Another branch leaves them alone.
+pub fn reset_to_remote(quest_dir: &Path, branch_name: &str) -> Result<bool, String> {
     let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
 
     // Resolve remote head.
@@ -1017,7 +1148,8 @@ pub fn reset_to_remote(quest_dir: &Path, branch_name: &str) -> Result<(), String
         .head()
         .ok()
         .and_then(|r| r.shorthand().ok().map(|s| s.to_string()));
-    if head_branch.as_deref() == Some(branch_name) {
+    let is_current = head_branch.as_deref() == Some(branch_name);
+    if is_current {
         repo.reset(remote_commit.as_object(), git2::ResetType::Hard, None)
             .map_err(|e| format!("Failed to reset to remote: {e}"))?;
     } else {
@@ -1032,23 +1164,20 @@ pub fn reset_to_remote(quest_dir: &Path, branch_name: &str) -> Result<(), String
         .map_err(|e| format!("Failed to reset branch: {e}"))?;
     }
 
-    Ok(())
+    Ok(is_current)
 }
 
-/// Create a backup branch at the current local head, then reset the local
-/// branch to match the remote.
+/// Create a backup branch at the current local head (e.g.
+/// `backup-main-20260223-1430`), then [`reset_to_remote`].
 ///
 /// The backup holds only what is committed, so commit the current progress
 /// first (#840).
-///
-/// Returns the backup branch name (e.g. `backup-main-20260223-1430`).
-pub fn backup_and_reset(quest_dir: &Path, branch_name: &str) -> Result<String, String> {
+pub fn backup_and_reset(quest_dir: &Path, branch_name: &str) -> Result<bool, String> {
     let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
 
     // Resolve local head.
-    let local_ref = format!("refs/heads/{branch_name}");
     let local_oid = repo
-        .refname_to_id(&local_ref)
+        .refname_to_id(&format!("refs/heads/{branch_name}"))
         .map_err(|e| format!("Branch '{branch_name}' not found: {e}"))?;
     let local_commit = repo
         .find_commit(local_oid)
@@ -1062,36 +1191,7 @@ pub fn backup_and_reset(quest_dir: &Path, branch_name: &str) -> Result<String, S
     repo.branch(&backup_name, &local_commit, false)
         .map_err(|e| format!("Failed to create backup branch: {e}"))?;
 
-    // Resolve remote head.
-    let remote_ref = format!("refs/remotes/{REMOTE_NAME}/{branch_name}");
-    let remote_oid = repo
-        .refname_to_id(&remote_ref)
-        .map_err(|e| format!("Remote branch '{branch_name}' not found: {e}"))?;
-    let remote_commit = repo
-        .find_commit(remote_oid)
-        .map_err(|e| format!("Failed to find remote commit: {e}"))?;
-
-    // If this is the current branch, use git reset --hard which atomically
-    // moves the branch ref, updates the index, and resets the working tree.
-    let head_branch = repo
-        .head()
-        .ok()
-        .and_then(|r| r.shorthand().ok().map(|s| s.to_string()));
-    if head_branch.as_deref() == Some(branch_name) {
-        repo.reset(remote_commit.as_object(), git2::ResetType::Hard, None)
-            .map_err(|e| format!("Failed to reset to remote: {e}"))?;
-    } else {
-        // Not on this branch — just move the ref directly.
-        repo.reference(
-            &local_ref,
-            remote_oid,
-            true,
-            &format!("cloud sync: reset {branch_name} to remote"),
-        )
-        .map_err(|e| format!("Failed to reset branch: {e}"))?;
-    }
-
-    Ok(backup_name)
+    reset_to_remote(quest_dir, branch_name)
 }
 
 // ── Internal helpers ─────────────────────────────────────────────────────
@@ -1230,6 +1330,26 @@ mod tests {
         remote_at("main", new);
         assert_eq!(fast_forward_all(dir.path()), Ok(true));
         assert_eq!(std::fs::read_to_string(&save).unwrap(), "new");
+    }
+
+    #[test]
+    fn a_new_token_keeps_an_open_conflict() {
+        let dir = tempfile::tempdir().unwrap();
+        crate::history::HistoryRepo::init(dir.path()).unwrap();
+        let repo = Repository::open(dir.path()).unwrap();
+        let theirs = format!("refs/remotes/{REMOTE_NAME}/main");
+        for token in ["old", "new"] {
+            let url = authenticated_url("https://github.com/u/r.git", token);
+            set_remote_url(&repo, &url).unwrap();
+            configure_fetch_refspec(&repo).unwrap();
+            if token == "old" {
+                let main = repo.refname_to_id("refs/heads/main").unwrap();
+                repo.reference(&theirs, main, true, "test").unwrap();
+            }
+        }
+        let url = repo.find_remote(REMOTE_NAME).unwrap();
+        assert!(url.url().unwrap().contains("new@"));
+        assert!(repo.refname_to_id(&theirs).is_ok());
     }
 
     /// A restore first pushes the current progress, so the cloud already has

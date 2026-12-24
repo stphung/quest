@@ -10,7 +10,7 @@ use crate::core::game_state::GameState;
 use crate::deep::DeepState;
 use crate::enhancement::EnhancementProgress;
 use crate::haven::Haven;
-use crate::history::{self, HistoryRepo, SaveEvent};
+use crate::history::{HistoryRepo, SaveEvent};
 use crate::input::{GameOverlay, InputResult};
 use crate::loom::LoomState;
 use crate::main_helpers::cloud_sync::CloudSyncState;
@@ -120,9 +120,7 @@ pub fn route_game_input(
         | InputResult::PushCloud
         | InputResult::PullCloud
         | InputResult::UnlinkCloud
-        | InputResult::ResolveKeepLocal
-        | InputResult::ResolveUseCloud
-        | InputResult::ResolveKeepBoth
+        | InputResult::ResolveConflict { .. }
         | InputResult::UpdateToken { .. } => InputAction::Continue,
     }
 }
@@ -213,32 +211,19 @@ pub fn dispatch_time_vault_action(
 ) -> TimeVaultAction {
     match result {
         InputResult::OpenTimeVault => {
-            if let Some(repo) = history_repo {
-                if let Ok(branches) = repo.list_branches() {
-                    let commits = branches
-                        .first()
-                        .and_then(|b| repo.list_commits(&b.name).ok())
-                        .unwrap_or_default();
-                    let mut vault_state =
-                        crate::ui::time_vault_scene::TimeVaultState::new(branches, commits);
-                    vault_state.cloud_status = cloud.status.clone();
-                    vault_state.cloud_username = cloud.username.clone();
-                    vault_state.cloud_current_repo = cloud
-                        .config
-                        .as_ref()
-                        .map(|c| history::cloud::repo_name_from_url(&c.repo_url));
-                    // If already out-of-sync, re-check divergence and show resolution dialog
-                    if matches!(cloud.status, history::cloud::CloudStatus::OutOfSync) {
-                        if let Ok(Some(div)) = history::cloud::check_divergence(quest_dir) {
-                            vault_state.cloud_divergence = Some(div);
-                            vault_state.mode =
-                                crate::ui::time_vault_scene::BrowserMode::DivergenceResolution;
-                        }
-                    }
-                    *overlay = GameOverlay::TimeVault {
-                        browser: Box::new(vault_state),
-                    };
-                }
+            let browser = history_repo.and_then(|repo| {
+                super::cloud_ops::open_vault(
+                    repo,
+                    quest_dir,
+                    cloud.config.as_ref(),
+                    &cloud.status,
+                    cloud.username.as_ref(),
+                )
+            });
+            if let Some(browser) = browser {
+                *overlay = GameOverlay::TimeVault {
+                    browser: Box::new(browser),
+                };
             }
             TimeVaultAction::Handled
         }

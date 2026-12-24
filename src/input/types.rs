@@ -138,8 +138,7 @@ pub enum GameOverlay {
 ///    `DeleteSaveBranch`
 /// 3. **Cloud sync** -- `dispatch_cloud_action()` / `apply_cloud_resolve()` handle
 ///    `ValidateToken`, `ChangeRepo`, `LinkCloud`, `PushCloud`, `PullCloud`,
-///    `UnlinkCloud`, `ResolveKeepLocal`, `ResolveUseCloud`, `ResolveKeepBoth`,
-///    `UpdateToken`
+///    `UnlinkCloud`, `ResolveConflict`, `UpdateToken`
 /// 4. **Game routing** -- `route_game_input()` handles `Continue`, `QuitToSelect`,
 ///    `NeedsSave`, `NeedsSaveAll`, `NeedsSaveWithEvent`, `NeedsSaveAllWithEvent`
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -189,26 +188,55 @@ pub enum InputResult {
     PullCloud,
     /// Unlink the GitHub cloud account.
     UnlinkCloud,
-    /// Resolve divergence: keep local saves, force-push to cloud.
-    ResolveKeepLocal,
-    /// Resolve divergence: use cloud saves, discard local.
-    ResolveUseCloud,
-    /// Resolve divergence: keep both (backup local, reset to cloud).
-    ResolveKeepBoth,
+    /// Settle a cloud conflict on the named timeline.
+    ResolveConflict {
+        choice: crate::history::cloud::ConflictChoice,
+        branch_name: String,
+    },
     /// Update the stored PAT with a new token.
     UpdateToken { token: String },
 }
 
 impl InputResult {
-    /// True for actions that replace the save files with another version.
+    /// True for actions that can replace the save files with another version.
     pub fn replaces_save_files(&self) -> bool {
         matches!(
             self,
             Self::RestoreSave { .. }
                 | Self::ForkSave { .. }
                 | Self::SwitchSaveBranch { .. }
-                | Self::ResolveUseCloud
-                | Self::ResolveKeepBoth
+                | Self::ResolveConflict { .. }
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::history::cloud::ConflictChoice;
+
+    /// The main loop waits for a running autosave before it handles these.
+    #[test]
+    fn every_action_that_can_replace_the_save_files_says_so() {
+        let (commit_id, branch_name) = ("abc".to_string(), "side".to_string());
+        for action in [
+            InputResult::RestoreSave {
+                commit_id: commit_id.clone(),
+            },
+            InputResult::ForkSave {
+                commit_id,
+                branch_name: branch_name.clone(),
+            },
+            InputResult::SwitchSaveBranch {
+                branch_name: branch_name.clone(),
+            },
+            InputResult::ResolveConflict {
+                choice: ConflictChoice::KeepLocal,
+                branch_name,
+            },
+        ] {
+            assert!(action.replaces_save_files(), "{action:?}");
+        }
+        assert!(!InputResult::PullCloud.replaces_save_files());
     }
 }
