@@ -182,7 +182,7 @@ Ordered by priority (P0 first):
 - Use **median** values across seeds, not means
 - If a milestone was never reached by any seed for a strategy, mark as "—"
 - Focus recommendations on the **first unresolved wall** per strategy — that's where players actually get stuck
-- Reference specific constants from `CLAUDE.md` and `src/bin/simulator/strategy.rs`
+- Reference specific constants from `AGENTS.md` and `src/bin/simulator/strategy.rs`
 - Be specific: "reduce Asc X cost from 15000 to 5000 PR" not "reduce ascension costs"
 - Distinguish simulator bugs from game balance issues — they need different fixes
 

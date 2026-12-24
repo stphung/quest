@@ -8,7 +8,7 @@
 //! the `OnceLock` cache makes the flag untoggleable within one process.)
 //!
 //! What this binary covers vs. what stays elsewhere is mapped in
-//! `src/vessel/CLAUDE.md` ("Flag-ON test map").
+//! `src/vessel/AGENTS.md` ("Flag-ON test map").
 
 use quest::core::tick::game_tick_with_context;
 use quest::core::tick_context::TickContext;

@@ -65,7 +65,7 @@ Play until the lag happens, quit, and attach the file. It records how long each 
 
 ## Development
 
-Contributions welcome. The wiki covers gameplay; this section and [CLAUDE.md](CLAUDE.md) cover the code.
+Contributions welcome. The wiki covers gameplay; this section and [AGENTS.md](AGENTS.md) cover the code.
 
 ### Setup
 
@@ -82,7 +82,7 @@ make check             # Run all CI checks locally (format, lint, test, progress
 make fmt               # Auto-fix formatting
 ```
 
-Run `make check` before pushing — it mirrors the PR checks. See [CLAUDE.md](CLAUDE.md) for the targeted verification steps that match what you touched (snapshot tests, simulators, save-compat tests, and more).
+Run `make check` before pushing — it mirrors the PR checks. See [AGENTS.md](AGENTS.md) for the targeted verification steps that match what you touched (snapshot tests, simulators, save-compat tests, and more).
 
 ### Project Structure
 
@@ -115,7 +115,7 @@ src/
 └── ui/                # Terminal UI components
 ```
 
-Larger modules have their own `CLAUDE.md` with implementation patterns and extension guides. Start from the root [CLAUDE.md](CLAUDE.md) for the full architecture map.
+Larger modules have their own `AGENTS.md` with implementation patterns and extension guides. Start from the root [AGENTS.md](AGENTS.md) for the full architecture map.
 
 ### Tech Stack
 
