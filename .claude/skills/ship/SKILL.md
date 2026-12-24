@@ -40,26 +40,41 @@ Push the current branch, create a squash-merge PR, enable automerge, and watch C
    gh pr merge <number> --auto --squash
    ```
 
-5. **Watch until merged**
-   Use `gh run watch` to monitor the CI run triggered by the PR:
-   ```bash
-   gh run watch $(gh run list --branch $(git branch --show-current) --limit 1 --json databaseId --jq '.[0].databaseId')
-   ```
-   This blocks until the run completes — no polling needed.
+5. **Follow it until it merges**
 
-6. **Verify merge**
+   Run this in the background, so you are woken when it exits:
    ```bash
-   gh pr view <number> --json state,mergedAt
+   .claude/skills/ship/scripts/follow.sh pr <number>
    ```
-   Confirm the PR state is `MERGED`.
+   Don't use `gh run watch` for this. It follows one CI run, so it misses a PR that starts to conflict because something else merged.
 
-7. **Handle failures**
-   If CI fails:
-   - Read the failing check logs: `gh run view <run-id> --log-failed`
-   - Diagnose and fix the issue
-   - Commit the fix, push, and return to step 5 (watch the new run)
-   - Repeat until CI passes and the PR merges
+6. **Fix whatever stopped it, then go back to step 5**
+
+   The last line starts with `RESULT:` and says what happened.
+
+   | Exit code | Meaning | What to do |
+   |---|---|---|
+   | 0 | Merged | Go to step 7 |
+   | 2 | Closed without merging | Find out why, and tell the user |
+   | 3 | Conflicts with main | `git fetch origin && git merge origin/main`, resolve, rerun the affected checks, push |
+   | 4 | A check failed | Read `gh run view <run-id> --log-failed`, fix the cause, commit, push. Rerun without a fix only if the job never started |
+   | 5 | Timed out | Look at what it was waiting for before you run it again |
+   | 6 | Green but not merging | Check that auto-merge is on, the PR isn't a draft, and no review is required |
+
+   Before you resolve a conflict, check whether the work already landed through another PR. If main has all of it, close the PR with a comment that says where it landed, and close its issue.
+
+7. **Follow the release**
+
+   A merge reaches players only when main's build publishes a release:
+   ```bash
+   .claude/skills/ship/scripts/follow.sh release
+   ```
+   It retries jobs that GitHub never found a runner for, up to five times. Any other failure exits 4 and needs a fix.
+
+## Stacked PRs
+
+If one PR contains another's commits, enable auto-merge only on the first. Whichever merges first makes the other conflict, because squash merging drops the shared history. After the first merges, merge main into the second and then enable auto-merge on it.
 
 ## Output
 
-Report the PR URL and final merge status when done.
+Report the PR URL, whether it merged, and whether the release was published.
