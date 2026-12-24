@@ -1,5 +1,6 @@
 //! Input handling for the Time Vault overlay.
 
+use crate::history::cloud::ConflictChoice;
 use crate::history::validate_branch_name;
 use crate::ui::time_vault_scene::{BrowserMode, ForkSource, PanelFocus, TimeVaultState};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
@@ -41,12 +42,11 @@ pub enum TimeVaultAction {
     ChangeRepo,
     /// Unlink the GitHub account.
     UnlinkCloud,
-    /// Divergence resolution: keep local saves, force-push to cloud.
-    ResolveKeepLocal,
-    /// Divergence resolution: use cloud saves, discard local.
-    ResolveUseCloud,
-    /// Divergence resolution: keep both (backup local, reset to cloud).
-    ResolveKeepBoth,
+    /// Settle the conflict on the timeline the dialog named.
+    ResolveConflict {
+        choice: ConflictChoice,
+        branch_name: String,
+    },
     /// Update the PAT (new token validated and ready to save).
     UpdateToken { token: String },
 }
@@ -618,27 +618,22 @@ fn handle_github_menu(key: KeyEvent, state: &mut TimeVaultState) -> TimeVaultAct
 }
 
 fn handle_divergence_resolution(key: KeyEvent, state: &mut TimeVaultState) -> TimeVaultAction {
-    match key.code {
-        KeyCode::Char('k') | KeyCode::Char('K') => {
-            state.cloud_divergence = None;
-            state.mode = BrowserMode::Browse;
-            TimeVaultAction::ResolveKeepLocal
-        }
-        KeyCode::Char('c') | KeyCode::Char('C') => {
-            state.cloud_divergence = None;
-            state.mode = BrowserMode::Browse;
-            TimeVaultAction::ResolveUseCloud
-        }
-        KeyCode::Char('b') | KeyCode::Char('B') => {
-            state.cloud_divergence = None;
-            state.mode = BrowserMode::Browse;
-            TimeVaultAction::ResolveKeepBoth
-        }
-        KeyCode::Esc => {
-            state.cloud_divergence = None;
-            state.mode = BrowserMode::Browse;
-            TimeVaultAction::Continue
-        }
+    if state.ignores_conflict_key() {
+        return TimeVaultAction::Continue;
+    }
+    let choice = match key.code {
+        KeyCode::Char('k') | KeyCode::Char('K') => Some(ConflictChoice::KeepLocal),
+        KeyCode::Char('c') | KeyCode::Char('C') => Some(ConflictChoice::UseCloud),
+        KeyCode::Char('b') | KeyCode::Char('B') => Some(ConflictChoice::KeepBoth),
+        KeyCode::Esc => None,
+        _ => return TimeVaultAction::Continue,
+    };
+    state.mode = BrowserMode::Browse;
+    match (choice, state.cloud_divergence.take()) {
+        (Some(choice), Some(divergence)) => TimeVaultAction::ResolveConflict {
+            choice,
+            branch_name: divergence.branch_name,
+        },
         _ => TimeVaultAction::Continue,
     }
 }
@@ -646,7 +641,7 @@ fn handle_divergence_resolution(key: KeyEvent, state: &mut TimeVaultState) -> Ti
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::history::cloud::{CloudStatus, RepoInfo};
+    use crate::history::cloud::{BranchDivergence, CloudStatus, RepoInfo};
     use crate::history::types::{CommitInfo, TimelineInfo};
     use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -1340,41 +1335,90 @@ mod tests {
 
     // ── 10. Divergence Resolution ──────────────────────────────────────
 
-    #[test]
-    fn divergence_k_keep_local() {
+    /// The conflict dialog, open long enough to have been read.
+    fn diverged_state() -> TimeVaultState {
         let mut state = browsing_state();
-        state.mode = BrowserMode::DivergenceResolution;
-        let result = handle_time_vault_input(key(KeyCode::Char('k')), &mut state);
-        assert!(matches!(result, TimeVaultAction::ResolveKeepLocal));
-        assert_eq!(state.mode, BrowserMode::Browse);
-        assert!(state.cloud_divergence.is_none());
+        state.ask_about(divergence());
+        state.conflict_keys_since = 0;
+        state
+    }
+
+    fn divergence() -> BranchDivergence {
+        BranchDivergence {
+            branch_name: "side".to_string(),
+            local_level: 45,
+            local_prestige: 5,
+            local_playtime: 0,
+            remote_level: 60,
+            remote_prestige: 5,
+            remote_playtime: 0,
+        }
+    }
+
+    /// One key can discard a timeline, and the dialog can open between two key
+    /// presses: right after another conflict was settled, for example.
+    #[test]
+    fn keys_pressed_as_the_conflict_dialog_opens_are_ignored() {
+        for pressed in [KeyCode::Char('c'), KeyCode::Char('k'), KeyCode::Esc] {
+            let mut state = browsing_state();
+            let press = |state: &mut TimeVaultState, at| {
+                let _clock = crate::ui::clock::freeze_at_millis(at);
+                handle_time_vault_input(key(pressed), state)
+            };
+            {
+                let _clock = crate::ui::clock::freeze_at_millis(10_000);
+                state.ask_about(divergence());
+            }
+            // Holding the key down doesn't answer. It repeats after a pause.
+            for at in [10_000, 10_660, 10_690, 11_300] {
+                let result = press(&mut state, at);
+                assert!(matches!(result, TimeVaultAction::Continue));
+                assert_eq!(state.mode, BrowserMode::DivergenceResolution);
+                assert!(state.cloud_divergence.is_some());
+            }
+            press(&mut state, 12_100);
+            assert_eq!(state.mode, BrowserMode::Browse);
+        }
     }
 
     #[test]
-    fn divergence_c_use_cloud() {
-        let mut state = browsing_state();
-        state.mode = BrowserMode::DivergenceResolution;
-        let result = handle_time_vault_input(key(KeyCode::Char('c')), &mut state);
-        assert!(matches!(result, TimeVaultAction::ResolveUseCloud));
-        assert_eq!(state.mode, BrowserMode::Browse);
-    }
-
-    #[test]
-    fn divergence_b_keep_both() {
-        let mut state = browsing_state();
-        state.mode = BrowserMode::DivergenceResolution;
-        let result = handle_time_vault_input(key(KeyCode::Char('b')), &mut state);
-        assert!(matches!(result, TimeVaultAction::ResolveKeepBoth));
-        assert_eq!(state.mode, BrowserMode::Browse);
+    fn divergence_choices_apply_to_the_timeline_in_the_dialog() {
+        for (pressed, expected) in [
+            ('k', ConflictChoice::KeepLocal),
+            ('C', ConflictChoice::UseCloud),
+            ('b', ConflictChoice::KeepBoth),
+        ] {
+            let mut state = diverged_state();
+            let result = handle_time_vault_input(key(KeyCode::Char(pressed)), &mut state);
+            let TimeVaultAction::ResolveConflict {
+                choice,
+                branch_name,
+            } = result
+            else {
+                panic!("'{pressed}' should settle the conflict");
+            };
+            assert_eq!(choice, expected);
+            assert_eq!(branch_name, "side");
+            assert_eq!(state.mode, BrowserMode::Browse);
+            assert!(state.cloud_divergence.is_none());
+        }
     }
 
     #[test]
     fn divergence_esc_cancels() {
-        let mut state = browsing_state();
-        state.mode = BrowserMode::DivergenceResolution;
+        let mut state = diverged_state();
         let result = handle_time_vault_input(key(KeyCode::Esc), &mut state);
         assert!(matches!(result, TimeVaultAction::Continue));
         assert_eq!(state.mode, BrowserMode::Browse);
+    }
+
+    #[test]
+    fn divergence_ignores_other_keys() {
+        let mut state = diverged_state();
+        let result = handle_time_vault_input(key(KeyCode::Char('x')), &mut state);
+        assert!(matches!(result, TimeVaultAction::Continue));
+        assert_eq!(state.mode, BrowserMode::DivergenceResolution);
+        assert!(state.cloud_divergence.is_some());
     }
 
     // ── 11. Confirm Push ───────────────────────────────────────────────

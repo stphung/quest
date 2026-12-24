@@ -3,6 +3,9 @@
 //! Bundles all cloud-related variables and provides helper functions for polling
 //! cloud operation results and dispatching cloud input actions.
 
+use super::cloud_ops::{
+    ask_about_waiting_conflict, finish_pull, refresh_after_sync, resolve_conflict,
+};
 use super::persistence::{finish_background_save, snapshot_current};
 use crate::achievements::Achievements;
 use crate::character::manager::CharacterManager;
@@ -11,9 +14,11 @@ use crate::deep::DeepState;
 use crate::enhancement;
 use crate::haven::Haven;
 use crate::history;
-use crate::history::cloud::{CloudConfig, CloudOpResult, CloudStatus, PullOutcome};
+use crate::history::cloud::{CloudConfig, CloudOpResult, CloudStatus};
+use crate::history::HistoryError;
 use crate::input::{GameOverlay, InputResult};
 use crate::loom::LoomState;
+use crate::ui::time_vault_scene::TimeVaultState;
 use chrono::Utc;
 
 /// All cloud sync runtime state, previously scattered as locals in main.rs.
@@ -64,11 +69,14 @@ pub struct CloudActionResult {
 
 /// Poll the cloud result channel and apply state transitions.
 ///
-/// Call once per frame when `cloud.op_in_flight` is true. Returns `Some` when an
-/// operation completed (whether successfully or not). The caller is responsible for
-/// applying `CloudActionResult` fields to the surrounding game state before it saves.
+/// Call once per frame. Returns `Some` when an operation completed (whether
+/// successfully or not). The caller is responsible for applying `CloudActionResult`
+/// fields to the surrounding game state before it saves.
 ///
 /// Applying a pull replaces the save files, so `autosave` is finished first.
+/// `snapshot` must put the running game's progress into a snapshot. It is called
+/// where the player hasn't agreed to lose any.
+#[allow(clippy::too_many_arguments)]
 pub fn poll_cloud_result(
     cloud: &mut CloudSyncState,
     overlay: &mut GameOverlay,
@@ -77,7 +85,12 @@ pub fn poll_cloud_result(
     character_name: &str,
     enhancement: &enhancement::EnhancementProgress,
     autosave: &mut Option<std::thread::JoinHandle<()>>,
+    history_repo: Option<&history::HistoryRepo>,
+    snapshot: impl FnOnce() -> Result<(), HistoryError>,
 ) -> Option<CloudActionResult> {
+    if let Some(browser) = open_browser(overlay) {
+        ask_about_waiting_conflict(quest_dir, browser);
+    }
     if !cloud.op_in_flight {
         return None;
     }
@@ -116,10 +129,8 @@ pub fn poll_cloud_result(
             match history::cloud::check_divergence(quest_dir) {
                 Ok(Some(div)) => {
                     cloud.status = CloudStatus::OutOfSync;
-                    if let GameOverlay::TimeVault { ref mut browser } = overlay {
-                        browser.cloud_divergence = Some(div);
-                        browser.mode =
-                            crate::ui::time_vault_scene::BrowserMode::DivergenceResolution;
+                    if let Some(browser) = open_browser(overlay) {
+                        browser.ask_about(div);
                     }
                 }
                 _ => {
@@ -141,25 +152,27 @@ pub fn poll_cloud_result(
             cloud.status = CloudStatus::Linked;
             action_result.pushed = true;
         }
-        CloudOpResult::Fetched => {
+        result @ (CloudOpResult::Fetched | CloudOpResult::LocalKept { .. }) => {
             finish_background_save(autosave);
-            match history::cloud::apply_fetched(quest_dir) {
-                Ok(PullOutcome::Pulled) => {
-                    cloud.status = CloudStatus::Linked;
-                    action_result.account_state_reloaded = true;
-                    action_result.reloaded_state =
-                        reload_character(character_manager, character_name, enhancement);
+            let ready = match result {
+                CloudOpResult::LocalKept { pushed } => {
+                    action_result.pushed = pushed;
+                    snapshot()
                 }
-                Ok(PullOutcome::UpToDate) => cloud.status = CloudStatus::Linked,
-                Ok(PullOutcome::Diverged(div)) => {
-                    cloud.status = CloudStatus::OutOfSync;
-                    if let GameOverlay::TimeVault { ref mut browser } = overlay {
-                        browser.cloud_divergence = Some(div);
-                        browser.mode =
-                            crate::ui::time_vault_scene::BrowserMode::DivergenceResolution;
+                _ => Ok(()),
+            };
+            match ready {
+                Ok(()) => {
+                    if finish_pull(quest_dir, &mut cloud.status, open_browser(overlay)) {
+                        action_result.account_state_reloaded = true;
+                        action_result.reloaded_state =
+                            reload_character(character_manager, character_name, enhancement);
                     }
                 }
-                Err(msg) => cloud.status = CloudStatus::Error(msg),
+                Err(e) => cloud.status = CloudStatus::Error(format!("Failed to back up: {e}")),
+            }
+            if let (Some(browser), Some(repo)) = (open_browser(overlay), history_repo) {
+                refresh_after_sync(repo, browser);
             }
         }
         CloudOpResult::Unlinked => {
@@ -374,47 +387,14 @@ pub fn dispatch_cloud_action(
             }
             true
         }
-        // ResolveKeepLocal is async (spawns a thread), dispatch it here
-        InputResult::ResolveKeepLocal => {
-            if !cloud.op_in_flight {
-                if let Some(ref config) = cloud.config {
-                    cloud.status = CloudStatus::Syncing;
-                    cloud.op_in_flight = true;
-                    let tx = cloud.tx.clone();
-                    let dir = quest_dir.to_path_buf();
-                    let tok = config.token.clone();
-                    std::thread::spawn(move || {
-                        let tx2 = tx.clone();
-                        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                            let res = match history::cloud::force_push_branch(&dir, "main", &tok) {
-                                Ok(()) => CloudOpResult::Pushed,
-                                Err(e) => CloudOpResult::Failed(e),
-                            };
-                            let _ = tx.send(res);
-                        }));
-                        if result.is_err() {
-                            let _ = tx2.send(CloudOpResult::Failed(
-                                "Cloud operation failed unexpectedly".to_string(),
-                            ));
-                        }
-                    });
-                    if let GameOverlay::TimeVault { ref mut browser } = overlay {
-                        browser.cloud_status = cloud.status.clone();
-                    }
-                }
-            }
-            true
-        }
         _ => false,
     }
 }
 
-/// Handle blocking resolve variants that need character reload.
+/// Settle a cloud conflict the way the player chose.
 ///
-/// Handles: `ResolveUseCloud`, `ResolveKeepBoth`. Both replace the save files,
-/// so finish any background save first.
-///
-/// Returns `Some(CloudActionResult)` if the result was handled, `None` otherwise.
+/// Returns `None` if `result` is something else. Finish any background save
+/// first, and pass what this returns to `cloud_ops::apply_cloud_action`.
 #[allow(clippy::too_many_arguments)]
 pub fn apply_cloud_resolve(
     result: &InputResult,
@@ -430,75 +410,60 @@ pub fn apply_cloud_resolve(
     loom_state: &LoomState,
     history_repo: Option<&history::HistoryRepo>,
 ) -> Option<CloudActionResult> {
-    match result {
-        InputResult::ResolveUseCloud => {
-            if let Some(ref config) = cloud.config {
-                let _ = history::cloud::fetch_all(quest_dir, &config.token);
-                let _ = history::cloud::reset_to_remote(quest_dir, "main");
+    let InputResult::ResolveConflict {
+        choice,
+        branch_name,
+    } = result
+    else {
+        return None;
+    };
+    let mut action_result = CloudActionResult::default();
+    let (Some(repo), Some(config)) = (history_repo, &cloud.config) else {
+        return Some(action_result);
+    };
 
-                let action_result = CloudActionResult {
-                    reloaded_state: reload_character(
-                        character_manager,
-                        &state.character_name,
-                        enhancement,
-                    ),
-                    account_state_reloaded: true,
-                    pushed: false,
-                };
-
-                cloud.status = CloudStatus::Linked;
-                if let GameOverlay::TimeVault { ref mut browser } = overlay {
-                    browser.cloud_status = cloud.status.clone();
-                    refresh_browser_branches(browser, history_repo);
-                }
-                Some(action_result)
-            } else {
-                None
-            }
+    // Not pushed: the cloud would reject a diverged timeline.
+    let snapshot = snapshot_current(
+        character_manager,
+        state,
+        global_achievements,
+        haven,
+        enhancement,
+        deep,
+        loom_state,
+        repo,
+    );
+    match snapshot {
+        Ok(()) => {
+            action_result.account_state_reloaded = resolve_conflict(
+                *choice,
+                branch_name,
+                quest_dir,
+                &config.token,
+                &mut cloud.status,
+                open_browser(overlay),
+                &mut cloud.op_in_flight,
+                &cloud.tx,
+            );
         }
-        InputResult::ResolveKeepBoth => {
-            let repo = history_repo?;
-            // The backup is a copy of the last snapshot, so take one now (#840).
-            // Not pushed: the cloud would reject the diverged timeline.
-            let backed_up = snapshot_current(
-                character_manager,
-                state,
-                global_achievements,
-                haven,
-                enhancement,
-                deep,
-                loom_state,
-                repo,
-            )
-            .map_err(|e| format!("Failed to back up: {e}"))
-            .and_then(|()| history::cloud::backup_and_reset(quest_dir, "main"));
+        Err(e) => cloud.status = CloudStatus::Error(format!("Failed to back up: {e}")),
+    }
+    if action_result.account_state_reloaded {
+        action_result.reloaded_state =
+            reload_character(character_manager, &state.character_name, enhancement);
+    }
+    if let Some(browser) = open_browser(overlay) {
+        browser.cloud_status = cloud.status.clone();
+        browser.cloud_username = cloud.username.clone();
+        refresh_after_sync(repo, browser);
+    }
+    Some(action_result)
+}
 
-            let action_result = match backed_up {
-                Ok(_) => {
-                    cloud.status = CloudStatus::Linked;
-                    CloudActionResult {
-                        reloaded_state: reload_character(
-                            character_manager,
-                            &state.character_name,
-                            enhancement,
-                        ),
-                        account_state_reloaded: true,
-                        pushed: false,
-                    }
-                }
-                // The local saves are still in place, so keep playing on them.
-                Err(msg) => {
-                    cloud.status = CloudStatus::Error(msg);
-                    CloudActionResult::default()
-                }
-            };
-            if let GameOverlay::TimeVault { ref mut browser } = overlay {
-                browser.cloud_status = cloud.status.clone();
-                browser.cloud_username = cloud.username.clone();
-                refresh_browser_branches(browser, history_repo);
-            }
-            Some(action_result)
-        }
+/// The Time Vault, if it is open.
+fn open_browser(overlay: &mut GameOverlay) -> Option<&mut TimeVaultState> {
+    match overlay {
+        GameOverlay::TimeVault { browser } => Some(browser),
         _ => None,
     }
 }
@@ -520,25 +485,6 @@ fn reload_character(
         Some(reloaded)
     } else {
         None
-    }
-}
-
-/// Refresh branch list in a TimeVault browser after a cloud resolve.
-fn refresh_browser_branches(
-    browser: &mut crate::ui::time_vault_scene::TimeVaultState,
-    history_repo: Option<&history::HistoryRepo>,
-) {
-    if let Some(repo) = history_repo {
-        if let Ok(branches) = repo.list_branches() {
-            browser.branches = branches;
-            if browser.selected_branch >= browser.branches.len() {
-                browser.selected_branch = browser.branches.len().saturating_sub(1);
-            }
-            if let Some(b) = browser.branches.get(browser.selected_branch) {
-                browser.commits = repo.list_commits(&b.name).unwrap_or_default();
-                browser.selected_commit = 0;
-            }
-        }
     }
 }
 
@@ -592,6 +538,8 @@ mod tests {
             "My Hero",
             &Default::default(),
             &mut None,
+            None,
+            || panic!("a plain pull does not take a snapshot"),
         );
         (action.unwrap(), cloud.status)
     }

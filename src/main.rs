@@ -564,6 +564,20 @@ fn main() -> io::Result<()> {
                             &state.character_name,
                             &enhancement,
                             &mut autosave_handle,
+                            history_repo.as_ref(),
+                            || match &history_repo {
+                                Some(repo) => main_helpers::persistence::snapshot_current(
+                                    &character_manager,
+                                    &state,
+                                    &global_achievements,
+                                    &haven,
+                                    &enhancement,
+                                    &deep_state,
+                                    &loom_state,
+                                    repo,
+                                ),
+                                None => Ok(()),
+                            },
                         ) {
                             if cloud_result.pushed {
                                 last_push_instant = Some(Instant::now());

@@ -418,6 +418,29 @@ fn snapshot_time_vault_overlay() {
     });
 }
 
+/// The dialog names the timeline that conflicts (#856). Shown at the smallest
+/// supported size, with the longest name a player can give.
+#[test]
+fn snapshot_time_vault_conflict_dialog() {
+    assert_overlay_snapshot("overlay_time_vault_conflict_80x24", || {
+        let mut vault = TimeVaultState::new(vec![], vec![]);
+        vault.ask_about(crate::history::cloud::BranchDivergence {
+            branch_name: "before-ascension".to_string(),
+            local_level: 45,
+            local_prestige: 5,
+            local_playtime: 60 * 60 * 30,
+            remote_level: 60,
+            remote_prestige: 5,
+            remote_playtime: 60 * 60 * 31,
+        });
+        render_overlay_sized(80, 24, |f| {
+            let area = f.area();
+            let ctx = LayoutContext::from_frame(f);
+            time_vault_scene::draw_time_vault(f, area, &vault, &ctx);
+        })
+    });
+}
+
 /// Renders one overlay frame at an arbitrary size under a frozen clock
 /// (the Act 2 strip layout needs a small tier).
 fn render_overlay_sized(width: u16, height: u16, draw: impl FnOnce(&mut Frame)) -> String {
