@@ -2,9 +2,7 @@
 //! between the game loop (main.rs) and character screens.
 
 use super::cloud_sync::CloudActionResult;
-use crate::history::cloud::{
-    self, CloudConfig, CloudOpResult, CloudStatus, ConflictChoice, PullOutcome,
-};
+use crate::history::cloud::{self, CloudConfig, CloudOpResult, CloudStatus, ConflictChoice};
 use crate::history::{HistoryError, HistoryRepo};
 use crate::ui::time_vault_scene::{BrowserMode, TimeVaultState};
 
@@ -108,24 +106,28 @@ fn apply_pull(
     status: &mut CloudStatus,
     browser: Option<&mut TimeVaultState>,
 ) -> bool {
-    let outcome = cloud::apply_fetched(quest_dir);
-    let pulled = matches!(outcome, Ok(PullOutcome::Pulled));
-    *status = match outcome {
-        Ok(PullOutcome::Pulled | PullOutcome::UpToDate) => {
+    let outcome = match cloud::apply_fetched(quest_dir) {
+        Ok(outcome) => outcome,
+        Err(msg) => {
+            *status = CloudStatus::Error(msg);
+            return false;
+        }
+    };
+    *status = match outcome.conflict {
+        None => {
             if let Some(browser) = browser {
                 browser.conflict_settled();
             }
             CloudStatus::Linked
         }
-        Ok(PullOutcome::Diverged(divergence)) => {
+        Some(divergence) => {
             if let Some(browser) = browser {
                 browser.ask_about(divergence);
             }
             CloudStatus::OutOfSync
         }
-        Err(msg) => CloudStatus::Error(msg),
     };
-    pulled
+    outcome.replaced
 }
 
 /// The status after an upload. It leaves out timelines that conflict, so those
@@ -826,6 +828,112 @@ mod tests {
         json["levels"][0].as_u64().unwrap() as u8
     }
 
+    /// Git replaces the files and only then notices the lock. The game took
+    /// that for a pull without any news, and saved its old progress over the
+    /// new files.
+    #[test]
+    fn nothing_changes_while_the_history_is_locked() {
+        type Change = fn(&Game) -> Result<(), String>;
+        let first = |game: &Game| game.repo.list_commits("main").unwrap()[0].id.clone();
+        let pull: Change = |game| {
+            let mut status = CloudStatus::Syncing;
+            let snapshot = || snapshot_files(&game.manager, &game.repo);
+            assert!(!finish_pull(game.dir.path(), snapshot, &mut status, None));
+            match status {
+                CloudStatus::Error(msg) => Err(msg),
+                _ => Ok(()),
+            }
+        };
+        let changes: [(&str, bool, Change); 6] = [
+            ("pull", false, pull),
+            ("use the cloud's", true, |game| {
+                cloud::reset_to_remote(game.dir.path(), "main").map(drop)
+            }),
+            ("keep both", true, |game| {
+                cloud::backup_and_reset(game.dir.path(), "main").map(drop)
+            }),
+            ("restore", false, |game| {
+                let commits = game.repo.list_commits("main").unwrap();
+                let restored = game.repo.restore_to(&commits.last().unwrap().id);
+                restored.map_err(|e| e.to_string())
+            }),
+            ("fork", false, |game| {
+                let commits = game.repo.list_commits("main").unwrap();
+                let forked = game.repo.fork_timeline("new", &commits.last().unwrap().id);
+                forked.map_err(|e| e.to_string())
+            }),
+            ("switch", false, |game| {
+                let switched = game.repo.switch_timeline("old");
+                switched.map_err(|e| e.to_string())
+            }),
+        ];
+        for (what, conflict, change) in changes {
+            let mut game = Game::new();
+            game.repo.fork_timeline("old", &first(&game)).unwrap();
+            game.repo.switch_timeline("main").unwrap();
+            game.set_progress(1);
+            game.snapshot();
+            let (_remote, _cloud) = game.link_cloud();
+            game.play_elsewhere(7);
+            if conflict {
+                game.set_progress(2);
+                game.snapshot();
+            }
+            let before = game.everything_local();
+            let lock = game.dir.path().join(".git/index.lock");
+            std::fs::write(&lock, "").unwrap();
+            let error = change(&game).unwrap_err();
+            assert!(error.ends_with("locked by .git/index.lock"), "{error}");
+            assert!(cloud::sanitize_cloud_error(&error) == error, "{error}");
+            assert_eq!(game.everything_local(), before, "{what}");
+
+            std::fs::remove_file(&lock).unwrap();
+            if what == "pull" {
+                let snapshot = || snapshot_files(&game.manager, &game.repo);
+                let mut status = CloudStatus::Syncing;
+                assert!(finish_pull(game.dir.path(), snapshot, &mut status, None));
+            } else {
+                change(&game).unwrap();
+            }
+            assert_ne!(game.everything_local(), before, "{what}");
+        }
+    }
+
+    /// The hero used to start on old saves, which made `main` a conflict too,
+    /// and `main` was never uploaded.
+    #[test]
+    fn a_conflict_on_one_timeline_does_not_hold_up_the_others() {
+        let mut game = Game::new();
+        game.set_progress(1);
+        game.snapshot();
+        let (remote, _cloud) = game.link_cloud();
+        // "alt" sorts before "main", which sorts before "side".
+        for branch in ["alt", "side"] {
+            game.fork(branch);
+        }
+        game.diverge(2, 3);
+        game.switch("alt");
+        game.play_elsewhere(4);
+        game.switch("main");
+
+        // Nothing is applied yet, so the cloud has a newer "alt".
+        game.set_progress(5);
+        game.snapshot();
+        assert_eq!(cloud::push_all_branches(game.dir.path(), "token"), Ok(()));
+        let in_cloud = |branch| level_in(remote.path(), branch);
+        assert_eq!(["alt", "main", "side"].map(in_cloud), [4, 5, 3]);
+
+        game.play_elsewhere(6);
+        let mut status = CloudStatus::Syncing;
+        let snapshot = || snapshot_files(&game.manager, &game.repo);
+        assert!(finish_pull(game.dir.path(), snapshot, &mut status, None));
+        assert!(matches!(status, CloudStatus::OutOfSync));
+        let here = |branch| level_in(game.dir.path(), branch);
+        assert_eq!(["alt", "main", "side"].map(here), [4, 6, 2]);
+        game.reload();
+        game.assert_progress(6);
+    }
+
     /// #861: only snapshots were compared, so the pull replaced this progress
     /// without a word. What the last save holds makes no difference.
     #[test]
@@ -1519,9 +1627,10 @@ mod tests {
         cloud::save_config(game.dir.path(), &config).unwrap();
         cloud::fetch_all(game.dir.path(), "token").unwrap();
 
-        let pull = || cloud::apply_fetched(game.dir.path()).unwrap();
-        assert!(matches!(pull(), PullOutcome::Pulled));
-        assert!(matches!(pull(), PullOutcome::UpToDate));
+        for replaced in [true, false] {
+            let pulled = cloud::apply_fetched(game.dir.path()).unwrap();
+            assert_eq!((pulled.replaced, pulled.conflict), (replaced, None));
+        }
         assert_eq!(game.heroes(), ["My Hero"]);
         game.reload();
         game.assert_progress(9);
@@ -1597,9 +1706,11 @@ mod tests {
             assert!(game.restore_from_cloud(&config), "{what}: not a conflict");
             // The next launch pulls again.
             let pulled = cloud::apply_fetched(game.dir.path()).unwrap();
-            assert!(matches!(pulled, PullOutcome::Diverged(_)), "{what}");
+            assert!(!pulled.replaced && pulled.conflict.is_some(), "{what}");
 
-            assert_eq!(game.everything_local(), before, "{what}");
+            let mut after = game.everything_local();
+            assert!(after.remove("refs/heads/past").is_some(), "{what}");
+            assert_eq!(after, before, "{what}");
         }
     }
 
@@ -1637,7 +1748,7 @@ mod tests {
         cloud::push_all_branches(game.dir.path(), "token").unwrap();
         cloud::fetch_all(game.dir.path(), "token").unwrap();
         let pulled = cloud::apply_fetched(game.dir.path()).unwrap();
-        assert!(matches!(pulled, PullOutcome::UpToDate));
+        assert_eq!((pulled.replaced, pulled.conflict), (false, None));
 
         game.set_progress(3);
         game.snapshot();

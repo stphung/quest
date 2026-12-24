@@ -437,17 +437,57 @@ fn snapshot_time_vault_conflict_dialog() {
             hero("Zoe", 1, 0, 0),
         ]
     };
-    for (name, local, cloud) in [
+    let (small, large) = ((40, 16), (80, 24));
+    let (ours, theirs) = (vec![hero("Hero", 45, 5, 30)], vec![hero("Hero", 60, 5, 31)]);
+    for (name, (width, height), busy, local, cloud) in [
         (
             "overlay_time_vault_conflict_80x24",
-            vec![hero("Hero", 45, 5, 30)],
-            vec![hero("Hero", 60, 5, 31)],
+            large,
+            false,
+            ours.clone(),
+            theirs.clone(),
         ),
-        ("overlay_time_vault_conflict_full_80x24", full(45), full(60)),
+        (
+            "overlay_time_vault_conflict_busy_80x24",
+            large,
+            true,
+            ours.clone(),
+            theirs.clone(),
+        ),
+        (
+            "overlay_time_vault_conflict_full_80x24",
+            large,
+            false,
+            full(45),
+            full(60),
+        ),
         (
             "overlay_time_vault_conflict_empty_80x24",
+            large,
+            false,
             vec![],
-            vec![hero("Hero", 60, 5, 31)],
+            theirs.clone(),
+        ),
+        (
+            "overlay_time_vault_conflict_full_60x20",
+            (60, 20),
+            false,
+            full(45),
+            full(60),
+        ),
+        (
+            "overlay_time_vault_conflict_40x16",
+            small,
+            false,
+            ours,
+            theirs,
+        ),
+        (
+            "overlay_time_vault_conflict_full_40x16",
+            small,
+            true,
+            full(45),
+            full(60),
         ),
     ] {
         assert_overlay_snapshot(name, || {
@@ -457,7 +497,8 @@ fn snapshot_time_vault_conflict_dialog() {
                 local: local.clone(),
                 cloud: cloud.clone(),
             });
-            render_overlay_sized(80, 24, |f| {
+            vault.cloud_busy = busy;
+            render_overlay_sized(width, height, |f| {
                 let area = f.area();
                 let ctx = LayoutContext::from_frame(f);
                 time_vault_scene::draw_time_vault(f, area, &vault, &ctx);

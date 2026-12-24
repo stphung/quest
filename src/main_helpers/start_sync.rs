@@ -7,12 +7,12 @@
 
 use super::cloud_ops::{spawn_cloud_pull, spawn_cloud_push};
 use crate::history::cloud::{
-    check_divergence, has_unsent_snapshots, sanitize_cloud_error, CloudConfig, CloudOpResult,
-    CloudStatus,
+    check_divergence, has_unsent_snapshots, sanitize_cloud_error, BranchDivergence, CloudConfig,
+    CloudOpResult, CloudStatus,
 };
 use std::path::Path;
 use std::sync::mpsc::Sender;
-use std::time::{Duration, Instant};
+use std::time::{Duration, SystemTime};
 
 /// How long a download counts as the newest saves. After that, another computer
 /// may have uploaded a session while this start screen was left open.
@@ -42,11 +42,13 @@ pub enum Ready {
 pub struct StartSync {
     download_due: bool,
     downloading: bool,
-    downloaded_at: Option<Instant>,
+    /// When the last download ended, by the wall clock: an `Instant` doesn't
+    /// count the time that the computer sleeps.
+    downloaded_at: Option<SystemTime>,
     upload_due: bool,
     skip_wait: bool,
-    /// The player has seen the open conflict, so don't hold them up with it.
-    asked: bool,
+    /// The conflict that the player has seen, so don't hold them up with it.
+    seen: Option<BranchDivergence>,
     /// The address and token used last.
     cloud: Option<(String, String)>,
     next: Option<NextStep>,
@@ -60,7 +62,7 @@ impl StartSync {
             downloaded_at: None,
             upload_due: true,
             skip_wait: false,
-            asked: false,
+            seen: None,
             cloud: None,
             next: None,
         }
@@ -70,7 +72,7 @@ impl StartSync {
     /// frame, after the result of the last one was applied.
     ///
     /// An upload needs a finished download, or the cloud could refuse it. Each
-    /// happens once until the player makes a choice, so an error stays on the
+    /// happens once until the player does something, so an error stays on the
     /// screen.
     pub fn start_next(
         &mut self,
@@ -83,7 +85,9 @@ impl StartSync {
         if *op_in_flight {
             return;
         }
-        self.downloading = false;
+        if std::mem::take(&mut self.downloading) {
+            self.downloaded_at = Some(SystemTime::now());
+        }
         let Some(config) = config else {
             self.download_due = false;
             self.cloud = None;
@@ -100,8 +104,6 @@ impl StartSync {
         if self.download_due {
             self.download_due = false;
             self.downloading = true;
-            self.downloaded_at = Some(Instant::now());
-            self.asked = false;
             *status = CloudStatus::Syncing;
             spawn_cloud_pull(op_in_flight, tx, quest_dir, &config.token);
         } else if self.upload_due && matches!(status, CloudStatus::Linked | CloudStatus::OutOfSync)
@@ -121,8 +123,10 @@ impl StartSync {
     pub fn choose(&mut self, next: NextStep) {
         if next == NextStep::Quit {
             self.upload_due = true;
-        } else if self.downloaded_at.is_some_and(|at| at.elapsed() > FRESH) {
-            self.download_due = true;
+        } else if let Some(downloaded_at) = self.downloaded_at {
+            // An error means that the clock was set back.
+            let fresh = downloaded_at.elapsed().is_ok_and(|age| age <= FRESH);
+            self.download_due |= !fresh;
         }
         self.next = Some(next);
     }
@@ -142,20 +146,42 @@ impl StartSync {
         self.next = None;
     }
 
-    /// The player has seen the question about the open conflict.
-    pub fn conflict_shown(&mut self) {
-        self.asked = true;
+    /// The player sees the question about this conflict.
+    pub fn conflict_shown(&mut self, conflict: &BranchDivergence) {
+        if !self.has_seen(conflict) {
+            self.seen = Some(conflict.clone());
+        }
+    }
+
+    /// Whether the player was asked about this conflict, or about an earlier
+    /// local version of it. Another version in the cloud is news.
+    fn has_seen(&self, conflict: &BranchDivergence) -> bool {
+        self.seen.as_ref().is_some_and(|seen| {
+            (&seen.branch_name, &seen.cloud) == (&conflict.branch_name, &conflict.cloud)
+        })
+    }
+
+    /// The player used the Time Vault, which may have made snapshots or
+    /// timelines that the cloud doesn't have.
+    pub fn vault_used(&mut self) {
+        self.upload_due = true;
     }
 
     /// The player's choice, once it can be carried out. Call this after
     /// [`Self::start_next`].
     ///
     /// Closing the game waits while something runs and the cloud lacks a
-    /// snapshot. Everything else waits for the download only.
+    /// snapshot, or while the answer to a conflict is carried out. Everything
+    /// else waits for the download only.
     pub fn take_ready(&mut self, quest_dir: &Path, op_in_flight: bool) -> Option<Ready> {
         let quitting = *self.next.as_ref()? == NextStep::Quit;
+        let conflict = || check_divergence(quest_dir).ok().flatten();
         let wait = if quitting {
-            op_in_flight && has_unsent_snapshots(quest_dir).unwrap_or(false)
+            // An unsent conflict doesn't count as unsent, but "Keep my saves"
+            // sends it, and that is not one of the downloads started here.
+            op_in_flight
+                && (has_unsent_snapshots(quest_dir).unwrap_or(false)
+                    || !self.downloading && conflict().is_some())
         } else {
             self.download_due || self.downloading
         };
@@ -164,12 +190,16 @@ impl StartSync {
         }
         self.skip_wait = false;
         let next = self.next.take()?;
-        let conflict = || matches!(check_divergence(quest_dir), Ok(Some(_)));
-        if !quitting && !self.asked && self.cloud.is_some() && conflict() {
-            self.asked = true;
-            return Some(Ready::SettleConflict);
+        if quitting || self.cloud.is_none() {
+            return Some(Ready::Go(next));
         }
-        Some(Ready::Go(next))
+        match conflict() {
+            Some(conflict) if !self.has_seen(&conflict) => {
+                self.conflict_shown(&conflict);
+                Some(Ready::SettleConflict)
+            }
+            _ => Some(Ready::Go(next)),
+        }
     }
 }
 
@@ -264,8 +294,13 @@ mod tests {
         }
 
         fn play(&self, progress: &str) {
-            std::fs::write(self.dir.path().join(HERO), progress).unwrap();
+            let hero = format!(r#"{{"character_name": "{progress}", "character_level": 1}}"#);
+            std::fs::write(self.dir.path().join(HERO), hero).unwrap();
             self.repo.commit_raw(progress).unwrap();
+        }
+
+        fn conflict(&self) -> BranchDivergence {
+            check_divergence(self.dir.path()).unwrap().unwrap()
         }
 
         /// One frame of the start screen, up to the choice.
@@ -380,7 +415,7 @@ mod tests {
             computer.frame(&mut sync);
             computer.finish(CloudStatus::OutOfSync);
             if shown {
-                sync.conflict_shown();
+                sync.conflict_shown(&computer.conflict());
             }
             sync.choose(next.clone());
             assert_eq!(computer.frame(&mut sync), Some(Ready::Go(next)));
@@ -406,6 +441,86 @@ mod tests {
         assert!(computer.is_uploaded("main"));
     }
 
+    /// With a cloud that takes over a minute to answer, the question came back
+    /// after every wait, and the hero never started.
+    #[test]
+    fn a_repeated_download_asks_only_about_another_version() {
+        let mut computer = Computer::with_conflict();
+        let mut sync = StartSync::new();
+        sync.choose(play());
+        computer.frame(&mut sync);
+        assert!(sync.downloaded_at.is_none(), "it counts from the end");
+        computer.finish(CloudStatus::OutOfSync);
+        assert_eq!(computer.frame(&mut sync), Some(Ready::SettleConflict));
+
+        let seen = computer.conflict();
+        for (seen, ready) in [
+            (seen.clone(), Ready::Go(play())),
+            // Playing on here is not another version in the cloud.
+            (
+                BranchDivergence {
+                    local: vec![],
+                    ..seen.clone()
+                },
+                Ready::Go(play()),
+            ),
+            (
+                BranchDivergence {
+                    cloud: vec![],
+                    ..seen
+                },
+                Ready::SettleConflict,
+            ),
+        ] {
+            sync.seen = Some(seen);
+            sync.downloaded_at = Some(SystemTime::now() - FRESH * 2);
+            sync.choose(play());
+            assert_eq!(computer.frame(&mut sync), None);
+            computer.finish(CloudStatus::OutOfSync);
+            assert_eq!(computer.frame(&mut sync), Some(ready));
+        }
+    }
+
+    /// The conflict is not settled before the upload ends, so the cloud would
+    /// have kept the version that the player just replaced.
+    #[test]
+    fn closing_the_game_waits_for_keep_my_saves() {
+        let mut computer = Computer::with_conflict();
+        let mut sync = StartSync::new();
+        computer.frame(&mut sync);
+        // A download may bring a conflict to settle later, so don't wait.
+        sync.choose(NextStep::Quit);
+        let quit = Some(Ready::Go(NextStep::Quit));
+        assert_eq!(computer.frame(&mut sync), quit);
+
+        computer.finish(CloudStatus::OutOfSync);
+        computer.frame(&mut sync);
+        computer.in_flight = true;
+        sync.choose(NextStep::Quit);
+        assert_eq!(computer.frame(&mut sync), None);
+        cloud::keep_local(computer.dir.path(), "main", "token").unwrap();
+        computer.in_flight = false;
+        assert_eq!(computer.frame(&mut sync), quit);
+        assert!(computer.is_uploaded("main"));
+    }
+
+    /// For example, the backup that "Keep both" makes.
+    #[test]
+    fn what_the_time_vault_made_is_uploaded_right_away() {
+        let mut computer = Computer::new();
+        let mut sync = StartSync::new();
+        for _ in ["download", "upload"] {
+            computer.frame(&mut sync);
+            computer.finish(CloudStatus::Linked);
+        }
+        let tip = computer.repo.list_commits("main").unwrap()[0].id.clone();
+        computer.repo.fork_timeline("backup", &tip).unwrap();
+        sync.vault_used();
+        computer.frame(&mut sync);
+        computer.finish(CloudStatus::Linked);
+        assert!(computer.is_uploaded("backup"));
+    }
+
     /// Another computer may have uploaded a session in the meantime.
     #[test]
     fn a_start_screen_left_open_downloads_again() {
@@ -416,8 +531,7 @@ mod tests {
         computer.frame(&mut sync);
         computer.finish(CloudStatus::Linked);
         for (age, waits) in [(FRESH / 2, false), (FRESH * 2, true)] {
-            sync.downloaded_at = Instant::now().checked_sub(age);
-            assert!(sync.downloaded_at.is_some());
+            sync.downloaded_at = Some(SystemTime::now() - age);
             sync.choose(play());
             assert_eq!(computer.frame(&mut sync).is_none(), waits, "{age:?}");
             assert_eq!(sync.downloading, waits, "{age:?}");

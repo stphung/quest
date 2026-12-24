@@ -15,7 +15,7 @@ use crate::ui::achievement_browser_scene::AchievementBrowserState;
 use crate::ui::character_select::CharacterSelectScreen;
 use crate::ui::stats_prestige::to_roman;
 use crate::ui::throbber::block_spinner_char;
-use crate::ui::time_vault_scene::TimeVaultState;
+use crate::ui::time_vault_scene::{BrowserMode, TimeVaultState};
 use crate::ui::title_browser_scene::TitleBrowserState;
 use crate::utils::updater::UpdateInfoStatus;
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
@@ -802,6 +802,13 @@ pub fn show_startup_splash_screen(
         let characters = character_manager.list_characters()?;
         crate::utils::perf_log::mark("splash_list");
 
+        if let Some(browser) = &time_vault_browser {
+            if let (BrowserMode::DivergenceResolution, Some(conflict)) =
+                (&browser.mode, &browser.cloud_divergence)
+            {
+                sync.conflict_shown(conflict);
+            }
+        }
         match sync.take_ready(quest_dir, *cloud_op_in_flight) {
             None => {}
             Some(Ready::SettleConflict) => {
@@ -1091,7 +1098,9 @@ pub fn show_startup_splash_screen(
                         TimeVaultAction::Close => {
                             close_vault = true;
                         }
+                        TimeVaultAction::Continue => {}
                         other => {
+                            sync.vault_used();
                             handle_time_vault_action(
                                 other,
                                 browser,
@@ -1253,7 +1262,6 @@ pub fn show_startup_splash_screen(
                         }
                     }
                     StartupKeyAction::OpenTimeVault => {
-                        sync.conflict_shown();
                         time_vault_browser = history_repo.and_then(|repo| {
                             open_vault(
                                 repo,
@@ -1294,6 +1302,7 @@ fn poll_cloud(
     cloud_username: &mut Option<String>,
 ) {
     if let Some(browser) = browser.as_deref_mut() {
+        browser.cloud_busy = *cloud_op_in_flight;
         ask_about_waiting_conflict(quest_dir, browser);
     }
     if !*cloud_op_in_flight {
@@ -1807,7 +1816,6 @@ fn refresh_vault_browser(
 mod tests {
     use super::*;
     use crate::history::cloud::{self, ConflictChoice};
-    use crate::ui::time_vault_scene::BrowserMode;
     use ratatui::crossterm::event::KeyModifiers;
 
     #[test]

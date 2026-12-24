@@ -31,6 +31,29 @@ pub enum HistoryError {
     BranchAlreadyExists(String),
 }
 
+/// Move the active timeline to `commit` and replace the save files with it.
+///
+/// If this fails, the timeline still ends where it did.
+pub(super) fn replace_saves(
+    repo: &Repository,
+    commit: &git2::Commit<'_>,
+) -> Result<(), git2::Error> {
+    check_unlocked(repo)?;
+    repo.reset(commit.as_object(), git2::ResetType::Hard, None)
+}
+
+/// Fail if another program, or a game that was killed, has locked the history.
+///
+/// Call this before replacing save files. Git replaces them first and only then
+/// notices the lock. That looks as if nothing had changed, so the game would
+/// keep its old progress and save it over the new files.
+pub(super) fn check_unlocked(repo: &Repository) -> Result<(), git2::Error> {
+    if repo.path().join("index.lock").exists() {
+        return Err(git2::Error::from_str("locked by .git/index.lock"));
+    }
+    Ok(())
+}
+
 impl std::fmt::Display for HistoryError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -296,8 +319,7 @@ impl HistoryRepo {
                 .commit(None, &sig, &sig, &message, &target.tree()?, &[&head])?;
             self.repo.find_commit(oid)?
         };
-        self.repo
-            .reset(restored.as_object(), git2::ResetType::Hard, None)?;
+        replace_saves(&self.repo, &restored)?;
 
         Ok(())
     }
@@ -308,6 +330,7 @@ impl HistoryRepo {
     /// branch pointing at `commit_id`, and performs a hard checkout.
     pub fn fork_timeline(&self, branch_name: &str, commit_id: &str) -> Result<(), HistoryError> {
         validate_branch_name(branch_name)?;
+        check_unlocked(&self.repo)?;
 
         // Check for duplicate.
         if self
@@ -344,6 +367,7 @@ impl HistoryRepo {
         self.repo
             .find_branch(branch_name, BranchType::Local)
             .map_err(|_| HistoryError::BranchNotFound(branch_name.to_string()))?;
+        check_unlocked(&self.repo)?;
 
         let refname = format!("refs/heads/{branch_name}");
         self.repo.set_head(&refname)?;

@@ -99,6 +99,7 @@ pub fn poll_cloud_result(
     snapshot: impl FnOnce() -> Result<(), HistoryError>,
 ) -> Option<CloudActionResult> {
     if let Some(browser) = open_browser(overlay) {
+        browser.cloud_busy = cloud.op_in_flight;
         ask_about_waiting_conflict(quest_dir, browser);
     }
     if !cloud.op_in_flight {
