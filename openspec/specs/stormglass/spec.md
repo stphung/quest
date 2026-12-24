@@ -54,6 +54,8 @@ The system SHALL award Stormglass from four sources with fixed values. Item salv
 
 The Stormglass Exchange SHALL offer exactly four spending options: Invoke Challenge, Chrono Surge, Storm Sigils, and Storm Lure. Selecting an option that costs currency SHALL be blocked when the balance is below the required amount, and any successful purchase SHALL deduct its cost from the balance. Storm Lure SHALL cost 50,000 Stormglass and, on purchase, activate a consumable that raises the odds of a Storm Leviathan encounter (see the `fishing` capability); it SHALL only be purchasable when the balance is at least 50,000, no Storm Lure is already active, fewer than 10 Leviathan encounters have happened, the Storm Leviathan has not yet been caught, and the character's fishing rank is at least 40. The same conditions SHALL be checked again when the purchase is confirmed. While the lure is unavailable for any reason other than the balance, selecting it SHALL show why.
 
+A purchase SHALL be saved to disk as soon as it is paid for, before any roll is shown, so that closing the game neither refunds it nor undoes a roll. Chrono Surge is the exception: its cost SHALL be saved together with the progress it buys.
+
 #### Scenario: Four exchange options
 
 - **WHEN** the Stormglass Exchange is opened
@@ -73,6 +75,11 @@ The Stormglass Exchange SHALL offer exactly four spending options: Invoke Challe
 
 - **WHEN** any of the requirements is unmet (rank below 40, a lure already active, all 10 Leviathan encounters done, the Leviathan already caught, or insufficient balance)
 - **THEN** Storm Lure cannot be purchased
+
+#### Scenario: Closing the game does not undo a purchase
+
+- **WHEN** the player pays for an Invoke Challenge, a sigil slot, an etch, a reroll or a Storm Lure, and the game is killed right after
+- **THEN** the Stormglass is still spent when the game starts again, along with whatever the purchase had changed by then
 
 ### Requirement: Invoke Challenge Spending
 
@@ -118,7 +125,7 @@ Storm Sigils SHALL provide up to five sigil slots that persist through prestige 
 
 ### Requirement: Sigil Etch And Reroll
 
-Etching an empty unlocked slot and rerolling an already-etched slot SHALL each cost 25,000 Stormglass and present a pick-one-of-three screen of freshly rolled sigils drawn from the current day's rotation pool. Rerolling SHALL destroy the slot's existing sigil at the moment the cost is paid. Selecting a choice SHALL place that sigil in the target slot; forfeiting the pick SHALL leave the slot empty while the 25,000 Stormglass remains spent.
+Etching an empty unlocked slot and rerolling an already-etched slot SHALL each cost 25,000 Stormglass and present a pick-one-of-three screen of freshly rolled sigils drawn from the current day's rotation pool. Rerolling SHALL destroy the slot's existing sigil at the moment the cost is paid. Selecting a choice SHALL place that sigil in the target slot, save it, and add a Time Vault snapshot labeled with the sigil's name and grade; forfeiting the pick SHALL leave the slot empty while the 25,000 Stormglass remains spent.
 
 #### Scenario: Etch an empty slot
 

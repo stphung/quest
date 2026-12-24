@@ -2,6 +2,7 @@
 
 use crate::challenges::menu::create_challenge;
 use crate::core::game_state::GameState;
+use crate::history::SaveEvent;
 use crate::input::InputResult;
 use crate::stormglass::sigils::ETCH_COST;
 use crate::stormglass::spending::{
@@ -16,6 +17,11 @@ use crate::ui::clock::now_millis;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 /// Handle input while the Stormglass Exchange overlay is open.
+///
+/// A purchase saves as soon as it is paid for, before any roll is shown.
+/// Otherwise closing the game would refund it, or undo a bad roll. Chrono Surge
+/// is the exception: the main loop saves its cost together with the progress it
+/// buys.
 pub fn handle_stormglass_exchange(
     key: KeyEvent,
     exchange_ui: &mut ExchangeUiState,
@@ -145,6 +151,10 @@ fn handle_invoke_trial_confirm(
 ) -> InputResult {
     match key.code {
         KeyCode::Char('y') | KeyCode::Char('Y') => {
+            if state.stormglass < INVOKE_TRIAL_COST {
+                exchange_ui.set_phase(ExchangePhase::Menu);
+                return InputResult::Continue;
+            }
             // Deduct SG and generate trial options
             state.stormglass -= INVOKE_TRIAL_COST;
             let mut rng = rand::rng();
@@ -158,7 +168,7 @@ fn handle_invoke_trial_confirm(
             exchange_ui.trial_selected = 0;
             exchange_ui.invoke_animation_start_ms = Some(now_millis());
             exchange_ui.set_phase(ExchangePhase::InvokeTrialRolling);
-            InputResult::Continue
+            InputResult::NeedsSave
         }
         KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => {
             exchange_ui.set_phase(ExchangePhase::Menu);
@@ -308,13 +318,14 @@ fn handle_sigil_unlock_confirm(
 ) -> InputResult {
     match key.code {
         KeyCode::Char('y') | KeyCode::Char('Y') => {
+            exchange_ui.set_phase(ExchangePhase::SigilsList);
             if let Some(cost) = state.storm_sigils.next_unlock_cost() {
                 if state.stormglass >= cost {
                     state.stormglass -= cost;
                     state.storm_sigils.slots_unlocked += 1;
+                    return InputResult::NeedsSave;
                 }
             }
-            exchange_ui.set_phase(ExchangePhase::SigilsList);
             InputResult::Continue
         }
         KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => {
@@ -342,6 +353,7 @@ fn handle_sigil_etch_confirm(
                 exchange_ui.sigil_animation_start_ms = Some(now_millis());
                 exchange_ui.sigil_animation_skipped = false;
                 exchange_ui.set_phase(ExchangePhase::SigilRolling);
+                return InputResult::NeedsSave;
             }
             InputResult::Continue
         }
@@ -374,6 +386,7 @@ fn handle_sigil_reroll_confirm(
                 exchange_ui.sigil_animation_start_ms = Some(now_millis());
                 exchange_ui.sigil_animation_skipped = false;
                 exchange_ui.set_phase(ExchangePhase::SigilRolling);
+                return InputResult::NeedsSave;
             }
             InputResult::Continue
         }
@@ -407,10 +420,16 @@ fn handle_sigil_pick(
             let idx = exchange_ui.sigil_pick_selected;
             if let Some(sigil) = exchange_ui.sigil_choices[idx].take() {
                 let slot = exchange_ui.sigil_target_slot;
+                let event = SaveEvent::StormSigilActivated(format!(
+                    "{} ({})",
+                    sigil.effect.short_name(),
+                    sigil.grade.label()
+                ));
                 exchange_ui.sigil_result = Some(sigil.clone());
                 state.storm_sigils.sigils[slot] = Some(sigil);
                 state.invalidate_bonuses();
                 exchange_ui.set_phase(ExchangePhase::SigilResult);
+                return InputResult::NeedsSaveWithEvent(event);
             }
             InputResult::Continue
         }
@@ -450,12 +469,13 @@ fn handle_storm_lure_confirm(
                 state.fishing.storm_lure_active = true;
                 state.fishing.lure_miss_ramp = 0.0;
                 exchange_ui.close();
+                InputResult::NeedsSave
             } else {
                 // Fishing goes on behind this screen, so the lure can become
                 // unavailable while it is open. The menu says why.
                 exchange_ui.set_phase(ExchangePhase::Menu);
+                InputResult::Continue
             }
-            InputResult::Continue
         }
         KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => {
             exchange_ui.set_phase(ExchangePhase::Menu);
@@ -680,7 +700,7 @@ mod tests {
             let mut h = exchange(INVOKE_TRIAL_COST);
             h.replay("Enter x");
             assert_eq!(h.exchange_ui.phase, ExchangePhase::InvokeTrialConfirm);
-            h.replay(key);
+            assert_eq!(h.replay(key), InputResult::Continue);
             assert_eq!(h.exchange_ui.phase, ExchangePhase::Menu);
             assert_eq!(h.state.stormglass, INVOKE_TRIAL_COST);
         }
@@ -693,7 +713,7 @@ mod tests {
         h.state
             .challenge_menu
             .add_challenge(create_challenge(&ChallengeType::Chess));
-        h.replay("Enter Y");
+        assert_eq!(h.replay("Enter Y"), InputResult::NeedsSave);
 
         assert_eq!(h.state.stormglass, 5);
         assert_eq!(h.exchange_ui.phase, ExchangePhase::InvokeTrialRolling);
@@ -774,14 +794,14 @@ mod tests {
             let mut h = sigils(cost, 1);
             h.replay("Down Enter x");
             assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilUnlockConfirm);
-            h.replay(key);
+            assert_eq!(h.replay(key), InputResult::Continue);
             assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilsList);
             assert_eq!(h.state.storm_sigils.slots_unlocked, 1);
             assert_eq!(h.state.stormglass, cost);
         }
 
         let mut h = sigils(cost + 9, 1);
-        h.replay("Down Enter y");
+        assert_eq!(h.replay("Down Enter y"), InputResult::NeedsSave);
         assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilsList);
         assert_eq!(h.state.storm_sigils.slots_unlocked, 2);
         assert_eq!(h.state.stormglass, 9);
@@ -812,7 +832,11 @@ mod tests {
         h.replay("Up");
         let picked = h.exchange_ui.sigil_choices[1].clone().unwrap();
 
-        h.replay("Enter");
+        let name = format!("{} ({})", picked.effect.short_name(), picked.grade.label());
+        assert_eq!(
+            h.replay("Enter"),
+            InputResult::NeedsSaveWithEvent(SaveEvent::StormSigilActivated(name))
+        );
         let etched = h.state.storm_sigils.sigils[0].as_ref().unwrap();
         assert_eq!((etched.effect, etched.value), (picked.effect, picked.value));
         assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilResult);
@@ -852,18 +876,39 @@ mod tests {
         for key in ["n", "N", "Esc"] {
             h.replay("Enter x");
             assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilRerollConfirm);
-            h.replay(key);
+            assert_eq!(h.replay(key), InputResult::Continue);
             assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilsList);
             assert!(h.state.storm_sigils.sigils[1].is_some());
             assert_eq!(h.state.stormglass, ETCH_COST);
         }
 
-        h.replay("Enter y");
+        assert_eq!(h.replay("Enter y"), InputResult::NeedsSave);
         assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilRolling);
         assert_eq!(h.exchange_ui.sigil_target_slot, 1);
         assert_eq!(h.exchange_ui.sigil_animation_start_ms, Some(NOW as u128));
         assert!(h.state.storm_sigils.sigils[1].is_none());
         assert_eq!(h.state.stormglass, 0);
+    }
+
+    /// A cloud pull can swap in a poorer hero while a confirmation is open.
+    #[test]
+    fn a_purchase_that_became_too_expensive_is_refused_and_not_saved() {
+        for (script, cost) in [
+            ("Enter", INVOKE_TRIAL_COST),
+            ("Down Down Enter Enter", ETCH_COST),   // etch
+            ("Down Down Enter Down Enter", 50_000), // second slot
+            ("Down Down Down Enter", STORM_LURE_COST),
+        ] {
+            let mut h = exchange(cost);
+            h.state.storm_sigils.slots_unlocked = 1;
+            h.state.fishing.rank = 40;
+            h.replay(script);
+            h.state.stormglass = cost - 1;
+            assert_eq!(h.replay("y"), InputResult::Continue, "{script}");
+            assert_eq!(h.state.stormglass, cost - 1, "{script}");
+            assert_eq!(h.state.storm_sigils.slots_unlocked, 1, "{script}");
+            assert!(!h.state.fishing.storm_lure_active, "{script}");
+        }
     }
 
     #[test]
@@ -872,7 +917,7 @@ mod tests {
             let mut h = sigils(ETCH_COST, 1);
             h.replay("Enter x");
             assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilEtchConfirm);
-            h.replay(key);
+            assert_eq!(h.replay(key), InputResult::Continue);
             assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilsList);
             assert_eq!(h.state.stormglass, ETCH_COST);
         }
@@ -982,7 +1027,7 @@ mod tests {
             h.replay("Enter");
             block(&mut h.state);
             let (stormglass, active) = (h.state.stormglass, h.state.fishing.storm_lure_active);
-            h.replay("y");
+            assert_eq!(h.replay("y"), InputResult::Continue, "{name}");
             assert_eq!(h.state.stormglass, stormglass, "{name}");
             assert_eq!(h.state.fishing.storm_lure_active, active, "{name}");
             assert_eq!(h.exchange_ui.phase, ExchangePhase::Menu, "{name}");
@@ -1001,7 +1046,7 @@ mod tests {
             let mut h = lure_ready();
             h.replay("Enter x");
             assert_eq!(h.exchange_ui.phase, ExchangePhase::StormLureConfirm);
-            h.replay(key);
+            assert_eq!(h.replay(key), InputResult::Continue);
             assert_eq!(h.exchange_ui.phase, ExchangePhase::Menu);
             assert_eq!(h.state.stormglass, STORM_LURE_COST);
             assert!(!h.state.fishing.storm_lure_active);
@@ -1009,7 +1054,7 @@ mod tests {
 
         let mut h = lure_ready();
         h.state.fishing.lure_miss_ramp = 0.5;
-        h.replay("Enter y");
+        assert_eq!(h.replay("Enter y"), InputResult::NeedsSave);
         assert_eq!(h.state.stormglass, 0);
         assert!(h.state.fishing.storm_lure_active);
         assert_eq!(h.state.fishing.lure_miss_ramp, 0.0);

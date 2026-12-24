@@ -29,6 +29,8 @@ Overlay with four spending options:
 3. **Storm Sigils**: Unlock slots, etch sigils, and reroll for persistent bonuses
 4. **Storm Lure** (50,000 SG): Consumable that raises the odds of a Storm Leviathan encounter on legendary fish catches at rank 40. Requires fishing rank 40, no active lure, and fewer than 10 encounters. The menu says why when it is unavailable
 
+A purchase saves as soon as it is paid for, before any roll is shown, so closing the game can't refund it or undo a bad roll (#837). Return `InputResult::NeedsSave` from any new spending option. Chrono Surge is the exception: the main loop saves its cost with the progress it buys.
+
 ### Storm Sigils
 Up to 5 sigil slots that provide permanent percentage-based bonuses. Character-level, persists through prestige.
 

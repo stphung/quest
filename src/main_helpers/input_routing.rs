@@ -496,6 +496,7 @@ mod tests {
     use crate::input::harness::InputHarness;
     use crate::stormglass::sigils::{Sigil, SigilEffectType, SigilGrade};
     use crate::stormglass::types::CHRONO_SURGE_OPTIONS;
+    use crate::ui::clock::freeze_at_millis;
     use crate::ui::time_vault_scene::{BrowserMode, TimeVaultState};
     use rand::SeedableRng;
     use std::time::Duration;
@@ -876,6 +877,77 @@ mod tests {
         s.press("p n h Enter Esc Esc Esc x");
         assert!(s.files().is_empty());
         assert!(!s.save_is_stamped());
+    }
+
+    // ── Stormglass purchases ────────────────────────────────────────
+
+    /// Closing the game right after paying must not bring the Stormglass back,
+    /// or let a player see a roll and undo it.
+    #[test]
+    fn a_stormglass_purchase_is_on_disk_as_soon_as_it_is_paid_for() {
+        type Kept = fn(&GameState) -> bool;
+        let cases: [(&str, u64, Kept); 5] = [
+            // Invoke Challenge: only the cost is kept, challenges never are.
+            ("g Enter y", 3_000, |_| true),
+            ("g Down Down Enter Down Enter y", 50_000, |s| {
+                s.storm_sigils.slots_unlocked == 2
+            }),
+            // Rerolling the etched slot destroys its sigil at once.
+            ("g Down Down Enter Enter y", 25_000, |s| {
+                s.storm_sigils.sigils[0].is_none()
+            }),
+            ("g Down Down Down Enter y", 50_000, |s| {
+                s.fishing.storm_lure_active
+            }),
+            // Backing out keeps everything.
+            ("g Down Down Enter Enter n", 0, |s| {
+                s.storm_sigils.sigils[0].is_some()
+            }),
+        ];
+        for (script, cost, kept) in cases {
+            let mut s = Session::new();
+            s.h.state.stormglass_discovered = true;
+            s.h.state.stormglass = 60_000;
+            s.h.state.fishing.rank = 40;
+            s.h.state.storm_sigils.slots_unlocked = 1;
+            s.h.state.storm_sigils.sigils[0] = Some(Sigil {
+                effect: SigilEffectType::DamagePercent,
+                value: 5.0,
+                grade: SigilGrade::from_percentile(0.5),
+            });
+            s.route(InputResult::NeedsSave);
+            s.press(script);
+            let saved = s.on_disk();
+            assert_eq!(saved.stormglass, 60_000 - cost, "{script}");
+            assert!(kept(&saved), "{script}");
+        }
+    }
+
+    #[test]
+    fn picking_a_sigil_saves_it_and_records_a_snapshot() {
+        const NOW: u64 = 1_700_000_000_000;
+        let mut s = Session::new();
+        s.h.state.stormglass_discovered = true;
+        s.h.state.stormglass = 25_000;
+        s.h.state.storm_sigils.slots_unlocked = 1;
+        {
+            let _clock = freeze_at_millis(NOW);
+            s.press("g Down Down Enter Enter y");
+        }
+        // Paid for, still empty.
+        assert_eq!(s.on_disk().stormglass, 0);
+        assert!(s.on_disk().storm_sigils.sigils[0].is_none());
+
+        {
+            let _clock = freeze_at_millis(NOW + 1_000);
+            s.press("Space");
+        }
+        let event = s.press_and_defer("Enter");
+        assert!(event.description().starts_with("Activated Storm Sigil: "));
+        let picked = s.h.state.storm_sigils.sigils[0].as_ref().unwrap();
+        let saved = s.on_disk();
+        let saved = saved.storm_sigils.sigils[0].as_ref().unwrap();
+        assert_eq!((saved.effect, saved.grade), (picked.effect, picked.grade));
     }
 
     // ── dispatch_chrono_surge ───────────────────────────────────────
