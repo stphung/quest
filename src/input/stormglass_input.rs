@@ -11,16 +11,8 @@ use crate::stormglass::types::{
     ExchangePhase, ExchangeUiState, CHRONO_SURGE_OPTIONS, EXCHANGE_MENU_ITEMS, INVOKE_TRIAL_COST,
     STORM_LURE_COST,
 };
+use crate::ui::clock::now_millis;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
-use std::time::{SystemTime, UNIX_EPOCH};
-
-/// Current time in milliseconds since UNIX epoch.
-fn current_millis() -> u128 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis()
-}
 
 /// Handle input while the Stormglass Exchange overlay is open.
 pub fn handle_stormglass_exchange(
@@ -167,7 +159,7 @@ fn handle_invoke_trial_confirm(
                 .collect();
             exchange_ui.trial_options = generate_trial_options(&mut rng, &pending);
             exchange_ui.trial_selected = 0;
-            exchange_ui.invoke_animation_start_ms = Some(current_millis());
+            exchange_ui.invoke_animation_start_ms = Some(now_millis());
             exchange_ui.set_phase(ExchangePhase::InvokeTrialRolling);
             InputResult::Continue
         }
@@ -246,7 +238,7 @@ fn handle_invoke_trial_rolling(key: KeyEvent, exchange_ui: &mut ExchangeUiState)
     let _ = key; // any key triggers skip (after floor check)
     let elapsed = exchange_ui
         .invoke_animation_start_ms
-        .map(|start| current_millis().saturating_sub(start))
+        .map(|start| now_millis().saturating_sub(start))
         .unwrap_or(0);
 
     if elapsed >= INVOKE_ANIMATION_SKIP_FLOOR_MS {
@@ -350,7 +342,7 @@ fn handle_sigil_etch_confirm(
                 let choices = crate::stormglass::sigils::generate_sigil_choices(&mut rng, &pool);
                 exchange_ui.sigil_choices = choices.map(Some);
                 exchange_ui.sigil_pick_selected = 0;
-                exchange_ui.sigil_animation_start_ms = Some(current_millis());
+                exchange_ui.sigil_animation_start_ms = Some(now_millis());
                 exchange_ui.sigil_animation_skipped = false;
                 exchange_ui.set_phase(ExchangePhase::SigilRolling);
             }
@@ -382,7 +374,7 @@ fn handle_sigil_reroll_confirm(
                 let choices = crate::stormglass::sigils::generate_sigil_choices(&mut rng, &pool);
                 exchange_ui.sigil_choices = choices.map(Some);
                 exchange_ui.sigil_pick_selected = 0;
-                exchange_ui.sigil_animation_start_ms = Some(current_millis());
+                exchange_ui.sigil_animation_start_ms = Some(now_millis());
                 exchange_ui.sigil_animation_skipped = false;
                 exchange_ui.set_phase(ExchangePhase::SigilRolling);
             }
@@ -497,7 +489,7 @@ fn handle_sigil_rolling(key: KeyEvent, exchange_ui: &mut ExchangeUiState) -> Inp
     let _ = key; // any key triggers skip (after floor check)
     let elapsed = exchange_ui
         .sigil_animation_start_ms
-        .map(|start| current_millis().saturating_sub(start))
+        .map(|start| now_millis().saturating_sub(start))
         .unwrap_or(0);
 
     if elapsed >= SIGIL_ANIMATION_SKIP_FLOOR_MS {
@@ -514,7 +506,7 @@ pub fn check_sigil_animation_timeout(exchange_ui: &mut ExchangeUiState) {
     if exchange_ui.phase == ExchangePhase::InvokeTrialRolling {
         let elapsed = exchange_ui
             .invoke_animation_start_ms
-            .map(|start| current_millis().saturating_sub(start))
+            .map(|start| now_millis().saturating_sub(start))
             .unwrap_or(0);
 
         if elapsed >= INVOKE_ANIMATION_DURATION_MS {
@@ -529,12 +521,486 @@ pub fn check_sigil_animation_timeout(exchange_ui: &mut ExchangeUiState) {
     }
     let elapsed = exchange_ui
         .sigil_animation_start_ms
-        .map(|start| current_millis().saturating_sub(start))
+        .map(|start| now_millis().saturating_sub(start))
         .unwrap_or(0);
 
     if elapsed >= SIGIL_ANIMATION_DURATION_MS {
         exchange_ui.sigil_animation_start_ms = None;
         exchange_ui.sigil_animation_skipped = false;
         exchange_ui.set_phase(ExchangePhase::SigilPick);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::challenges::menu::ChallengeType;
+    use crate::fixtures;
+    use crate::input::harness::InputHarness;
+    use crate::stormglass::sigils::{roll_sigil, SigilEffectType, MAX_SIGIL_SLOTS};
+    use crate::ui::clock::freeze_at_millis;
+
+    const NOW: u64 = 1_750_000_000_000;
+
+    /// Exchange open on its menu with `stormglass` to spend.
+    fn exchange(stormglass: u64) -> InputHarness {
+        let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+        h.state.stormglass_discovered = true;
+        h.state.stormglass = stormglass;
+        h.char('g');
+        assert!(h.exchange_ui.open);
+        h
+    }
+
+    /// Exchange on the sigils list with `unlocked` empty slots.
+    fn sigils(stormglass: u64, unlocked: u8) -> InputHarness {
+        let mut h = exchange(stormglass);
+        h.state.storm_sigils.slots_unlocked = unlocked;
+        h.replay("Down Down Enter");
+        assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilsList);
+        h
+    }
+
+    /// A sigil etch paid for and waiting on the pick screen.
+    fn sigil_pick() -> InputHarness {
+        let mut h = sigils(ETCH_COST, 1);
+        {
+            let _clock = freeze_at_millis(NOW);
+            h.replay("Enter y");
+        }
+        let _clock = freeze_at_millis(NOW + SIGIL_ANIMATION_SKIP_FLOOR_MS as u64);
+        h.replay("Space");
+        assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilPick);
+        h
+    }
+
+    /// A trial paid for and waiting on the pick screen.
+    fn trial_pick() -> InputHarness {
+        let mut h = exchange(INVOKE_TRIAL_COST);
+        {
+            let _clock = freeze_at_millis(NOW);
+            h.replay("Enter y");
+        }
+        let _clock = freeze_at_millis(NOW + INVOKE_ANIMATION_SKIP_FLOOR_MS as u64);
+        h.replay("Space");
+        assert_eq!(h.exchange_ui.phase, ExchangePhase::InvokeTrial);
+        h
+    }
+
+    #[test]
+    fn menu_selection_clamps_and_esc_closes() {
+        let mut h = exchange(0);
+        h.replay("Up");
+        assert_eq!(h.exchange_ui.selected_item, 0);
+        h.replay("Down Down Down Down Down Down");
+        assert_eq!(h.exchange_ui.selected_item, EXCHANGE_MENU_ITEMS - 1);
+        h.replay("Up x");
+        assert_eq!(h.exchange_ui.selected_item, EXCHANGE_MENU_ITEMS - 2);
+        assert_eq!(h.replay("Esc"), InputResult::Continue);
+        assert!(!h.exchange_ui.open);
+    }
+
+    // ── Chrono Surge ────────────────────────────────────────────────
+
+    #[test]
+    fn chrono_surge_charges_the_chosen_duration_and_starts_it() {
+        for (i, (ticks, cost, label)) in CHRONO_SURGE_OPTIONS.into_iter().enumerate() {
+            let mut h = exchange(cost + 3);
+            h.replay("Down Enter");
+            assert_eq!(h.exchange_ui.phase, ExchangePhase::ChronoSurge);
+            for _ in 0..i {
+                h.replay("Down");
+            }
+            assert_eq!(
+                h.replay("Enter"),
+                InputResult::StartChronoSurge { ticks },
+                "{label}"
+            );
+            assert_eq!(h.state.stormglass, 3, "{label}");
+            assert!(!h.exchange_ui.open);
+        }
+    }
+
+    #[test]
+    fn chrono_surge_is_refused_one_stormglass_short() {
+        let (_, cost, _) = CHRONO_SURGE_OPTIONS[0];
+        let mut h = exchange(cost - 1);
+        assert_eq!(h.replay("Down Enter Enter"), InputResult::Continue);
+        assert_eq!(h.state.stormglass, cost - 1);
+        assert_eq!(h.exchange_ui.phase, ExchangePhase::ChronoSurge);
+    }
+
+    #[test]
+    fn chrono_surge_selection_clamps_and_esc_returns_to_the_menu() {
+        let mut h = exchange(0);
+        h.replay("Down Enter Up");
+        assert_eq!(h.exchange_ui.surge_selected, 0);
+        h.replay("Down Down Down Down Down Down x");
+        assert_eq!(h.exchange_ui.surge_selected, CHRONO_SURGE_OPTIONS.len() - 1);
+        h.replay("Up Esc");
+        assert_eq!(h.exchange_ui.phase, ExchangePhase::Menu);
+        assert!(h.exchange_ui.open);
+    }
+
+    // ── Invoke Trial ────────────────────────────────────────────────
+
+    #[test]
+    fn invoke_trial_needs_the_cost_and_three_available_types() {
+        let mut h = exchange(INVOKE_TRIAL_COST - 1);
+        h.replay("Enter");
+        assert_eq!(h.exchange_ui.phase, ExchangePhase::Menu);
+
+        // Of the 13 invokable types, leave only two that are not pending.
+        let mut h = exchange(INVOKE_TRIAL_COST);
+        for ct in [
+            ChallengeType::Chess,
+            ChallengeType::Morris,
+            ChallengeType::Gomoku,
+            ChallengeType::Minesweeper,
+            ChallengeType::Rune,
+            ChallengeType::Go,
+            ChallengeType::FlappyBird,
+            ChallengeType::Snake,
+            ChallengeType::Jezzball,
+            ChallengeType::RunicShift,
+            ChallengeType::Sudoku,
+        ] {
+            h.state.challenge_menu.add_challenge(create_challenge(&ct));
+        }
+        h.replay("Enter");
+        assert_eq!(h.exchange_ui.phase, ExchangePhase::Menu);
+
+        // Freeing one more makes three: allowed.
+        h.state.challenge_menu.challenges.pop();
+        h.replay("Enter");
+        assert_eq!(h.exchange_ui.phase, ExchangePhase::InvokeTrialConfirm);
+    }
+
+    #[test]
+    fn invoke_trial_confirm_cancels_free_of_charge() {
+        for key in ["n", "N", "Esc"] {
+            let mut h = exchange(INVOKE_TRIAL_COST);
+            h.replay("Enter x");
+            assert_eq!(h.exchange_ui.phase, ExchangePhase::InvokeTrialConfirm);
+            h.replay(key);
+            assert_eq!(h.exchange_ui.phase, ExchangePhase::Menu);
+            assert_eq!(h.state.stormglass, INVOKE_TRIAL_COST);
+        }
+    }
+
+    #[test]
+    fn invoke_trial_charges_once_and_offers_three_types_not_already_pending() {
+        let _clock = freeze_at_millis(NOW);
+        let mut h = exchange(INVOKE_TRIAL_COST + 5);
+        h.state
+            .challenge_menu
+            .add_challenge(create_challenge(&ChallengeType::Chess));
+        h.replay("Enter Y");
+
+        assert_eq!(h.state.stormglass, 5);
+        assert_eq!(h.exchange_ui.phase, ExchangePhase::InvokeTrialRolling);
+        assert_eq!(h.exchange_ui.invoke_animation_start_ms, Some(NOW as u128));
+        let types: Vec<_> = h
+            .exchange_ui
+            .trial_options
+            .iter()
+            .map(|o| o.challenge_type.clone())
+            .collect();
+        assert_eq!(types.len(), TRIAL_OPTION_COUNT);
+        assert!(!types.contains(&ChallengeType::Chess));
+    }
+
+    #[test]
+    fn picking_a_trial_adds_it_and_opens_the_challenge_menu() {
+        let mut h = trial_pick();
+        h.replay("Up");
+        assert_eq!(h.exchange_ui.trial_selected, 0);
+        h.replay("Down Down Down Down Up x");
+        assert_eq!(h.exchange_ui.trial_selected, 1);
+        let picked = h.exchange_ui.trial_options[1].challenge_type.clone();
+
+        h.replay("Enter");
+        assert!(!h.exchange_ui.open);
+        assert!(h.state.challenge_menu.is_open);
+        let pending = &h.state.challenge_menu.challenges;
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].challenge_type, picked);
+    }
+
+    #[test]
+    fn forfeiting_a_trial_needs_a_second_confirmation() {
+        let mut h = trial_pick();
+        h.replay("Esc");
+        assert_eq!(
+            h.exchange_ui.phase,
+            ExchangePhase::InvokeTrialForfeitConfirm
+        );
+        // Backing out keeps the options that were paid for.
+        h.replay("Esc");
+        assert_eq!(h.exchange_ui.phase, ExchangePhase::InvokeTrial);
+        assert_eq!(h.exchange_ui.trial_options.len(), TRIAL_OPTION_COUNT);
+
+        h.replay("Esc Enter");
+        assert!(!h.exchange_ui.open);
+        assert!(h.state.challenge_menu.challenges.is_empty());
+        assert_eq!(h.state.stormglass, 0, "a forfeit is not refunded");
+    }
+
+    // ── Storm Sigils ────────────────────────────────────────────────
+
+    #[test]
+    fn sigil_list_reaches_one_past_the_unlocked_slots() {
+        for (unlocked, last) in [(0, 0), (2, 2), (MAX_SIGIL_SLOTS as u8, MAX_SIGIL_SLOTS - 1)] {
+            let mut h = sigils(0, unlocked);
+            for _ in 0..MAX_SIGIL_SLOTS + 1 {
+                h.replay("Down");
+            }
+            assert_eq!(h.exchange_ui.sigil_selected_slot, last);
+        }
+        let mut h = sigils(0, 2);
+        h.replay("Down Up Up x");
+        assert_eq!(h.exchange_ui.sigil_selected_slot, 0);
+        h.replay("Esc");
+        assert_eq!(h.exchange_ui.phase, ExchangePhase::Menu);
+    }
+
+    #[test]
+    fn unlocking_a_slot_charges_its_cost() {
+        let cost = sigils(0, 1).state.storm_sigils.next_unlock_cost().unwrap();
+
+        let mut h = sigils(cost - 1, 1);
+        h.replay("Down Enter");
+        assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilsList);
+
+        for key in ["n", "N", "Esc"] {
+            let mut h = sigils(cost, 1);
+            h.replay("Down Enter x");
+            assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilUnlockConfirm);
+            h.replay(key);
+            assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilsList);
+            assert_eq!(h.state.storm_sigils.slots_unlocked, 1);
+            assert_eq!(h.state.stormglass, cost);
+        }
+
+        let mut h = sigils(cost + 9, 1);
+        h.replay("Down Enter y");
+        assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilsList);
+        assert_eq!(h.state.storm_sigils.slots_unlocked, 2);
+        assert_eq!(h.state.stormglass, 9);
+    }
+
+    #[test]
+    fn etching_and_rerolling_are_refused_one_stormglass_short() {
+        for etched in [false, true] {
+            let mut h = sigils(ETCH_COST - 1, 1);
+            if etched {
+                h.state.storm_sigils.sigils[0] = Some(roll_sigil(SigilEffectType::ALL[0], 0.5));
+            }
+            h.replay("Enter");
+            assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilsList);
+        }
+    }
+
+    #[test]
+    fn etch_charges_once_and_writes_the_picked_sigil() {
+        let mut h = sigil_pick();
+        assert_eq!(h.state.stormglass, 0);
+        assert!(h.exchange_ui.sigil_choices.iter().all(Option::is_some));
+
+        h.replay("Up");
+        assert_eq!(h.exchange_ui.sigil_pick_selected, 0);
+        h.replay("Down Down Down x");
+        assert_eq!(h.exchange_ui.sigil_pick_selected, 2);
+        h.replay("Up");
+        let picked = h.exchange_ui.sigil_choices[1].clone().unwrap();
+
+        h.replay("Enter");
+        let etched = h.state.storm_sigils.sigils[0].as_ref().unwrap();
+        assert_eq!((etched.effect, etched.value), (picked.effect, picked.value));
+        assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilResult);
+        assert!(h.exchange_ui.sigil_result.is_some());
+
+        h.replay("x");
+        assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilResult);
+        h.replay("Enter");
+        assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilsList);
+        assert!(h.exchange_ui.sigil_result.is_none());
+        assert!(h.exchange_ui.sigil_choices.iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn forfeiting_an_etch_needs_a_second_confirmation() {
+        let mut h = sigil_pick();
+        h.replay("Esc");
+        assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilForfeitConfirm);
+        h.replay("x");
+        assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilPick);
+        assert!(h.exchange_ui.sigil_choices.iter().all(Option::is_some));
+
+        h.replay("Esc Enter");
+        assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilsList);
+        assert!(h.exchange_ui.sigil_choices.iter().all(Option::is_none));
+        assert!(h.state.storm_sigils.sigils[0].is_none());
+        assert_eq!(h.state.stormglass, 0, "a forfeit is not refunded");
+    }
+
+    #[test]
+    fn reroll_destroys_the_old_sigil_only_when_confirmed() {
+        let _clock = freeze_at_millis(NOW);
+        let mut h = sigils(ETCH_COST, 2);
+        h.state.storm_sigils.sigils[1] = Some(roll_sigil(SigilEffectType::ALL[0], 0.5));
+        h.replay("Down");
+
+        for key in ["n", "N", "Esc"] {
+            h.replay("Enter x");
+            assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilRerollConfirm);
+            h.replay(key);
+            assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilsList);
+            assert!(h.state.storm_sigils.sigils[1].is_some());
+            assert_eq!(h.state.stormglass, ETCH_COST);
+        }
+
+        h.replay("Enter y");
+        assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilRolling);
+        assert_eq!(h.exchange_ui.sigil_target_slot, 1);
+        assert_eq!(h.exchange_ui.sigil_animation_start_ms, Some(NOW as u128));
+        assert!(h.state.storm_sigils.sigils[1].is_none());
+        assert_eq!(h.state.stormglass, 0);
+    }
+
+    #[test]
+    fn etch_confirm_cancels_free_of_charge() {
+        for key in ["n", "N", "Esc"] {
+            let mut h = sigils(ETCH_COST, 1);
+            h.replay("Enter x");
+            assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilEtchConfirm);
+            h.replay(key);
+            assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilsList);
+            assert_eq!(h.state.stormglass, ETCH_COST);
+        }
+    }
+
+    // ── Rolling animations (frozen clock) ───────────────────────────
+
+    /// Key skips are ignored below the floor (so key-repeat on the confirm
+    /// cannot skip the reveal) and accepted exactly at it.
+    #[test]
+    fn rolling_animations_accept_a_skip_only_from_the_floor() {
+        for (script, floor, rolling, pick) in [
+            (
+                "Enter y",
+                INVOKE_ANIMATION_SKIP_FLOOR_MS,
+                ExchangePhase::InvokeTrialRolling,
+                ExchangePhase::InvokeTrial,
+            ),
+            (
+                "Down Down Enter Enter y",
+                SIGIL_ANIMATION_SKIP_FLOOR_MS,
+                ExchangePhase::SigilRolling,
+                ExchangePhase::SigilPick,
+            ),
+        ] {
+            let mut h = exchange(ETCH_COST);
+            h.state.storm_sigils.slots_unlocked = 1;
+            {
+                let _clock = freeze_at_millis(NOW);
+                h.replay(script);
+            }
+            {
+                let _clock = freeze_at_millis(NOW + floor as u64 - 1);
+                h.replay("y");
+                assert_eq!(h.exchange_ui.phase, rolling);
+            }
+            let _clock = freeze_at_millis(NOW + floor as u64);
+            h.replay("y");
+            assert_eq!(h.exchange_ui.phase, pick);
+            assert!(h.exchange_ui.invoke_animation_start_ms.is_none());
+            assert!(h.exchange_ui.sigil_animation_start_ms.is_none());
+        }
+    }
+
+    #[test]
+    fn rolling_animations_time_out_exactly_at_their_duration() {
+        for (duration, rolling, pick) in [
+            (
+                INVOKE_ANIMATION_DURATION_MS,
+                ExchangePhase::InvokeTrialRolling,
+                ExchangePhase::InvokeTrial,
+            ),
+            (
+                SIGIL_ANIMATION_DURATION_MS,
+                ExchangePhase::SigilRolling,
+                ExchangePhase::SigilPick,
+            ),
+        ] {
+            let mut ui = ExchangeUiState::new();
+            ui.set_phase(rolling);
+            ui.invoke_animation_start_ms = Some(NOW as u128);
+            ui.sigil_animation_start_ms = Some(NOW as u128);
+            {
+                let _clock = freeze_at_millis(NOW + duration as u64 - 1);
+                check_sigil_animation_timeout(&mut ui);
+                assert_eq!(ui.phase, rolling);
+            }
+            let _clock = freeze_at_millis(NOW + duration as u64);
+            check_sigil_animation_timeout(&mut ui);
+            assert_eq!(ui.phase, pick);
+        }
+
+        // Every other phase is left alone, however stale the start time is.
+        let mut ui = ExchangeUiState::new();
+        ui.sigil_animation_start_ms = Some(0);
+        check_sigil_animation_timeout(&mut ui);
+        assert_eq!(ui.phase, ExchangePhase::Menu);
+    }
+
+    // ── Storm Lure ──────────────────────────────────────────────────
+
+    fn lure_ready() -> InputHarness {
+        let mut h = exchange(STORM_LURE_COST);
+        h.state.fishing.rank = 40;
+        h.replay("Down Down Down");
+        h
+    }
+
+    #[test]
+    fn storm_lure_is_offered_only_when_every_requirement_is_met() {
+        type Block = fn(&mut GameState);
+        let blocks: [(&str, Block); 4] = [
+            ("cost", |s| s.stormglass -= 1),
+            ("rank", |s| s.fishing.rank = 39),
+            ("active", |s| s.fishing.storm_lure_active = true),
+            ("caught", |s| s.fishing.leviathan_caught = true),
+        ];
+        for (name, block) in blocks {
+            let mut h = lure_ready();
+            block(&mut h.state);
+            h.replay("Enter");
+            assert_eq!(h.exchange_ui.phase, ExchangePhase::Menu, "{name}");
+        }
+        let mut h = lure_ready();
+        h.replay("Enter");
+        assert_eq!(h.exchange_ui.phase, ExchangePhase::StormLureConfirm);
+    }
+
+    #[test]
+    fn storm_lure_purchase_charges_activates_and_resets_the_ramp() {
+        for key in ["n", "N", "Esc"] {
+            let mut h = lure_ready();
+            h.replay("Enter x");
+            assert_eq!(h.exchange_ui.phase, ExchangePhase::StormLureConfirm);
+            h.replay(key);
+            assert_eq!(h.exchange_ui.phase, ExchangePhase::Menu);
+            assert_eq!(h.state.stormglass, STORM_LURE_COST);
+            assert!(!h.state.fishing.storm_lure_active);
+        }
+
+        let mut h = lure_ready();
+        h.state.fishing.lure_miss_ramp = 0.5;
+        h.replay("Enter y");
+        assert_eq!(h.state.stormglass, 0);
+        assert!(h.state.fishing.storm_lure_active);
+        assert_eq!(h.state.fishing.lure_miss_ramp, 0.0);
+        assert!(!h.exchange_ui.open);
     }
 }

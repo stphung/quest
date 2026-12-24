@@ -87,7 +87,7 @@ mod tests {
     use crate::achievements::Achievements;
     use crate::character::manager::CharacterManager;
     use crate::core::game_state::GameState;
-    use crate::core::paths::test_override::QuestDirGuard;
+    use crate::core::paths::test_support::QuestDirGuard;
     use crate::deep::DeepState;
     use crate::enhancement::EnhancementProgress;
     use crate::fixtures;
@@ -103,8 +103,7 @@ mod tests {
     /// One running game: everything the main loop holds and `save_files()`
     /// writes, over a real vault in a temp directory.
     struct Game {
-        dir: tempfile::TempDir,
-        _guard: QuestDirGuard,
+        dir: QuestDirGuard,
         manager: CharacterManager,
         repo: HistoryRepo,
         state: GameState,
@@ -117,13 +116,11 @@ mod tests {
 
     impl Game {
         fn new() -> Self {
-            let dir = tempfile::tempdir().unwrap();
-            let guard = QuestDirGuard::new(dir.path());
+            let dir = QuestDirGuard::new();
             Self {
                 manager: CharacterManager::with_dir(dir.path().to_path_buf()).unwrap(),
                 repo: HistoryRepo::init(dir.path()).unwrap(),
                 dir,
-                _guard: guard,
                 // Saved as `my_hero.json`: the reload must look for that name.
                 state: fixtures::fresh("My Hero", 0),
                 haven: Haven::new(),

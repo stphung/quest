@@ -10,7 +10,7 @@ pub mod character_delete;
 pub mod character_rename;
 pub mod character_select;
 pub mod chess_scene;
-mod clock;
+pub(crate) mod clock;
 mod combat_3d;
 pub mod combat_effects;
 pub(crate) mod combat_scene;

@@ -16,10 +16,6 @@ pub const QUEST_DIR_ENV: &str = "QUEST_DIR";
 /// All persistence modules must use this function instead of independently
 /// calling `dirs::home_dir()` and constructing the path themselves.
 pub fn get_quest_dir() -> io::Result<PathBuf> {
-    #[cfg(test)]
-    if let Some(dir) = test_override::current() {
-        return Ok(dir);
-    }
     if let Ok(dir) = std::env::var(QUEST_DIR_ENV) {
         if !dir.trim().is_empty() {
             return Ok(PathBuf::from(dir));
@@ -34,38 +30,55 @@ pub fn get_quest_dir() -> io::Result<PathBuf> {
     Ok(home_dir.join(".quest"))
 }
 
-/// Per-thread save directory for tests.
-///
-/// `QUEST_DIR` is process-global and unit tests run in parallel, so a test
-/// that loads and saves through the real paths could have the variable
-/// changed under it, or fall back to the player's real saves.
+/// Test-only isolation for code that resolves the save directory through
+/// [`get_quest_dir`].
 #[cfg(test)]
-pub mod test_override {
-    use std::cell::RefCell;
-    use std::path::{Path, PathBuf};
+pub(crate) mod test_support {
+    use super::QUEST_DIR_ENV;
+    use std::path::Path;
+    use std::sync::{Mutex, MutexGuard};
 
-    thread_local! {
-        static DIR: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    static QUEST_DIR_LOCK: Mutex<()> = Mutex::new(());
+
+    /// Points `QUEST_DIR` at a fresh temp directory until dropped.
+    ///
+    /// `QUEST_DIR` is process-global and tests run in parallel threads, so
+    /// every test that sets it must hold this guard. Without that, one test
+    /// clearing the variable can send another test's save to the real
+    /// `~/.quest`.
+    pub(crate) struct QuestDirGuard {
+        dir: tempfile::TempDir,
+        saved: Option<String>,
+        _lock: MutexGuard<'static, ()>,
     }
-
-    pub(super) fn current() -> Option<PathBuf> {
-        DIR.with(|d| d.borrow().clone())
-    }
-
-    /// Points this thread's save directory at `dir` until dropped.
-    #[must_use]
-    pub struct QuestDirGuard(());
 
     impl QuestDirGuard {
-        pub fn new(dir: &Path) -> Self {
-            DIR.with(|d| *d.borrow_mut() = Some(dir.to_path_buf()));
-            Self(())
+        pub(crate) fn new() -> Self {
+            // A failed test poisons the lock; the env var was still restored
+            // by its guard, so later tests can carry on.
+            let lock = QUEST_DIR_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let saved = std::env::var(QUEST_DIR_ENV).ok();
+            let dir = tempfile::tempdir().expect("create temp quest dir");
+            std::env::set_var(QUEST_DIR_ENV, dir.path());
+            Self {
+                dir,
+                saved,
+                _lock: lock,
+            }
+        }
+
+        pub(crate) fn path(&self) -> &Path {
+            self.dir.path()
         }
     }
 
     impl Drop for QuestDirGuard {
+        // Runs before the fields drop, so the lock is still held here.
         fn drop(&mut self) {
-            DIR.with(|d| *d.borrow_mut() = None);
+            match &self.saved {
+                Some(v) => std::env::set_var(QUEST_DIR_ENV, v),
+                None => std::env::remove_var(QUEST_DIR_ENV),
+            }
         }
     }
 }
@@ -75,20 +88,11 @@ mod tests {
     use super::*;
 
     /// Env vars are process-global, so override, empty, and fallback cases
-    /// share one test to keep set/restore ordering deterministic.
+    /// share one test, holding the guard that serializes `QUEST_DIR` users.
     #[test]
     fn test_quest_dir_env_override() {
-        // Pin a known prior value ourselves (rather than trusting whatever the
-        // ambient environment happens to have) so `saved` is deterministically
-        // `Some(..)` below, exercising the "restore a prior value" branch
-        // regardless of whether QUEST_DIR was set before this test ran. This
-        // matches the save/restore pattern used elsewhere for this same
-        // process-global env var (e.g. haven/logic.rs, character/manager.rs):
-        // each guarded test restores to whatever it captured as `saved`, not
-        // necessarily the absolute pre-suite value.
-        std::env::set_var(QUEST_DIR_ENV, "/tmp/quest-test-prior-marker");
-        let saved = std::env::var(QUEST_DIR_ENV).ok();
-        assert_eq!(saved.as_deref(), Some("/tmp/quest-test-prior-marker"));
+        let guard = test_support::QuestDirGuard::new();
+        assert_eq!(get_quest_dir().unwrap(), guard.path());
 
         std::env::set_var(QUEST_DIR_ENV, "/tmp/quest-test-override");
         assert_eq!(
@@ -105,9 +109,5 @@ mod tests {
 
         std::env::remove_var(QUEST_DIR_ENV);
         assert!(get_quest_dir().unwrap().ends_with(".quest"));
-
-        if let Some(v) = saved {
-            std::env::set_var(QUEST_DIR_ENV, v);
-        }
     }
 }

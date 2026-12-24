@@ -116,3 +116,216 @@ pub fn spawn_background_save(
         save_files(&cm, &st, &ach, &hv, &enh, &dp, &lm);
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::achievements::AchievementId;
+    use crate::core::paths::test_support::QuestDirGuard;
+    use crate::fixtures;
+    use crate::haven::HavenRoomId;
+
+    /// Distinctive, non-default state for everything `save_files` writes, over
+    /// a temp quest dir that is held for the lifetime of the value.
+    struct Account {
+        manager: CharacterManager,
+        state: GameState,
+        achievements: achievements::Achievements,
+        haven: haven::Haven,
+        enhancement: enhancement::EnhancementProgress,
+        deep: deep::DeepState,
+        loom: loom::LoomState,
+        dir: QuestDirGuard,
+    }
+
+    impl Account {
+        fn new(discovered: bool) -> Self {
+            let dir = QuestDirGuard::new();
+            let manager = CharacterManager::with_dir(dir.path().into()).unwrap();
+            let mut state = fixtures::fresh("Hero", 0);
+            state.character_level = 42;
+            state.prestige_rank = 7;
+            state.play_time_seconds = 2 * 3600 + 15 * 60;
+            let mut achievements = achievements::Achievements::default();
+            achievements.unlock(AchievementId::SlayerI, Some("Hero".into()));
+            let mut haven = haven::Haven::new();
+            haven.build_room(HavenRoomId::Hearthstone);
+            haven.discovered = discovered;
+            let mut enhancement = enhancement::EnhancementProgress::new();
+            enhancement.set_level(3, 6);
+            enhancement.discovered = discovered;
+            let mut deep = deep::DeepState::new();
+            deep.persistent.deepest_layer_reached = 12;
+            deep.persistent.discovered = discovered;
+            let mut loom = fixtures::loom_state_with_shuttle();
+            loom.persistent.discovered = discovered;
+            Self {
+                manager,
+                state,
+                achievements,
+                haven,
+                enhancement,
+                deep,
+                loom,
+                dir,
+            }
+        }
+
+        fn save_files(&self) {
+            save_files(
+                &self.manager,
+                &self.state,
+                &self.achievements,
+                &self.haven,
+                &self.enhancement,
+                &self.deep,
+                &self.loom,
+            );
+        }
+
+        fn save_all(&self, event: Option<&SaveEvent>, repo: Option<&HistoryRepo>) -> bool {
+            save_all(
+                &self.manager,
+                &self.state,
+                &self.achievements,
+                &self.haven,
+                &self.enhancement,
+                &self.deep,
+                &self.loom,
+                event,
+                repo,
+            )
+        }
+
+        fn files(&self) -> Vec<String> {
+            let mut names: Vec<_> = std::fs::read_dir(self.dir.path())
+                .unwrap()
+                .map(|e| e.unwrap().file_name().into_string().unwrap())
+                .filter(|n| n.ends_with(".json"))
+                .collect();
+            names.sort();
+            names
+        }
+
+        fn assert_everything_loads_back(&self) {
+            let state = self.manager.load_character("hero.json").unwrap();
+            assert_eq!(state.character_id, self.state.character_id);
+            assert_eq!((state.character_level, state.prestige_rank), (42, 7));
+            let achievements = achievements::load_achievements();
+            assert!(achievements.is_unlocked(AchievementId::SlayerI));
+            let haven = haven::load_haven();
+            assert_eq!(haven.room_tier(HavenRoomId::Hearthstone), 1);
+            assert_eq!(enhancement::load_enhancement().level(3), 6);
+            assert_eq!(deep::load_deep().persistent.deepest_layer_reached, 12);
+            assert_eq!(
+                serde_json::to_value(&loom::load_loom().persistent).unwrap(),
+                serde_json::to_value(&self.loom.persistent).unwrap()
+            );
+        }
+    }
+
+    const ALL_FILES: [&str; 6] = [
+        "achievements.json",
+        "deep.json",
+        "enhancement.json",
+        "haven.json",
+        "hero.json",
+        "loom.json",
+    ];
+
+    #[test]
+    fn save_files_round_trips_every_discovered_system() {
+        let account = Account::new(true);
+        account.save_files();
+        assert_eq!(account.files(), ALL_FILES);
+        account.assert_everything_loads_back();
+    }
+
+    #[test]
+    fn save_files_skips_undiscovered_systems() {
+        let account = Account::new(false);
+        account.save_files();
+        assert_eq!(account.files(), ["achievements.json", "hero.json"]);
+    }
+
+    /// Each system is gated on its own flag, not on a neighbour's.
+    #[test]
+    fn each_system_is_gated_on_its_own_discovery_flag() {
+        type Discover = fn(&mut Account);
+        let cases: [(&str, Discover); 4] = [
+            ("haven.json", |a| a.haven.discovered = true),
+            ("enhancement.json", |a| a.enhancement.discovered = true),
+            ("deep.json", |a| a.deep.persistent.discovered = true),
+            ("loom.json", |a| a.loom.persistent.discovered = true),
+        ];
+        for (file, discover) in cases {
+            let mut account = Account::new(false);
+            discover(&mut account);
+            account.save_files();
+            let mut expected = vec!["achievements.json", "hero.json", file];
+            expected.sort();
+            assert_eq!(account.files(), expected);
+        }
+    }
+
+    #[test]
+    fn background_save_writes_a_snapshot_taken_at_spawn() {
+        let mut account = Account::new(true);
+        let handle = spawn_background_save(
+            &account.manager,
+            &account.state,
+            &account.achievements,
+            &account.haven,
+            &account.enhancement,
+            &account.deep,
+            &account.loom,
+        );
+        // The game keeps mutating live state while the thread writes.
+        account.state.character_level = 99;
+        handle.join().unwrap();
+        assert_eq!(account.files(), ALL_FILES);
+        account.assert_everything_loads_back();
+    }
+
+    #[test]
+    fn save_all_commits_the_saved_files_with_the_event_and_snapshot() {
+        let account = Account::new(true);
+        let repo = HistoryRepo::init(account.dir.path()).unwrap();
+
+        let event = SaveEvent::PrestigeRank(7);
+        assert!(account.save_all(Some(&event), Some(&repo)));
+
+        account.assert_everything_loads_back();
+        let commits = repo.list_commits("main").unwrap();
+        assert_eq!(commits.len(), 2, "initial commit plus this one");
+        let git = git2::Repository::open(account.dir.path()).unwrap();
+        let head = git.head().unwrap().peel_to_commit().unwrap();
+        assert_eq!(
+            head.message().unwrap(),
+            "Prestige to rank 7 | Lv42 P7 Z1-1 2h15m @Hero"
+        );
+        let tree = head.tree().unwrap();
+        for file in ALL_FILES {
+            assert!(tree.get_name(file).is_some(), "{file} was not committed");
+        }
+    }
+
+    #[test]
+    fn save_all_without_both_an_event_and_a_repo_saves_but_does_not_commit() {
+        let account = Account::new(true);
+        let repo = HistoryRepo::init(account.dir.path()).unwrap();
+        assert!(!account.save_all(None, Some(&repo)));
+        assert!(!account.save_all(Some(&SaveEvent::ManualSave), None));
+        assert_eq!(account.files(), ALL_FILES);
+        assert_eq!(repo.list_commits("main").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn commit_save_reports_failure_when_nothing_changed() {
+        let account = Account::new(true);
+        account.save_files();
+        let repo = HistoryRepo::init(account.dir.path()).unwrap();
+        assert!(!commit_save(&account.state, &SaveEvent::ManualSave, &repo));
+        assert_eq!(repo.list_commits("main").unwrap().len(), 1);
+    }
+}

@@ -112,3 +112,141 @@ pub(super) fn handle_soulforge(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::enhancement::{enhancement_cost, soul_tithe_cost, SoulforgePhase};
+    use crate::fixtures;
+    use crate::input::harness::InputHarness;
+    use crate::input::InputResult;
+
+    /// Soulforge open on the first slot at `level`, with `prestige` to spend.
+    fn soulforge(level: u8, prestige: u32) -> InputHarness {
+        let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+        h.enhancement.discovered = true;
+        h.enhancement.set_level(0, level);
+        h.state.prestige_rank = prestige;
+        h.char('s');
+        assert!(h.soulforge_ui.open);
+        h
+    }
+
+    #[test]
+    fn menu_selection_clamps_to_the_seven_slots() {
+        let mut h = soulforge(0, 0);
+        h.replay("Up");
+        assert_eq!(h.soulforge_ui.selected_slot, 0);
+        h.replay("Down Down Up");
+        assert_eq!(h.soulforge_ui.selected_slot, 1);
+        h.replay("Down Down Down Down Down Down Down Down");
+        assert_eq!(h.soulforge_ui.selected_slot, 6);
+        h.replay("x");
+        assert_eq!(h.soulforge_ui.phase, SoulforgePhase::Menu);
+        h.replay("Esc");
+        assert!(!h.soulforge_ui.open);
+    }
+
+    #[test]
+    fn enter_only_confirms_an_affordable_unmaxed_slot() {
+        let cost = enhancement_cost(5);
+        for (level, prestige, expected) in [
+            (4, cost - 1, SoulforgePhase::Menu),
+            (4, cost, SoulforgePhase::Confirming),
+            (10, 10_000, SoulforgePhase::Menu),
+        ] {
+            let mut h = soulforge(level, prestige);
+            h.replay("Enter");
+            assert_eq!(h.soulforge_ui.phase, expected, "+{level} at P{prestige}");
+        }
+    }
+
+    #[test]
+    fn soul_tithe_toggle_needs_an_eligible_level_and_enough_prestige() {
+        let tithe = soul_tithe_cost(5).unwrap();
+
+        let mut h = soulforge(4, tithe);
+        h.replay("Enter Right");
+        assert!(h.soulforge_ui.soul_tithe);
+        h.replay("Left");
+        assert!(!h.soulforge_ui.soul_tithe);
+
+        // One rank short: the toggle reverts to a standard attempt.
+        let mut h = soulforge(4, tithe - 1);
+        h.replay("Enter Right");
+        assert_eq!(h.soulforge_ui.phase, SoulforgePhase::Confirming);
+        assert!(!h.soulforge_ui.soul_tithe);
+
+        // +1 is already guaranteed, so no tithe is offered.
+        let mut h = soulforge(0, 10_000);
+        h.replay("Enter Right");
+        assert!(!h.soulforge_ui.soul_tithe);
+    }
+
+    #[test]
+    fn cancelling_clears_the_tithe_and_spends_nothing() {
+        let mut h = soulforge(4, 100);
+        h.replay("Enter Right x");
+        assert_eq!(h.soulforge_ui.phase, SoulforgePhase::Confirming);
+        assert_eq!(h.replay("Esc"), InputResult::Continue);
+        assert_eq!(h.soulforge_ui.phase, SoulforgePhase::Menu);
+        assert!(!h.soulforge_ui.soul_tithe);
+        assert!(h.soulforge_ui.last_result.is_none());
+        assert_eq!(h.state.prestige_rank, 100);
+    }
+
+    /// The handler only stages the outcome. `main.rs` charges the cost, applies
+    /// the level, and saves once the hammering animation ends, so applying or
+    /// signalling a save here would do it twice.
+    #[test]
+    fn standard_attempt_stages_a_result_without_applying_it() {
+        // +1 has a 100% success rate, so the thread RNG cannot change this.
+        let mut h = soulforge(0, 10);
+        assert_eq!(h.replay("Enter Enter"), InputResult::Continue);
+
+        assert_eq!(h.soulforge_ui.phase, SoulforgePhase::Hammering);
+        assert_eq!(h.soulforge_ui.animation_tick, 0);
+        let result = h.soulforge_ui.last_result.as_ref().unwrap();
+        assert!(result.success);
+        assert_eq!((result.slot_index, result.old_level), (0, 0));
+        assert_eq!((result.new_level, result.cost), (1, enhancement_cost(1)));
+        assert_eq!(h.state.prestige_rank, 10);
+        assert_eq!(h.enhancement.level(0), 0);
+    }
+
+    #[test]
+    fn soul_tithe_attempt_always_succeeds_at_the_tithe_price() {
+        // +10 is a 10% roll without the tithe, so 20 straight wins would be
+        // vanishingly unlikely if the tithe were ignored.
+        for _ in 0..20 {
+            let mut h = soulforge(9, 750);
+            h.replay("Enter Right Enter");
+            let result = h.soulforge_ui.last_result.as_ref().unwrap();
+            assert!(result.success);
+            assert_eq!((result.old_level, result.new_level), (9, 10));
+            assert_eq!(result.cost, soul_tithe_cost(10).unwrap());
+        }
+    }
+
+    #[test]
+    fn hammering_swallows_every_key() {
+        let mut h = soulforge(0, 10);
+        h.replay("Enter Enter");
+        assert_eq!(h.replay("Esc Enter Down s"), InputResult::Continue);
+        assert!(h.soulforge_ui.open);
+        assert_eq!(h.soulforge_ui.phase, SoulforgePhase::Hammering);
+        assert_eq!(h.soulforge_ui.selected_slot, 0);
+    }
+
+    #[test]
+    fn any_key_returns_from_a_result_to_the_menu() {
+        for phase in [SoulforgePhase::ResultSuccess, SoulforgePhase::ResultFailure] {
+            let mut h = soulforge(4, 100);
+            h.soulforge_ui.phase = phase;
+            h.soulforge_ui.soul_tithe = true;
+            h.replay("x");
+            assert_eq!(h.soulforge_ui.phase, SoulforgePhase::Menu);
+            assert!(!h.soulforge_ui.soul_tithe);
+            assert!(h.soulforge_ui.open);
+        }
+    }
+}
