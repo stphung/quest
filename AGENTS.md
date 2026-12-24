@@ -101,7 +101,7 @@ Agent-invocable skills — ask in natural language to trigger them.
 | `balance-sim` | "run the simulator", "check balance" | Multi-agent balance simulator: runs headless simulator across strategies/seeds, produces prioritized balance report |
 | `write-dossier` | "write a dossier", "refresh the dossier", "does the dossier reflect the current design" | Writes a new `docs/dossiers/*.md` or refreshes an existing one: parallel grounded research, a real simulator run for balance evidence, and a dedicated pass hunting for named design concepts the mechanical description missed |
 | `clean-workspace` | "clean up workspace", "reset workspace" | Resets the repo to a fresh-clone-like state: removes stale branches and uncommitted files |
-| `ship` | "ship it", `/ship` | Push branch, create PR with automerge, watch CI until merged, fix failures |
+| `ship` | "ship it", `/ship` | Push branch, create PR with automerge, fix conflicts and CI failures until it merges, then follow the release build |
 | `drive-game` | "drive the game", "screenshot the game" | Plays the real game with `scripts/drive.py` against `mkstate` fixtures (isolated via `QUEST_DIR`): presses keys, checks what is on screen, captures PNG screenshots for PR review |
 | `meta-audit` | (auto-triggered after 5 runs of a domain audit skill) | Evaluates accuracy/scope coverage of the other audit skills by re-verifying past findings, then improves their SKILL.md files |
 | `opsx:propose` | "propose a change" | Scaffold an OpenSpec change (proposal + design + tasks + delta specs) under `openspec/changes/` |
