@@ -73,6 +73,20 @@ pub const TIER_MULTIPLIERS: [f64; 10] = [
     1.00, // T9
 ];
 
+// Item power (⚡): rarity base × ilvl multiplier × tier multiplier, raised by
+// up to ITEM_POWER_ROLL_BONUS for a perfect roll. The bonus stays at 0.25 or
+// below so the worst T9 still matches the best T6 (0.80 × 1.25 = 1.00).
+pub const ITEM_POWER_ROLL_BONUS: f64 = 0.25;
+pub const ITEM_POWER_BASE_COMMON: f64 = 10.0;
+pub const ITEM_POWER_BASE_MAGIC: f64 = 20.0;
+pub const ITEM_POWER_BASE_RARE: f64 = 35.0;
+pub const ITEM_POWER_BASE_EPIC: f64 = 55.0;
+pub const ITEM_POWER_BASE_LEGENDARY: f64 = 80.0;
+pub const ITEM_POWER_BASE_MYTHIC: f64 = 120.0;
+/// Item level of drops from the last zone. Nothing drops above it, and god
+/// items are scored at it whatever their own item level.
+pub const MAX_DROP_ILVL: u32 = LAST_LOOM_ZONE_ID * ZONE_ILVL_MULTIPLIER;
+
 // Discovery chances
 pub const DUNGEON_DISCOVERY_CHANCE: f64 = 0.01;
 pub const FISHING_DISCOVERY_CHANCE: f64 = 0.05;

@@ -21,6 +21,23 @@ pub enum GodItemPassive {
     GiantsMight { damage_percent: f64 },
 }
 
+impl GodItemPassive {
+    /// The ordinary affix this passive is an oversized version of. Used only to
+    /// score item power; the passive has its own place in the combat pipelines.
+    pub fn as_affix(&self) -> Affix {
+        let (affix_type, value) = match *self {
+            Self::DivineBulwark {
+                damage_reduction_percent,
+            } => (AffixType::DamageReduction, damage_reduction_percent),
+            Self::Windborne {
+                attack_speed_percent,
+            } => (AffixType::AttackSpeed, attack_speed_percent),
+            Self::GiantsMight { damage_percent } => (AffixType::DamagePercent, damage_percent),
+        };
+        Affix { affix_type, value }
+    }
+}
+
 /// Non-combat bonus unique to a god item.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum GodItemBonus {

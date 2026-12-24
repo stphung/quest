@@ -67,8 +67,115 @@ pub fn tier_multiplier(tier: u8) -> f64 {
 
 /// Calculate the ilvl multiplier for scaling stats.
 /// ilvl 10: 1.0x, ilvl 50: 2.33x, ilvl 100: 4.0x
-fn ilvl_multiplier(ilvl: u32) -> f64 {
+pub(super) fn ilvl_multiplier(ilvl: u32) -> f64 {
     1.0 + (ilvl.max(ILVL_SCALING_BASE as u32) as f64 - ILVL_SCALING_BASE) / ILVL_SCALING_DIVISOR
+}
+
+// The roll ranges below are the single source of truth for both generating
+// items and judging how good a roll was (`scoring::roll_quality`).
+
+/// Most attribute boosts an item can roll. Boosts can stack on one attribute.
+const MAX_ATTRIBUTE_ROLLS: u32 = 3;
+
+/// Base range of one attribute boost, before ilvl and tier scaling.
+fn attribute_base_range(rarity: Rarity) -> (u32, u32) {
+    match rarity {
+        Rarity::Common => (1, 1),
+        Rarity::Magic => (1, 2),
+        Rarity::Rare => (2, 3),
+        Rarity::Epic => (3, 4),
+        Rarity::Legendary | Rarity::Mythic => (4, 6),
+    }
+}
+
+/// Fewest and most affixes an item of this rarity rolls.
+fn affix_count_range(rarity: Rarity) -> (u32, u32) {
+    match rarity {
+        Rarity::Common => (0, 0),
+        Rarity::Magic => (1, 1),
+        Rarity::Rare => (2, 3),
+        Rarity::Epic => (3, 4),
+        Rarity::Legendary | Rarity::Mythic => (4, 5),
+    }
+}
+
+/// Base range of an affix value, before ilvl and tier scaling. Zero for
+/// combinations that never roll.
+fn affix_base_range(affix_type: AffixType, rarity: Rarity) -> (f64, f64) {
+    match affix_type {
+        // Flat HP bonus uses different base ranges
+        AffixType::HPBonus => match rarity {
+            Rarity::Common => (0.0, 0.0),
+            Rarity::Magic => (10.0, 20.0),
+            Rarity::Rare => (20.0, 35.0),
+            Rarity::Epic => (30.0, 50.0),
+            Rarity::Legendary | Rarity::Mythic => (50.0, 80.0),
+        },
+        // Crit multiplier is smaller (0.1x - 0.5x range)
+        AffixType::CritMultiplier => match rarity {
+            Rarity::Common => (0.0, 0.0),
+            Rarity::Magic => (0.05, 0.1),
+            Rarity::Rare => (0.1, 0.15),
+            Rarity::Epic => (0.15, 0.25),
+            Rarity::Legendary | Rarity::Mythic => (0.2, 0.35),
+        },
+        // Attack speed uses 1/3 base ranges so god item Windborne (100%) stands out
+        AffixType::AttackSpeed => match rarity {
+            Rarity::Common => (0.0, 0.0),
+            Rarity::Magic => (0.3, 1.0),
+            Rarity::Rare => (0.7, 1.3),
+            Rarity::Epic => (1.3, 2.0),
+            Rarity::Legendary | Rarity::Mythic => (2.0, 3.3),
+        },
+        // Percentage affixes
+        AffixType::DamagePercent
+        | AffixType::CritChance
+        | AffixType::DamageReduction
+        | AffixType::HPRegen
+        | AffixType::DamageReflection
+        | AffixType::XPGain => match rarity {
+            Rarity::Common => (0.0, 0.0),
+            Rarity::Magic => (1.0, 3.0),
+            Rarity::Rare => (2.0, 4.0),
+            Rarity::Epic => (4.0, 6.0),
+            Rarity::Legendary | Rarity::Mythic => (6.0, 10.0),
+        },
+        AffixType::Unknown => (0.0, 0.0),
+    }
+}
+
+/// Scale a base attribute roll to its final value (minimum 1).
+fn scale_attribute(base: u32, ilvl: u32, tier: u8) -> u32 {
+    let multiplier = ilvl_multiplier(ilvl) * tier_multiplier(tier);
+    ((base as f64 * multiplier).round() as u32).max(1)
+}
+
+/// Scale a base affix roll to its final, rounded value.
+fn scale_affix(affix_type: AffixType, base: f64, ilvl: u32, tier: u8) -> f64 {
+    let multiplier = ilvl_multiplier(ilvl) * tier_multiplier(tier);
+    match affix_type {
+        // Round to 2 decimals
+        AffixType::CritMultiplier => ((base * multiplier) * 100.0).round() / 100.0,
+        _ => (base * multiplier).round(),
+    }
+}
+
+/// Highest attribute total an item can roll.
+pub(super) fn max_attribute_total(rarity: Rarity, ilvl: u32, tier: u8) -> u32 {
+    let (_, base_max) = attribute_base_range(rarity);
+    scale_attribute(base_max, ilvl, tier).saturating_mul(MAX_ATTRIBUTE_ROLLS)
+}
+
+/// Most affixes an item of this rarity can roll.
+pub(super) fn max_affix_count(rarity: Rarity) -> u32 {
+    affix_count_range(rarity).1
+}
+
+/// Highest value this affix can roll. Zero when the rarity never rolls affixes,
+/// the affix type is unknown, or every roll rounds down to nothing.
+pub(super) fn max_affix_value(affix_type: AffixType, rarity: Rarity, ilvl: u32, tier: u8) -> f64 {
+    let (_, base_max) = affix_base_range(affix_type, rarity);
+    scale_affix(affix_type, base_max, ilvl, tier)
 }
 
 fn generate_attributes(
@@ -77,25 +184,14 @@ fn generate_attributes(
     tier: u8,
     rng: &mut impl Rng,
 ) -> AttributeBonuses {
-    // Base ranges at ilvl 10 (reduced from original)
-    let (base_min, base_max) = match rarity {
-        Rarity::Common => (1, 1),
-        Rarity::Magic => (1, 2),
-        Rarity::Rare => (2, 3),
-        Rarity::Epic => (3, 4),
-        Rarity::Legendary | Rarity::Mythic => (4, 6),
-    };
+    let (base_min, base_max) = attribute_base_range(rarity);
 
-    let multiplier = ilvl_multiplier(ilvl) * tier_multiplier(tier);
-
-    // Pick a random number of attributes to boost (1-3)
-    let num_attrs = rng.random_range(1..=3);
+    // Pick a random number of attributes to boost
+    let num_attrs = rng.random_range(1..=MAX_ATTRIBUTE_ROLLS);
     let mut attrs = AttributeBonuses::new();
 
     for _ in 0..num_attrs {
-        let base_value = rng.random_range(base_min..=base_max) as f64;
-        let scaled_value = (base_value * multiplier).round() as u32;
-        let value = scaled_value.max(1); // Minimum 1
+        let value = scale_attribute(rng.random_range(base_min..=base_max), ilvl, tier);
 
         match rng.random_range(0..6) {
             0 => attrs.str += value,
@@ -112,12 +208,12 @@ fn generate_attributes(
 }
 
 fn generate_affixes(rarity: Rarity, ilvl: u32, tier: u8, rng: &mut impl Rng) -> Vec<Affix> {
-    let count = match rarity {
-        Rarity::Common => 0,
-        Rarity::Magic => 1,
-        Rarity::Rare => rng.random_range(2..=3),
-        Rarity::Epic => rng.random_range(3..=4),
-        Rarity::Legendary | Rarity::Mythic => rng.random_range(4..=5),
+    let (count_min, count_max) = affix_count_range(rarity);
+    // A fixed count must not consume a roll: that would shift every later roll.
+    let count = if count_min == count_max {
+        count_min
+    } else {
+        rng.random_range(count_min..=count_max)
     };
 
     let mut affixes = Vec::new();
@@ -149,59 +245,46 @@ fn generate_affix_value(
     tier: u8,
     rng: &mut impl Rng,
 ) -> f64 {
-    let multiplier = ilvl_multiplier(ilvl) * tier_multiplier(tier);
+    let (base_min, base_max) = affix_base_range(affix_type, rarity);
+    scale_affix(
+        affix_type,
+        rng.random_range(base_min..=base_max),
+        ilvl,
+        tier,
+    )
+}
 
-    // Base ranges at ilvl 10 (significantly reduced from original)
-    let (base_min, base_max) = match rarity {
-        Rarity::Common => (0.0, 0.0),
-        Rarity::Magic => (1.0, 3.0),
-        Rarity::Rare => (2.0, 4.0),
-        Rarity::Epic => (4.0, 6.0),
-        Rarity::Legendary | Rarity::Mythic => (6.0, 10.0),
+/// The worst or best item the generator can roll, with every affix of one type.
+#[cfg(test)]
+pub(super) fn extreme_roll(
+    rarity: Rarity,
+    ilvl: u32,
+    tier: u8,
+    affix_type: AffixType,
+    best: bool,
+) -> Item {
+    let (attr_min, attr_max) = attribute_base_range(rarity);
+    let (count_min, count_max) = affix_count_range(rarity);
+    let (affix_min, affix_max) = affix_base_range(affix_type, rarity);
+    let (attr, attr_rolls, count, affix) = if best {
+        (attr_max, MAX_ATTRIBUTE_ROLLS, count_max, affix_max)
+    } else {
+        (attr_min, 1, count_min, affix_min)
     };
-
-    match affix_type {
-        AffixType::HPBonus => {
-            // Flat HP bonus uses different base ranges
-            let (hp_min, hp_max) = match rarity {
-                Rarity::Common => (0.0, 0.0),
-                Rarity::Magic => (10.0, 20.0),
-                Rarity::Rare => (20.0, 35.0),
-                Rarity::Epic => (30.0, 50.0),
-                Rarity::Legendary | Rarity::Mythic => (50.0, 80.0),
-            };
-            let base = rng.random_range(hp_min..=hp_max);
-            (base * multiplier).round()
-        }
-        AffixType::CritMultiplier => {
-            // Crit multiplier is smaller (0.1x - 0.5x range)
-            let (cm_min, cm_max) = match rarity {
-                Rarity::Common => (0.0, 0.0),
-                Rarity::Magic => (0.05, 0.1),
-                Rarity::Rare => (0.1, 0.15),
-                Rarity::Epic => (0.15, 0.25),
-                Rarity::Legendary | Rarity::Mythic => (0.2, 0.35),
-            };
-            let base = rng.random_range(cm_min..=cm_max);
-            ((base * multiplier) * 100.0).round() / 100.0 // Round to 2 decimals
-        }
-        AffixType::AttackSpeed => {
-            // Attack speed uses 1/3 base ranges so god item Windborne (100%) stands out
-            let (as_min, as_max) = match rarity {
-                Rarity::Common => (0.0, 0.0),
-                Rarity::Magic => (0.3, 1.0),
-                Rarity::Rare => (0.7, 1.3),
-                Rarity::Epic => (1.3, 2.0),
-                Rarity::Legendary | Rarity::Mythic => (2.0, 3.3),
-            };
-            let base = rng.random_range(as_min..=as_max);
-            (base * multiplier).round()
-        }
-        _ => {
-            // Percentage affixes
-            let base = rng.random_range(base_min..=base_max);
-            (base * multiplier).round()
-        }
+    let value = scale_affix(affix_type, affix, ilvl, tier);
+    Item {
+        slot: EquipmentSlot::Weapon,
+        rarity,
+        ilvl,
+        tier,
+        base_name: String::new(),
+        display_name: String::new(),
+        attributes: AttributeBonuses {
+            str: scale_attribute(attr, ilvl, tier) * attr_rolls,
+            ..AttributeBonuses::new()
+        },
+        affixes: vec![Affix { affix_type, value }; count as usize],
+        god_item_id: None,
     }
 }
 
