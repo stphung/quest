@@ -36,7 +36,7 @@ fn full_save_restore_round_trip() {
     assert_eq!(commits.len(), 4);
     assert!(commits[0].message.contains("Prestige to rank 1"));
 
-    // Restore to level 10 commit (resets main back)
+    // Restore to level 10 commit
     let level10_id = &commits[1].id;
     repo.restore_to(level10_id).unwrap();
 
@@ -49,9 +49,9 @@ fn full_save_restore_round_trip() {
     assert_eq!(branches.len(), 1);
     assert_eq!(branches[0].name, "main");
 
-    // main now has 3 commits (init + created + level up), prestige commit is gone
+    // main keeps all 4 commits, with the restore on top
     let commits_after = repo.list_commits("main").unwrap();
-    assert_eq!(commits_after.len(), 3);
+    assert_eq!(commits_after.len(), 5);
 }
 
 #[test]
@@ -71,23 +71,23 @@ fn restore_then_continue() {
     repo.commit(&SaveEvent::LevelUp(30), &meta(30, 0, 3, 1, 300, "Hero"))
         .unwrap();
 
-    // Restore to v1 (resets main)
+    // Restore to v1
     let commits = repo.list_commits("main").unwrap();
     let v1_id = &commits[2].id; // third newest = LevelUp(10)
     repo.restore_to(v1_id).unwrap();
 
-    // Verify main was reset to 2 commits (init + v1)
+    // main keeps its 4 commits, with the restore on top
     let commits_after = repo.list_commits("main").unwrap();
-    assert_eq!(commits_after.len(), 2);
+    assert_eq!(commits_after.len(), 5);
 
     // Continue playing from restored state — new commits go on main
     fs::write(dir.path().join("save.json"), "v1-alt").unwrap();
     repo.commit(&SaveEvent::PrestigeRank(1), &meta(50, 1, 1, 1, 400, "Hero"))
         .unwrap();
 
-    // main now has 3 commits (init + v1 + prestige)
+    // main now has the prestige commit on top of those
     let final_commits = repo.list_commits("main").unwrap();
-    assert_eq!(final_commits.len(), 3);
+    assert_eq!(final_commits.len(), 6);
     assert!(final_commits[0].message.contains("Prestige to rank 1"));
 
     // Still only one branch

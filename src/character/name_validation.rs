@@ -2,8 +2,16 @@
 
 use crate::core::constants::CHARACTER_NAME_MAX_LENGTH;
 
-/// Reserved names that cannot be used for characters (would conflict with system files)
-pub const RESERVED_NAMES: &[&str] = &["haven", "achievements", "enhancement", "deep"];
+/// Names a character cannot have: `{name}.json` would be an account file.
+pub const RESERVED_NAMES: &[&str] = &[
+    "achievements",
+    "colony",
+    "deep",
+    "enhancement",
+    "haven",
+    "loom",
+    "voyage",
+];
 
 pub fn validate_name(name: &str) -> Result<(), String> {
     let trimmed = name.trim();
@@ -50,6 +58,38 @@ pub fn sanitize_name(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Account files share the save directory with characters. Finds every
+    /// file the source joins onto `get_quest_dir()`, so a new account file that
+    /// isn't reserved fails here instead of overwriting a character.
+    #[test]
+    fn every_account_file_name_is_reserved() {
+        fn scan(dir: &std::path::Path, found: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    scan(&path, found);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    let source = std::fs::read_to_string(&path).unwrap();
+                    for rest in source.split("get_quest_dir()?.join(\"").skip(1) {
+                        let file = rest.split('"').next().unwrap();
+                        found.extend(file.strip_suffix(".json").map(str::to_string));
+                    }
+                }
+            }
+        }
+        let mut found = Vec::new();
+        scan(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut found,
+        );
+        found.sort();
+        assert_eq!(found, RESERVED_NAMES);
+
+        for name in ["Loom", " VOYAGE ", "colony"] {
+            assert!(validate_name(name).is_err(), "{name}");
+        }
+    }
 
     #[test]
     fn test_validate_name_valid() {

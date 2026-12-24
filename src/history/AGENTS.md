@@ -33,7 +33,7 @@ Git-based save versioning system. Every meaningful game event creates a git comm
 **Branch operations**:
 - `list_branches()` -- lists all local branches sorted by active-first, then alphabetical
 - `list_commits(branch)` -- walks the commit graph newest-first using `revwalk`
-- `restore_to(commit_id)` -- hard-resets the current branch to a target commit
+- `restore_to(commit_id)` -- brings back a target commit's saves as a new "Restored: ..." commit on the current branch. Never moves the branch backwards: a cloud pull would then fast-forward over the restore
 - `fork_timeline(name, commit_id)` -- creates a new branch at a commit and checks it out
 - `switch_timeline(name)` -- switches HEAD to an existing branch with hard checkout
 - `delete_timeline(name)` -- deletes a branch (rejects "main" and active branch)

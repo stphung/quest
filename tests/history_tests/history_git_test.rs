@@ -108,7 +108,7 @@ fn list_commits_newest_first() {
 // ── restore_to ──────────────────────────────────────────────────────────
 
 #[test]
-fn restore_resets_branch_to_commit() {
+fn restore_adds_a_commit_with_the_old_files() {
     let dir = setup_quest_dir();
     let repo = HistoryRepo::init(dir.path()).expect("init");
 
@@ -122,7 +122,7 @@ fn restore_resets_branch_to_commit() {
     assert_eq!(commits.len(), 2);
     let initial_commit_id = &commits[1].id;
 
-    // Restore to the initial commit (resets main).
+    // Restore to the initial commit.
     repo.restore_to(initial_commit_id).expect("restore_to");
 
     // File should have original content (from the initial commit).
@@ -134,10 +134,55 @@ fn restore_resets_branch_to_commit() {
     assert_eq!(branches.len(), 1);
     assert_eq!(branches[0].name, "main");
 
-    // main should now have only the initial commit.
+    // main keeps its history, with the restore on top.
     let commits_after = repo.list_commits("main").expect("list_commits");
-    assert_eq!(commits_after.len(), 1);
-    assert_eq!(commits_after[0].message, "Initialize save history");
+    assert_eq!(commits_after.len(), 3);
+    assert_eq!(
+        commits_after[0].message,
+        "Restored: Initialize save history"
+    );
+    assert_eq!(commits_after[1].id, commits[0].id);
+}
+
+#[test]
+fn a_restore_can_be_undone_and_keeps_the_save_details() {
+    let dir = setup_quest_dir();
+    let repo = HistoryRepo::init(dir.path()).expect("init");
+    for level in [10, 20] {
+        fs::write(dir.path().join("save.json"), level.to_string()).unwrap();
+        repo.commit(
+            &SaveEvent::LevelUp(level),
+            &meta(level, 3, 2, 1, 3600, "Hero"),
+        )
+        .unwrap();
+    }
+    // Only exists in the newest snapshot, so restoring must remove it.
+    fs::write(dir.path().join("deep.json"), "{}").unwrap();
+    repo.commit(&SaveEvent::ManualSave, &meta(20, 3, 2, 1, 3600, "Hero"))
+        .unwrap();
+    let before = repo.list_commits("main").unwrap();
+    let (newest, level_10) = (&before[0], &before[2]);
+
+    repo.restore_to(&level_10.id).unwrap();
+    let read = || fs::read_to_string(dir.path().join("save.json")).unwrap();
+    assert_eq!(read(), "10");
+    assert!(!dir.path().join("deep.json").exists());
+    let restored = &repo.list_commits("main").unwrap()[0];
+    assert!(restored.message.starts_with("Restored: Level up to 10 | "));
+    assert_eq!((restored.level, restored.prestige), (10, 3));
+
+    repo.restore_to(&newest.id).unwrap();
+    assert_eq!(read(), "20");
+    assert!(dir.path().join("deep.json").exists());
+
+    // Restoring a restore does not stack the label.
+    repo.restore_to(&restored.id).unwrap();
+    let commits = repo.list_commits("main").unwrap();
+    assert_eq!(commits[0].message, restored.message);
+
+    // Nothing to change, so no new snapshot.
+    repo.restore_to(&level_10.id).unwrap();
+    assert_eq!(repo.list_commits("main").unwrap().len(), commits.len());
 }
 
 // ── fork_timeline ──────────────────────────────────────────────────────
