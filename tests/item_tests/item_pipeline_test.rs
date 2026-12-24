@@ -872,58 +872,6 @@ fn test_affix_values_scale_with_rarity() {
 }
 
 // =========================================================================
-// Power with affix type weight ordering
-// =========================================================================
-
-#[test]
-fn test_damage_percent_affix_outpowers_hp_bonus_affix_at_same_value() {
-    let dmg_item = Item {
-        slot: EquipmentSlot::Ring,
-        rarity: Rarity::Magic,
-        ilvl: 10,
-        tier: 5,
-        base_name: "DmgRing".to_string(),
-        display_name: "Ring of Damage".to_string(),
-        attributes: AttributeBonuses::new(),
-        affixes: vec![Affix {
-            affix_type: AffixType::DamagePercent,
-            value: 10.0,
-        }],
-        god_item_id: None,
-    };
-
-    let hp_item = Item {
-        slot: EquipmentSlot::Ring,
-        rarity: Rarity::Magic,
-        ilvl: 10,
-        tier: 5,
-        base_name: "HPRing".to_string(),
-        display_name: "Ring of Health".to_string(),
-        attributes: AttributeBonuses::new(),
-        affixes: vec![Affix {
-            affix_type: AffixType::HPBonus,
-            value: 10.0,
-        }],
-        god_item_id: None,
-    };
-
-    let dmg_power = dmg_item.power();
-    let hp_power = hp_item.power();
-
-    // DamagePercent weight = 2.0, HPBonus weight = 0.5
-    // So 10*2.0 = 20 vs 10*0.5 = 5
-    assert!(
-        dmg_power > hp_power,
-        "DamagePercent ({dmg_power}) should outpower HPBonus ({hp_power}) at same value"
-    );
-    assert_eq!(
-        dmg_power, 20,
-        "DamagePercent power should be 20, got {dmg_power}"
-    );
-    assert_eq!(hp_power, 5, "HPBonus power should be 5, got {hp_power}");
-}
-
-// =========================================================================
 // Edge case: zero-attribute item with only affixes
 // =========================================================================
 
@@ -950,11 +898,7 @@ fn test_power_affix_only_item_is_positive() {
         god_item_id: None,
     };
 
-    let power = item.power();
-    // CritChance: 15 * 1.5 = 22.5, CritMultiplier: 20 * 1.5 = 30.0, total = 52.5 → rounds to 53
-    let expected = 53u32;
-    assert_eq!(power, expected, "Power should be {expected}, got {power}");
-    assert!(power > 0);
+    assert!(item.power() > 0);
 }
 
 // =========================================================================

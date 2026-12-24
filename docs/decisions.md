@@ -498,13 +498,23 @@ Render to a 10 FPS / 100 ms-per-frame budget (matching the game's existing tick)
 
 ### Auto-Equip Uses Intrinsic `power()`, Not Character-Weighted `score_item()`
 
-`auto_equip_if_better()` compares items by `item.power()` (character-independent, equal attribute weights plus weighted affix values — the same number shown by the UI's lightning-bolt) instead of the old `score_item()`, which weighted attributes toward the character's current distribution. The now-dead `score_item()` and `calculate_attribute_weights()` were deleted; `affix_power_weight()` was kept because `power()` still uses it.
+`auto_equip_if_better()` compares items by `item.power()` (character-independent — the same number shown by the UI's lightning-bolt) instead of the old `score_item()`, which weighted attributes toward the character's current distribution. The now-dead `score_item()` and `calculate_attribute_weights()` were deleted.
 
 **Why**: auto-equip now matches player expectations — it equips the item whose displayed power is higher. `score_item()` could equip a weaker item over a stronger one (reading as a bug) because attributes are assigned randomly on level-up, so specialization weighting was solving a problem that doesn't meaningfully exist.
 
 **Alternatives considered**: keep `score_item()`'s attribute-specialization weighting (rejected — hidden weighting produced surprising, non-predictable equips for little real value given random attribute distribution). The trade accepted is that a DEX-heavy character no longer prefers DEX items — specialization traded for predictability and simpler code.
 
 **System**: items.
+
+### Item Power Is Base Power × Roll Quality, With God Items Pinned on Top
+
+`Item::power()` is `rarity base × ilvl multiplier × tier multiplier × (1 + 0.25 × roll quality)`, where roll quality judges each roll against the best the generator could have made for that item. God items take their base at the last zone's item level and T9 (#618, superseding #272 and #332).
+
+**Why**: the old sum of raw values and per-affix weights mostly measured which affix types an item rolled, so a T6 item could outscore a T9 one and auto-equip would act on it. Capping luck at 25% keeps T9 at or above T6. God items are never auto-replaced, so their score should say they are the ceiling.
+
+**Alternatives considered**: normalizing affixes inside the old formula (tier inversions remain, Asprika still scores low); a DPS/EHP impact model on a reference hero (most truthful, but has to track every combat formula); scoring god items at their own item level (they fall behind ordinary drops by about Zone 20).
+
+**System**: items, god items.
 
 ### Character Persistence: JSON, One Self-Contained File Per Character, Atomic Writes
 
