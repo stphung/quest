@@ -1,13 +1,15 @@
 ---
 name: drive-game
-description: Drive the real game in tmux against fixture save states, inspect PNG screenshots or short video recordings of the rendered TUI to verify your own UI changes, and iterate until they render correctly. Use PROACTIVELY after any change to src/ui/, when asked to "screenshot the game", "record the game", "show me the change/transition/animation", "drive the game", or before opening a PR that touches UI.
+description: Play the real game from a script against fixture save states, check what is on screen, and inspect PNG screenshots or short video recordings to verify your own changes before handing them back. Use PROACTIVELY after any change to src/ui/ or to what a key press does, when asked to "screenshot the game", "record the game", "show me the change/transition/animation", "drive the game", or before opening a PR that touches UI.
 ---
 
 # Drive the Game
 
-Run the actual game binary in a tmux session against an isolated, pre-built
-save state, send real keystrokes, read the real rendered screen, and capture
-color PNG screenshots to embed in PRs.
+Run the actual game binary against an isolated, pre-built save state, send real
+keystrokes, check the real rendered screen, and capture color PNG screenshots
+to embed in PRs. `scripts/drive.py` does all of this with only Python 3 (plus
+Chrome or Chromium for PNGs). Video recording also needs tmux and ffmpeg; if
+they are missing, capture frames instead of installing them.
 
 ## Building blocks
 
@@ -16,7 +18,8 @@ color PNG screenshots to embed in PRs.
 | `QUEST_DIR` env var | Redirects all save I/O (`src/core/paths.rs`) to any directory — never touches `~/.quest` |
 | `mkstate` binary | Writes character save fixtures for named scenarios into `QUEST_DIR` |
 | `--debug` flag | Disables saves, enables debug menu (backtick key) with content jumps: trigger dungeons, fishing, all challenges, Deep, god items, stormglass grants |
-| `scripts/screenshot.sh` | tmux pane → ANSI capture → HTML → headless-Chromium PNG (colors + emoji preserved) |
+| `scripts/drive.py` | Runs the game in a pseudo-terminal, presses keys, checks the screen, saves screenshots. Exits 1 and prints the screen at the first failed step |
+| `scripts/screenshot.sh` | ANSI capture → HTML → headless-Chromium PNG (colors + emoji preserved). `drive.py` calls it for `shot:*.png`; it can also capture a tmux pane |
 | `scripts/record.sh` | Same pipeline, sampled repeatedly over time and encoded with ffmpeg into a video — for transitions/animations a single screenshot can't show |
 
 ## Fixture scenarios (`mkstate --list`)
@@ -36,7 +39,8 @@ mkstate midgame --zone 3 --attrs 25 --stormglass 100
 ```
 
 Flags: `--name --level --prestige --ascension --attrs --zone --subzone
---gear <rarity> --ilvl --stormglass --stormbreaker --boss-ready`
+--gear <rarity> --ilvl --stormglass --fishing-rank --leviathan-encounters
+--leviathan-caught --storm-lure --stormbreaker --boss-ready`
 (run `mkstate --help` for details).
 
 Fixtures cover the character save only; account-level systems (Haven, Deep,
@@ -49,34 +53,43 @@ without Deep state. Use the debug menu to trigger account systems, or extend
 ```bash
 FX=$(mktemp -d)                                   # isolated save dir
 cargo build
-QUEST_DIR=$FX ./target/debug/mkstate midgame      # write fixture(s)
+QUEST_DIR=$FX ./target/debug/mkstate midgame --name Hero
 
-tmux kill-session -t quest 2>/dev/null || true
-tmux new-session -d -s quest -x 160 -y 45 "QUEST_DIR=$FX ./target/debug/quest --debug"
-sleep 3
-
-tmux capture-pane -p -t quest                     # read screen (text)
-tmux send-keys -t quest Down                      # navigate; Enter selects
-tmux send-keys -t quest Enter                     # dismiss offline-XP modal after load
-tmux send-keys -t quest '`'                       # debug menu (--debug only)
-
-scripts/screenshot.sh quest shot.png              # color PNG of the pane
-
-# For a transition/animation, record instead of a single screenshot:
-scripts/record.sh quest transition.webm 4 8       # 4s @ 8fps, sampled while the tick loop runs
-# (send-keys to trigger the transition in another shell/subshell while this samples,
-# or run it right after an action whose aftermath plays out over the next few seconds)
-
-tmux kill-session -t quest                        # cleanup when done
+scripts/drive.py --saves "$FX" --size 160x45 ./target/debug/quest -- \
+    wait:Hero key:Enter sleep:1 key:Enter \
+    key:g "wait:Stormglass Exchange" sleep:0.6 "key:Down*3" \
+    "expect:Storm Lure" print: shot:"$FX/exchange.png"
 ```
+
+The first Enter picks the hero, the second dismisses the popup that follows.
+Run `scripts/drive.py --help` for every step (`key type wait gone expect absent
+sleep print shot exit`). Pass game flags after the binary: `./target/debug/quest
+--debug -- ...`, then `` 'key:`' `` opens the debug menu.
+
+`--saves` is required and `~/.quest` is refused, so a check can't touch a
+player's progress.
 
 Notes:
 - After selecting a character, an offline-progress modal usually appears —
   press Enter to dismiss. Loading a fixture may also pop a retroactive
   "Achievements Unlocked" modal; dismiss it before screenshotting.
-- Sleep ~0.3s after each keystroke (100ms tick loop); ~2-3s after launch.
-- Test responsive layouts by varying pane size: `-x 80 -y 24` vs `-x 200 -y 50`.
-- A new tmux session is needed to switch characters (no in-game logout).
+- Prefer `wait:TEXT` to `sleep:`. Use a short `sleep:` only while something
+  animates, such as an overlay opening.
+- `expect:` and `absent:` match within one screen row, so pick text that doesn't wrap.
+- Test responsive layouts with `--size 80x24` and `--size 200x50`.
+- Runs don't share anything but the save folder. Give each its own `mktemp -d`
+  and run them at the same time.
+
+## Checking a fix
+
+1. Build the unfixed game too (a worktree at `origin/main`) and play the same
+   steps in both. The old game must fail at the step that shows the bug. If it
+   passes, or fails earlier for another reason such as reworded text, the check
+   proves nothing about the fix.
+2. Play the neighboring cases as well: the last value that should still work, and
+   each other reason the action can be refused.
+3. When the change affects what is saved, leave the hero with `key:Esc` (without
+   `--debug`, which turns saving off) and read `$FX/hero.json`.
 
 ## Self-verification loop (the primary use)
 
@@ -86,20 +99,20 @@ assuming the code is right:
 
 ```
 1. Make the UI change
-2. cargo build && relaunch the tmux session against a fixture
-3. Drive to the affected scene
-4. scripts/screenshot.sh quest /tmp/check.png, then Read /tmp/check.png
+2. cargo build
+3. scripts/drive.py to the affected scene, ending in shot:$FX/check.png
+4. Read $FX/check.png
 5. LOOK: did the change render as intended? Alignment, truncation,
    colors, overlap with modals/panels, artifacts at panel borders?
 6. If wrong: fix, go to 2. If right: capture the final PR screenshot.
 ```
 
 Iteration tips:
-- For fast checks mid-loop, skip the PNG: `tmux capture-pane -p | grep ...`
-  asserts on text/layout instantly. Use the PNG when color, emoji width, or
+- For fast checks mid-loop, skip the PNG: `expect:` and `print:` show text and
+  layout instantly. Use the PNG when color, emoji width, or
   visual polish matters — and always for the final look.
-- Verify at two pane sizes before calling it done (`-x 80 -y 24` smallest
-  supported, `-x 200 -y 50` large) — responsive bugs hide in the size you
+- Verify at two pane sizes before calling it done (`--size 80x24` smallest
+  supported, `--size 200x50` large) — responsive bugs hide in the size you
   didn't try.
 - For animated/transient UI (combat effects, ticker, modals), either capture
   2-3 frames a second apart and Read each, or use `scripts/record.sh` to get
@@ -111,6 +124,27 @@ Iteration tips:
   specific pixels/cells your change was supposed to affect, and at least one
   neighboring panel for accidental layout shifts.
 
+## Recording a transition (needs tmux and ffmpeg)
+
+```bash
+tmux new-session -d -s quest -x 160 -y 45 "QUEST_DIR=$FX ./target/debug/quest --debug"
+sleep 3
+tmux send-keys -t quest Enter                     # drive with send-keys
+scripts/record.sh quest transition.webm 4 8       # 4s @ 8fps, sampled while the game runs
+tmux kill-session -t quest
+```
+
+Trigger the transition from a backgrounded subshell while `record.sh` samples.
+Without tmux or ffmpeg, save `.ansi` frames in one run and convert them after.
+A `.png` shot holds up the steps while Chrome renders, so it can't time frames.
+
+```bash
+scripts/drive.py --saves "$FX" --size 160x45 ./target/debug/quest -- \
+    wait:Hero key:Enter sleep:1 key:Enter key:g \
+    shot:"$FX/1.ansi" sleep:0.2 shot:"$FX/2.ansi" sleep:0.2 shot:"$FX/3.ansi"
+for n in 1 2 3; do scripts/screenshot.sh --ansi "$FX/$n.ansi" 160x45 "$FX/$n.png"; done
+```
+
 ## Embedding screenshots (or recordings) in a PR
 
 GitHub's API cannot upload comment attachments, so commit the PNGs/videos to
@@ -118,7 +152,7 @@ the PR branch and reference them by raw URL:
 
 ```bash
 mkdir -p docs/screenshots
-scripts/screenshot.sh quest docs/screenshots/<feature>-after.png
+scripts/drive.py --saves "$FX" ./target/debug/quest -- <steps> shot:docs/screenshots/<feature>-after.png
 scripts/record.sh quest docs/screenshots/<feature>-transition.webm 4 8
 git add docs/screenshots && git commit -m "docs: add UI screenshots"
 ```
@@ -152,6 +186,7 @@ pane size.
 
 ## When to use
 
+- After a change to what a key press does, or to what is saved — see "Checking a fix".
 - After EVERY change to `src/ui/` — run the self-verification loop before
   considering the change done, then attach at least one screenshot to the PR.
 - When working on a transition or animation specifically (combat ticker,

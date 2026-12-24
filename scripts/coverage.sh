@@ -1,17 +1,15 @@
 #!/bin/bash
 # Generate test coverage report using cargo-tarpaulin
-# Run with: make coverage
+# Not used by make or CI, which use cargo-llvm-cov.
 
 set -e
 
 echo "📊 Generating test coverage report..."
 echo ""
 
-# Install cargo-tarpaulin if not present
 if ! command -v cargo-tarpaulin &> /dev/null; then
-    echo "📦 Installing cargo-tarpaulin..."
-    cargo install cargo-tarpaulin --quiet
-    echo ""
+    echo "error: cargo-tarpaulin is not installed. For the coverage check CI uses, run: make check-full" >&2
+    exit 1
 fi
 
 # Create coverage directory

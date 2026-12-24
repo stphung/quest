@@ -8,7 +8,8 @@ A terminal-based idle RPG written in Rust. Your hero automatically battles throu
 make setup             # First time: configure git hooks, install the OpenSpec CLI
 cargo build            # Build
 cargo run              # Run the game
-make check             # Run all CI checks locally
+make check             # Run the CI checks this machine has the tools for
+make check-full        # Run every CI check; installs nothing outside target/
 make fmt               # Auto-fix formatting
 ```
 
@@ -33,16 +34,18 @@ Use `/opsx:explore` for read-only investigation before proposing. Requirements c
 
 **Before pushing code, run:**
 ```bash
-make check             # Runs scripts/ci-checks.sh (same as CI)
+make check             # Runs scripts/ci-checks.sh (same commands as CI)
 ```
 
-This runs all PR quality checks:
+This runs the PR quality checks:
 1. Format checking (`cargo fmt --check`)
 2. Clippy linting (`cargo clippy --all-targets -- -D warnings`)
 3. All tests (`cargo test`, plus the Act 2 flag-ON subset `QUEST_ACT2=1 cargo test flag_on`)
 4. Progression check (`cargo run --release --bin simulator -- --check-progression`, plus the Act 2 voyage gate `cargo run --release --bin voyage_simulator`)
 5. Security audit (`cargo audit --deny yanked`)
-6. Coverage check (`cargo llvm-cov --lib --fail-under-lines 90`) — only when `cargo-llvm-cov` is installed locally
+6. Coverage check (`scripts/coverage-check.sh`): at least 90% of lines for game logic, and 73% for the code only the binary has (`src/input/`, `src/main_helpers/`, `src/tick_events.rs`). Raise the second number when its coverage improves
+
+**Only Rust is required, and checks never install tools on the machine.** `make check` skips a check whose tool is missing (rustfmt, clippy, cargo-audit, cargo-llvm-cov) and lists it at the end. Read that list: a skipped check has not passed. To run everything, use `make check-full`, which keeps its own copies of the tools in `target/check-tools` (`make clean` clears them). CI runs all six on every PR either way. When you add a check or a script, keep to this: use what is already there, say what was skipped, and don't install tools on someone's machine unasked.
 
 **Auto-fix formatting:**
 ```bash
@@ -80,7 +83,7 @@ Two habits that make verification meaningful:
 
 **On push to main:** Builds release binaries for 3 platforms (Linux, macOS x86/ARM), signs macOS binaries with an ad-hoc signature (prevents Gatekeeper blocking), and creates a GitHub release with downloadable binaries. This runs independently of the PR check jobs.
 
-**Key insight:** `scripts/ci-checks.sh` (run locally via `make check`) mirrors the PR jobs' commands but is not itself invoked by CI — the two are maintained in parallel, so keep them in sync when changing either. One known drift: the `coverage` job's `--ignore-filename-regex` in `ci.yml` excludes `utils/debug_menu`, `loom/graph`, `loom/layout`, and `loom/milestones` in addition to what `scripts/ci-checks.sh`'s local coverage step excludes.
+**Key insight:** `scripts/ci-checks.sh` (run locally via `make check`) mirrors the PR jobs' commands but is not itself invoked by CI — the two are maintained in parallel, so keep them in sync when changing either. The coverage minimums are the exception: both call `scripts/coverage-check.sh`, which has the only copy of those settings.
 
 ## Skills (`.claude/skills/`)
 
@@ -99,7 +102,7 @@ Agent-invocable skills — ask in natural language to trigger them.
 | `write-dossier` | "write a dossier", "refresh the dossier", "does the dossier reflect the current design" | Writes a new `docs/dossiers/*.md` or refreshes an existing one: parallel grounded research, a real simulator run for balance evidence, and a dedicated pass hunting for named design concepts the mechanical description missed |
 | `clean-workspace` | "clean up workspace", "reset workspace" | Resets the repo to a fresh-clone-like state: removes stale branches and uncommitted files |
 | `ship` | "ship it", `/ship` | Push branch, create PR with automerge, fix conflicts and CI failures until it merges, then follow the release build |
-| `drive-game` | "drive the game", "screenshot the game" | Runs the real game in tmux against `mkstate` fixtures (isolated via `QUEST_DIR`), sends keystrokes, captures PNG screenshots for PR review |
+| `drive-game` | "drive the game", "screenshot the game" | Plays the real game with `scripts/drive.py` against `mkstate` fixtures (isolated via `QUEST_DIR`): presses keys, checks what is on screen, captures PNG screenshots for PR review |
 | `meta-audit` | (auto-triggered after 5 runs of a domain audit skill) | Evaluates accuracy/scope coverage of the other audit skills by re-verifying past findings, then improves their SKILL.md files |
 | `opsx:propose` | "propose a change" | Scaffold an OpenSpec change (proposal + design + tasks + delta specs) under `openspec/changes/` |
 | `opsx:apply` | "implement this change" | Implement tasks from an OpenSpec change |
@@ -153,7 +156,7 @@ Keep agent instructions in `AGENTS.md` only: a `CLAUDE.md` or `CLAUDE.local.md` 
 
 **Voyage Simulator** (`src/bin/voyage_simulator.rs`): Headless Act 2 voyage simulator — plays crossings in simulated wall-clock time and asserts every strategy completes. Supports `--runs`, `--seed`, `--strategy`, `--checkin-hours`.
 
-**Fixture Generator** (`src/bin/mkstate.rs`): Writes character save fixtures for named scenarios (`fresh`, `midgame`, `endgame`, `boss`, plus `custom` shaped entirely by override flags). Pair with the `QUEST_DIR` env var (honored by `core::paths::get_quest_dir()`) to run the game against an isolated save directory. Used by the `drive-game` skill for UI verification; `scripts/screenshot.sh` captures a tmux pane as a color PNG. The scenario builders live in `src/fixtures.rs` (`quest::fixtures`), shared with the UI snapshot tests — mkstate feeds them the wall clock and thread RNG, tests feed a fixed timestamp and a seeded RNG.
+**Fixture Generator** (`src/bin/mkstate.rs`): Writes character save fixtures for named scenarios (`fresh`, `midgame`, `endgame`, `boss`, plus `custom` shaped entirely by override flags). Pair with the `QUEST_DIR` env var (honored by `core::paths::get_quest_dir()`) to run the game against an isolated save directory. `scripts/drive.py` then plays the real game against those saves: it presses keys, checks what is on screen and takes color PNG screenshots, with no tmux needed (the `drive-game` skill has the recipe). The scenario builders live in `src/fixtures.rs` (`quest::fixtures`), shared with the UI snapshot tests — mkstate feeds them the wall clock and thread RNG, tests feed a fixed timestamp and a seeded RNG.
 
 ### UI Snapshot Tests (`src/ui/snapshot_tests.rs`)
 

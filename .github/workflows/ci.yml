@@ -86,9 +86,13 @@ jobs:
       - run: cargo audit --deny yanked --quiet
 
   coverage:
-    name: Coverage
+    name: Coverage (${{ matrix.suite }})
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [lib, bin]
     env:
       RUSTFLAGS: -C link-arg=-fuse-ld=mold
     steps:
@@ -99,12 +103,9 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y mold
       - uses: Swatinem/rust-cache@v2
         with:
-          key: coverage
+          key: coverage-${{ matrix.suite }}
       - uses: taiki-e/install-action@cargo-llvm-cov
-      - run: |
-          cargo llvm-cov --lib --summary-only --quiet \
-            --ignore-filename-regex "(ui/|utils/updater|utils/build_info|utils/debug_menu|tick_events|history/|deep/persistence|enhancement/persistence|loom/graph|loom/layout|loom/milestones)" \
-            --fail-under-lines 90
+      - run: scripts/coverage-check.sh ${{ matrix.suite }}
 
   ci-pass:
     name: Check & Test

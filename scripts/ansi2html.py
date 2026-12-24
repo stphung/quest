@@ -11,6 +11,7 @@ Usage: ansi2html.py [input.txt] > out.html   (reads stdin if no file given)
 import html
 import re
 import sys
+import unicodedata
 
 # Default terminal palette (VGA-ish, matches what most reviewers expect).
 BASE16 = [
@@ -115,6 +116,40 @@ class Pen:
             i += 1
 
 
+def char_width(ch: str) -> int:
+    """Terminal cells a character takes (0 for ones that join the previous)."""
+    if unicodedata.combining(ch) or ch in "\u200d\ufe0e\ufe0f":
+        return 0
+    # Newer emoji than this Python's Unicode tables know are still wide.
+    if unicodedata.east_asian_width(ch) in "WF" or 0x1F300 <= ord(ch) <= 0x1FAFF:
+        return 2
+    return 1
+
+
+def cells(text: str) -> str:
+    """Escape text, pinning each non-ASCII character to its width in cells.
+
+    Emoji and symbols come from fallback fonts whose glyphs are not a whole
+    number of cells wide, which would push the rest of the row out of line.
+    """
+    out = []
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        i += 1
+        if ch < "\x7f":
+            out.append(html.escape(ch))
+            continue
+        width = max(1, char_width(ch))
+        while i < len(text) and char_width(text[i]) == 0:
+            if text[i] == "\ufe0f":  # emoji presentation is always two cells
+                width = 2
+            ch += text[i]
+            i += 1
+        out.append(f'<i class="c{width}">{html.escape(ch)}</i>')
+    return "".join(out)
+
+
 ANSI_RE = re.compile(r"\x1b\[([0-9;]*)m|\x1b\[[0-9;?]*[a-lnzA-Z]|\x1b[()][A-Z0-9]")
 
 
@@ -126,14 +161,14 @@ def convert(text: str) -> str:
         for m in ANSI_RE.finditer(line):
             chunk = line[pos:m.start()]
             if chunk:
-                out.append(f'<span style="{pen.style()}">{html.escape(chunk)}</span>')
+                out.append(f'<span style="{pen.style()}">{cells(chunk)}</span>')
             if m.group(1) is not None:
                 params = [int(x) if x else 0 for x in m.group(1).split(";")] if m.group(1) else [0]
                 pen.apply(params)
             pos = m.end()
         chunk = line[pos:]
         if chunk:
-            out.append(f'<span style="{pen.style()}">{html.escape(chunk)}</span>')
+            out.append(f'<span style="{pen.style()}">{cells(chunk)}</span>')
         out.append("\n")
     return "".join(out)
 
@@ -160,6 +195,10 @@ def self_test():
     assert ">clean</span>" in out and "\x1b" not in out, out
     # multi-line output preserves newlines for <pre>
     assert convert("a\nb").count("\n") == 2
+    # symbols are pinned to their cell width; an emoji selector makes them wide
+    out = convert("a\u2500\u26a1\u2694\ufe0fb")
+    assert '>a<i class="c1">\u2500</i><i class="c2">\u26a1</i>' in out, out
+    assert '<i class="c2">\u2694\ufe0f</i>b<' in out, out
     print("ansi2html self-test passed")
 
 
@@ -179,6 +218,9 @@ def main():
     background: {DEFAULT_BG}; color: {DEFAULT_FG};
     display: inline-block;
   }}
+  i {{ font-style: inherit; display: inline-block; height: 1.25em; vertical-align: top; }}
+  .c1 {{ width: 1ch; }}
+  .c2 {{ width: 2ch; }}
 </style></head><body><pre>{body}</pre></body></html>""")
 
 

@@ -78,7 +78,8 @@ cargo run              # Run the game
 ### Build & Test
 
 ```bash
-make check             # Run all CI checks locally (format, lint, test, progression check, audit, coverage)
+make check             # Run the PR checks this machine has the tools for, and list any skipped
+make check-full        # Run every PR check; installs nothing outside target/
 make fmt               # Auto-fix formatting
 ```
 

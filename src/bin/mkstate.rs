@@ -77,6 +77,10 @@ struct Overrides {
     gear: Option<Rarity>,
     ilvl: Option<u32>,
     stormglass: Option<u64>,
+    fishing_rank: Option<u32>,
+    leviathan_encounters: Option<u8>,
+    leviathan_caught: bool,
+    storm_lure: bool,
     stormbreaker: bool,
     boss_ready: bool,
     vessel_signal: bool,
@@ -107,6 +111,10 @@ fn usage() -> ! {
          \x20 --gear <rarity>      Equip all slots: common|magic|rare|epic|legendary|mythic\n\
          \x20 --ilvl <n>           Item level for --gear (default zone * 10)\n\
          \x20 --stormglass <n>     Stormglass balance (also marks it discovered)\n\
+         \x20 --fishing-rank <n>   Fishing rank (the Storm Leviathan hunt starts at 40)\n\
+         \x20 --leviathan-encounters <n>  Storm Leviathan encounters so far (0-10)\n\
+         \x20 --leviathan-caught   Storm Leviathan already caught\n\
+         \x20 --storm-lure         Storm Lure already active\n\
          \x20 --stormbreaker       Grant Stormbreaker (Zone 10 boss gate)\n\
          \x20 --boss-ready         Subzone boss spawns on the first tick\n\
          \x20 --vessel-signal      Vessel signal discovered (Z50 boss fallen)\n\
@@ -153,6 +161,12 @@ fn parse_overrides(args: &[String]) -> Overrides {
             "--subzone" => o.subzone = Some(num(args, &mut i, "--subzone")),
             "--ilvl" => o.ilvl = Some(num(args, &mut i, "--ilvl")),
             "--stormglass" => o.stormglass = Some(num(args, &mut i, "--stormglass")),
+            "--fishing-rank" => o.fishing_rank = Some(num(args, &mut i, "--fishing-rank")),
+            "--leviathan-encounters" => {
+                o.leviathan_encounters = Some(num(args, &mut i, "--leviathan-encounters"))
+            }
+            "--leviathan-caught" => o.leviathan_caught = true,
+            "--storm-lure" => o.storm_lure = true,
             "--stormbreaker" => o.stormbreaker = true,
             "--boss-ready" => o.boss_ready = true,
             "--vessel-signal" => o.vessel_signal = true,
@@ -227,6 +241,22 @@ fn apply_overrides(state: &mut GameState, o: &Overrides) {
     if let Some(sg) = o.stormglass {
         state.stormglass = sg;
         state.stormglass_discovered = true;
+    }
+    if let Some(rank) = o.fishing_rank {
+        state.fishing.rank = rank;
+    }
+    if let Some(encounters) = o.leviathan_encounters {
+        if encounters > 10 {
+            eprintln!("error: --leviathan-encounters must be 0-10");
+            std::process::exit(1);
+        }
+        state.fishing.leviathan_encounters = encounters;
+    }
+    if o.leviathan_caught {
+        state.fishing.leviathan_caught = true;
+    }
+    if o.storm_lure {
+        state.fishing.storm_lure_active = true;
     }
     if o.stormbreaker {
         state.zone_progression.has_stormbreaker = true;
@@ -407,6 +437,12 @@ mod tests {
             "95",
             "--stormglass",
             "3000",
+            "--fishing-rank",
+            "40",
+            "--leviathan-encounters",
+            "9",
+            "--leviathan-caught",
+            "--storm-lure",
             "--stormbreaker",
             "--boss-ready",
         ]));
@@ -420,6 +456,10 @@ mod tests {
         assert_eq!(o.gear, Some(Rarity::Epic));
         assert_eq!(o.ilvl, Some(95));
         assert_eq!(o.stormglass, Some(3000));
+        assert_eq!(o.fishing_rank, Some(40));
+        assert_eq!(o.leviathan_encounters, Some(9));
+        assert!(o.leviathan_caught);
+        assert!(o.storm_lure);
         assert!(o.stormbreaker);
         assert!(o.boss_ready);
     }
