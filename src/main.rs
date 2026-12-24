@@ -423,9 +423,10 @@ fn main() -> io::Result<()> {
             } => {
                 let mut state = *state;
 
-                // A cloud pull can remove the hero mid-hammering. The attempt must
-                // not carry on, and charge, the next hero.
+                // A cloud pull can remove the hero mid-hammering or mid-roll. The
+                // next hero must not pay for the attempt, or pick from the roll.
                 soulforge_ui.close();
+                exchange_ui.close();
 
                 // Resolve Deep missions that completed while offline
                 main_helpers::offline::resolve_deep_offline(
@@ -596,6 +597,7 @@ fn main() -> io::Result<()> {
                                 &mut global_achievements,
                                 &mut deep_state,
                                 &mut loom_state,
+                                &mut exchange_ui,
                                 Utc::now().timestamp(),
                             ) {
                                 break 'game_loop;
@@ -1416,6 +1418,7 @@ fn main() -> io::Result<()> {
                                             &mut state,
                                             &mut deep_state,
                                             &mut loom_state,
+                                            &mut exchange_ui,
                                             Utc::now().timestamp(),
                                         );
                                         continue;
@@ -1471,6 +1474,7 @@ fn main() -> io::Result<()> {
                                         &mut global_achievements,
                                         &mut deep_state,
                                         &mut loom_state,
+                                        &mut exchange_ui,
                                         Utc::now().timestamp(),
                                     ) {
                                         break 'game_loop;

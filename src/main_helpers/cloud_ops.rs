@@ -282,6 +282,8 @@ pub fn reload_account_state(
 /// - Restarts the WR→PR and Power Core clocks at `now`. An older snapshot
 ///   carries older grant times, which would otherwise pay out PR as offline
 ///   progress. Zero means a clock has not started and is left alone.
+/// - Closes the Stormglass Exchange. The Stormglass spent on a roll belongs to
+///   the replaced hero, so the choices it bought must go too (#864).
 ///
 /// Not used on the start screen, where loading a character applies offline
 /// progress normally.
@@ -289,8 +291,10 @@ pub fn finish_in_game_reload(
     state: &mut crate::core::game_state::GameState,
     deep: &mut crate::deep::DeepState,
     loom: &mut crate::loom::LoomState,
+    exchange_ui: &mut crate::stormglass::types::ExchangeUiState,
     now: i64,
 ) {
+    exchange_ui.close();
     state.derived_stats_dirty = true;
     if loom.persistent.wr_pr_last_granted_at != 0 {
         loom.persistent.wr_pr_last_granted_at = now;
@@ -317,6 +321,7 @@ pub fn apply_cloud_action(
     global_achievements: &mut crate::achievements::types::Achievements,
     deep: &mut crate::deep::DeepState,
     loom: &mut crate::loom::LoomState,
+    exchange_ui: &mut crate::stormglass::types::ExchangeUiState,
     now: i64,
 ) -> bool {
     if !action.account_state_reloaded {
@@ -327,7 +332,7 @@ pub fn apply_cloud_action(
         return false;
     };
     *state = reloaded;
-    finish_in_game_reload(state, deep, loom, now);
+    finish_in_game_reload(state, deep, loom, exchange_ui, now);
     state.last_save_time = now;
     true
 }
@@ -344,7 +349,8 @@ mod tests {
     use crate::fixtures;
     use crate::haven::Haven;
     use crate::history::{HistoryError, SaveEvent};
-    use crate::input::{GameOverlay, InputResult};
+    use crate::input::harness::InputHarness;
+    use crate::input::{check_sigil_animation_timeout, GameOverlay, InputResult};
     use crate::loom::LoomState;
     use crate::main_helpers::cloud_sync::{
         apply_cloud_resolve, dispatch_cloud_action, poll_cloud_result, CloudSyncState,
@@ -353,6 +359,9 @@ mod tests {
     use crate::main_helpers::persistence::{
         commit_save, save_files, snapshot_current, spawn_background_save,
     };
+    use crate::stormglass::sigils::ETCH_COST;
+    use crate::stormglass::types::{ExchangePhase, ExchangeUiState, INVOKE_TRIAL_COST};
+    use crate::ui::clock::freeze_at_millis;
     use chrono::Utc;
     use std::collections::BTreeMap;
     use std::thread::JoinHandle;
@@ -407,6 +416,7 @@ mod tests {
         deep: DeepState,
         loom: LoomState,
         overlay: GameOverlay,
+        exchange_ui: ExchangeUiState,
     }
 
     impl Game {
@@ -424,6 +434,7 @@ mod tests {
                 deep: DeepState::new(),
                 loom: LoomState::new(),
                 overlay: GameOverlay::None,
+                exchange_ui: ExchangeUiState::new(),
             }
         }
 
@@ -453,7 +464,13 @@ mod tests {
             };
             self.reload();
             self.state = *reloaded;
-            finish_in_game_reload(&mut self.state, &mut self.deep, &mut self.loom, now);
+            finish_in_game_reload(
+                &mut self.state,
+                &mut self.deep,
+                &mut self.loom,
+                &mut self.exchange_ui,
+                now,
+            );
         }
 
         /// Without a cloud: the game uploads every snapshot in the background,
@@ -699,8 +716,18 @@ mod tests {
                 &mut self.achievements,
                 &mut self.deep,
                 &mut self.loom,
+                &mut self.exchange_ui,
                 Utc::now().timestamp(),
             )
+        }
+
+        /// Press keys in the running game, with the Exchange as it was left.
+        fn press(&mut self, script: &str) {
+            let mut h = InputHarness::new(self.state.clone());
+            h.exchange_ui = self.exchange_ui.clone();
+            h.replay(script);
+            self.state = h.state;
+            self.exchange_ui = h.exchange_ui;
         }
 
         fn backup_of(&self, branch: &str) -> Option<String> {
@@ -806,6 +833,76 @@ mod tests {
 
         assert!(matches!(cloud.status, CloudStatus::Linked));
         game.assert_progress_survives_save(9);
+    }
+
+    /// A linked game whose hero has `stormglass` to spend and one empty sigil
+    /// slot, in the last snapshot too.
+    fn exchange_game(stormglass: u64) -> (Game, tempfile::TempDir, CloudSyncState) {
+        let mut game = Game::new();
+        game.state.stormglass_discovered = true;
+        game.state.stormglass = stormglass;
+        game.state.storm_sigils.slots_unlocked = 1;
+        game.set_progress(1);
+        game.snapshot();
+        let (remote, cloud) = game.link_cloud();
+        (game, remote, cloud)
+    }
+
+    const ETCH: &str = "g Down Down Enter Enter y";
+    const INVOKE: &str = "g Enter y";
+
+    /// Pay for a roll and let it end by itself: the choices are on screen.
+    fn roll(game: &mut Game, script: &str) {
+        game.press(script);
+        assert_eq!(game.state.stormglass, 0, "{script} should be paid for");
+        game.save();
+        let later = Utc::now().timestamp_millis() as u64 + 60_000;
+        let _clock = freeze_at_millis(later);
+        check_sigil_animation_timeout(&mut game.exchange_ui);
+        assert!(matches!(
+            game.exchange_ui.phase,
+            ExchangePhase::SigilPick | ExchangePhase::InvokeTrial
+        ));
+    }
+
+    /// #864: the pull brings the Stormglass back, so what it paid for must go.
+    /// The choices used to stay on screen, and picking one was free.
+    #[test]
+    fn a_pull_takes_back_what_the_exchange_was_paid_for() {
+        for (cost, script) in [(ETCH_COST, ETCH), (INVOKE_TRIAL_COST, INVOKE)] {
+            let (mut game, _remote, mut cloud) = exchange_game(cost);
+            game.play_elsewhere(9);
+            game.start_pull(&mut cloud);
+            roll(&mut game, script);
+
+            assert!(game.poll(&mut cloud, &mut None));
+            game.assert_progress(9);
+            assert_eq!(game.state.stormglass, cost, "{script}");
+            assert!(!game.exchange_ui.open, "{script}");
+
+            game.press("Enter");
+            assert!(game.state.storm_sigils.sigils[0].is_none(), "{script}");
+            assert!(game.state.challenge_menu.challenges.is_empty(), "{script}");
+        }
+    }
+
+    /// Nothing was replaced, so the roll is still paid for.
+    #[test]
+    fn a_pull_with_nothing_new_leaves_a_paid_roll_open() {
+        for (cost, script) in [(ETCH_COST, ETCH), (INVOKE_TRIAL_COST, INVOKE)] {
+            let (mut game, _remote, mut cloud) = exchange_game(cost);
+            game.start_pull(&mut cloud);
+            roll(&mut game, script);
+
+            assert!(game.poll(&mut cloud, &mut None));
+            assert!(matches!(cloud.status, CloudStatus::Linked));
+            assert_eq!(game.state.stormglass, 0, "{script}");
+
+            game.press("Enter");
+            let etched = game.state.storm_sigils.sigils[0].is_some();
+            let invoked = game.state.challenge_menu.challenges.len() == 1;
+            assert_eq!((etched, invoked), (script == ETCH, script == INVOKE));
+        }
     }
 
     /// The autosave runs on its own thread, with the progress from before the
@@ -1732,7 +1829,13 @@ mod tests {
     fn finishing_a_reload_leaves_an_unstarted_loom_conversion_alone() {
         let mut state = fixtures::fresh("Hero", 0);
         let mut loom = LoomState::new();
-        finish_in_game_reload(&mut state, &mut DeepState::new(), &mut loom, 1_000);
+        finish_in_game_reload(
+            &mut state,
+            &mut DeepState::new(),
+            &mut loom,
+            &mut ExchangeUiState::new(),
+            1_000,
+        );
         assert_eq!(loom.persistent.wr_pr_last_granted_at, 0);
     }
 }

@@ -56,6 +56,8 @@ The Stormglass Exchange SHALL offer exactly four spending options: Invoke Challe
 
 A purchase SHALL be saved to disk as soon as it is paid for, before any roll is shown, so that closing the game neither refunds it nor undoes a roll. Chrono Surge is the exception: its cost SHALL be saved together with the progress it buys.
 
+The choices a roll offers SHALL belong to the character that paid for them. When the save files under a running game are replaced, or a character is loaded, the system SHALL close the Exchange and discard any roll or choices in it. When nothing is replaced, the Exchange SHALL stay as it is.
+
 #### Scenario: Four exchange options
 
 - **WHEN** the Stormglass Exchange is opened
@@ -80,6 +82,21 @@ A purchase SHALL be saved to disk as soon as it is paid for, before any roll is 
 
 - **WHEN** the player pays for an Invoke Challenge, a sigil slot, an etch, a reroll or a Storm Lure, and the game is killed right after
 - **THEN** the Stormglass is still spent when the game starts again, along with whatever the purchase had changed by then
+
+#### Scenario: A cloud pull lands during a roll
+
+- **WHEN** the player has paid for a sigil roll or an Invoke Challenge and not picked yet, and a cloud pull replaces the save files
+- **THEN** the Exchange closes, the choices are gone, and the character has the Stormglass and sigils from the pulled save
+
+#### Scenario: A cloud pull finds nothing new during a roll
+
+- **WHEN** a cloud pull completes without changing the active timeline while a paid roll or its choices are on screen
+- **THEN** the Exchange stays open and the player can still pick
+
+#### Scenario: Hero is not in the pulled save
+
+- **WHEN** a cloud pull removes the hero while a paid roll or its choices are on screen, and the player then loads another character
+- **THEN** the Exchange is closed and the other character cannot pick from the roll
 
 ### Requirement: Invoke Challenge Spending
 
