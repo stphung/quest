@@ -24,12 +24,17 @@ The system SHALL maintain the save history as a versioned repository stored alon
 
 ### Requirement: Capture Snapshots on Milestone Events
 
-The system SHALL record a new snapshot of the full save state when a meaningful milestone occurs, including: defeating a zone boss (including the Storm Citadel final boss), completing a dungeon, catching the Storm Leviathan, unlocking an achievement, prestiging, winning a challenge minigame, building or upgrading a Haven room, a Soulforge enhancement succeeding or failing, and completing a Chrono Surge. A snapshot SHALL be recorded only when the save contents actually changed since the previous snapshot; if nothing changed, no snapshot is added.
+The system SHALL record a new snapshot of the full save state when a meaningful milestone occurs, including: defeating a zone boss (including the Storm Citadel final boss), completing a dungeon, catching the Storm Leviathan, unlocking an achievement, prestiging, winning a challenge minigame, building or upgrading a Haven room, a Soulforge enhancement succeeding or failing, and completing a Chrono Surge. The system SHALL also record a snapshot when the player leaves the game for the start screen. A snapshot SHALL be recorded only when the save contents actually changed since the previous snapshot; if nothing changed, no snapshot is added.
 
 #### Scenario: Milestone records a snapshot
 
 - **WHEN** the player defeats a zone boss
 - **THEN** a new snapshot is added to the active timeline describing that milestone
+
+#### Scenario: Leaving the game records a snapshot
+
+- **WHEN** the player quits to the start screen without having reached a milestone since the last snapshot
+- **THEN** a new snapshot with the progress of the whole session is added to the active timeline
 
 #### Scenario: No change means no snapshot
 
@@ -121,13 +126,27 @@ The system SHALL let the player select an earlier snapshot on the active timelin
 
 ### Requirement: Cloud Pulls and Local Saves Do Not Overwrite Each Other
 
-A cloud pull SHALL download in the background without changing any save file. The game SHALL then replace the save files and reload from them in one step, with no save in between, and SHALL first wait for any autosave still being written. This SHALL also hold for restores, forks, timeline switches, and conflict resolutions, and while a voyage is under way. Before backing up the local timeline for "Keep both", the system SHALL save and snapshot the current state so that the backup holds all progress. If the backup cannot be made, the system SHALL leave the local saves in place and show the error.
+A cloud pull SHALL download in the background without changing any save file. The game SHALL then replace the save files and reload from them in one step, with no save in between, and SHALL first wait for any autosave still being written. If a pull would replace save files that hold progress in no snapshot, the system SHALL snapshot them first and treat the timeline as a conflict for the player to settle, whether the pull is applied on the start screen or in the game. Without a save history, as in debug mode, the system SHALL NOT sync with the cloud. Reloading without a save in between SHALL also hold for restores, forks, timeline switches, and conflict resolutions, and while a voyage is under way. Before backing up the local timeline for "Keep both", the system SHALL save and snapshot the current state so that the backup holds all progress. If the backup cannot be made, the system SHALL leave the local saves in place and show the error.
 
-#### Scenario: A save lands while a pull is finishing
+#### Scenario: The game was closed without a snapshot
 
-- **WHEN** the game saves after a pull has downloaded newer saves but before the game has loaded them
-- **THEN** the pulled saves replace that save, and the game reloads from them
-- **AND** the next save writes the pulled progress
+- **WHEN** the save files hold progress that is in no snapshot, and the start screen downloads a newer version of the active timeline
+- **THEN** the local saves stay in place, that progress is in a new snapshot, and the status is out of sync
+
+#### Scenario: A pull finds newer saves while a hero is in play
+
+- **WHEN** a pull that brings a newer version of the active timeline finishes while a hero is in play
+- **THEN** the hero's current progress is saved and snapshotted, the game goes on with it, and the player is asked to resolve the conflict
+
+#### Scenario: Nothing is lost by the pull
+
+- **WHEN** the save files match the last snapshot and the cloud has a newer version of the active timeline
+- **THEN** the newer version replaces them without a question, and no snapshot is added
+
+#### Scenario: The progress cannot be snapshotted
+
+- **WHEN** a pull would replace progress in no snapshot, and making the snapshot fails
+- **THEN** the local saves and the timeline stay as they are, and the error is shown
 
 #### Scenario: A snapshot is taken while a pull downloads
 
@@ -139,6 +158,33 @@ A cloud pull SHALL download in the background without changing any save file. Th
 - **WHEN** the player resolves a conflict with "Keep both" after making progress that is in no snapshot
 - **THEN** the backup timeline holds that progress
 - **AND** the game reloads from the cloud version
+
+### Requirement: The Start Screen Syncs Both Ways
+
+When a cloud is linked, the start screen SHALL appear without waiting for it, then download the cloud's timelines in the background and apply them. Once that has succeeded and no timeline conflicts, it SHALL upload any snapshot the cloud lacks. An upload SHALL NOT replace a newer version in the cloud. A computer on which nothing has been played SHALL upload nothing.
+
+Starting a hero SHALL wait for the download, and closing the game SHALL wait for the upload if the cloud lacks a snapshot. While waiting, the game SHALL say what it is waiting for, and the player SHALL be able to go on at once or go back to the start screen. A failed download or upload SHALL end the wait.
+
+#### Scenario: The session continues on another computer
+
+- **WHEN** the player quits on one computer, closes the game, and starts it on another computer that was in sync before
+- **THEN** the second computer loads the progress of the whole session without a question
+
+#### Scenario: A hero is started while the saves download
+
+- **WHEN** the player starts a hero before the download has finished
+- **THEN** the game waits for it and starts the hero with the newest saves
+
+#### Scenario: The player doesn't wait
+
+- **WHEN** the player chooses to go on at once
+- **THEN** the hero starts with the local saves, or the game closes
+- **AND** no progress is lost: a newer version from the cloud becomes a conflict, and the next visit to the start screen uploads what is missing
+
+#### Scenario: The cloud can't be reached
+
+- **WHEN** the download fails
+- **THEN** the error is shown, nothing is uploaded, and the player can start a hero or close the game right away
 
 ### Requirement: Cloud Conflicts Are Settled One Timeline at a Time
 

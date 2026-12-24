@@ -36,6 +36,7 @@ use super::cloud_ops::{
 };
 use super::offline::apply_offline_xp;
 use super::persistence::snapshot_files;
+use super::start_sync::{NextStep, StartSync};
 
 /// Returns the update check interval with random jitter applied.
 /// Jitter spreads checks across [base - jitter, base + jitter] to avoid
@@ -752,13 +753,7 @@ pub fn show_startup_splash_screen(
     let mut time_vault_browser: Option<TimeVaultState> = None;
     let mut browser_link_url: Option<String> = None;
 
-    // Auto-pull on load if cloud is linked and no operation is in flight
-    if !*cloud_op_in_flight {
-        if let Some(ref config) = cloud_config {
-            *cloud_status = CloudStatus::Syncing;
-            spawn_cloud_pull(cloud_op_in_flight, cloud_tx, quest_dir, &config.token);
-        }
-    }
+    let mut sync = StartSync::new();
 
     let action = loop {
         // Poll update check handle
@@ -792,11 +787,41 @@ pub fn show_startup_splash_screen(
             cloud_status,
             cloud_username,
         );
+        sync.start_next(
+            quest_dir,
+            cloud_config.as_ref(),
+            cloud_status,
+            cloud_op_in_flight,
+            cloud_tx,
+        );
 
         crate::utils::perf_log::mark("splash_update");
         // Refresh character list
         let characters = character_manager.list_characters()?;
         crate::utils::perf_log::mark("splash_list");
+
+        match sync.take_ready(quest_dir, *cloud_op_in_flight) {
+            Some(NextStep::Quit) => break StartupSplashResult::Quit,
+            // The download may have brought saves without this hero.
+            Some(NextStep::Play(filename))
+                if characters.iter().any(|hero| hero.filename == filename) =>
+            {
+                if let Some((state, offline_report)) = load_character_for_game(
+                    character_manager,
+                    &filename,
+                    enhancement,
+                    global_achievements,
+                    haven,
+                    deep_state,
+                ) {
+                    break StartupSplashResult::LoadCharacter {
+                        state,
+                        offline_report,
+                    };
+                }
+            }
+            _ => {}
+        }
 
         // Auto-show cloud restore prompt on first launch (no characters, cloud offline, not dismissed)
         if characters.is_empty()
@@ -894,6 +919,10 @@ pub fn show_startup_splash_screen(
             if let Some(ref url) = browser_link_url {
                 ui::bug_report_scene::draw_browser_link_modal(f, url, &layout_ctx);
             }
+            if let Some(ref next) = sync.next {
+                let quitting = matches!(next, NextStep::Quit);
+                ui::character_select::draw_sync_wait(f, area, quitting);
+            }
         })?;
 
         crate::utils::perf_log::mark("splash_draw");
@@ -908,6 +937,16 @@ pub fn show_startup_splash_screen(
             }
             if let event::Event::Key(key_event) = ev {
                 if key_event.kind != KeyEventKind::Press {
+                    continue;
+                }
+
+                // Waiting for the cloud blocks all other input
+                if let Some(next) = sync.next.take() {
+                    match key_event.code {
+                        KeyCode::Enter => sync.skip_wait(next),
+                        KeyCode::Esc => {}
+                        _ => sync.next = Some(next),
+                    }
                     continue;
                 }
 
@@ -1125,19 +1164,7 @@ pub fn show_startup_splash_screen(
                                 break StartupSplashResult::GoToCreation;
                             }
                             SelectResult::LoadCharacter(filename) => {
-                                if let Some((state, offline_report)) = load_character_for_game(
-                                    character_manager,
-                                    &filename,
-                                    enhancement,
-                                    global_achievements,
-                                    haven,
-                                    deep_state,
-                                ) {
-                                    break StartupSplashResult::LoadCharacter {
-                                        state,
-                                        offline_report,
-                                    };
-                                }
+                                sync.next = Some(NextStep::Play(filename));
                             }
                             _ => {}
                         }
@@ -1167,7 +1194,7 @@ pub fn show_startup_splash_screen(
                         global_achievements.clear_pending_notifications();
                         achievement_browser.open();
                     }
-                    StartupKeyAction::Quit => break StartupSplashResult::Quit,
+                    StartupKeyAction::Quit => sync.next = Some(NextStep::Quit),
                     StartupKeyAction::OpenWiki => {
                         let url = crate::core::constants::wiki_url_for_browser();
                         if crate::utils::bug_report::open_browser(&url).is_err() {
@@ -1233,6 +1260,7 @@ fn poll_cloud(
     // The restore offered on first launch.
     let was_cloud_restore = select_screen.cloud_restore_in_flight;
     select_screen.cloud_restore_in_flight = false;
+    let mut downloaded = false;
     match result {
         CloudOpResult::TokenValidated {
             username,
@@ -1260,58 +1288,17 @@ fn poll_cloud(
         CloudOpResult::Linked(config) => {
             *cloud_username = Some(config.username.clone());
             *cloud_config = Some(config);
-            match crate::history::cloud::check_divergence(quest_dir) {
-                Ok(Some(div)) => {
-                    *cloud_status = CloudStatus::OutOfSync;
-                    if let Some(browser) = browser.as_deref_mut() {
-                        browser.ask_about(div);
-                    }
-                }
-                _ => {
-                    *cloud_status = CloudStatus::Linked;
-                }
-            }
             if was_cloud_restore {
                 select_screen.cloud_restore_showing = false;
                 select_screen.cloud_restore_dismissed = true;
-                reload_account_state(
-                    haven,
-                    enhancement,
-                    global_achievements,
-                    deep_state,
-                    loom_state,
-                );
             }
+            // Linking has downloaded what the cloud holds.
+            downloaded = true;
         }
         CloudOpResult::Pushed => {
             *cloud_status = CloudStatus::Linked;
         }
-        result @ (CloudOpResult::Fetched | CloudOpResult::LocalKept { .. }) => {
-            // Heroes can be changed while "Keep local" uploads.
-            let ready = match (result, history_repo) {
-                (CloudOpResult::LocalKept { .. }, Some(repo)) => {
-                    snapshot_files(character_manager, repo)
-                }
-                _ => Ok(()),
-            };
-            match ready {
-                Ok(()) => {
-                    if finish_pull(quest_dir, cloud_status, browser.as_deref_mut()) {
-                        reload_account_state(
-                            haven,
-                            enhancement,
-                            global_achievements,
-                            deep_state,
-                            loom_state,
-                        );
-                    }
-                }
-                Err(e) => *cloud_status = CloudStatus::Error(format!("Failed to back up: {e}")),
-            }
-            if let (Some(browser), Some(repo)) = (browser.as_deref_mut(), history_repo) {
-                refresh_after_sync(repo, browser);
-            }
-        }
+        CloudOpResult::Fetched | CloudOpResult::LocalKept { .. } => downloaded = true,
         CloudOpResult::Unlinked => {
             *cloud_config = None;
             *cloud_username = None;
@@ -1331,6 +1318,22 @@ fn poll_cloud(
             } else {
                 *cloud_status = CloudStatus::Error(msg);
             }
+        }
+    }
+    // Without a history there is no cloud. See `main()`.
+    if let (true, Some(repo)) = (downloaded, history_repo) {
+        let snapshot = || snapshot_files(character_manager, repo);
+        if finish_pull(quest_dir, snapshot, cloud_status, browser.as_deref_mut()) {
+            reload_account_state(
+                haven,
+                enhancement,
+                global_achievements,
+                deep_state,
+                loom_state,
+            );
+        }
+        if let Some(browser) = browser.as_deref_mut() {
+            refresh_after_sync(repo, browser);
         }
     }
     if let Some(browser) = browser {
@@ -1810,6 +1813,7 @@ mod tests {
         manager: CharacterManager,
         repo: HistoryRepo,
         git: git2::Repository,
+        select: CharacterSelectScreen,
         browser: TimeVaultState,
         haven: haven::Haven,
         enhancement: enhancement::EnhancementProgress,
@@ -1841,6 +1845,7 @@ mod tests {
                 manager: CharacterManager::with_dir(dir.path().to_path_buf()).unwrap(),
                 repo: HistoryRepo::init(dir.path()).unwrap(),
                 git,
+                select: CharacterSelectScreen::new(),
                 browser: TimeVaultState::new(vec![], vec![]),
                 haven: haven::Haven::new(),
                 enhancement: Default::default(),
@@ -1949,7 +1954,7 @@ mod tests {
             poll_cloud(
                 &self.rx,
                 &mut self.in_flight,
-                &mut CharacterSelectScreen::new(),
+                &mut self.select,
                 Some(&mut self.browser),
                 Some(&self.repo),
                 &self.manager,
@@ -2040,6 +2045,57 @@ mod tests {
         screen.assert_playing(12);
     }
 
+    /// #861: the hero's last autosave was replaced without a word.
+    #[test]
+    fn a_pull_on_the_start_screen_asks_about_the_last_autosave() {
+        let mut screen = StartScreen::with_conflict_on("main");
+        screen.resolve(ConflictChoice::UseCloud, "main");
+        screen.play_elsewhere(12);
+        screen.save(10);
+        let (dir, tx) = (screen.dir.path(), &screen.tx);
+        spawn_cloud_pull(&mut screen.in_flight, tx, dir, "token");
+        screen.finish();
+        assert!(matches!(screen.status, CloudStatus::OutOfSync));
+        assert_eq!(screen.level(), 10);
+        let asked = screen.asked_about().expect("a conflict");
+        assert_eq!((asked.local_level, asked.remote_level), (10, 0));
+
+        screen.resolve(ConflictChoice::KeepBoth, "main");
+        screen.assert_playing(12);
+    }
+
+    /// From the restore prompt or the Time Vault. The download runs in the
+    /// background, so it must not touch any file itself.
+    #[test]
+    fn linking_on_the_start_screen_asks_about_progress_in_no_snapshot() {
+        for (played, from_prompt) in [(false, true), (true, true), (false, false), (true, false)] {
+            let mut screen = StartScreen::with_conflict_on("main");
+            screen.resolve(ConflictChoice::UseCloud, "main");
+            screen.play_elsewhere(12);
+            if played {
+                screen.save(10);
+            }
+            let config = screen.config.take().unwrap();
+            cloud::link_and_fetch(screen.dir.path(), &config).unwrap();
+            assert_eq!(screen.level(), if played { 10 } else { 9 });
+
+            screen.select.cloud_restore_in_flight = from_prompt;
+            screen.select.cloud_restore_showing = from_prompt;
+            screen.in_flight = true;
+            screen.tx.send(CloudOpResult::Linked(config)).unwrap();
+            screen.finish();
+            assert!(!screen.select.cloud_restore_showing);
+            assert!(screen.config.is_some());
+            if played {
+                assert!(matches!(screen.status, CloudStatus::OutOfSync));
+                assert_eq!(screen.level(), 10);
+            } else {
+                assert!(matches!(screen.status, CloudStatus::Linked));
+                screen.assert_playing(12);
+            }
+        }
+    }
+
     #[test]
     fn nothing_is_replaced_on_the_start_screen_without_a_snapshot() {
         let backup_failed =
@@ -2054,20 +2110,24 @@ mod tests {
             assert_eq!(screen.level(), 7);
         }
 
-        // The same when "Keep local" is done and the rest of the pull follows.
-        let mut screen = StartScreen::with_conflict_on("main");
-        screen.resolve(ConflictChoice::UseCloud, "main");
-        screen.play_elsewhere(12);
-        let main = screen.tip("main");
-        screen.save(10);
-        screen.block_snapshots();
-        screen.in_flight = true;
-        let done = CloudOpResult::LocalKept { pushed: true };
-        screen.tx.send(done).unwrap();
-        screen.finish();
-        assert!(backup_failed(&screen.status), "{:?}", screen.status);
-        assert_eq!(screen.tip("main"), main);
-        assert_eq!(screen.level(), 10);
+        // The same for a pull, also the rest of one after "Keep local".
+        for result in [
+            CloudOpResult::Fetched,
+            CloudOpResult::LocalKept { pushed: true },
+        ] {
+            let mut screen = StartScreen::with_conflict_on("main");
+            screen.resolve(ConflictChoice::UseCloud, "main");
+            screen.play_elsewhere(12);
+            let main = screen.tip("main");
+            screen.save(10);
+            screen.block_snapshots();
+            screen.in_flight = true;
+            screen.tx.send(result).unwrap();
+            screen.finish();
+            assert!(backup_failed(&screen.status), "{:?}", screen.status);
+            assert_eq!(screen.tip("main"), main);
+            assert_eq!(screen.level(), 10);
+        }
     }
 
     #[test]

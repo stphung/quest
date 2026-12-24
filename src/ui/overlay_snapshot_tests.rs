@@ -441,6 +441,22 @@ fn snapshot_time_vault_conflict_dialog() {
     });
 }
 
+/// The start screen's note while it waits for the cloud (#861, #867).
+#[test]
+fn snapshot_sync_wait_note() {
+    for (name, quitting) in [
+        ("overlay_sync_wait_play_80x24", false),
+        ("overlay_sync_wait_quit_80x24", true),
+    ] {
+        assert_overlay_snapshot(name, || {
+            render_overlay_sized(80, 24, |f| {
+                let area = f.area();
+                super::character_select::draw_sync_wait(f, area, quitting);
+            })
+        });
+    }
+}
+
 /// Renders one overlay frame at an arbitrary size under a frozen clock
 /// (the Act 2 strip layout needs a small tier).
 fn render_overlay_sized(width: u16, height: u16, draw: impl FnOnce(&mut Frame)) -> String {
