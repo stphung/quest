@@ -183,7 +183,8 @@ pub fn refresh_after_sync(repo: &HistoryRepo, browser: &mut TimeVaultState) {
 /// the pull it interrupted. That asks about the next conflict, if there is one.
 ///
 /// While another cloud operation runs, for example the upload of a snapshot,
-/// this only asks again. Otherwise the choice would be lost without a word.
+/// this only asks again. Otherwise the choice would be lost without a word. If
+/// the timeline doesn't conflict any more, this only goes on with the pull.
 ///
 /// Commit the current progress first, whichever timeline is being played. The
 /// backup needs it (#840), and it turns a timeline that the rest of the pull
@@ -208,6 +209,15 @@ pub fn resolve_conflict(
             ask_about_conflict(quest_dir, browser);
         }
         return false;
+    }
+    // The question may be out of date. Answering it must not discard anything.
+    match cloud::has_diverged(quest_dir, branch_name) {
+        Ok(true) => {}
+        Ok(false) => return finish_pull(quest_dir, status, browser),
+        Err(msg) => {
+            *status = CloudStatus::Error(msg);
+            return false;
+        }
     }
     let replaced = match choice {
         ConflictChoice::KeepLocal => {
@@ -813,19 +823,36 @@ mod tests {
 
     #[test]
     fn a_choice_that_cannot_finish_leaves_the_game_alone() {
-        for choice in [ConflictChoice::UseCloud, ConflictChoice::KeepBoth] {
-            let mut game = Game::new();
-            game.set_progress(1);
-            game.snapshot();
-            let (_remote, mut cloud) = game.link_cloud();
-            game.play_elsewhere(9);
-            game.fork("side");
+        let (mut game, _remote, mut cloud) = side_conflict();
+        // The name of the backup is taken, also if the minute ends now.
+        let repo = git2::Repository::open(game.dir.path()).unwrap();
+        let head = repo.head().unwrap().peel_to_commit().unwrap();
+        for minutes in 0..2 {
+            let time = chrono::Local::now() + chrono::Duration::minutes(minutes);
+            let name = format!("backup-side-{}", time.format("%Y%m%d-%H%M"));
+            repo.branch(&name, &head, false).unwrap();
+        }
 
-            // The cloud has never seen this timeline.
+        game.set_progress(7);
+        game.resolve(ConflictChoice::KeepBoth, "side", &mut cloud);
+        assert!(matches!(cloud.status, CloudStatus::Error(_)));
+        game.assert_progress_survives_save(7);
+        assert_eq!(game.level_on("side"), 7);
+    }
+
+    /// Whatever kept the question open: [C] would discard progress for nothing.
+    #[test]
+    fn an_answer_to_a_settled_conflict_changes_nothing() {
+        for choice in CHOICES {
+            let (mut game, _remote, mut cloud) = side_conflict();
+            cloud::force_push_branch(game.dir.path(), "side", "token").unwrap();
             game.set_progress(7);
-            game.resolve(choice, "side", &mut cloud);
-            assert!(matches!(cloud.status, CloudStatus::Error(_)));
+            assert!(!game.resolve(choice, "side", &mut cloud), "{choice:?}");
+            assert!(matches!(cloud.status, CloudStatus::Linked), "{choice:?}");
             game.assert_progress_survives_save(7);
+            assert_eq!(game.level_on("side"), 7);
+            assert_eq!(game.level_on("cloud/side"), 3);
+            assert!(game.backup_of("side").is_none());
         }
     }
 

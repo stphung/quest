@@ -705,55 +705,61 @@ pub fn check_divergence(quest_dir: &Path) -> Result<Option<BranchDivergence>, St
         .collect();
 
     for branch_name in &branches {
-        let remote_ref = format!("refs/remotes/{REMOTE_NAME}/{branch_name}");
-        let remote_oid = match repo.refname_to_id(&remote_ref) {
-            Ok(oid) => oid,
-            Err(_) => continue, // No remote tracking branch — skip.
-        };
-
-        let local_ref = format!("refs/heads/{branch_name}");
-        let local_oid = match repo.refname_to_id(&local_ref) {
-            Ok(oid) => oid,
-            Err(_) => continue,
-        };
-
-        if local_oid == remote_oid {
-            continue;
-        }
-
-        let (ahead, behind) = repo
-            .graph_ahead_behind(local_oid, remote_oid)
-            .map_err(|e| format!("Failed to compare '{branch_name}': {e}"))?;
-
-        if ahead > 0 && behind > 0 {
-            // Diverged — extract metadata from both heads.
-            let local_commit = repo
-                .find_commit(local_oid)
-                .map_err(|e| format!("Failed to find local commit: {e}"))?;
-            let remote_commit = repo
-                .find_commit(remote_oid)
-                .map_err(|e| format!("Failed to find remote commit: {e}"))?;
-
-            let local_msg = local_commit.message().unwrap_or("");
-            let remote_msg = remote_commit.message().unwrap_or("");
-
-            let (local_level, local_prestige, _, local_playtime) = parse_commit_suffix(local_msg);
-            let (remote_level, remote_prestige, _, remote_playtime) =
-                parse_commit_suffix(remote_msg);
-
-            return Ok(Some(BranchDivergence {
-                branch_name: branch_name.clone(),
-                local_level,
-                local_prestige,
-                local_playtime,
-                remote_level,
-                remote_prestige,
-                remote_playtime,
-            }));
+        if let Some(divergence) = compare_with_cloud(&repo, branch_name)? {
+            return Ok(Some(divergence));
         }
     }
 
     Ok(None)
+}
+
+/// Whether this branch has diverged. See [`check_divergence`].
+pub fn has_diverged(quest_dir: &Path, branch_name: &str) -> Result<bool, String> {
+    let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
+    Ok(compare_with_cloud(&repo, branch_name)?.is_some())
+}
+
+/// Both versions of a branch if it has diverged, otherwise `None`.
+fn compare_with_cloud(
+    repo: &Repository,
+    branch_name: &str,
+) -> Result<Option<BranchDivergence>, String> {
+    let remote_ref = format!("refs/remotes/{REMOTE_NAME}/{branch_name}");
+    let local_ref = format!("refs/heads/{branch_name}");
+    let (Ok(remote_oid), Ok(local_oid)) = (
+        repo.refname_to_id(&remote_ref),
+        repo.refname_to_id(&local_ref),
+    ) else {
+        return Ok(None); // Only on one side.
+    };
+    let (ahead, behind) = repo
+        .graph_ahead_behind(local_oid, remote_oid)
+        .map_err(|e| format!("Failed to compare '{branch_name}': {e}"))?;
+    if ahead == 0 || behind == 0 {
+        return Ok(None);
+    }
+
+    // Diverged — extract metadata from both heads.
+    let local_commit = repo
+        .find_commit(local_oid)
+        .map_err(|e| format!("Failed to find local commit: {e}"))?;
+    let remote_commit = repo
+        .find_commit(remote_oid)
+        .map_err(|e| format!("Failed to find remote commit: {e}"))?;
+    let (local_level, local_prestige, _, local_playtime) =
+        parse_commit_suffix(local_commit.message().unwrap_or(""));
+    let (remote_level, remote_prestige, _, remote_playtime) =
+        parse_commit_suffix(remote_commit.message().unwrap_or(""));
+
+    Ok(Some(BranchDivergence {
+        branch_name: branch_name.to_string(),
+        local_level,
+        local_prestige,
+        local_playtime,
+        remote_level,
+        remote_prestige,
+        remote_playtime,
+    }))
 }
 
 /// Second half of a pull: bring the branches downloaded by [`fetch_all`] into
