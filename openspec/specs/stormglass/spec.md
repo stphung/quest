@@ -52,7 +52,7 @@ The system SHALL award Stormglass from four sources with fixed values. Item salv
 
 ### Requirement: Stormglass Exchange Spending Options And Storm Lure
 
-The Stormglass Exchange SHALL offer exactly four spending options: Invoke Challenge, Chrono Surge, Storm Sigils, and Storm Lure. Selecting an option that costs currency SHALL be blocked when the balance is below the required amount, and any successful purchase SHALL deduct its cost from the balance. Storm Lure SHALL cost 50,000 Stormglass and, on purchase, activate a consumable that guarantees Storm Leviathan encounters; it SHALL only be purchasable when the balance is at least 50,000, no Storm Lure is already active, the Storm Leviathan has not yet been caught, and the character's fishing rank is at least 40.
+The Stormglass Exchange SHALL offer exactly four spending options: Invoke Challenge, Chrono Surge, Storm Sigils, and Storm Lure. Selecting an option that costs currency SHALL be blocked when the balance is below the required amount, and any successful purchase SHALL deduct its cost from the balance. Storm Lure SHALL cost 50,000 Stormglass and, on purchase, activate a consumable that raises the odds of a Storm Leviathan encounter (see the `fishing` capability); it SHALL only be purchasable when the balance is at least 50,000, no Storm Lure is already active, fewer than 10 Leviathan encounters have happened, the Storm Leviathan has not yet been caught, and the character's fishing rank is at least 40. The same conditions SHALL be checked again when the purchase is confirmed. While the lure is unavailable for any reason other than the balance, selecting it SHALL show why.
 
 #### Scenario: Four exchange options
 
@@ -66,12 +66,12 @@ The Stormglass Exchange SHALL offer exactly four spending options: Invoke Challe
 
 #### Scenario: Storm Lure purchase gated
 
-- **WHEN** the player has 50,000+ Stormglass, fishing rank 40+, no active lure, and has not caught the Storm Leviathan
+- **WHEN** the player has 50,000+ Stormglass, fishing rank 40+, no active lure, and at most 9 Leviathan encounters
 - **THEN** the Storm Lure can be purchased, deducting 50,000 Stormglass and activating the lure
 
 #### Scenario: Storm Lure blocked by unmet gate
 
-- **WHEN** any of the requirements is unmet (rank below 40, a lure already active, the Leviathan already caught, or insufficient balance)
+- **WHEN** any of the requirements is unmet (rank below 40, a lure already active, all 10 Leviathan encounters done, the Leviathan already caught, or insufficient balance)
 - **THEN** Storm Lure cannot be purchased
 
 ### Requirement: Invoke Challenge Spending

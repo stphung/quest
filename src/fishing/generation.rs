@@ -159,10 +159,10 @@ pub fn generate_fish(rarity: FishRarity, rng: &mut impl Rng) -> CaughtFish {
 const STORM_LEVIATHAN_XP: (u32, u32) = (10000, 15000);
 
 /// Minimum fishing rank required to encounter the Storm Leviathan
-const LEVIATHAN_MIN_RANK: u32 = 40;
+pub const LEVIATHAN_MIN_RANK: u32 = 40;
 
 /// Number of encounters required before the Leviathan can be caught
-const LEVIATHAN_REQUIRED_ENCOUNTERS: u8 = 10;
+pub const LEVIATHAN_REQUIRED_ENCOUNTERS: u8 = 10;
 
 /// Chance to catch the Leviathan after completing all encounters (25%)
 pub const LEVIATHAN_CATCH_CHANCE: f64 = 0.25;

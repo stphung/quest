@@ -1,7 +1,10 @@
 //! Stormglass Exchange UI rendering: storm-themed modal overlay.
 
 use crate::core::game_state::GameState;
-use crate::stormglass::spending::{available_trial_types, TRIAL_OPTION_COUNT};
+use crate::fishing::generation::LEVIATHAN_MIN_RANK;
+use crate::stormglass::spending::{
+    available_trial_types, storm_lure_block, StormLureBlock, TRIAL_OPTION_COUNT,
+};
 use crate::stormglass::types::{
     ChronoSurgeState, ChronoSurgeSummary, ExchangePhase, ExchangeUiState, CHRONO_SURGE_OPTIONS,
     INVOKE_TRIAL_COST, STORM_LURE_COST,
@@ -479,7 +482,7 @@ fn render_exchange_menu(
     render_buffer(frame, inner, &buffer);
 
     render_exchange_flavor_text(frame, inner, h, millis);
-    render_exchange_description(frame, inner, h, exchange_ui);
+    render_exchange_description(frame, inner, h, exchange_ui, state);
 }
 
 /// Render the four menu item rows: cursor, label, right-aligned cost, selection highlight with
@@ -522,10 +525,7 @@ fn render_exchange_menu_items(
         (
             "\u{26A1} Storm Lure", // ⚡ (1-wide) + 1 space
             format!("{} SG", format_number(STORM_LURE_COST)),
-            state.stormglass >= STORM_LURE_COST
-                && !state.fishing.storm_lure_active
-                && !state.fishing.leviathan_caught
-                && state.fishing.rank >= 40,
+            storm_lure_block(state.stormglass, &state.fishing).is_none(),
         ),
     ];
 
@@ -609,19 +609,43 @@ fn render_exchange_flavor_text(frame: &mut Frame, inner: Rect, h: usize, millis:
     }
 }
 
+/// What the Storm Lure does, or why it is not for sale (two rows of 50 at most).
+fn storm_lure_description(block: Option<StormLureBlock>) -> String {
+    match block {
+        // The price beside the item already shows when it is out of reach.
+        None | Some(StormLureBlock::NotEnoughStormglass) => {
+            "Lure the Storm Leviathan from the deep. Consumed on encounter.".to_string()
+        }
+        Some(StormLureBlock::LeviathanCaught) => {
+            "The Storm Leviathan is caught. No lure needed.".to_string()
+        }
+        Some(StormLureBlock::EncountersComplete) => {
+            "No lure needed: the Leviathan is near. Any Legendary fish you catch could be it."
+                .to_string()
+        }
+        Some(StormLureBlock::AlreadyActive) => {
+            "Your Storm Lure is active until the next encounter.".to_string()
+        }
+        Some(StormLureBlock::RankTooLow) => {
+            format!("Reach fishing rank {LEVIATHAN_MIN_RANK} to hunt the Storm Leviathan.")
+        }
+    }
+}
+
 /// Render the context-sensitive description overlay (rows 9-10) based on the selected menu item.
 fn render_exchange_description(
     frame: &mut Frame,
     inner: Rect,
     h: usize,
     exchange_ui: &ExchangeUiState,
+    state: &GameState,
 ) {
     if h > 10 {
         let desc = match exchange_ui.selected_item {
-            0 => "Spend Stormglass to invoke a choice of three challenges.",
-            1 => "Bend time itself. Earn XP and loot, but no Stormglass.",
-            2 => "Etch sigils of power onto your soul. Permanent bonuses.",
-            _ => "Lure the Storm Leviathan from the deep. Consumed on encounter.",
+            0 => "Spend Stormglass to invoke a choice of three challenges.".to_string(),
+            1 => "Bend time itself. Earn XP and loot, but no Stormglass.".to_string(),
+            2 => "Etch sigils of power onto your soul. Permanent bonuses.".to_string(),
+            _ => storm_lure_description(storm_lure_block(state.stormglass, &state.fishing)),
         };
         let desc_area = Rect::new(inner.x, inner.y + 9, inner.width, 2);
         let desc_widget = Paragraph::new(Span::styled(

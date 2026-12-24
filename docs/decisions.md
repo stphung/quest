@@ -255,7 +255,7 @@ This enables systematic balance validation: "does a P0 character reach Zone 2 in
 
 **Decision**: Add Stormglass as a character-level currency earned passively through gameplay (item salvage, dungeon caches, soulforge consolation, challenge rewards) and spent at the Stormglass Exchange overlay for four options: Invoke Challenge, Chrono Surge, Storm Sigils, and Storm Lure.
 
-**Rationale**: Stormglass provides a secondary progression sink for endgame players (P15+) and gives value to non-equipped item drops via auto-salvage. Storm Sigils offer permanent percentage-based bonuses that scale with investment, while Invoke Challenge and Chrono Surge give players agency over discovery pacing. The Storm Lure ties Stormglass into the Stormbreaker quest chain.
+**Rationale**: Stormglass provides a secondary progression sink for endgame players (P15+) and gives value to non-equipped item drops via auto-salvage. Storm Sigils offer permanent percentage-based bonuses that scale with investment, while Invoke Challenge and Chrono Surge give players agency over discovery pacing. The Storm Lure ties Stormglass into the Stormbreaker quest chain. It stops being sold after 10 Leviathan encounters: its job is to bring the Leviathan to the hero, and a first lure bought after that did nothing (#834). Giving every lure a minimum bonus was considered and rejected as unnecessary, since each Legendary fish already has a 25% chance to land the Leviathan by then.
 
 ## Time Vault: Git-Based Save Versioning
 

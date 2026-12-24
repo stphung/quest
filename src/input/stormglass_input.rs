@@ -5,7 +5,8 @@ use crate::core::game_state::GameState;
 use crate::input::InputResult;
 use crate::stormglass::sigils::ETCH_COST;
 use crate::stormglass::spending::{
-    available_trial_types, chrono_surge_cost, generate_trial_options, TRIAL_OPTION_COUNT,
+    available_trial_types, chrono_surge_cost, generate_trial_options, storm_lure_block,
+    TRIAL_OPTION_COUNT,
 };
 use crate::stormglass::types::{
     ExchangePhase, ExchangeUiState, CHRONO_SURGE_OPTIONS, EXCHANGE_MENU_ITEMS, INVOKE_TRIAL_COST,
@@ -85,11 +86,7 @@ fn handle_menu(
                     exchange_ui.sigil_selected_slot = 0;
                     exchange_ui.set_phase(ExchangePhase::SigilsList);
                 }
-                3 if state.stormglass >= STORM_LURE_COST
-                    && !state.fishing.storm_lure_active
-                    && !state.fishing.leviathan_caught
-                    && state.fishing.rank >= 40 =>
-                {
+                3 if storm_lure_block(state.stormglass, &state.fishing).is_none() => {
                     // Storm Lure — show confirmation
                     exchange_ui.set_phase(ExchangePhase::StormLureConfirm);
                 }
@@ -448,14 +445,15 @@ fn handle_storm_lure_confirm(
 ) -> InputResult {
     match key.code {
         KeyCode::Char('y') | KeyCode::Char('Y') => {
-            if state.stormglass >= STORM_LURE_COST
-                && !state.fishing.storm_lure_active
-                && !state.fishing.leviathan_caught
-            {
+            if storm_lure_block(state.stormglass, &state.fishing).is_none() {
                 state.stormglass -= STORM_LURE_COST;
                 state.fishing.storm_lure_active = true;
                 state.fishing.lure_miss_ramp = 0.0;
                 exchange_ui.close();
+            } else {
+                // Fishing goes on behind this screen, so the lure can become
+                // unavailable while it is open. The menu says why.
+                exchange_ui.set_phase(ExchangePhase::Menu);
             }
             InputResult::Continue
         }
@@ -966,21 +964,35 @@ mod tests {
     #[test]
     fn storm_lure_is_offered_only_when_every_requirement_is_met() {
         type Block = fn(&mut GameState);
-        let blocks: [(&str, Block); 4] = [
+        let blocks: [(&str, Block); 5] = [
             ("cost", |s| s.stormglass -= 1),
             ("rank", |s| s.fishing.rank = 39),
             ("active", |s| s.fishing.storm_lure_active = true),
             ("caught", |s| s.fishing.leviathan_caught = true),
+            ("encounters", |s| s.fishing.leviathan_encounters = 10),
         ];
         for (name, block) in blocks {
             let mut h = lure_ready();
             block(&mut h.state);
             h.replay("Enter");
             assert_eq!(h.exchange_ui.phase, ExchangePhase::Menu, "{name}");
+
+            // The hunt goes on behind the confirmation, so it checks again.
+            let mut h = lure_ready();
+            h.replay("Enter");
+            block(&mut h.state);
+            let (stormglass, active) = (h.state.stormglass, h.state.fishing.storm_lure_active);
+            h.replay("y");
+            assert_eq!(h.state.stormglass, stormglass, "{name}");
+            assert_eq!(h.state.fishing.storm_lure_active, active, "{name}");
+            assert_eq!(h.exchange_ui.phase, ExchangePhase::Menu, "{name}");
         }
         let mut h = lure_ready();
+        h.state.fishing.leviathan_encounters = 9;
         h.replay("Enter");
         assert_eq!(h.exchange_ui.phase, ExchangePhase::StormLureConfirm);
+        h.replay("y");
+        assert!(h.state.fishing.storm_lure_active);
     }
 
     #[test]

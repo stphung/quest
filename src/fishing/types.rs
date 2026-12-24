@@ -86,7 +86,7 @@ pub struct FishingState {
     /// Only active when storm_lure_active is true.
     #[serde(default, skip_serializing_if = "is_zero_f64")]
     pub lure_tracking_bonus: f64,
-    /// Whether the Storm Leviathan has been caught. Disables Storm Lure purchases.
+    /// Whether the Storm Leviathan has been caught.
     #[serde(default, skip_serializing_if = "is_false")]
     pub leviathan_caught: bool,
 }

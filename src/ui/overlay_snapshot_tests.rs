@@ -192,6 +192,26 @@ fn snapshot_stormglass_overlay_menu() {
     });
 }
 
+/// After 10 Leviathan encounters the Storm Lure is dimmed and says why.
+#[test]
+fn snapshot_stormglass_overlay_lure_after_encounters() {
+    assert_overlay_snapshot("overlay_stormglass_lure_complete_xl_160x45", || {
+        let mut state =
+            fixtures::midgame("Stormglass", CREATED_AT, &mut ChaCha8Rng::seed_from_u64(42));
+        state.stormglass = 60_000;
+        state.fishing.rank = 40;
+        state.fishing.leviathan_encounters = 10;
+        let mut ui = ExchangeUiState::new();
+        ui.open = true;
+        ui.selected_item = 3;
+        render_overlay(|f| {
+            let area = f.area();
+            let ctx = LayoutContext::from_frame(f);
+            stormglass_scene::render_stormglass_exchange(f, area, &ui, &state, &ctx);
+        })
+    });
+}
+
 #[test]
 fn snapshot_time_vault_overlay() {
     fn commit(id: &str, message: &str, age_secs: i64, level: u32, prestige: u32) -> CommitInfo {

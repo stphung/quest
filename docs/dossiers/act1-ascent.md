@@ -378,9 +378,8 @@ the steeper of the two post-prestige frontiers.
   seeded schedule (keyed to the real calendar date, not local time).
 - A separate consumable temporarily accelerates the tick rate.
 - A separate item nudges the odds of a rare fishing encounter upward —
-  it is **not** a guarantee, despite two independently-drifted docs
-  (one of them the normative spec) claiming otherwise; the fishing
-  system's own spec has it right.
+  it is **not** a guarantee — and is no longer sold once all ten
+  encounters are done.
 
 ### Fishing
 - Discovered on a flat per-kill chance with no prestige gate.
@@ -571,13 +570,9 @@ Surfaced during this dossier's research pass, not yet in `docs/decisions.md`:
    (auto-retreat from an unwinnable fight without counting as a death) that
    appears in neither `openspec/specs/combat/spec.md` nor root `AGENTS.md`.
    Worth a documentation pass; not a code bug.
-2. **Storm Lure's "guarantee" error is duplicated, not singular.** The known
-   discrepancy log only names `src/fishing/AGENTS.md`; this pass found the
-   identical wrong claim independently repeated in
-   `src/stormglass/AGENTS.md:30` and in `openspec/specs/stormglass/spec.md:
-   55` itself — meaning the openspec baseline disagrees with its own sibling
-   spec (`fishing/spec.md`, which has it right). Should be fixed in the same
-   pass as the known fishing-doc item.
+2. ~~**Storm Lure's "guarantee" error is duplicated, not singular.**~~
+   **Resolved (#834)**: both module docs and `openspec/specs/stormglass/
+   spec.md` now say the lure raises the odds, matching `fishing/spec.md`.
 3. **Challenge discovery weights for the 4 newest minigames (Sudoku/Sigil
    Matrix, Shard Fusion, Runic Lights, Vault Warden) have no entry in
    `docs/decisions.md`.** The doc carefully documents the 6→10-game

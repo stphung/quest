@@ -1,6 +1,8 @@
 //! Pure functions for Stormglass spending calculations.
 
 use crate::challenges::menu::ChallengeType;
+use crate::fishing::generation::{LEVIATHAN_MIN_RANK, LEVIATHAN_REQUIRED_ENCOUNTERS};
+use crate::fishing::types::FishingState;
 use rand::seq::SliceRandom;
 use rand::Rng;
 
@@ -62,16 +64,34 @@ pub fn generate_trial_options<R: Rng>(rng: &mut R, exclude: &[ChallengeType]) ->
         .collect()
 }
 
-/// Check if the player can purchase a Storm Lure.
-/// Requirements: has enough SG, not already active, leviathan not yet caught, fishing rank >= 40.
-#[allow(dead_code)]
-pub fn can_purchase_storm_lure(
-    stormglass: u64,
-    lure_active: bool,
-    leviathan_caught: bool,
-    fishing_rank: u32,
-) -> bool {
-    stormglass >= STORM_LURE_COST && !lure_active && !leviathan_caught && fishing_rank >= 40
+/// Why a Storm Lure cannot be bought right now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StormLureBlock {
+    LeviathanCaught,
+    /// All 10 encounters are done. The lure's job is to bring the Leviathan to
+    /// the hero, so there is nothing left for it to do.
+    EncountersComplete,
+    AlreadyActive,
+    RankTooLow,
+    NotEnoughStormglass,
+}
+
+/// Returns what stops the player buying a Storm Lure, or `None` if they can.
+/// The menu, the confirmation screen and the rendered prices all use this.
+pub fn storm_lure_block(stormglass: u64, fishing: &FishingState) -> Option<StormLureBlock> {
+    if fishing.leviathan_caught {
+        Some(StormLureBlock::LeviathanCaught)
+    } else if fishing.leviathan_encounters >= LEVIATHAN_REQUIRED_ENCOUNTERS {
+        Some(StormLureBlock::EncountersComplete)
+    } else if fishing.storm_lure_active {
+        Some(StormLureBlock::AlreadyActive)
+    } else if fishing.rank < LEVIATHAN_MIN_RANK {
+        Some(StormLureBlock::RankTooLow)
+    } else if stormglass < STORM_LURE_COST {
+        Some(StormLureBlock::NotEnoughStormglass)
+    } else {
+        None
+    }
 }
 
 /// Full display name for a challenge type (matches challenge menu titles).
