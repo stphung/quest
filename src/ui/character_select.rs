@@ -188,10 +188,12 @@ impl CharacterSelectScreen {
 /// Draw the note shown while the start screen waits for the cloud, before a
 /// hero starts or the game closes.
 pub fn draw_sync_wait(f: &mut Frame, area: Rect, quitting: bool) {
-    let (what, now) = if quitting {
-        ("Uploading your latest saves...", " Quit now")
+    // Neither key may be one that led here. A second press or a held key would
+    // use it at once.
+    let (what, back) = if quitting {
+        ("Uploading your latest saves...", "  [Enter]")
     } else {
-        ("Getting your latest saves...", " Play now")
+        ("Getting your latest saves...", "  [Esc]")
     };
     let width = 40u16.min(area.width);
     let height = 6u16.min(area.height);
@@ -213,9 +215,9 @@ pub fn draw_sync_wait(f: &mut Frame, area: Rect, quitting: bool) {
         ]),
         Line::from(""),
         Line::from(vec![
-            Span::styled("  [Enter]", key),
-            Span::styled(now, label),
-            Span::styled("  [Esc]", key),
+            Span::styled("  [S]", key),
+            Span::styled(" Don't wait", label),
+            Span::styled(back, key),
             Span::styled(" Back", label),
         ]),
     ];

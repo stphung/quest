@@ -1346,12 +1346,8 @@ mod tests {
     fn divergence() -> BranchDivergence {
         BranchDivergence {
             branch_name: "side".to_string(),
-            local_level: 45,
-            local_prestige: 5,
-            local_playtime: 0,
-            remote_level: 60,
-            remote_prestige: 5,
-            remote_playtime: 0,
+            local: vec![],
+            cloud: vec![],
         }
     }
 

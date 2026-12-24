@@ -161,19 +161,33 @@ A cloud pull SHALL download in the background without changing any save file. Th
 
 ### Requirement: The Start Screen Syncs Both Ways
 
-When a cloud is linked, the start screen SHALL appear without waiting for it, then download the cloud's timelines in the background and apply them. Once that has succeeded and no timeline conflicts, it SHALL upload any snapshot the cloud lacks. An upload SHALL NOT replace a newer version in the cloud. A computer on which nothing has been played SHALL upload nothing.
+When a cloud is linked, the start screen SHALL appear without waiting for it, then download the cloud's timelines in the background and apply them. Once that has succeeded, it SHALL upload any snapshot the cloud lacks, except on timelines that conflict. An upload SHALL NOT replace a newer version in the cloud. A computer on which nothing has been played SHALL upload nothing. After the player has entered a new token, the start screen SHALL do both again.
 
-Starting a hero SHALL wait for the download, and closing the game SHALL wait for the upload if the cloud lacks a snapshot. While waiting, the game SHALL say what it is waiting for, and the player SHALL be able to go on at once or go back to the start screen. A failed download or upload SHALL end the wait.
+Playing, creating, deleting, or renaming a hero SHALL wait for the download, and SHALL first repeat a download that is more than a minute old. If a timeline conflicts once the download has ended, the system SHALL ask the player about it before going on, at most once for each download. Closing the game SHALL first snapshot heroes that are in no snapshot, then wait for the upload if the cloud lacks something it can take. While waiting, the game SHALL say what it is waiting for, and the player SHALL be able to go on at once or go back to the start screen. Neither SHALL be possible with the key that led to the wait. A failed download or upload SHALL end the wait.
+
+If the game closes while the cloud lacks a snapshot, or the last snapshot failed, the system SHALL say so and give the reason.
 
 #### Scenario: The session continues on another computer
 
-- **WHEN** the player quits on one computer, closes the game, and starts it on another computer that was in sync before
+- **WHEN** the player quits on one computer, closes the game, and starts it on another computer that was in sync before and is on the same timeline
 - **THEN** the second computer loads the progress of the whole session without a question
 
 #### Scenario: A hero is started while the saves download
 
 - **WHEN** the player starts a hero before the download has finished
 - **THEN** the game waits for it and starts the hero with the newest saves
+- **AND** pressing Enter again, or holding it, does not skip the wait
+
+#### Scenario: A conflict is found before a hero starts
+
+- **WHEN** the player starts a hero, and a timeline conflicts with the cloud
+- **THEN** the hero doesn't start, and the Time Vault opens with the question about the conflict
+- **AND** if the player decides later, starting the hero again works
+
+#### Scenario: The start screen was left open
+
+- **WHEN** another computer uploads a session while this start screen is open, and the player starts a hero minutes later
+- **THEN** the hero starts with the progress of that session
 
 #### Scenario: The player doesn't wait
 
@@ -186,11 +200,26 @@ Starting a hero SHALL wait for the download, and closing the game SHALL wait for
 - **WHEN** the download fails
 - **THEN** the error is shown, nothing is uploaded, and the player can start a hero or close the game right away
 
+#### Scenario: Another timeline conflicts
+
+- **WHEN** a timeline that is not being played conflicts, and the active one has snapshots that the cloud lacks
+- **THEN** the active timeline is uploaded, and the status stays out of sync
+
+#### Scenario: The game closes while something is not in the cloud
+
+- **WHEN** the player closes the game, and the cloud has a conflicting version, can't be reached, or the player didn't wait
+- **THEN** the game closes and says that the saves are not in the cloud, and why
+
 ### Requirement: Cloud Conflicts Are Settled One Timeline at a Time
 
-When a timeline has new snapshots both locally and in the cloud, the system SHALL ask the player to settle that conflict, naming the timeline and showing the level, Prestige Rank, and playtime of both versions. The player SHALL be able to keep the local version and replace the cloud's, take the cloud's version and discard the local one, take the cloud's version and keep the local one as a backup timeline, or decide later. The choice SHALL apply only to the named timeline. The system SHALL snapshot the current state before it carries out the choice, and SHALL reload the game only if the save files of the active timeline were replaced. It SHALL then finish the pull that the conflict interrupted, and SHALL NOT report the cloud as linked while another timeline still conflicts. While a conflict is not settled, the system SHALL ask about it whenever the player opens the Time Vault.
+When a timeline has new snapshots both locally and in the cloud, the system SHALL ask the player to settle that conflict, naming the timeline and showing the name, level, Prestige Rank, and playtime of every hero in both versions. The player SHALL be able to keep the local version and replace the cloud's, take the cloud's version and discard the local one, take the cloud's version and keep the local one as a backup timeline, or decide later. The choice SHALL apply only to the named timeline. The system SHALL snapshot the current state before it carries out the choice, and SHALL reload the game only if the save files of the active timeline were replaced. It SHALL then finish the pull that the conflict interrupted, and SHALL NOT report the cloud as linked while another timeline still conflicts. While a conflict is not settled, the system SHALL ask about it whenever the player opens the Time Vault.
 
 The question SHALL NOT take the place of another dialog the player has open, and SHALL ignore every key until 0.75 seconds have passed without one. The system SHALL take the question back once the conflict is settled.
+
+#### Scenario: The account has several heroes
+
+- **WHEN** the local version has a level 50 hero and a new one, and the player is asked about a conflict
+- **THEN** the question shows both heroes, so that the player knows what "discard mine" discards
 
 #### Scenario: A timeline other than main conflicts
 

@@ -128,6 +128,16 @@ fn apply_pull(
     pulled
 }
 
+/// The status after an upload. It leaves out timelines that conflict, so those
+/// are still to be settled.
+pub fn status_after_upload(quest_dir: &std::path::Path) -> CloudStatus {
+    match cloud::check_divergence(quest_dir) {
+        Ok(None) => CloudStatus::Linked,
+        Ok(Some(_)) => CloudStatus::OutOfSync,
+        Err(msg) => CloudStatus::Error(msg),
+    }
+}
+
 /// Open the Time Vault at the timeline being played. Asks about a conflict that
 /// is not settled yet.
 pub fn open_vault(
@@ -840,7 +850,7 @@ mod tests {
             assert!(matches!(cloud.status, CloudStatus::OutOfSync));
             assert_eq!(game.asked_about(), Some("main"));
             let divergence = game.browser().cloud_divergence.as_ref().unwrap();
-            assert_eq!(divergence.local_level, 42);
+            assert_eq!(divergence.local[0].character_level, 42);
             game.assert_progress_survives_save(4);
             assert_eq!((game.level_on("main"), game.level_on("cloud/main")), (4, 9));
 
@@ -894,16 +904,67 @@ mod tests {
 
     /// The local version is uploaded only when the player chooses to.
     #[test]
+    fn an_upload_leaves_out_a_known_conflict() {
+        let (game, remote, _cloud) = side_conflict();
+        let newest = level_in(remote.path(), "side");
+        assert_eq!(cloud::push_all_branches(game.dir.path(), "token"), Ok(()));
+        assert_eq!(level_in(remote.path(), "side"), newest);
+    }
+
+    /// The cloud refuses it, because this computer hasn't seen that version.
+    #[test]
     fn an_upload_never_replaces_a_newer_version_in_the_cloud() {
-        for downloaded in [true, false] {
-            let (mut game, remote, _cloud) = side_conflict();
-            if !downloaded {
-                game.play_elsewhere_unseen(10);
-            }
-            let newest = level_in(remote.path(), "side");
-            let error = cloud::push_all_branches(game.dir.path(), "token").unwrap_err();
-            assert!(error.contains("side"), "{error}");
-            assert_eq!(level_in(remote.path(), "side"), newest);
+        let mut game = Game::new();
+        game.set_progress(1);
+        game.snapshot();
+        let (remote, _cloud) = game.link_cloud();
+        game.play_elsewhere_unseen(9);
+        game.set_progress(4);
+        game.snapshot();
+        let error = cloud::push_all_branches(game.dir.path(), "token").unwrap_err();
+        assert!(error.contains("main"), "{error}");
+        assert_eq!(level_in(remote.path(), "main"), 9);
+    }
+
+    /// The upload used to be refused with an error that didn't explain it, or
+    /// the pull after it to replace this progress.
+    #[test]
+    fn linking_in_the_game_asks_about_newer_saves_in_the_cloud() {
+        let mut game = Game::new();
+        game.set_progress(1);
+        game.snapshot();
+        let (_remote, mut cloud) = game.link_cloud();
+        game.play_elsewhere(9);
+        game.set_progress(4);
+
+        let config = cloud.config.take().unwrap();
+        cloud.op_in_flight = true;
+        cloud.tx.send(CloudOpResult::Linked(config)).unwrap();
+        game.open_vault();
+        assert!(game.poll(&mut cloud, &mut None));
+        assert!(matches!(cloud.status, CloudStatus::OutOfSync));
+        assert_eq!(game.asked_about(), Some("main"));
+        assert!(!cloud.op_in_flight, "nothing to upload yet");
+        game.assert_progress_survives_save(4);
+    }
+
+    /// The upload used to report the cloud as in sync, though none was linked.
+    #[test]
+    fn a_result_that_comes_after_unlinking_is_ignored() {
+        for late in [CloudOpResult::Pushed, CloudOpResult::Fetched] {
+            let mut game = Game::new();
+            game.set_progress(1);
+            game.snapshot();
+            let (_remote, mut cloud) = game.link_cloud();
+            game.play_elsewhere(9);
+            game.set_progress(4);
+            cloud.config = None;
+            cloud.status = CloudStatus::Offline;
+            cloud.op_in_flight = true;
+            cloud.tx.send(late).unwrap();
+            assert!(game.poll(&mut cloud, &mut None));
+            assert!(matches!(cloud.status, CloudStatus::Offline));
+            game.assert_progress(4);
         }
     }
 
@@ -1291,7 +1352,7 @@ mod tests {
         assert!(game.poll(&mut cloud, &mut None));
         assert_eq!(game.asked_about(), Some("side"));
         let divergence = game.browser().cloud_divergence.as_ref().unwrap();
-        assert_eq!(divergence.remote_level, 77);
+        assert_eq!(divergence.cloud[0].character_level, 77);
     }
 
     /// A result arrives at any time. It must not take over a dialog the player

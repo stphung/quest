@@ -5,6 +5,7 @@
 
 use super::cloud_ops::{
     ask_about_waiting_conflict, finish_pull, refresh_after_sync, resolve_conflict,
+    status_after_upload,
 };
 use super::persistence::{finish_background_save, snapshot_current};
 use crate::achievements::Achievements;
@@ -107,6 +108,8 @@ pub fn poll_cloud_result(
     cloud.op_in_flight = false;
 
     let mut action_result = CloudActionResult::default();
+    let mut downloaded = false;
+    let mut linked = false;
 
     match result {
         CloudOpResult::TokenValidated {
@@ -135,44 +138,20 @@ pub fn poll_cloud_result(
         CloudOpResult::Linked(config) => {
             cloud.username = Some(config.username.clone());
             cloud.config = Some(config);
-            match history::cloud::check_divergence(quest_dir) {
-                Ok(Some(div)) => {
-                    cloud.status = CloudStatus::OutOfSync;
-                    if let Some(browser) = open_browser(overlay) {
-                        browser.ask_about(div);
-                    }
-                }
-                _ => {
-                    cloud.status = CloudStatus::Linked;
-                    // Auto-push local saves on first link
-                    if let Some(ref config) = cloud.config {
-                        super::cloud_ops::spawn_cloud_push(
-                            &mut cloud.op_in_flight,
-                            &cloud.tx,
-                            quest_dir,
-                            &config.token,
-                        );
-                        cloud.status = CloudStatus::Syncing;
-                    }
-                }
-            }
+            // Linking has downloaded what the cloud holds.
+            downloaded = true;
+            linked = true;
         }
+        // The cloud was unlinked while this ran.
+        CloudOpResult::Pushed | CloudOpResult::Fetched | CloudOpResult::LocalKept { .. }
+            if cloud.config.is_none() => {}
         CloudOpResult::Pushed => {
-            cloud.status = CloudStatus::Linked;
-            action_result.pushed = true;
+            cloud.status = status_after_upload(quest_dir);
+            action_result.pushed = matches!(cloud.status, CloudStatus::Linked);
         }
         result @ (CloudOpResult::Fetched | CloudOpResult::LocalKept { .. }) => {
-            finish_background_save(autosave);
             action_result.pushed = matches!(result, CloudOpResult::LocalKept { pushed: true });
-            let browser = open_browser(overlay);
-            if finish_pull(quest_dir, snapshot, &mut cloud.status, browser) {
-                action_result.account_state_reloaded = true;
-                action_result.reloaded_state =
-                    reload_character(character_manager, character_name, enhancement);
-            }
-            if let (Some(browser), Some(repo)) = (open_browser(overlay), history_repo) {
-                refresh_after_sync(repo, browser);
-            }
+            downloaded = true;
         }
         CloudOpResult::Unlinked => {
             cloud.config = None;
@@ -191,6 +170,25 @@ pub fn poll_cloud_result(
                 cloud.status = CloudStatus::Error(msg);
             }
         }
+    }
+
+    if downloaded {
+        finish_background_save(autosave);
+        let browser = open_browser(overlay);
+        if finish_pull(quest_dir, snapshot, &mut cloud.status, browser) {
+            action_result.account_state_reloaded = true;
+            action_result.reloaded_state =
+                reload_character(character_manager, character_name, enhancement);
+        }
+        if let (Some(browser), Some(repo)) = (open_browser(overlay), history_repo) {
+            refresh_after_sync(repo, browser);
+        }
+    }
+    // Upload the local saves right after linking.
+    if let (true, CloudStatus::Linked, Some(config)) = (linked, &cloud.status, &cloud.config) {
+        let (in_flight, token) = (&mut cloud.op_in_flight, &config.token);
+        super::cloud_ops::spawn_cloud_push(in_flight, &cloud.tx, quest_dir, token);
+        cloud.status = CloudStatus::Syncing;
     }
 
     // Update Time Vault overlay if open
@@ -529,7 +527,11 @@ mod tests {
     fn poll_fetched(dir: &std::path::Path) -> (CloudActionResult, CloudStatus, u32) {
         let mut snapshots = 0;
         let manager = CharacterManager::with_dir(dir.to_path_buf()).unwrap();
-        let mut cloud = CloudSyncState::new(dir);
+        let mut cloud = CloudSyncState::with_config(Some(CloudConfig {
+            token: "token".to_string(),
+            username: "user".to_string(),
+            repo_url: String::new(),
+        }));
         cloud.op_in_flight = true;
         cloud.tx.send(CloudOpResult::Fetched).unwrap();
         let action = poll_cloud_result(

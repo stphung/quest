@@ -3,6 +3,7 @@
 //! Displays a two-panel overlay for browsing save branches
 //! and their snapshots. Players can restore, fork, and manage saves.
 
+use crate::history::cloud::HeroSummary;
 use crate::history::types::{CommitInfo, TimelineInfo};
 use crate::ui::responsive::LayoutContext;
 use ratatui::{
@@ -14,7 +15,7 @@ use ratatui::{
 };
 
 use super::scene_fx::{
-    current_millis, hash2d, lerp_rgb, put_cell, put_text, render_buffer, SceneCell,
+    current_millis, display_width, hash2d, lerp_rgb, put_cell, put_text, render_buffer, SceneCell,
 };
 
 /// Temporal backdrop: dark navy top.
@@ -597,20 +598,27 @@ fn paint_snapshot_panel(
     }
 }
 
-/// Describe one side of a conflict.
+/// Describe one side of a conflict, one row for each hero.
 ///
-/// Some snapshots don't say what they hold, for example the ones older versions
-/// of the game took on the start screen. No hero is level 0, so don't show them
-/// as if there were nothing to lose.
-fn describe_version(level: u32, prestige: u32, playtime: u64) -> String {
-    if level == 0 {
-        return "progress not recorded".to_string();
+/// The player can discard this version, so leave none out: a new hero must not
+/// hide the one they have played for weeks.
+fn describe_version(label: &str, heroes: &[HeroSummary]) -> Vec<String> {
+    if heroes.is_empty() {
+        return vec![format!("{label}no heroes")];
     }
-    format!(
-        "Lv{level} \u{00b7} P{prestige} \u{00b7} {}h {:02}m",
-        playtime / 3600,
-        (playtime % 3600) / 60
-    )
+    let row = |(i, hero): (usize, &HeroSummary)| {
+        format!(
+            "{:width$}{} \u{00b7} Lv{} \u{00b7} P{} \u{00b7} {}h {:02}m",
+            if i == 0 { label } else { "" },
+            hero.character_name,
+            hero.character_level,
+            hero.prestige_rank,
+            hero.play_time_seconds / 3600,
+            (hero.play_time_seconds % 3600) / 60,
+            width = label.len(),
+        )
+    };
+    heroes.iter().enumerate().map(row).collect()
 }
 
 /// Paint a centered confirmation dialog into the scene buffer.
@@ -636,6 +644,20 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
     } else {
         44usize
     };
+    // Both versions in a conflict, one row for each hero.
+    let versions: Vec<(String, Color)> = match (&state.mode, &state.cloud_divergence) {
+        (BrowserMode::DivergenceResolution, Some(div)) => {
+            let local = describe_version("Local:  ", &div.local);
+            let cloud = describe_version("Cloud:  ", &div.cloud);
+            let local = local.into_iter().map(|row| (row, Color::White));
+            local
+                .chain(cloud.into_iter().map(|row| (row, Color::Cyan)))
+                .collect()
+        }
+        _ => Vec::new(),
+    };
+    let versions_w = versions.iter().map(|(row, _)| display_width(row)).max();
+    let base_w = base_w.max(versions_w.unwrap_or(0) + 6); // border + padding
     let dialog_w = base_w.min(buf_w.saturating_sub(4));
     let dialog_h = match &state.mode {
         BrowserMode::ConfirmRestore => 10usize,
@@ -673,7 +695,7 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
         }
         BrowserMode::ConfirmPush | BrowserMode::ConfirmPull | BrowserMode::ConfirmUnlink => 7,
         BrowserMode::GitHubMenu => 10,
-        BrowserMode::DivergenceResolution => 13,
+        BrowserMode::DivergenceResolution => 11 + versions.len(),
         BrowserMode::Browse => return,
     }
     .min(buf_h.saturating_sub(2));
@@ -1083,24 +1105,19 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
                 Color::Yellow,
             );
 
+            // Three heroes in both versions just don't fit in an 80x24
+            // terminal without giving up the empty rows.
+            let gap = i32::from(dialog_h == 11 + versions.len());
+            let mut cy = cy + 1 + gap;
             if let Some(div) = &state.cloud_divergence {
                 let branch = format!("Branch: {}", div.branch_name);
-                put_text(buffer, cy + 2, cx, &branch, Color::White);
-
-                let local =
-                    describe_version(div.local_level, div.local_prestige, div.local_playtime);
-                put_text(
-                    buffer,
-                    cy + 3,
-                    cx,
-                    &format!("Local:  {local}"),
-                    Color::White,
-                );
-
-                let cloud =
-                    describe_version(div.remote_level, div.remote_prestige, div.remote_playtime);
-                put_text(buffer, cy + 4, cx, &format!("Cloud:  {cloud}"), Color::Cyan);
+                put_text(buffer, cy, cx, &branch, Color::White);
             }
+            for (row, (version, color)) in (cy + 1..).zip(&versions) {
+                put_text(buffer, row, cx, version, *color);
+            }
+            // The answers start six rows below this.
+            cy += versions.len() as i32 + 1 + gap - 6;
 
             put_text(buffer, cy + 6, cx, "[K]", Color::Cyan);
             put_text(
@@ -1288,15 +1305,6 @@ fn draw_controls(frame: &mut Frame, area: Rect, state: &TimeVaultState) {
 mod tests {
     use super::*;
     use ratatui::{backend::TestBackend, Terminal};
-
-    #[test]
-    fn a_version_without_details_is_not_shown_as_level_0() {
-        assert_eq!(
-            describe_version(45, 5, 30 * 3600 + 5 * 60),
-            "Lv45 \u{00b7} P5 \u{00b7} 30h 05m"
-        );
-        assert_eq!(describe_version(0, 0, 0), "progress not recorded");
-    }
 
     fn sample_commit() -> CommitInfo {
         CommitInfo {

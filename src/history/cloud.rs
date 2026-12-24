@@ -8,8 +8,6 @@ use std::path::Path;
 use git2::{BranchType, Repository};
 use serde::{Deserialize, Serialize};
 
-use super::git::parse_commit_suffix;
-
 // ── Constants ────────────────────────────────────────────────────────────
 
 /// Name of the git remote added for cloud sync.
@@ -126,14 +124,21 @@ pub enum PullOutcome {
 pub struct BranchDivergence {
     /// Name of the diverged branch.
     pub branch_name: String,
-    /// Local head metadata.
-    pub local_level: u32,
-    pub local_prestige: u32,
-    pub local_playtime: u64,
-    /// Remote head metadata.
-    pub remote_level: u32,
-    pub remote_prestige: u32,
-    pub remote_playtime: u64,
+    /// The heroes in each version.
+    pub local: Vec<HeroSummary>,
+    pub cloud: Vec<HeroSummary>,
+}
+
+/// What the player tells one version of a hero from another by. The names are
+/// those of the save file.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct HeroSummary {
+    pub character_name: String,
+    pub character_level: u32,
+    #[serde(default)]
+    pub prestige_rank: u32,
+    #[serde(default)]
+    pub play_time_seconds: u64,
 }
 
 /// How the player settles a [`BranchDivergence`].
@@ -528,7 +533,7 @@ fn push_branch(
     Ok(())
 }
 
-/// Push all local branches to the cloud remote.
+/// Push all local branches to the cloud remote, except those that have diverged.
 ///
 /// Fails if the cloud has a newer version of one. Never force that: it would
 /// delete progress made on another computer.
@@ -548,6 +553,10 @@ pub fn push_all_branches(quest_dir: &Path, token: &str) -> Result<(), String> {
         .collect();
 
     for branch_name in &branches {
+        // The server would refuse it, and the branches after it would wait.
+        if compare_with_cloud(&repo, branch_name)?.is_some() {
+            continue;
+        }
         match push_branch(&repo, branch_name, token, false) {
             Ok(()) => {}
             Err(e) if e.contains("push declined") || e.contains("repository rule") => {
@@ -737,27 +746,29 @@ fn compare_with_cloud(
         return Ok(None);
     }
 
-    // Diverged — extract metadata from both heads.
-    let local_commit = repo
-        .find_commit(local_oid)
-        .map_err(|e| format!("Failed to find local commit: {e}"))?;
-    let remote_commit = repo
-        .find_commit(remote_oid)
-        .map_err(|e| format!("Failed to find remote commit: {e}"))?;
-    let (local_level, local_prestige, _, local_playtime) =
-        parse_commit_suffix(local_commit.message().unwrap_or(""));
-    let (remote_level, remote_prestige, _, remote_playtime) =
-        parse_commit_suffix(remote_commit.message().unwrap_or(""));
-
+    let heroes = |oid| {
+        heroes_in(repo, oid)
+            .map_err(|e| format!("Failed to read the saves of '{branch_name}': {e}"))
+    };
     Ok(Some(BranchDivergence {
         branch_name: branch_name.to_string(),
-        local_level,
-        local_prestige,
-        local_playtime,
-        remote_level,
-        remote_prestige,
-        remote_playtime,
+        local: heroes(local_oid)?,
+        cloud: heroes(remote_oid)?,
     }))
+}
+
+/// Every hero in a snapshot, in the order of their file names.
+///
+/// The snapshot's message names only one of them, which may not be the one that
+/// the player cares about.
+fn heroes_in(repo: &Repository, commit: git2::Oid) -> Result<Vec<HeroSummary>, git2::Error> {
+    let tree = repo.find_commit(commit)?.tree()?;
+    // The account's own files have no name and level, so they don't parse.
+    let hero = |entry: git2::TreeEntry| {
+        let blob = repo.find_blob(entry.id()).ok()?;
+        serde_json::from_slice(blob.content()).ok()
+    };
+    Ok(tree.iter().filter_map(hero).collect())
 }
 
 /// Whether [`apply_fetched`] would replace the save files with a newer version
@@ -787,8 +798,9 @@ pub fn would_replace_saves(quest_dir: &Path) -> Result<bool, String> {
     Ok(ahead == 0 && behind > 0)
 }
 
-/// Whether this computer has snapshots that the cloud didn't have when it was
-/// last contacted. A computer on which nothing was played has none to offer.
+/// Whether [`push_all_branches`] has anything to send: snapshots that the cloud
+/// didn't have when it was last contacted, on a branch that hasn't diverged. A
+/// computer on which nothing was played has none to offer.
 pub fn has_unsent_snapshots(quest_dir: &Path) -> Result<bool, String> {
     let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
     if is_unplayed(&repo, quest_dir).unwrap_or(false) {
@@ -805,10 +817,10 @@ pub fn has_unsent_snapshots(quest_dir: &Path) -> Result<bool, String> {
         else {
             return Ok(true);
         };
-        let (ahead, _) = repo
+        let (ahead, behind) = repo
             .graph_ahead_behind(local_oid, remote_oid)
             .map_err(|e| format!("Failed to compare '{name}': {e}"))?;
-        if ahead > 0 {
+        if ahead > 0 && behind == 0 {
             return Ok(true);
         }
     }

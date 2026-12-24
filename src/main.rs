@@ -306,7 +306,7 @@ fn main() -> io::Result<()> {
     }
 
     // Main loop: splash screen → sub-screens → game → back to splash
-    'main_loop: loop {
+    let note = 'main_loop: loop {
         let splash_result = show_startup_splash_screen(
             &mut terminal,
             &mut update_available,
@@ -330,8 +330,8 @@ fn main() -> io::Result<()> {
         )?;
 
         match splash_result {
-            StartupSplashResult::Quit => {
-                break 'main_loop;
+            StartupSplashResult::Quit { note } => {
+                break 'main_loop note;
             }
             StartupSplashResult::GoToCreation => {
                 play_screen_transition(&mut terminal)?;
@@ -1887,12 +1887,15 @@ fn main() -> io::Result<()> {
                 continue 'main_loop;
             }
         }
-    }
+    };
 
     // Cleanup terminal
     disable_raw_mode()?;
     terminal.backend_mut().execute(LeaveAlternateScreen)?;
 
+    if let Some(note) = note {
+        println!("{note}");
+    }
     println!("Goodbye!");
 
     Ok(())
