@@ -744,14 +744,83 @@ pub fn check_divergence(quest_dir: &Path) -> Result<Option<BranchDivergence>, St
 /// game, with no background save running, and reload before the next save.
 /// Otherwise that save writes the old progress over the pulled files (#841).
 pub fn apply_fetched(quest_dir: &Path) -> Result<PullOutcome, String> {
+    let restored = take_cloud_main_if_unplayed(quest_dir)?;
     if let Some(divergence) = check_divergence(quest_dir)? {
         return Ok(PullOutcome::Diverged(divergence));
     }
-    Ok(if fast_forward_all(quest_dir)? {
+    Ok(if fast_forward_all(quest_dir)? || restored {
         PullOutcome::Pulled
     } else {
         PullOutcome::UpToDate
     })
+}
+
+/// Take the cloud's `main` if nothing has ever been played on this computer.
+/// Returns whether it did.
+///
+/// Every computer starts its own history, so the `main` of a new one shares no
+/// snapshot with the cloud's and would count as a conflict (#857).
+///
+/// Does nothing if the cloud has no `main`, or one that isn't from this game:
+/// the player can type any repo name.
+fn take_cloud_main_if_unplayed(quest_dir: &Path) -> Result<bool, String> {
+    let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
+    let Ok(cloud_main) = repo.refname_to_id(&format!("refs/remotes/{REMOTE_NAME}/main")) else {
+        return Ok(false);
+    };
+    if repo.refname_to_id("refs/heads/main") == Ok(cloud_main)
+        || !is_unplayed(&repo, quest_dir).unwrap_or(false)
+        || !is_save_history(&repo, cloud_main).unwrap_or(false)
+    {
+        return Ok(false);
+    }
+    reset_to_remote(quest_dir, "main")?;
+    Ok(true)
+}
+
+/// Whether this computer holds nothing but what `HistoryRepo::init` creates.
+///
+/// The caller overwrites the history and the save files, so anything else
+/// counts as progress: a second timeline, a second snapshot, a file in the
+/// first snapshot, or any file on disk, even one the game doesn't know. Treat
+/// an error as progress too.
+fn is_unplayed(repo: &Repository, quest_dir: &Path) -> Result<bool, Box<dyn std::error::Error>> {
+    let head = repo.head()?;
+    let only_main =
+        head.name()? == "refs/heads/main" && repo.branches(Some(BranchType::Local))?.count() == 1;
+    let snapshot = head.peel_to_commit()?;
+    let only_first_snapshot = snapshot.parent_count() == 0;
+    let empty_snapshot = snapshot
+        .tree()?
+        .iter()
+        .all(|entry| entry.name() == Ok(".gitignore"));
+    if !(only_main && only_first_snapshot && empty_snapshot) {
+        return Ok(false);
+    }
+    // Look at the folder itself. Git's status leaves out ignored files.
+    for entry in std::fs::read_dir(quest_dir)? {
+        let name = entry?.file_name();
+        if ![".git", ".gitignore", ".cloud.json"]
+            .iter()
+            .any(|own| name == *own)
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Whether a commit holds the ignore rule that every save history has.
+///
+/// Without that rule, the next snapshot would include the GitHub token.
+fn is_save_history(repo: &Repository, commit: git2::Oid) -> Result<bool, git2::Error> {
+    let tree = repo.find_commit(commit)?.tree()?;
+    let Some(ignore) = tree.get_name(".gitignore") else {
+        return Ok(false);
+    };
+    let ignore = repo.find_blob(ignore.id())?;
+    let rules = String::from_utf8_lossy(ignore.content());
+    Ok(rules.lines().any(|rule| rule.trim() == ".cloud.json"))
 }
 
 /// Fast-forward all local branches that are behind their remote counterpart.
@@ -894,7 +963,7 @@ pub fn link_github(
     Ok(config)
 }
 
-/// Link and pull: validate PAT, ensure repo, add remote, fetch, fast-forward, save config.
+/// Link and pull: validate PAT, ensure repo, then [`link_and_restore`].
 ///
 /// Designed for new machines restoring saves from the cloud. It replaces save
 /// files from a background thread, so the caller must block everything that
@@ -904,15 +973,24 @@ pub fn link_and_pull(
     token: &str,
     repo_name: &str,
 ) -> Result<CloudConfig, String> {
-    // 1. Validate the token and get the username.
     let username = github_get_username(token)?;
+    // Creates the repo if there is none with this name.
+    let repo_url = github_ensure_repo(token, repo_name, true)?;
+    let config = CloudConfig {
+        token: token.to_string(),
+        username,
+        repo_url,
+    };
+    link_and_restore(quest_dir, &config)?;
+    Ok(config)
+}
 
-    // 2. Ensure the remote repo exists (repo already exists when updating token).
-    let clone_url = github_ensure_repo(token, repo_name, true)?;
-
-    // 3. Add or update the git remote.
+/// The part of [`link_and_pull`] that doesn't need GitHub's API: add remote,
+/// fetch, bring in the cloud's timelines, save config.
+pub fn link_and_restore(quest_dir: &Path, config: &CloudConfig) -> Result<(), String> {
+    // 1. Add or update the git remote.
     let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
-    let auth_url = authenticated_url(&clone_url, token);
+    let auth_url = authenticated_url(&config.repo_url, &config.token);
 
     if repo.find_remote(REMOTE_NAME).is_ok() {
         repo.remote_delete(REMOTE_NAME)
@@ -921,24 +999,21 @@ pub fn link_and_pull(
     repo.remote(REMOTE_NAME, &auth_url)
         .map_err(|e| format!("Failed to add remote: {e}"))?;
 
-    // 4. Configure fetch refspec so `fetch_all` works.
+    // 2. Configure fetch refspec so `fetch_all` works.
     configure_fetch_refspec(&repo)?;
 
-    // 5. Fetch all branches from remote.
-    fetch_all(quest_dir, token)?;
+    // 3. Fetch all branches from remote.
+    fetch_all(quest_dir, &config.token)?;
 
-    // 6. Fast-forward local branches.
+    // 4. Take the cloud's saves if there are none here. Do this before the next
+    // step adds the cloud's other timelines, which would count as local ones.
+    take_cloud_main_if_unplayed(quest_dir)?;
+
+    // 5. Fast-forward local branches.
     fast_forward_all(quest_dir)?;
 
-    // 7. Save config.
-    let config = CloudConfig {
-        token: token.to_string(),
-        username,
-        repo_url: clone_url,
-    };
-    save_config(quest_dir, &config)?;
-
-    Ok(config)
+    // 6. Save config.
+    save_config(quest_dir, config)
 }
 
 /// Update the PAT for an existing cloud link.
