@@ -489,7 +489,10 @@ fn reload_character(
     character_name: &str,
     enhancement: &enhancement::EnhancementProgress,
 ) -> Option<crate::core::game_state::GameState> {
-    let filename = format!("{}.json", character_name);
+    let filename = format!(
+        "{}.json",
+        crate::character::manager::sanitize_name(character_name)
+    );
     if let Ok(mut reloaded) = character_manager.load_character(&filename) {
         reloaded.recalculate_derived_stats(&enhancement.levels);
         reloaded.recalculate_prestige_bonuses();
@@ -516,5 +519,22 @@ fn refresh_browser_branches(
                 browser.selected_commit = 0;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reload_character_finds_a_name_with_capitals_and_spaces() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = CharacterManager::with_dir(dir.path().to_path_buf()).unwrap();
+        manager
+            .save_character(&crate::fixtures::fresh("My Hero", 0))
+            .unwrap();
+
+        let reloaded = reload_character(&manager, "My Hero", &Default::default());
+        assert_eq!(reloaded.unwrap().character_name, "My Hero");
     }
 }

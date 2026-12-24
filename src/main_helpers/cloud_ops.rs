@@ -124,7 +124,8 @@ mod tests {
                 repo: HistoryRepo::init(dir.path()).unwrap(),
                 dir,
                 _guard: guard,
-                state: fixtures::fresh("Hero", 0),
+                // Saved as `my_hero.json`: the reload must look for that name.
+                state: fixtures::fresh("My Hero", 0),
                 haven: Haven::new(),
                 enhancement: EnhancementProgress::default(),
                 achievements: Achievements::default(),

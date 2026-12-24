@@ -5,7 +5,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use crate::achievements::Achievements;
-use crate::character::manager::CharacterManager;
+use crate::character::manager::{sanitize_name, CharacterManager};
 use crate::core::game_state::GameState;
 use crate::deep::DeepState;
 use crate::enhancement::EnhancementProgress;
@@ -433,7 +433,7 @@ fn reload_game_state(
     // mutable bindings since we return the reloaded character state only.
     // Account state reload happens in main.rs after receiving StateReloaded.
 
-    let filename = format!("{}.json", state.character_name);
+    let filename = format!("{}.json", sanitize_name(&state.character_name));
     if let Ok(mut reloaded) = character_manager.load_character(&filename) {
         reloaded.recalculate_derived_stats(&enhancement.levels);
         reloaded.recalculate_prestige_bonuses();
