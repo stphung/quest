@@ -3,7 +3,7 @@ use ratatui::{
     layout::{Alignment, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, Paragraph},
+    widgets::{Block, Borders, Clear, Paragraph, Wrap},
     Frame,
 };
 
@@ -23,6 +23,8 @@ pub struct CharacterSelectScreen {
     pub cloud_restore_in_flight: bool,
     /// Set to true once the user has dismissed the prompt (so it doesn't reappear).
     pub cloud_restore_dismissed: bool,
+    /// True on first launch, until a hero is listed or hero creation has opened.
+    pub first_hero_pending: bool,
 }
 
 impl CharacterSelectScreen {
@@ -36,18 +38,31 @@ impl CharacterSelectScreen {
             cloud_restore_error: None,
             cloud_restore_in_flight: false,
             cloud_restore_dismissed: false,
+            first_hero_pending: true,
         }
+    }
+
+    /// Close the cloud restore prompt for the rest of the session.
+    pub fn skip_cloud_restore(&mut self) {
+        *self = Self {
+            selected_index: self.selected_index,
+            first_hero_pending: self.first_hero_pending,
+            cloud_restore_dismissed: true,
+            ..Self::new()
+        };
     }
 
     /// Draw the first-launch cloud restore prompt overlay.
     pub fn draw_cloud_restore_prompt(&self, f: &mut Frame, area: Rect) {
         let dialog_w = 56u16.min(area.width.saturating_sub(4));
-        let dialog_h = if self.cloud_restore_error.is_some() {
-            17u16
-        } else {
-            16u16
-        }
-        .min(area.height.saturating_sub(2));
+        // Network errors can be too long for one row.
+        let text_w = dialog_w.saturating_sub(2).max(1);
+        let error_h = self.cloud_restore_error.as_ref().map_or(0, |error| {
+            let blank_line = 1;
+            blank_line + error.chars().count() as u16 / text_w + 1
+        });
+        let full_h = 16 + error_h;
+        let dialog_h = full_h.min(area.height.saturating_sub(2));
 
         let x = area.x + (area.width.saturating_sub(dialog_w)) / 2;
         let y = area.y + (area.height.saturating_sub(dialog_h)) / 2;
@@ -78,6 +93,19 @@ impl CharacterSelectScreen {
                 Style::default().fg(Color::Cyan),
             )));
         } else {
+            // Most players on a new computer have nothing to restore.
+            lines.push(Line::from(vec![
+                Span::styled("New to Quest? Press ", Style::default().fg(Color::White)),
+                Span::styled(
+                    "[Esc]",
+                    Style::default()
+                        .fg(Color::Cyan)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(" to skip.", Style::default().fg(Color::White)),
+            ]));
+            lines.push(Line::from(""));
+
             // PAT creation instructions.
             lines.push(Line::from(vec![
                 Span::styled("1. ", Style::default().fg(Color::DarkGray)),
@@ -162,7 +190,14 @@ impl CharacterSelectScreen {
             ]));
         }
 
-        let paragraph = Paragraph::new(lines).alignment(Alignment::Center);
+        // On small terminals, make room for the error and the keys.
+        if dialog_h < full_h {
+            lines.retain(|line| line.width() > 0);
+        }
+
+        let paragraph = Paragraph::new(lines)
+            .alignment(Alignment::Center)
+            .wrap(Wrap { trim: false });
         f.render_widget(paragraph, inner);
     }
 

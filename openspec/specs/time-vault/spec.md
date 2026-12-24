@@ -215,6 +215,52 @@ When the cloud holds a "main" timeline and nothing has been played on this compu
 - **WHEN** the player restores from a repository whose "main" was not made by the game
 - **THEN** none of its files are put in the save folder, and the status is out of sync
 
+### Requirement: Offer the Cloud Restore on First Launch
+
+When the game starts with no heroes and no linked cloud, the system SHALL offer to restore saves from the cloud before the player creates a hero, and SHALL say that new players can skip this and with which key. Skipping SHALL take one key and open hero creation, and so SHALL a restore that brings no heroes. A restore that brings heroes SHALL show them on the start screen. A failed restore SHALL show the error in the prompt, where the player can try again or skip. Cancelling hero creation SHALL lead to the start screen, where the player can create a hero or quit. Once skipped or finished, the offer SHALL NOT appear again until the next launch.
+
+The system SHALL NOT offer the restore when there is no save history, as with `--debug`, and SHALL open hero creation instead. When the cloud is already linked, the system SHALL stay on the start screen, where the player can create a hero or wait for the cloud's heroes. When the player deletes the last hero, the system SHALL make the same offer, but skipping it SHALL lead back to the start screen.
+
+#### Scenario: A new player skips the restore
+
+- **WHEN** the game starts with no heroes and no linked cloud, and the player presses Esc in the restore prompt
+- **THEN** hero creation opens
+
+#### Scenario: Hero creation is cancelled
+
+- **WHEN** the player skips the restore and then cancels hero creation
+- **THEN** the start screen appears without the restore prompt, and Esc quits the game
+
+#### Scenario: The restore brings heroes
+
+- **WHEN** the player restores from a cloud that holds heroes
+- **THEN** the start screen lists them, and hero creation does not open
+
+#### Scenario: The restore brings no heroes
+
+- **WHEN** the player restores from a cloud that holds no heroes, and there is no conflict
+- **THEN** the cloud is linked and hero creation opens
+
+#### Scenario: The restore fails
+
+- **WHEN** the token is refused or GitHub can't be reached
+- **THEN** the prompt shows the error, and the player can enter a token again or skip
+
+#### Scenario: The cloud is linked but there are no heroes here
+
+- **WHEN** the game starts with no heroes and a linked cloud
+- **THEN** the start screen appears without the restore prompt, and lists the cloud's heroes once they are downloaded
+
+#### Scenario: Debug mode
+
+- **WHEN** the game starts with `--debug` and no heroes
+- **THEN** hero creation opens without the restore prompt
+
+#### Scenario: The last hero is deleted
+
+- **WHEN** the player deletes the last hero while no cloud is linked and has not skipped the restore since the game started
+- **THEN** the restore is offered, and skipping it leads back to the start screen
+
 ### Requirement: Fork and Switch Timelines
 
 The system SHALL let the player branch a new timeline from any snapshot under a chosen name and switch between existing timelines. Forking or switching SHALL first save and snapshot the current state, then check out the target timeline and reload the game. A new timeline name SHALL contain only lowercase letters, digits, hyphens, and underscores, SHALL be at most 16 characters, SHALL NOT be empty, SHALL NOT be "main", and SHALL NOT start with a hyphen; a name that is invalid or already in use SHALL be rejected without creating a timeline.

@@ -33,7 +33,7 @@ mod tests {
         let mut screen = CharacterCreationScreen::new();
         let (manager, _dir) = temp_manager();
 
-        let result = process_creation_input(&mut screen, CreationInput::Char('H'), &manager, false);
+        let result = process_creation_input(&mut screen, CreationInput::Char('H'), &manager);
 
         assert_eq!(result, CreationResult::Continue);
         assert_eq!(screen.name_input, "H");
@@ -45,10 +45,10 @@ mod tests {
         let mut screen = CharacterCreationScreen::new();
         let (manager, _dir) = temp_manager();
 
-        process_creation_input(&mut screen, CreationInput::Char('H'), &manager, false);
-        process_creation_input(&mut screen, CreationInput::Char('e'), &manager, false);
-        process_creation_input(&mut screen, CreationInput::Char('r'), &manager, false);
-        process_creation_input(&mut screen, CreationInput::Char('o'), &manager, false);
+        process_creation_input(&mut screen, CreationInput::Char('H'), &manager);
+        process_creation_input(&mut screen, CreationInput::Char('e'), &manager);
+        process_creation_input(&mut screen, CreationInput::Char('r'), &manager);
+        process_creation_input(&mut screen, CreationInput::Char('o'), &manager);
 
         assert_eq!(screen.name_input, "Hero");
         assert_eq!(screen.cursor_position, 4);
@@ -59,9 +59,9 @@ mod tests {
         let mut screen = CharacterCreationScreen::new();
         let (manager, _dir) = temp_manager();
 
-        process_creation_input(&mut screen, CreationInput::Char('A'), &manager, false);
-        process_creation_input(&mut screen, CreationInput::Char('B'), &manager, false);
-        let result = process_creation_input(&mut screen, CreationInput::Backspace, &manager, false);
+        process_creation_input(&mut screen, CreationInput::Char('A'), &manager);
+        process_creation_input(&mut screen, CreationInput::Char('B'), &manager);
+        let result = process_creation_input(&mut screen, CreationInput::Backspace, &manager);
 
         assert_eq!(result, CreationResult::Continue);
         assert_eq!(screen.name_input, "A");
@@ -73,7 +73,7 @@ mod tests {
         let mut screen = CharacterCreationScreen::new();
         let (manager, _dir) = temp_manager();
 
-        let result = process_creation_input(&mut screen, CreationInput::Backspace, &manager, false);
+        let result = process_creation_input(&mut screen, CreationInput::Backspace, &manager);
 
         assert_eq!(result, CreationResult::Continue);
         assert_eq!(screen.name_input, "");
@@ -81,23 +81,13 @@ mod tests {
     }
 
     #[test]
-    fn test_creation_cancel_with_existing_characters_returns_cancelled() {
+    fn test_creation_cancel_returns_cancelled() {
         let mut screen = CharacterCreationScreen::new();
         let (manager, _dir) = temp_manager();
 
-        let result = process_creation_input(&mut screen, CreationInput::Cancel, &manager, true);
+        let result = process_creation_input(&mut screen, CreationInput::Cancel, &manager);
 
         assert_eq!(result, CreationResult::Cancelled);
-    }
-
-    #[test]
-    fn test_creation_cancel_without_existing_characters_quits() {
-        let mut screen = CharacterCreationScreen::new();
-        let (manager, _dir) = temp_manager();
-
-        let result = process_creation_input(&mut screen, CreationInput::Cancel, &manager, false);
-
-        assert_eq!(result, CreationResult::Quit);
     }
 
     #[test]
@@ -105,7 +95,7 @@ mod tests {
         let mut screen = CharacterCreationScreen::new();
         let (manager, _dir) = temp_manager();
 
-        let result = process_creation_input(&mut screen, CreationInput::Submit, &manager, false);
+        let result = process_creation_input(&mut screen, CreationInput::Submit, &manager);
 
         assert_eq!(result, CreationResult::Continue);
     }
@@ -115,7 +105,7 @@ mod tests {
         let mut screen = CharacterCreationScreen::new();
         let (manager, _dir) = temp_manager();
 
-        let result = process_creation_input(&mut screen, CreationInput::Other, &manager, false);
+        let result = process_creation_input(&mut screen, CreationInput::Other, &manager);
 
         assert_eq!(result, CreationResult::Continue);
     }

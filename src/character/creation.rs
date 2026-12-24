@@ -25,10 +25,8 @@ pub enum CreationResult {
     Continue,
     /// Character created successfully, go to select screen
     Created,
-    /// Cancelled, go back to select screen (only if characters exist)
+    /// Cancelled, go back to select screen
     Cancelled,
-    /// Quit the app (cancel with no existing characters)
-    Quit,
     /// Save failed with error message
     SaveFailed(String),
 }
@@ -40,7 +38,6 @@ pub fn process_creation_input(
     screen: &mut CharacterCreationScreen,
     input: CreationInput,
     manager: &CharacterManager,
-    has_existing_characters: bool,
 ) -> CreationResult {
     match input {
         CreationInput::Char(c) => {
@@ -69,13 +66,7 @@ pub fn process_creation_input(
                 CreationResult::Continue
             }
         }
-        CreationInput::Cancel => {
-            if has_existing_characters {
-                CreationResult::Cancelled
-            } else {
-                CreationResult::Quit
-            }
-        }
+        CreationInput::Cancel => CreationResult::Cancelled,
         CreationInput::Other => CreationResult::Continue,
     }
 }
@@ -96,7 +87,7 @@ mod tests {
         let mut screen = CharacterCreationScreen::new();
         let (manager, _dir) = temp_manager();
 
-        let result = process_creation_input(&mut screen, CreationInput::Char('H'), &manager, false);
+        let result = process_creation_input(&mut screen, CreationInput::Char('H'), &manager);
 
         assert_eq!(result, CreationResult::Continue);
         assert_eq!(screen.name_input, "H");
@@ -108,10 +99,10 @@ mod tests {
         let mut screen = CharacterCreationScreen::new();
         let (manager, _dir) = temp_manager();
 
-        process_creation_input(&mut screen, CreationInput::Char('H'), &manager, false);
-        process_creation_input(&mut screen, CreationInput::Char('e'), &manager, false);
-        process_creation_input(&mut screen, CreationInput::Char('r'), &manager, false);
-        process_creation_input(&mut screen, CreationInput::Char('o'), &manager, false);
+        process_creation_input(&mut screen, CreationInput::Char('H'), &manager);
+        process_creation_input(&mut screen, CreationInput::Char('e'), &manager);
+        process_creation_input(&mut screen, CreationInput::Char('r'), &manager);
+        process_creation_input(&mut screen, CreationInput::Char('o'), &manager);
 
         assert_eq!(screen.name_input, "Hero");
         assert_eq!(screen.cursor_position, 4);
@@ -122,9 +113,9 @@ mod tests {
         let mut screen = CharacterCreationScreen::new();
         let (manager, _dir) = temp_manager();
 
-        process_creation_input(&mut screen, CreationInput::Char('A'), &manager, false);
-        process_creation_input(&mut screen, CreationInput::Char('B'), &manager, false);
-        let result = process_creation_input(&mut screen, CreationInput::Backspace, &manager, false);
+        process_creation_input(&mut screen, CreationInput::Char('A'), &manager);
+        process_creation_input(&mut screen, CreationInput::Char('B'), &manager);
+        let result = process_creation_input(&mut screen, CreationInput::Backspace, &manager);
 
         assert_eq!(result, CreationResult::Continue);
         assert_eq!(screen.name_input, "A");
@@ -136,7 +127,7 @@ mod tests {
         let mut screen = CharacterCreationScreen::new();
         let (manager, _dir) = temp_manager();
 
-        let result = process_creation_input(&mut screen, CreationInput::Backspace, &manager, false);
+        let result = process_creation_input(&mut screen, CreationInput::Backspace, &manager);
 
         assert_eq!(result, CreationResult::Continue);
         assert_eq!(screen.name_input, "");
@@ -144,23 +135,13 @@ mod tests {
     }
 
     #[test]
-    fn test_creation_cancel_with_existing_characters_returns_cancelled() {
+    fn test_creation_cancel_returns_cancelled() {
         let mut screen = CharacterCreationScreen::new();
         let (manager, _dir) = temp_manager();
 
-        let result = process_creation_input(&mut screen, CreationInput::Cancel, &manager, true);
+        let result = process_creation_input(&mut screen, CreationInput::Cancel, &manager);
 
         assert_eq!(result, CreationResult::Cancelled);
-    }
-
-    #[test]
-    fn test_creation_cancel_without_existing_characters_quits() {
-        let mut screen = CharacterCreationScreen::new();
-        let (manager, _dir) = temp_manager();
-
-        let result = process_creation_input(&mut screen, CreationInput::Cancel, &manager, false);
-
-        assert_eq!(result, CreationResult::Quit);
     }
 
     #[test]
@@ -168,7 +149,7 @@ mod tests {
         let mut screen = CharacterCreationScreen::new();
         let (manager, _dir) = temp_manager();
 
-        let result = process_creation_input(&mut screen, CreationInput::Submit, &manager, false);
+        let result = process_creation_input(&mut screen, CreationInput::Submit, &manager);
 
         assert_eq!(result, CreationResult::Continue);
     }
@@ -178,7 +159,7 @@ mod tests {
         let mut screen = CharacterCreationScreen::new();
         let (manager, _dir) = temp_manager();
 
-        let result = process_creation_input(&mut screen, CreationInput::Other, &manager, false);
+        let result = process_creation_input(&mut screen, CreationInput::Other, &manager);
 
         assert_eq!(result, CreationResult::Continue);
     }
@@ -189,10 +170,10 @@ mod tests {
         let (manager, _dir) = temp_manager();
 
         for c in "Hero".chars() {
-            process_creation_input(&mut screen, CreationInput::Char(c), &manager, false);
+            process_creation_input(&mut screen, CreationInput::Char(c), &manager);
         }
 
-        let result = process_creation_input(&mut screen, CreationInput::Submit, &manager, false);
+        let result = process_creation_input(&mut screen, CreationInput::Submit, &manager);
 
         assert_eq!(result, CreationResult::Created);
         assert!(manager.quest_dir.join("hero.json").exists());
@@ -208,10 +189,10 @@ mod tests {
         std::fs::create_dir(manager.quest_dir.join("hero.json")).unwrap();
 
         for c in "Hero".chars() {
-            process_creation_input(&mut screen, CreationInput::Char(c), &manager, false);
+            process_creation_input(&mut screen, CreationInput::Char(c), &manager);
         }
 
-        let result = process_creation_input(&mut screen, CreationInput::Submit, &manager, false);
+        let result = process_creation_input(&mut screen, CreationInput::Submit, &manager);
 
         match result {
             CreationResult::SaveFailed(msg) => assert!(msg.contains("Save failed")),
@@ -226,9 +207,9 @@ mod tests {
         for (name, created) in [("My Hero", true), ("my_hero", false)] {
             let mut screen = CharacterCreationScreen::new();
             for c in name.chars() {
-                process_creation_input(&mut screen, CreationInput::Char(c), &manager, true);
+                process_creation_input(&mut screen, CreationInput::Char(c), &manager);
             }
-            let result = process_creation_input(&mut screen, CreationInput::Submit, &manager, true);
+            let result = process_creation_input(&mut screen, CreationInput::Submit, &manager);
             assert_eq!(result == CreationResult::Created, created, "{name}");
             assert_eq!(screen.validation_error.is_none(), created, "{name}");
         }

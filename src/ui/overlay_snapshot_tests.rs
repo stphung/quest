@@ -23,6 +23,7 @@
 //!   UI clock does not cover. The Menu phase renders with those fields
 //!   `None`.
 
+use super::character_select::CharacterSelectScreen;
 use super::responsive::LayoutContext;
 use super::scene_fx::display_width;
 use super::time_vault_scene::TimeVaultState;
@@ -439,6 +440,38 @@ fn snapshot_time_vault_conflict_dialog() {
             time_vault_scene::draw_time_vault(f, area, &vault, &ctx);
         })
     });
+}
+
+/// Most players who see this are new, so how to skip it must be easy to find,
+/// also when an error needs more than one row.
+#[test]
+fn snapshot_cloud_restore_prompt() {
+    // What a computer without a network reports.
+    let no_network = "GitHub API error: io: failed to lookup address information: \
+                      nodename nor servname provided, or not known";
+    let bad_token = "GitHub API error: http status: 401";
+    for (name, (width, height), error) in [
+        ("cloud_restore_prompt_80x24", (80, 24), None),
+        (
+            "cloud_restore_prompt_error_80x24",
+            (80, 24),
+            Some(no_network),
+        ),
+        (
+            "cloud_restore_prompt_error_40x16",
+            (40, 16),
+            Some(bad_token),
+        ),
+    ] {
+        assert_overlay_snapshot(name, || {
+            let mut select = CharacterSelectScreen::new();
+            select.cloud_restore_error = error.map(str::to_string);
+            render_overlay_sized(width, height, |f| {
+                let area = f.area();
+                select.draw_cloud_restore_prompt(f, area);
+            })
+        });
+    }
 }
 
 /// Renders one overlay frame at an arbitrary size under a frozen clock
