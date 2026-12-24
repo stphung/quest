@@ -357,8 +357,8 @@ pub fn deep_state_active(now: DateTime<Utc>) -> DeepState {
         crate::achievements::AchievementId::PowerCoreI,
         now.timestamp() - 6 * 3600,
     );
-    deep.prestige.warband_marks = 45;
-    deep.prestige.active_missions.push(Mission {
+    deep.session.warband_marks = 45;
+    deep.session.active_missions.push(Mission {
         id: 1,
         mission_type: MissionType::Expedition,
         layer: 12,

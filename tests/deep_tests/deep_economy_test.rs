@@ -28,7 +28,7 @@ use quest::deep::{
     RecruitQuality,
 };
 use quest::deep::{
-    DeepPersistent, DeepPrestige, DeepState, GuildRank, Infrastructure, LayerTier, MissionOutcome,
+    DeepPersistent, DeepSession, DeepState, GuildRank, Infrastructure, LayerTier, MissionOutcome,
     MissionType,
 };
 
@@ -41,9 +41,9 @@ fn persistent_at_rank(rank: u8) -> DeepPersistent {
     p
 }
 
-/// Create a `DeepPrestige` with the given Warband Marks balance.
-fn prestige_with_marks(marks: u32) -> DeepPrestige {
-    let mut p = DeepPrestige::new();
+/// Create a `DeepSession` with the given Warband Marks balance.
+fn session_with_marks(marks: u32) -> DeepSession {
+    let mut p = DeepSession::new();
     p.warband_marks = marks;
     p
 }
@@ -148,30 +148,30 @@ fn marks_increase_monotonically_with_depth_all_types() {
 
 #[test]
 fn spend_marks_deducts_correctly() {
-    let mut prestige = prestige_with_marks(500);
-    let spent = prestige.spend_marks(200);
+    let mut session = session_with_marks(500);
+    let spent = session.spend_marks(200);
     assert!(spent, "spend_marks should return true when sufficient");
-    assert_eq!(prestige.warband_marks, 300);
+    assert_eq!(session.warband_marks, 300);
 }
 
 #[test]
 fn spend_marks_sequential_deductions() {
-    let mut prestige = prestige_with_marks(1000);
-    assert!(prestige.spend_marks(300));
-    assert!(prestige.spend_marks(200));
-    assert!(prestige.spend_marks(400));
-    assert_eq!(prestige.warband_marks, 100);
+    let mut session = session_with_marks(1000);
+    assert!(session.spend_marks(300));
+    assert!(session.spend_marks(200));
+    assert!(session.spend_marks(400));
+    assert_eq!(session.warband_marks, 100);
 }
 
 // ── 3. Insufficient Marks ─────────────────────────────────────────────────────
 
 #[test]
 fn spend_marks_returns_false_when_insufficient() {
-    let mut prestige = prestige_with_marks(50);
-    let spent = prestige.spend_marks(100);
+    let mut session = session_with_marks(50);
+    let spent = session.spend_marks(100);
     assert!(!spent, "spend_marks should return false when insufficient");
     assert_eq!(
-        prestige.warband_marks, 50,
+        session.warband_marks, 50,
         "Balance should be unchanged on failure"
     );
 }
@@ -180,9 +180,9 @@ fn spend_marks_returns_false_when_insufficient() {
 fn guild_upgrade_fails_with_insufficient_marks_leaves_balance_unchanged() {
     let mut persistent = persistent_at_rank(1);
     persistent.layer_record_mut(3).cleared = true;
-    let mut prestige = prestige_with_marks(50); // Need 200 for Rank 2
+    let mut session = session_with_marks(50); // Need 200 for Rank 2
 
-    let result = try_upgrade_guild_rank(&mut persistent, &mut prestige);
+    let result = try_upgrade_guild_rank(&mut persistent, &mut session);
     assert_eq!(
         result,
         Err(GuildUpgradeError::InsufficientMarks {
@@ -191,7 +191,7 @@ fn guild_upgrade_fails_with_insufficient_marks_leaves_balance_unchanged() {
         })
     );
     assert_eq!(
-        prestige.warband_marks, 50,
+        session.warband_marks, 50,
         "Marks must not be deducted on failure"
     );
     assert_eq!(
@@ -207,55 +207,55 @@ fn guild_upgrade_fails_with_insufficient_marks_leaves_balance_unchanged() {
 fn guild_upgrade_rank_1_to_2_success() {
     let mut persistent = persistent_at_rank(1);
     persistent.layer_record_mut(3).cleared = true;
-    let mut prestige = prestige_with_marks(500);
+    let mut session = session_with_marks(500);
 
-    let result = try_upgrade_guild_rank(&mut persistent, &mut prestige);
+    let result = try_upgrade_guild_rank(&mut persistent, &mut session);
     assert_eq!(result, Ok(GuildRank(2)));
     assert_eq!(persistent.guild_rank, GuildRank(2));
-    assert_eq!(prestige.warband_marks, 300); // 500 - 200
+    assert_eq!(session.warband_marks, 300); // 500 - 200
 }
 
 #[test]
 fn guild_upgrade_rank_2_to_3_success() {
     let mut persistent = persistent_at_rank(2);
     persistent.layer_record_mut(7).cleared = true;
-    let mut prestige = prestige_with_marks(1000);
+    let mut session = session_with_marks(1000);
 
-    let result = try_upgrade_guild_rank(&mut persistent, &mut prestige);
+    let result = try_upgrade_guild_rank(&mut persistent, &mut session);
     assert_eq!(result, Ok(GuildRank(3)));
     assert_eq!(persistent.guild_rank, GuildRank(3));
-    assert_eq!(prestige.warband_marks, 500); // 1000 - 500
+    assert_eq!(session.warband_marks, 500); // 1000 - 500
 }
 
 #[test]
 fn guild_upgrade_rank_3_to_4_success() {
     let mut persistent = persistent_at_rank(3);
     persistent.layer_record_mut(13).cleared = true;
-    let mut prestige = prestige_with_marks(2000);
+    let mut session = session_with_marks(2000);
 
-    let result = try_upgrade_guild_rank(&mut persistent, &mut prestige);
+    let result = try_upgrade_guild_rank(&mut persistent, &mut session);
     assert_eq!(result, Ok(GuildRank(4)));
     assert_eq!(persistent.guild_rank, GuildRank(4));
-    assert_eq!(prestige.warband_marks, 800); // 2000 - 1200
+    assert_eq!(session.warband_marks, 800); // 2000 - 1200
 }
 
 #[test]
 fn guild_upgrade_rank_4_to_5_success() {
     let mut persistent = persistent_at_rank(4);
     persistent.layer_record_mut(19).cleared = true;
-    let mut prestige = prestige_with_marks(5000);
+    let mut session = session_with_marks(5000);
 
-    let result = try_upgrade_guild_rank(&mut persistent, &mut prestige);
+    let result = try_upgrade_guild_rank(&mut persistent, &mut session);
     assert_eq!(result, Ok(GuildRank(5)));
     assert_eq!(persistent.guild_rank, GuildRank(5));
-    assert_eq!(prestige.warband_marks, 2000); // 5000 - 3000
+    assert_eq!(session.warband_marks, 2000); // 5000 - 3000
 }
 
 #[test]
 fn guild_upgrade_fails_at_max_rank() {
     let mut persistent = persistent_at_rank(5);
-    let mut prestige = prestige_with_marks(99999);
-    let result = try_upgrade_guild_rank(&mut persistent, &mut prestige);
+    let mut session = session_with_marks(99999);
+    let result = try_upgrade_guild_rank(&mut persistent, &mut session);
     assert_eq!(result, Err(GuildUpgradeError::AlreadyMaxRank));
 }
 
@@ -263,14 +263,14 @@ fn guild_upgrade_fails_at_max_rank() {
 fn guild_upgrade_fails_without_layer_requirement() {
     let mut persistent = persistent_at_rank(1);
     // Layer 3 NOT cleared.
-    let mut prestige = prestige_with_marks(500);
-    let result = try_upgrade_guild_rank(&mut persistent, &mut prestige);
+    let mut session = session_with_marks(500);
+    let result = try_upgrade_guild_rank(&mut persistent, &mut session);
     assert_eq!(
         result,
         Err(GuildUpgradeError::LayerRequirementNotMet { required_layer: 3 })
     );
     // Marks must be unchanged.
-    assert_eq!(prestige.warband_marks, 500);
+    assert_eq!(session.warband_marks, 500);
 }
 
 #[test]
@@ -278,9 +278,9 @@ fn guild_upgrade_marks_never_deducted_on_layer_requirement_failure() {
     // Rank 3 needs layer 7 cleared.
     let mut persistent = persistent_at_rank(2);
     // Do NOT clear layer 7.
-    let mut prestige = prestige_with_marks(2000);
-    let _ = try_upgrade_guild_rank(&mut persistent, &mut prestige);
-    assert_eq!(prestige.warband_marks, 2000, "No marks should be deducted");
+    let mut session = session_with_marks(2000);
+    let _ = try_upgrade_guild_rank(&mut persistent, &mut session);
+    assert_eq!(session.warband_marks, 2000, "No marks should be deducted");
     assert_eq!(persistent.guild_rank, GuildRank(2));
 }
 
@@ -653,10 +653,10 @@ fn supply_cache_roi_holds_at_layer_25() {
 #[test]
 fn prestige_preserves_warband_marks() {
     let mut state = DeepState::new();
-    state.prestige.warband_marks = 5000;
+    state.session.warband_marks = 5000;
     state.on_prestige();
     assert_eq!(
-        state.prestige.warband_marks, 5000,
+        state.session.warband_marks, 5000,
         "Warband Marks must persist across prestiges"
     );
 }
@@ -728,11 +728,11 @@ fn prestige_resets_roster_and_active_missions() {
     // Verifying that on_prestige() clears them structurally.
     state.on_prestige();
     assert!(
-        state.prestige.roster.is_empty(),
+        state.session.roster.is_empty(),
         "Roster must reset on prestige"
     );
     assert!(
-        state.prestige.active_missions.is_empty(),
+        state.session.active_missions.is_empty(),
         "Active missions must reset on prestige"
     );
 }
@@ -962,7 +962,7 @@ fn outcome_multipliers_match_design() {
 fn full_guild_rank_progression_chain() {
     // Test upgrading from rank 1 all the way to rank 5.
     let mut persistent = DeepPersistent::new();
-    let mut prestige = prestige_with_marks(10_000);
+    let mut session = session_with_marks(10_000);
 
     // Clear required layers for each rank.
     persistent.layer_record_mut(3).cleared = true; // Rank 2
@@ -972,28 +972,28 @@ fn full_guild_rank_progression_chain() {
 
     // Upgrade through all ranks.
     assert_eq!(
-        try_upgrade_guild_rank(&mut persistent, &mut prestige),
+        try_upgrade_guild_rank(&mut persistent, &mut session),
         Ok(GuildRank(2))
     );
     assert_eq!(
-        try_upgrade_guild_rank(&mut persistent, &mut prestige),
+        try_upgrade_guild_rank(&mut persistent, &mut session),
         Ok(GuildRank(3))
     );
     assert_eq!(
-        try_upgrade_guild_rank(&mut persistent, &mut prestige),
+        try_upgrade_guild_rank(&mut persistent, &mut session),
         Ok(GuildRank(4))
     );
     assert_eq!(
-        try_upgrade_guild_rank(&mut persistent, &mut prestige),
+        try_upgrade_guild_rank(&mut persistent, &mut session),
         Ok(GuildRank(5))
     );
     assert_eq!(
-        try_upgrade_guild_rank(&mut persistent, &mut prestige),
+        try_upgrade_guild_rank(&mut persistent, &mut session),
         Err(GuildUpgradeError::AlreadyMaxRank)
     );
 
     // Total cost: 200 + 500 + 1200 + 3000 = 4900.
-    assert_eq!(prestige.warband_marks, 10_000 - 4900);
+    assert_eq!(session.warband_marks, 10_000 - 4900);
 }
 
 // ── 17. Power Thresholds ─────────────────────────────────────────────────────

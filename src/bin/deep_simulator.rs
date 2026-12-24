@@ -27,7 +27,7 @@ use quest::deep::{
     is_daily_supply_run_available, mark_layer_cleared, mission_launch_cost,
     mission_power_threshold, purge_lost_mercs, roster_has_capacity, start_mission,
     tick_all_missions, try_upgrade_guild_rank, validate_squad_assignment, AvailableMission,
-    DeepPersistent, DeepPrestige, GuildRank, Infrastructure, LayerTier, MercArchetype, MercQuality,
+    DeepPersistent, DeepSession, GuildRank, Infrastructure, LayerTier, MercArchetype, MercQuality,
     MercStatus, MissionOutcome, MissionStatus, MissionType, RecruitPool,
 };
 use rand::SeedableRng;
@@ -335,7 +335,7 @@ fn initialize_state(
     config: &DeepSimConfig,
     seed: u64,
     sim_start: DateTime<Utc>,
-) -> (DeepPersistent, DeepPrestige, ChaCha8Rng) {
+) -> (DeepPersistent, DeepSession, ChaCha8Rng) {
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
 
     let mut persistent = DeepPersistent::new();
@@ -354,7 +354,7 @@ fn initialize_state(
         &mut rng,
     );
 
-    let mut prestige = DeepPrestige {
+    let mut session = DeepSession {
         warband_marks: config.starting_marks,
         roster: starter_roster.into_iter().map(|m| (m.id, m)).collect(),
         active_missions: Vec::new(),
@@ -374,18 +374,18 @@ fn initialize_state(
     };
 
     // Generate initial mission pool.
-    prestige.available_missions =
-        generate_mission_pool(&persistent, &prestige.active_missions, &mut rng);
+    session.available_missions =
+        generate_mission_pool(&persistent, &session.active_missions, &mut rng);
 
     // Generate initial recruit pool.
-    prestige.recruit_pool = generate_recruit_pool(
+    session.recruit_pool = generate_recruit_pool(
         persistent.guild_rank,
         || persistent.next_merc_id(),
         &mut rng,
     );
-    prestige.recruit_pool.refreshed_at = sim_start;
+    session.recruit_pool.refreshed_at = sim_start;
 
-    (persistent, prestige, rng)
+    (persistent, session, rng)
 }
 
 // ── AI Decision Functions ──────────────────────────────────────────────────────
@@ -393,15 +393,15 @@ fn initialize_state(
 /// Try to upgrade the guild rank if strategy says to.
 fn ai_upgrade_guild(
     persistent: &mut DeepPersistent,
-    prestige: &mut DeepPrestige,
+    session: &mut DeepSession,
     strategy: DeepStrategy,
     stats: &mut DeepSimStats,
     elapsed_hours: f64,
 ) {
     if let Some(cost) = guild_upgrade_cost(persistent.guild_rank) {
-        if strategy.should_upgrade_guild(prestige.warband_marks, cost) {
+        if strategy.should_upgrade_guild(session.warband_marks, cost) {
             let old_rank = persistent.guild_rank.0;
-            if try_upgrade_guild_rank(persistent, prestige).is_ok() {
+            if try_upgrade_guild_rank(persistent, session).is_ok() {
                 let spent = cost;
                 stats.marks_spent_guild += spent as u64;
                 stats
@@ -416,39 +416,39 @@ fn ai_upgrade_guild(
 /// Try to recruit mercs if strategy says to.
 fn ai_recruit(
     persistent: &mut DeepPersistent,
-    prestige: &mut DeepPrestige,
+    session: &mut DeepSession,
     strategy: DeepStrategy,
     stats: &mut DeepSimStats,
     now: DateTime<Utc>,
     rng: &mut ChaCha8Rng,
 ) {
     // Refresh recruit pool if needed.
-    if prestige.recruit_pool.needs_refresh(now) {
-        prestige.recruit_pool =
+    if session.recruit_pool.needs_refresh(now) {
+        session.recruit_pool =
             generate_recruit_pool(persistent.guild_rank, || persistent.next_merc_id(), rng);
-        prestige.recruit_pool.refreshed_at = now;
+        session.recruit_pool.refreshed_at = now;
     }
 
     let concurrent =
         effective_concurrent_missions(persistent.guild_rank, persistent.deepest_layer_reached);
-    let avail = prestige.available_merc_count();
-    let roster_size = prestige.roster.len();
+    let avail = session.available_merc_count();
+    let roster_size = session.roster.len();
 
-    if !strategy.should_recruit(avail, roster_size, concurrent, prestige.warband_marks) {
+    if !strategy.should_recruit(avail, roster_size, concurrent, session.warband_marks) {
         return;
     }
 
-    if !roster_has_capacity(&prestige.roster, persistent.guild_rank) {
+    if !roster_has_capacity(&session.roster, persistent.guild_rank) {
         return;
     }
 
     // Try to recruit the cheapest candidate we can afford.
-    if let Some(best_idx) = find_best_recruit(prestige) {
-        let cost = prestige.recruit_pool.recruit_costs[best_idx];
-        if prestige.spend_marks(cost) {
-            let merc = prestige.recruit_pool.candidates.remove(best_idx);
-            prestige.recruit_pool.recruit_costs.remove(best_idx);
-            prestige.roster.insert(merc.id, merc);
+    if let Some(best_idx) = find_best_recruit(session) {
+        let cost = session.recruit_pool.recruit_costs[best_idx];
+        if session.spend_marks(cost) {
+            let merc = session.recruit_pool.candidates.remove(best_idx);
+            session.recruit_pool.recruit_costs.remove(best_idx);
+            session.roster.insert(merc.id, merc);
             stats.mercs_recruited += 1;
             stats.marks_spent_recruitment += cost as u64;
         }
@@ -456,9 +456,9 @@ fn ai_recruit(
 }
 
 /// Find the best recruit candidate (cheapest that we can afford).
-fn find_best_recruit(prestige: &DeepPrestige) -> Option<usize> {
-    let marks = prestige.warband_marks;
-    prestige
+fn find_best_recruit(session: &DeepSession) -> Option<usize> {
+    let marks = session.warband_marks;
+    session
         .recruit_pool
         .recruit_costs
         .iter()
@@ -469,8 +469,8 @@ fn find_best_recruit(prestige: &DeepPrestige) -> Option<usize> {
 }
 
 /// Pick a squad for a given available mission.
-fn pick_squad(available: &AvailableMission, prestige: &DeepPrestige) -> Option<Vec<u64>> {
-    let mut candidates: Vec<_> = prestige
+fn pick_squad(available: &AvailableMission, session: &DeepSession) -> Option<Vec<u64>> {
+    let mut candidates: Vec<_> = session
         .roster
         .values()
         .filter(|m| m.is_available())
@@ -518,7 +518,7 @@ fn pick_squad(available: &AvailableMission, prestige: &DeepPrestige) -> Option<V
 /// the lowest-priority mission for the current strategy.
 fn ensure_breakthrough_in_pool(
     persistent: &DeepPersistent,
-    prestige: &mut DeepPrestige,
+    session: &mut DeepSession,
     strategy: DeepStrategy,
 ) {
     let frontier = persistent.frontier_layer();
@@ -533,7 +533,7 @@ fn ensure_breakthrough_in_pool(
     }
 
     // Don't inject if pool already has a Breakthrough.
-    if prestige
+    if session
         .available_missions
         .iter()
         .any(|m| matches!(m.mission_type, MissionType::Breakthrough))
@@ -561,8 +561,8 @@ fn ensure_breakthrough_in_pool(
 
     // Replace the lowest-priority mission in the pool, but never replace a SupplyRun
     // (it's the economic foundation — without it, post-prestige and low-mark scenarios deadlock).
-    if !prestige.available_missions.is_empty() {
-        let worst_idx = prestige
+    if !session.available_missions.is_empty() {
+        let worst_idx = session
             .available_missions
             .iter()
             .enumerate()
@@ -570,13 +570,13 @@ fn ensure_breakthrough_in_pool(
             .max_by_key(|(_, m)| mission_priority_score(m.mission_type, strategy))
             .map(|(i, _)| i);
         if let Some(idx) = worst_idx {
-            prestige.available_missions[idx] = breakthrough;
+            session.available_missions[idx] = breakthrough;
         } else {
             // All missions are SupplyRuns — just append.
-            prestige.available_missions.push(breakthrough);
+            session.available_missions.push(breakthrough);
         }
     } else {
-        prestige.available_missions.push(breakthrough);
+        session.available_missions.push(breakthrough);
     }
 }
 
@@ -584,7 +584,7 @@ fn ensure_breakthrough_in_pool(
 /// with available infrastructure slots.
 fn ensure_construction_in_pool(
     persistent: &DeepPersistent,
-    prestige: &mut DeepPrestige,
+    session: &mut DeepSession,
     strategy: DeepStrategy,
 ) {
     // Only inject if strategy cares about construction.
@@ -593,7 +593,7 @@ fn ensure_construction_in_pool(
     }
 
     // Don't inject if already present.
-    if prestige
+    if session
         .available_missions
         .iter()
         .any(|m| matches!(m.mission_type, MissionType::Construction(_)))
@@ -653,8 +653,8 @@ fn ensure_construction_in_pool(
     };
 
     // Replace the lowest-priority mission, but never replace a Breakthrough or SupplyRun.
-    if !prestige.available_missions.is_empty() {
-        let worst_idx = prestige
+    if !session.available_missions.is_empty() {
+        let worst_idx = session
             .available_missions
             .iter()
             .enumerate()
@@ -667,13 +667,13 @@ fn ensure_construction_in_pool(
             .max_by_key(|(_, m)| mission_priority_score(m.mission_type, strategy))
             .map(|(i, _)| i);
         if let Some(idx) = worst_idx {
-            prestige.available_missions[idx] = construction;
+            session.available_missions[idx] = construction;
         } else {
             // All missions are Breakthroughs or SupplyRuns — just append.
-            prestige.available_missions.push(construction);
+            session.available_missions.push(construction);
         }
     } else {
-        prestige.available_missions.push(construction);
+        session.available_missions.push(construction);
     }
 }
 
@@ -700,7 +700,7 @@ fn mission_priority_score(mt: MissionType, strategy: DeepStrategy) -> usize {
 #[allow(clippy::too_many_arguments)]
 fn ai_launch_missions(
     persistent: &mut DeepPersistent,
-    prestige: &mut DeepPrestige,
+    session: &mut DeepSession,
     strategy: DeepStrategy,
     stats: &mut DeepSimStats,
     now: DateTime<Utc>,
@@ -712,13 +712,13 @@ fn ai_launch_missions(
         effective_concurrent_missions(persistent.guild_rank, persistent.deepest_layer_reached);
 
     loop {
-        let active_count = prestige.active_mission_count() as u32;
+        let active_count = session.active_mission_count() as u32;
         if active_count >= concurrent_limit {
             break;
         }
 
         // Sort available missions by strategy priority.
-        let mut indexed: Vec<(usize, usize)> = prestige
+        let mut indexed: Vec<(usize, usize)> = session
             .available_missions
             .iter()
             .enumerate()
@@ -729,37 +729,30 @@ fn ai_launch_missions(
         let mut launched = false;
 
         for &(idx, _) in &indexed {
-            let avail = &prestige.available_missions[idx];
+            let avail = &session.available_missions[idx];
 
             // Check if we can afford it.
             let is_free = matches!(avail.mission_type, MissionType::SupplyRun)
-                && is_daily_supply_run_available(Some(prestige.recruit_pool.refreshed_at), now);
-            if !is_free && avail.marks_cost > prestige.warband_marks {
+                && is_daily_supply_run_available(Some(session.recruit_pool.refreshed_at), now);
+            if !is_free && avail.marks_cost > session.warband_marks {
                 continue;
             }
 
             // Pick a squad.
-            let Some(squad) = pick_squad(avail, prestige) else {
+            let Some(squad) = pick_squad(avail, session) else {
                 continue;
             };
 
             // Validate.
-            if validate_squad_assignment(avail, &squad, prestige, persistent, is_free).is_err() {
+            if validate_squad_assignment(avail, &squad, session, persistent, is_free).is_err() {
                 continue;
             }
 
-            let avail_clone = prestige.available_missions.remove(idx);
+            let avail_clone = session.available_missions.remove(idx);
             let cost = if is_free { 0 } else { avail_clone.marks_cost };
 
-            let mission = start_mission(
-                &avail_clone,
-                &squad,
-                prestige,
-                persistent,
-                is_free,
-                now,
-                rng,
-            );
+            let mission =
+                start_mission(&avail_clone, &squad, session, persistent, is_free, now, rng);
 
             stats.total_missions_launched += 1;
             stats.record_mission_type(mission.mission_type);
@@ -777,7 +770,7 @@ fn ai_launch_missions(
                     mission.layer,
                     squad
                         .iter()
-                        .filter_map(|id| prestige.find_merc(*id))
+                        .filter_map(|id| session.find_merc(*id))
                         .map(|m| m.effective_power())
                         .sum::<u32>(),
                     cost,
@@ -786,7 +779,7 @@ fn ai_launch_missions(
             }
 
             // Add mission to active missions list so tick_all_missions can track it.
-            prestige.active_missions.push(mission);
+            session.active_missions.push(mission);
 
             launched = true;
             break;
@@ -804,7 +797,7 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
     let sim_start = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
     let sim_end = sim_start + Duration::hours(config.hours as i64);
 
-    let (mut persistent, mut prestige, mut rng) = initialize_state(config, seed, sim_start);
+    let (mut persistent, mut session, mut rng) = initialize_state(config, seed, sim_start);
 
     let mut stats = DeepSimStats::default();
     let mut now = sim_start;
@@ -818,13 +811,13 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
             last_snapshot_hour = current_hour;
             stats.hourly_snapshots.push(HourlySnapshot {
                 sim_hour: current_hour as f64,
-                marks: prestige.warband_marks,
+                marks: session.warband_marks,
                 deepest_layer: persistent.deepest_layer_reached,
                 layers_cleared: persistent.layers.iter().filter(|l| l.cleared).count() as u32,
                 guild_rank: persistent.guild_rank.0,
-                roster_size: prestige.roster.len(),
-                available_mercs: prestige.available_merc_count(),
-                active_missions: prestige.active_mission_count(),
+                roster_size: session.roster.len(),
+                available_mercs: session.available_merc_count(),
+                active_missions: session.active_mission_count(),
                 total_missions: stats.total_missions_launched,
                 marks_earned: stats.total_marks_earned,
                 marks_spent: stats.total_marks_spent(),
@@ -834,15 +827,15 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
         }
 
         // Track peak marks.
-        if prestige.warband_marks > stats.peak_marks {
-            stats.peak_marks = prestige.warband_marks;
+        if session.warband_marks > stats.peak_marks {
+            stats.peak_marks = session.warband_marks;
         }
 
         // ── Phase A: Tick all missions ──
-        let _tick_summary = tick_all_missions(&mut prestige, &mut persistent, now, &mut rng);
+        let _tick_summary = tick_all_missions(&mut session, &mut persistent, now, &mut rng);
 
         // ── Phase B: Collect completed missions from pending_results ──
-        let completed: Vec<_> = std::mem::take(&mut prestige.pending_results);
+        let completed: Vec<_> = std::mem::take(&mut session.pending_results);
         for mission in &completed {
             if let Some(ref result) = mission.result {
                 stats.record_outcome(&result.outcome);
@@ -855,7 +848,7 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
 
                 // Track max merc level.
                 for &(merc_id, _) in &result.merc_level_ups {
-                    if let Some(merc) = prestige.find_merc(merc_id) {
+                    if let Some(merc) = session.find_merc(merc_id) {
                         if merc.level > stats.max_merc_level {
                             stats.max_merc_level = merc.level;
                         }
@@ -894,10 +887,10 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
         }
 
         // Heal injuries whose wall-clock recovery time has elapsed (simulated time).
-        check_injury_recovery(&mut prestige.roster, now);
+        check_injury_recovery(&mut session.roster, now);
 
         // Purge lost mercs.
-        purge_lost_mercs(&mut prestige.roster);
+        purge_lost_mercs(&mut session.roster);
 
         // ── Phase C: AI decisions ──
         let elapsed_hours = (now - sim_start).num_minutes() as f64 / 60.0;
@@ -905,7 +898,7 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
         // 1. Try guild rank upgrade.
         ai_upgrade_guild(
             &mut persistent,
-            &mut prestige,
+            &mut session,
             config.strategy,
             &mut stats,
             elapsed_hours,
@@ -914,7 +907,7 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
         // 2. Try recruit mercs.
         ai_recruit(
             &mut persistent,
-            &mut prestige,
+            &mut session,
             config.strategy,
             &mut stats,
             now,
@@ -924,17 +917,17 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
         // 2b. Emergency recruit: if roster is critically low (<=1 available merc)
         // and we can't afford normal recruitment, grant a free Common recruit so
         // the run doesn't permanently stall from early losses.
-        let available_count = prestige.available_merc_count();
+        let available_count = session.available_merc_count();
         if available_count <= 1
-            && prestige.active_mission_count() == 0
-            && roster_has_capacity(&prestige.roster, persistent.guild_rank)
+            && session.active_mission_count() == 0
+            && roster_has_capacity(&session.roster, persistent.guild_rank)
         {
             let cheapest_recruit = 50; // Common minimum cost
-            if prestige.warband_marks < cheapest_recruit {
+            if session.warband_marks < cheapest_recruit {
                 let id = persistent.next_merc_id();
                 let archetype = MercArchetype::Vanguard; // Reliable frontliner
                 let emergency = generate_mercenary(id, archetype, MercQuality::Common, &mut rng);
-                prestige.roster.insert(emergency.id, emergency);
+                session.roster.insert(emergency.id, emergency);
                 if config.verbose {
                     let elapsed_h = (now - sim_start).num_minutes() as f64 / 60.0;
                     println!(
@@ -946,18 +939,18 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
         }
 
         // 3. Regenerate mission pool if empty or stale.
-        if prestige.available_missions.is_empty() {
-            prestige.available_missions =
-                generate_mission_pool(&persistent, &prestige.active_missions, &mut rng);
+        if session.available_missions.is_empty() {
+            session.available_missions =
+                generate_mission_pool(&persistent, &session.active_missions, &mut rng);
         }
-        ensure_breakthrough_in_pool(&persistent, &mut prestige, config.strategy);
-        ensure_construction_in_pool(&persistent, &mut prestige, config.strategy);
+        ensure_breakthrough_in_pool(&persistent, &mut session, config.strategy);
+        ensure_construction_in_pool(&persistent, &mut session, config.strategy);
 
         // 4. Try launch missions.
         let launched_before = stats.total_missions_launched;
         ai_launch_missions(
             &mut persistent,
-            &mut prestige,
+            &mut session,
             config.strategy,
             &mut stats,
             now,
@@ -970,20 +963,20 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
         // If we couldn't launch anything and have no active missions,
         // refresh the pool — the current pool may be unlaunchable.
         if launched_this_tick == 0
-            && prestige.active_mission_count() == 0
-            && !prestige.available_missions.is_empty()
+            && session.active_mission_count() == 0
+            && !session.available_missions.is_empty()
         {
-            prestige.available_missions =
-                generate_mission_pool(&persistent, &prestige.active_missions, &mut rng);
-            ensure_breakthrough_in_pool(&persistent, &mut prestige, config.strategy);
-            ensure_construction_in_pool(&persistent, &mut prestige, config.strategy);
+            session.available_missions =
+                generate_mission_pool(&persistent, &session.active_missions, &mut rng);
+            ensure_breakthrough_in_pool(&persistent, &mut session, config.strategy);
+            ensure_construction_in_pool(&persistent, &mut session, config.strategy);
 
             // Desperation fallback: if no mission in the pool is affordable, inject
             // a guaranteed cheap Layer 1 SupplyRun so the economy can always restart.
-            let has_affordable = prestige.available_missions.iter().any(|m| {
-                m.marks_cost <= prestige.warband_marks
+            let has_affordable = session.available_missions.iter().any(|m| {
+                m.marks_cost <= session.warband_marks
                     && m.min_squad_power
-                        <= prestige
+                        <= session
                             .roster
                             .values()
                             .map(|r| r.effective_power())
@@ -1003,7 +996,7 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
                     marks_cost: 0, // Free desperation supply run
                     description: "Scavenge supplies from the shallowest tunnels.".to_string(),
                 };
-                prestige.available_missions.push(fallback);
+                session.available_missions.push(fallback);
             }
         }
 
@@ -1020,7 +1013,7 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
         stats.deepest_layer = persistent.deepest_layer_reached;
 
         // ── Phase D: Advance time to next event ──
-        let next = next_event_time(&prestige, now, sim_end);
+        let next = next_event_time(&session, now, sim_end);
 
         if next <= now {
             // Deadlock prevention: if all mercs injured and no missions active,
@@ -1028,7 +1021,7 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
             stall_count += 1;
             if stall_count > 10 {
                 now += Duration::hours(6);
-                check_injury_recovery(&mut prestige.roster, now);
+                check_injury_recovery(&mut session.roster, now);
                 stall_count = 0;
                 continue;
             }
@@ -1045,7 +1038,7 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
     stats.layers_cleared = persistent.layers.iter().filter(|l| l.cleared).count() as u32;
 
     // Track max merc level from final roster.
-    for merc in prestige.roster.values() {
+    for merc in session.roster.values() {
         if merc.level > stats.max_merc_level {
             stats.max_merc_level = merc.level;
         }
@@ -1057,11 +1050,11 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
 /// Compute the next event time: the earliest mission.ends_at among active
 /// missions, or the earliest injury recovery time when nothing is running.
 fn next_event_time(
-    prestige: &DeepPrestige,
+    session: &DeepSession,
     now: DateTime<Utc>,
     sim_end: DateTime<Utc>,
 ) -> DateTime<Utc> {
-    let next_mission = prestige
+    let next_mission = session
         .active_missions
         .iter()
         .filter(|m| {
@@ -1074,7 +1067,7 @@ fn next_event_time(
         .min();
 
     // Wall-clock injury recovery is also a schedulable event.
-    let next_recovery = prestige
+    let next_recovery = session
         .roster
         .values()
         .filter_map(|m| match m.status {

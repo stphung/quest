@@ -21,7 +21,7 @@
 use chrono::{Duration, TimeZone, Utc};
 use quest::deep::{
     available_mission_count, generate_mission_pool, maybe_refresh_mission_pool, AvailableMission,
-    DeepPersistent, DeepPrestige, DeepState, GuildRank, Infrastructure, MissionType, GATEWAY_LAYER,
+    DeepPersistent, DeepSession, DeepState, GuildRank, Infrastructure, MissionType, GATEWAY_LAYER,
     POOL_REFRESH_INTERVAL_SECS,
 };
 use rand::SeedableRng;
@@ -52,17 +52,17 @@ fn make_persistent_with_frontier(frontier_layer: u32) -> DeepPersistent {
     p
 }
 
-/// Build a `DeepPrestige` with a non-empty pool and `pool_refreshed_at` set to
+/// Build a `DeepSession` with a non-empty pool and `pool_refreshed_at` set to
 /// `secs_ago` seconds before `now`.
-fn prestige_with_pool_age(now: chrono::DateTime<Utc>, secs_ago: i64) -> DeepPrestige {
-    let mut prestige = DeepPrestige::new();
+fn session_with_pool_age(now: chrono::DateTime<Utc>, secs_ago: i64) -> DeepSession {
+    let mut session = DeepSession::new();
     let persistent = make_persistent_with_frontier(1);
-    prestige.available_missions = generate_mission_pool(&persistent, &[], &mut seeded_rng());
-    prestige.pool_refreshed_at = Some(now - chrono::Duration::seconds(secs_ago));
+    session.available_missions = generate_mission_pool(&persistent, &[], &mut seeded_rng());
+    session.pool_refreshed_at = Some(now - chrono::Duration::seconds(secs_ago));
     // Keep affordability out of these timing-focused tests so emergency
     // fallback insertion does not mutate the pool.
-    prestige.warband_marks = 10_000;
-    prestige
+    session.warband_marks = 10_000;
+    session
 }
 
 // =========================================================================
@@ -72,16 +72,16 @@ fn prestige_with_pool_age(now: chrono::DateTime<Utc>, secs_ago: i64) -> DeepPres
 #[test]
 fn empty_pool_triggers_refresh() {
     let persistent = make_persistent_with_frontier(1);
-    let mut prestige = DeepPrestige::new();
+    let mut session = DeepSession::new();
     // New state starts with None timestamp and empty pool — both trigger refresh.
-    assert!(prestige.available_missions.is_empty());
+    assert!(session.available_missions.is_empty());
 
     let now = t0();
-    let refreshed = maybe_refresh_mission_pool(&mut prestige, &persistent, now, &mut seeded_rng());
+    let refreshed = maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
     assert!(refreshed, "empty pool must cause a refresh (returns true)");
     assert!(
-        !prestige.available_missions.is_empty(),
+        !session.available_missions.is_empty(),
         "pool must be populated after refresh"
     );
 }
@@ -89,29 +89,29 @@ fn empty_pool_triggers_refresh() {
 #[test]
 fn empty_pool_triggers_refresh_even_when_recently_generated() {
     let persistent = make_persistent_with_frontier(1);
-    let mut prestige = DeepPrestige::new();
-    prestige.available_missions.clear();
+    let mut session = DeepSession::new();
+    session.available_missions.clear();
     // Set pool_refreshed_at to 1 minute ago — normally too fresh to trigger time-based refresh.
     let now = t0();
-    prestige.pool_refreshed_at = Some(now - chrono::Duration::minutes(1));
+    session.pool_refreshed_at = Some(now - chrono::Duration::minutes(1));
 
-    let refreshed = maybe_refresh_mission_pool(&mut prestige, &persistent, now, &mut seeded_rng());
+    let refreshed = maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
     assert!(
         refreshed,
         "empty pool must refresh even if generated only 1 minute ago"
     );
-    assert!(!prestige.available_missions.is_empty());
+    assert!(!session.available_missions.is_empty());
 }
 
 #[test]
 fn empty_pool_refresh_return_value_is_true() {
     let persistent = make_persistent_with_frontier(1);
-    let mut prestige = DeepPrestige::new();
-    prestige.available_missions.clear();
+    let mut session = DeepSession::new();
+    session.available_missions.clear();
 
     let now = t0();
-    let result = maybe_refresh_mission_pool(&mut prestige, &persistent, now, &mut seeded_rng());
+    let result = maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
     assert!(result, "must return true when pool is refreshed");
 }
@@ -125,9 +125,9 @@ fn stale_pool_at_exactly_six_hours_triggers_refresh() {
     let persistent = make_persistent_with_frontier(1);
     let now = t0();
     // Pool not empty, but exactly 6 hours old (= POOL_REFRESH_INTERVAL_SECS).
-    let mut prestige = prestige_with_pool_age(now, POOL_REFRESH_INTERVAL_SECS);
+    let mut session = session_with_pool_age(now, POOL_REFRESH_INTERVAL_SECS);
 
-    let refreshed = maybe_refresh_mission_pool(&mut prestige, &persistent, now, &mut seeded_rng());
+    let refreshed = maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
     assert!(
         refreshed,
@@ -140,15 +140,15 @@ fn stale_pool_at_exactly_six_hours_triggers_refresh() {
 fn stale_pool_at_seven_hours_triggers_refresh() {
     let persistent = make_persistent_with_frontier(1);
     let now = t0();
-    let mut prestige = prestige_with_pool_age(now, 7 * 3600);
+    let mut session = session_with_pool_age(now, 7 * 3600);
 
-    let refreshed = maybe_refresh_mission_pool(&mut prestige, &persistent, now, &mut seeded_rng());
+    let refreshed = maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
     assert!(
         refreshed,
         "pool 7 hours old must be refreshed even though not empty"
     );
-    assert!(!prestige.available_missions.is_empty());
+    assert!(!session.available_missions.is_empty());
 }
 
 #[test]
@@ -156,8 +156,8 @@ fn none_pool_refreshed_at_triggers_refresh_on_non_empty_pool() {
     // Simulates a new prestige or old save file: pool_refreshed_at is None,
     // which guarantees an immediate refresh even if missions exist.
     let persistent = make_persistent_with_frontier(1);
-    let mut prestige = DeepPrestige::new();
-    prestige.available_missions = vec![AvailableMission {
+    let mut session = DeepSession::new();
+    session.available_missions = vec![AvailableMission {
         mission_type: MissionType::SupplyRun,
         layer: 1,
         duration_secs: 7200,
@@ -168,10 +168,10 @@ fn none_pool_refreshed_at_triggers_refresh_on_non_empty_pool() {
         description: String::new(),
     }];
     // pool_refreshed_at stays None from default.
-    assert_eq!(prestige.pool_refreshed_at, None);
+    assert_eq!(session.pool_refreshed_at, None);
 
     let now = t0();
-    let refreshed = maybe_refresh_mission_pool(&mut prestige, &persistent, now, &mut seeded_rng());
+    let refreshed = maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
     assert!(
         refreshed,
@@ -187,17 +187,17 @@ fn none_pool_refreshed_at_triggers_refresh_on_non_empty_pool() {
 fn fresh_pool_one_hour_old_does_not_refresh() {
     let persistent = make_persistent_with_frontier(1);
     let now = t0();
-    let mut prestige = prestige_with_pool_age(now, 3600);
-    let original_len = prestige.available_missions.len();
+    let mut session = session_with_pool_age(now, 3600);
+    let original_len = session.available_missions.len();
 
-    let refreshed = maybe_refresh_mission_pool(&mut prestige, &persistent, now, &mut seeded_rng());
+    let refreshed = maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
     assert!(
         !refreshed,
         "fresh pool (1h old, not empty) must NOT refresh"
     );
     assert_eq!(
-        prestige.available_missions.len(),
+        session.available_missions.len(),
         original_len,
         "pool contents must be unchanged when not refreshed"
     );
@@ -207,21 +207,21 @@ fn fresh_pool_one_hour_old_does_not_refresh() {
 fn fresh_pool_five_hours_59_minutes_old_does_not_refresh() {
     let persistent = make_persistent_with_frontier(1);
     let now = t0();
-    let mut prestige = DeepPrestige::new();
-    prestige.warband_marks = 10_000;
-    prestige.available_missions = generate_mission_pool(&persistent, &[], &mut seeded_rng());
+    let mut session = DeepSession::new();
+    session.warband_marks = 10_000;
+    session.available_missions = generate_mission_pool(&persistent, &[], &mut seeded_rng());
     // 5h 59m old = 21540 seconds — just under the 6h = 21600s threshold.
-    prestige.pool_refreshed_at =
+    session.pool_refreshed_at =
         Some(now - chrono::Duration::seconds(POOL_REFRESH_INTERVAL_SECS - 60));
 
-    let refreshed = maybe_refresh_mission_pool(&mut prestige, &persistent, now, &mut seeded_rng());
+    let refreshed = maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
     assert!(
         !refreshed,
         "pool 5h59m old must NOT refresh (threshold is {} seconds)",
         POOL_REFRESH_INTERVAL_SECS
     );
-    assert!(!prestige.available_missions.is_empty());
+    assert!(!session.available_missions.is_empty());
 }
 
 #[test]
@@ -229,9 +229,9 @@ fn just_generated_pool_does_not_refresh() {
     let persistent = make_persistent_with_frontier(1);
     let now = t0();
     // Pool generated 0 seconds ago.
-    let mut prestige = prestige_with_pool_age(now, 0);
+    let mut session = session_with_pool_age(now, 0);
 
-    let refreshed = maybe_refresh_mission_pool(&mut prestige, &persistent, now, &mut seeded_rng());
+    let refreshed = maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
     assert!(!refreshed, "just-generated non-empty pool must not refresh");
 }
@@ -240,9 +240,9 @@ fn just_generated_pool_does_not_refresh() {
 fn no_refresh_returns_false() {
     let persistent = make_persistent_with_frontier(1);
     let now = t0();
-    let mut prestige = prestige_with_pool_age(now, 3600);
+    let mut session = session_with_pool_age(now, 3600);
 
-    let result = maybe_refresh_mission_pool(&mut prestige, &persistent, now, &mut seeded_rng());
+    let result = maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
     assert!(!result, "must return false when pool is not refreshed");
 }
@@ -254,15 +254,15 @@ fn no_refresh_returns_false() {
 #[test]
 fn pool_refreshed_at_updated_after_empty_pool_refresh() {
     let persistent = make_persistent_with_frontier(1);
-    let mut prestige = DeepPrestige::new();
+    let mut session = DeepSession::new();
     // None timestamp — will be updated on refresh.
-    assert_eq!(prestige.pool_refreshed_at, None);
+    assert_eq!(session.pool_refreshed_at, None);
 
     let now = t0();
-    maybe_refresh_mission_pool(&mut prestige, &persistent, now, &mut seeded_rng());
+    maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
     assert_eq!(
-        prestige.pool_refreshed_at,
+        session.pool_refreshed_at,
         Some(now),
         "pool_refreshed_at must be set to `now` after refresh"
     );
@@ -272,13 +272,13 @@ fn pool_refreshed_at_updated_after_empty_pool_refresh() {
 fn pool_refreshed_at_updated_after_stale_pool_refresh() {
     let persistent = make_persistent_with_frontier(1);
     let now = t0();
-    let mut prestige = prestige_with_pool_age(now, 7 * 3600);
+    let mut session = session_with_pool_age(now, 7 * 3600);
 
-    let refreshed = maybe_refresh_mission_pool(&mut prestige, &persistent, now, &mut seeded_rng());
+    let refreshed = maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
     assert!(refreshed);
     assert_eq!(
-        prestige.pool_refreshed_at,
+        session.pool_refreshed_at,
         Some(now),
         "pool_refreshed_at must be set to `now` after stale pool refresh"
     );
@@ -288,14 +288,14 @@ fn pool_refreshed_at_updated_after_stale_pool_refresh() {
 fn pool_refreshed_at_unchanged_when_no_refresh_occurs() {
     let persistent = make_persistent_with_frontier(1);
     let now = t0();
-    let mut prestige = prestige_with_pool_age(now, 3600);
-    let original_ts = prestige.pool_refreshed_at;
+    let mut session = session_with_pool_age(now, 3600);
+    let original_ts = session.pool_refreshed_at;
 
-    let refreshed = maybe_refresh_mission_pool(&mut prestige, &persistent, now, &mut seeded_rng());
+    let refreshed = maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
     assert!(!refreshed);
     assert_eq!(
-        prestige.pool_refreshed_at, original_ts,
+        session.pool_refreshed_at, original_ts,
         "pool_refreshed_at must not change when pool is not refreshed"
     );
 }
@@ -306,12 +306,12 @@ fn pool_refreshed_at_unchanged_when_no_refresh_occurs() {
 
 #[test]
 fn pool_refreshed_at_survives_serde_roundtrip_some() {
-    let mut prestige = DeepPrestige::new();
+    let mut session = DeepSession::new();
     let ts = Utc.with_ymd_and_hms(2024, 6, 15, 12, 30, 0).unwrap();
-    prestige.pool_refreshed_at = Some(ts);
+    session.pool_refreshed_at = Some(ts);
 
-    let json = serde_json::to_string(&prestige).expect("serialize");
-    let loaded: DeepPrestige = serde_json::from_str(&json).expect("deserialize");
+    let json = serde_json::to_string(&session).expect("serialize");
+    let loaded: DeepSession = serde_json::from_str(&json).expect("deserialize");
 
     assert_eq!(
         loaded.pool_refreshed_at,
@@ -322,11 +322,11 @@ fn pool_refreshed_at_survives_serde_roundtrip_some() {
 
 #[test]
 fn pool_refreshed_at_survives_serde_roundtrip_none() {
-    let prestige = DeepPrestige::new();
-    assert_eq!(prestige.pool_refreshed_at, None);
+    let session = DeepSession::new();
+    assert_eq!(session.pool_refreshed_at, None);
 
-    let json = serde_json::to_string(&prestige).expect("serialize");
-    let loaded: DeepPrestige = serde_json::from_str(&json).expect("deserialize");
+    let json = serde_json::to_string(&session).expect("serialize");
+    let loaded: DeepSession = serde_json::from_str(&json).expect("deserialize");
 
     assert_eq!(
         loaded.pool_refreshed_at, None,
@@ -336,10 +336,10 @@ fn pool_refreshed_at_survives_serde_roundtrip_none() {
 
 #[test]
 fn pool_refreshed_at_field_name_is_stable_for_save_files() {
-    let mut prestige = DeepPrestige::new();
-    prestige.pool_refreshed_at = Some(Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, 0).unwrap());
+    let mut session = DeepSession::new();
+    session.pool_refreshed_at = Some(Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, 0).unwrap());
 
-    let json = serde_json::to_string(&prestige).expect("serialize");
+    let json = serde_json::to_string(&session).expect("serialize");
 
     assert!(
         json.contains("\"pool_refreshed_at\""),
@@ -350,18 +350,18 @@ fn pool_refreshed_at_field_name_is_stable_for_save_files() {
 #[test]
 fn pool_refreshed_at_non_none_roundtrip_with_missions() {
     let ts = Utc.with_ymd_and_hms(2025, 3, 10, 8, 0, 0).unwrap();
-    let mut prestige = DeepPrestige::new();
-    prestige.pool_refreshed_at = Some(ts);
-    prestige.available_missions =
+    let mut session = DeepSession::new();
+    session.pool_refreshed_at = Some(ts);
+    session.available_missions =
         generate_mission_pool(&make_persistent_with_frontier(1), &[], &mut seeded_rng());
 
-    let json = serde_json::to_string(&prestige).expect("serialize");
-    let loaded: DeepPrestige = serde_json::from_str(&json).expect("deserialize");
+    let json = serde_json::to_string(&session).expect("serialize");
+    let loaded: DeepSession = serde_json::from_str(&json).expect("deserialize");
 
     assert_eq!(loaded.pool_refreshed_at, Some(ts));
     assert_eq!(
         loaded.available_missions.len(),
-        prestige.available_missions.len()
+        session.available_missions.len()
     );
 }
 
@@ -385,7 +385,7 @@ fn missing_pool_refreshed_at_deserializes_to_none() {
         "pending_results": []
     }"#;
 
-    let loaded: DeepPrestige = serde_json::from_str(json).expect("deserialize old save");
+    let loaded: DeepSession = serde_json::from_str(json).expect("deserialize old save");
 
     assert_eq!(
         loaded.pool_refreshed_at, None,
@@ -420,19 +420,19 @@ fn missing_pool_refreshed_at_triggers_immediate_refresh_on_load() {
         "pending_results": []
     }"#;
 
-    let mut prestige: DeepPrestige = serde_json::from_str(json).expect("deserialize old save");
-    assert_eq!(prestige.pool_refreshed_at, None);
+    let mut session: DeepSession = serde_json::from_str(json).expect("deserialize old save");
+    assert_eq!(session.pool_refreshed_at, None);
 
     let persistent = make_persistent_with_frontier(1);
     let now = t0();
-    let refreshed = maybe_refresh_mission_pool(&mut prestige, &persistent, now, &mut seeded_rng());
+    let refreshed = maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
     assert!(
         refreshed,
         "old save with None pool_refreshed_at must trigger immediate refresh"
     );
     assert_eq!(
-        prestige.pool_refreshed_at,
+        session.pool_refreshed_at,
         Some(now),
         "pool_refreshed_at must be set to `now` after backward-compat refresh"
     );
@@ -459,7 +459,7 @@ fn serde_default_attribute_present_on_pool_refreshed_at() {
         "total_mercs_lost": 2
     }"#;
 
-    let loaded: DeepPrestige = serde_json::from_str(json).expect("deserialize");
+    let loaded: DeepSession = serde_json::from_str(json).expect("deserialize");
 
     assert_eq!(loaded.pool_refreshed_at, None);
     assert_eq!(loaded.warband_marks, 200);
@@ -476,15 +476,15 @@ fn on_prestige_preserves_available_missions() {
     state.persistent.discovered = true;
 
     // Populate the pool.
-    state.prestige.available_missions =
+    state.session.available_missions =
         generate_mission_pool(&state.persistent.clone(), &[], &mut seeded_rng());
-    let count = state.prestige.available_missions.len();
+    let count = state.session.available_missions.len();
     assert!(count > 0);
 
     state.on_prestige();
 
     assert_eq!(
-        state.prestige.available_missions.len(),
+        state.session.available_missions.len(),
         count,
         "on_prestige must preserve available_missions"
     );
@@ -496,12 +496,12 @@ fn on_prestige_preserves_pool_refreshed_at() {
     state.persistent.discovered = true;
     // Set a non-None timestamp.
     let ts = Some(Utc.with_ymd_and_hms(2024, 9, 1, 12, 0, 0).unwrap());
-    state.prestige.pool_refreshed_at = ts;
+    state.session.pool_refreshed_at = ts;
 
     state.on_prestige();
 
     assert_eq!(
-        state.prestige.pool_refreshed_at, ts,
+        state.session.pool_refreshed_at, ts,
         "on_prestige must preserve pool_refreshed_at"
     );
 }
@@ -511,7 +511,7 @@ fn on_prestige_pool_continues_normal_refresh_cycle() {
     let mut state = DeepState::new();
     state.persistent.discovered = true;
     // Populate a fresh pool.
-    state.prestige.available_missions = vec![AvailableMission {
+    state.session.available_missions = vec![AvailableMission {
         mission_type: MissionType::SupplyRun,
         layer: 1,
         duration_secs: 7200,
@@ -521,18 +521,18 @@ fn on_prestige_pool_continues_normal_refresh_cycle() {
         recommended_archetype: None,
         description: String::new(),
     }];
-    state.prestige.pool_refreshed_at = Some(t0());
+    state.session.pool_refreshed_at = Some(t0());
 
     state.on_prestige();
 
     // After prestige: pool and timestamp persist.
-    assert_eq!(state.prestige.available_missions.len(), 1);
-    assert_eq!(state.prestige.pool_refreshed_at, Some(t0()));
+    assert_eq!(state.session.available_missions.len(), 1);
+    assert_eq!(state.session.pool_refreshed_at, Some(t0()));
 
     // Normal time-based refresh still works after sufficient time.
     let later = t0() + Duration::hours(25);
     let refreshed = maybe_refresh_mission_pool(
-        &mut state.prestige,
+        &mut state.session,
         &state.persistent,
         later,
         &mut seeded_rng(),
@@ -540,7 +540,7 @@ fn on_prestige_pool_continues_normal_refresh_cycle() {
 
     // The pool should eventually refresh based on normal time interval.
     if refreshed {
-        assert!(!state.prestige.available_missions.is_empty());
+        assert!(!state.session.available_missions.is_empty());
     }
 }
 
@@ -549,13 +549,13 @@ fn on_prestige_pool_refreshed_at_is_preserved_not_cleared() {
     let mut state = DeepState::new();
     state.persistent.discovered = true;
     let ts = Some(Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, 0).unwrap());
-    state.prestige.pool_refreshed_at = ts;
+    state.session.pool_refreshed_at = ts;
 
     state.on_prestige();
 
     // Must be preserved, not cleared to None.
     assert_eq!(
-        state.prestige.pool_refreshed_at, ts,
+        state.session.pool_refreshed_at, ts,
         "on_prestige must preserve pool_refreshed_at"
     );
 }
@@ -571,11 +571,11 @@ fn pool_after_refresh_contains_safe_mission_for_cleared_layer() {
     persistent.layer_record_mut(1).cleared = true;
     persistent.deepest_layer_reached = 1;
 
-    let mut prestige = DeepPrestige::new();
+    let mut session = DeepSession::new();
     let now = t0();
-    maybe_refresh_mission_pool(&mut prestige, &persistent, now, &mut seeded_rng());
+    maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
-    let has_safe = prestige.available_missions.iter().any(|m| {
+    let has_safe = session.available_missions.iter().any(|m| {
         matches!(
             m.mission_type,
             MissionType::SupplyRun | MissionType::Construction(_)
@@ -597,11 +597,11 @@ fn pool_after_refresh_contains_breakthrough_for_frontier_layer() {
     persistent.layer_record_mut(1).cleared = true;
     persistent.deepest_layer_reached = 1;
 
-    let mut prestige = DeepPrestige::new();
+    let mut session = DeepSession::new();
     let now = t0();
-    maybe_refresh_mission_pool(&mut prestige, &persistent, now, &mut seeded_rng());
+    maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
-    let breakthrough = prestige
+    let breakthrough = session
         .available_missions
         .iter()
         .find(|m| matches!(m.mission_type, MissionType::Breakthrough));
@@ -620,13 +620,13 @@ fn pool_after_refresh_contains_breakthrough_for_frontier_layer() {
 #[test]
 fn pool_size_matches_guild_rank_one() {
     let persistent = make_persistent_with_frontier(1);
-    let mut prestige = DeepPrestige::new();
-    prestige.warband_marks = 10_000;
+    let mut session = DeepSession::new();
+    session.warband_marks = 10_000;
     let now = t0();
-    maybe_refresh_mission_pool(&mut prestige, &persistent, now, &mut seeded_rng());
+    maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
     assert_eq!(
-        prestige.available_missions.len(),
+        session.available_missions.len(),
         4,
         "At initial frontier, pool should contain 4 unique valid missions"
     );
@@ -641,16 +641,16 @@ fn pool_size_matches_guild_rank_five() {
     persistent.layer_record_mut(1).cleared = true;
     persistent.deepest_layer_reached = 1;
 
-    let mut prestige = DeepPrestige::new();
-    prestige.warband_marks = 10_000;
+    let mut session = DeepSession::new();
+    session.warband_marks = 10_000;
     let now = t0();
-    maybe_refresh_mission_pool(&mut prestige, &persistent, now, &mut seeded_rng());
+    maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
     let expected = available_mission_count(GuildRank(5));
     assert!(
-        prestige.available_missions.len() >= expected,
+        session.available_missions.len() >= expected,
         "pool size must be at least guild rank 5 baseline ({expected} missions); got {}",
-        prestige.available_missions.len()
+        session.available_missions.len()
     );
 }
 
@@ -661,15 +661,15 @@ fn pool_missions_reflect_outpost_infrastructure_shorter_duration() {
     persistent_no_outpost.guild_rank = GuildRank(4);
 
     let now = t0();
-    let mut prestige_a = DeepPrestige::new();
+    let mut session_a = DeepSession::new();
     maybe_refresh_mission_pool(
-        &mut prestige_a,
+        &mut session_a,
         &persistent_no_outpost,
         now,
         &mut seeded_rng(),
     );
 
-    let no_outpost_dur = prestige_a
+    let no_outpost_dur = session_a
         .available_missions
         .iter()
         .filter(|m| m.layer == 5 && matches!(m.mission_type, MissionType::Breakthrough))
@@ -683,15 +683,15 @@ fn pool_missions_reflect_outpost_infrastructure_shorter_duration() {
         .infrastructure
         .push(Infrastructure::Outpost);
 
-    let mut prestige_b = DeepPrestige::new();
+    let mut session_b = DeepSession::new();
     maybe_refresh_mission_pool(
-        &mut prestige_b,
+        &mut session_b,
         &persistent_with_outpost,
         now,
         &mut seeded_rng(),
     );
 
-    let with_outpost_dur = prestige_b
+    let with_outpost_dur = session_b
         .available_missions
         .iter()
         .filter(|m| m.layer == 5 && matches!(m.mission_type, MissionType::Breakthrough))
@@ -716,22 +716,22 @@ fn pool_refresh_with_same_seed_is_deterministic() {
     let persistent = make_persistent_with_frontier(1);
     let now = t0();
 
-    let mut prestige_a = DeepPrestige::new();
+    let mut session_a = DeepSession::new();
     let mut rng_a = ChaCha8Rng::seed_from_u64(99);
-    maybe_refresh_mission_pool(&mut prestige_a, &persistent, now, &mut rng_a);
+    maybe_refresh_mission_pool(&mut session_a, &persistent, now, &mut rng_a);
 
-    let mut prestige_b = DeepPrestige::new();
+    let mut session_b = DeepSession::new();
     let mut rng_b = ChaCha8Rng::seed_from_u64(99);
-    maybe_refresh_mission_pool(&mut prestige_b, &persistent, now, &mut rng_b);
+    maybe_refresh_mission_pool(&mut session_b, &persistent, now, &mut rng_b);
 
     assert_eq!(
-        prestige_a.available_missions.len(),
-        prestige_b.available_missions.len()
+        session_a.available_missions.len(),
+        session_b.available_missions.len()
     );
-    for (a, b) in prestige_a
+    for (a, b) in session_a
         .available_missions
         .iter()
-        .zip(prestige_b.available_missions.iter())
+        .zip(session_b.available_missions.iter())
     {
         assert_eq!(a.mission_type, b.mission_type);
         assert_eq!(a.layer, b.layer);
@@ -743,11 +743,11 @@ fn pool_refresh_with_same_seed_is_deterministic() {
 #[test]
 fn all_pool_missions_have_valid_layer() {
     let persistent = make_persistent_with_frontier(1);
-    let mut prestige = DeepPrestige::new();
+    let mut session = DeepSession::new();
     let now = t0();
-    maybe_refresh_mission_pool(&mut prestige, &persistent, now, &mut seeded_rng());
+    maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
-    for mission in &prestige.available_missions {
+    for mission in &session.available_missions {
         assert!(
             mission.layer >= 1,
             "all pool missions must target a valid layer (>= 1), got {}",
@@ -759,11 +759,11 @@ fn all_pool_missions_have_valid_layer() {
 #[test]
 fn all_pool_missions_have_positive_duration() {
     let persistent = make_persistent_with_frontier(1);
-    let mut prestige = DeepPrestige::new();
+    let mut session = DeepSession::new();
     let now = t0();
-    maybe_refresh_mission_pool(&mut prestige, &persistent, now, &mut seeded_rng());
+    maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
-    for mission in &prestige.available_missions {
+    for mission in &session.available_missions {
         assert!(
             mission.duration_secs > 0,
             "all pool missions must have positive duration, got {} for {:?} on layer {}",
@@ -793,36 +793,36 @@ fn gateway_expedition_survives_rolling_rebalance_past_layer_30() {
     let now = t0();
 
     // 1. Full refresh: gate expedition should appear.
-    let mut prestige = DeepPrestige::new();
-    prestige.warband_marks = 100_000;
-    maybe_refresh_mission_pool(&mut prestige, &persistent, now, &mut seeded_rng());
+    let mut session = DeepSession::new();
+    session.warband_marks = 100_000;
+    maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
-    let has_gate = |p: &DeepPrestige| {
+    let has_gate = |p: &DeepSession| {
         p.available_missions
             .iter()
             .any(|m| matches!(m.mission_type, MissionType::GatewayExpedition))
     };
     assert!(
-        has_gate(&prestige),
+        has_gate(&session),
         "full refresh must include GatewayExpedition when gateway not opened"
     );
 
     // 2. Rolling rebalance (pool is fresh, not stale): gate must survive.
     let shortly_after = now + Duration::seconds(1);
-    maybe_refresh_mission_pool(&mut prestige, &persistent, shortly_after, &mut seeded_rng());
+    maybe_refresh_mission_pool(&mut session, &persistent, shortly_after, &mut seeded_rng());
 
     assert!(
-        has_gate(&prestige),
+        has_gate(&session),
         "GatewayExpedition must survive rolling rebalance when frontier is past L30"
     );
 
     // 3. Multiple successive ticks: gate must persist.
     for tick in 2..=10 {
         let t = now + Duration::seconds(tick);
-        maybe_refresh_mission_pool(&mut prestige, &persistent, t, &mut seeded_rng());
+        maybe_refresh_mission_pool(&mut session, &persistent, t, &mut seeded_rng());
     }
     assert!(
-        has_gate(&prestige),
+        has_gate(&session),
         "GatewayExpedition must persist across multiple rolling rebalance ticks"
     );
 }
@@ -840,9 +840,9 @@ fn gateway_expedition_injected_into_pool_missing_it_on_load() {
     let now = t0();
 
     // Manually build a pool with a Breakthrough (Progression role) but no gate.
-    let mut prestige = DeepPrestige::new();
-    prestige.warband_marks = 100_000;
-    prestige.available_missions = vec![AvailableMission {
+    let mut session = DeepSession::new();
+    session.warband_marks = 100_000;
+    session.available_missions = vec![AvailableMission {
         mission_type: MissionType::Breakthrough,
         layer: frontier,
         duration_secs: 86400,
@@ -852,12 +852,12 @@ fn gateway_expedition_injected_into_pool_missing_it_on_load() {
         recommended_archetype: None,
         description: String::new(),
     }];
-    prestige.pool_refreshed_at = Some(now - Duration::seconds(10));
+    session.pool_refreshed_at = Some(now - Duration::seconds(10));
 
     // Rolling rebalance (pool is fresh and non-empty).
-    maybe_refresh_mission_pool(&mut prestige, &persistent, now, &mut seeded_rng());
+    maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
-    let has_gate = prestige
+    let has_gate = session
         .available_missions
         .iter()
         .any(|m| matches!(m.mission_type, MissionType::GatewayExpedition));

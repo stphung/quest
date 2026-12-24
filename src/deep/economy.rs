@@ -10,7 +10,7 @@
 //! - Reward calculations for XP, Stormglass, and prestige rank fragments
 
 use crate::deep::layers::FamiliarityLevel;
-use crate::deep::types::{DeepPersistent, DeepPrestige, GuildRank, MissionOutcome, MissionType};
+use crate::deep::types::{DeepPersistent, DeepSession, GuildRank, MissionOutcome, MissionType};
 
 // ── Mark Earning Rates ────────────────────────────────────────────────────────
 
@@ -133,7 +133,7 @@ pub fn compute_mark_reward(params: &MarkRewardParams) -> u32 {
 
 /// Warband Marks cost to launch a mission on a given 1-based layer.
 ///
-/// One free daily Supply Run is handled by the caller (e.g., `DeepPrestige`
+/// One free daily Supply Run is handled by the caller (e.g., `DeepSession`
 /// tracks whether the daily free run has been used). This function always
 /// returns the paid cost; callers skip the deduction when the free run applies.
 ///
@@ -257,12 +257,12 @@ pub enum GuildUpgradeError {
 }
 
 /// Check whether the player can upgrade their guild rank, and if so, perform
-/// the upgrade by spending Marks from `prestige`.
+/// the upgrade by spending Marks from `session`.
 ///
 /// The upgrade is atomic: marks are only deducted if all checks pass.
 pub fn try_upgrade_guild_rank(
     persistent: &mut DeepPersistent,
-    prestige: &mut DeepPrestige,
+    session: &mut DeepSession,
 ) -> Result<GuildRank, GuildUpgradeError> {
     let current = persistent.guild_rank;
 
@@ -282,13 +282,13 @@ pub fn try_upgrade_guild_rank(
 
     // 3. Check and spend marks.
     let cost = guild_upgrade_cost(current).expect("next rank exists so cost must be Some");
-    if prestige.warband_marks < cost {
+    if session.warband_marks < cost {
         return Err(GuildUpgradeError::InsufficientMarks {
             required: cost,
-            available: prestige.warband_marks,
+            available: session.warband_marks,
         });
     }
-    prestige.warband_marks -= cost;
+    session.warband_marks -= cost;
 
     // 4. Apply upgrade.
     persistent.guild_rank = next;
@@ -351,7 +351,7 @@ pub fn merc_xp_to_next_level(level: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deep::types::{DeepPersistent, DeepPrestige, Infrastructure};
+    use crate::deep::types::{DeepPersistent, DeepSession, Infrastructure};
 
     // ── base_marks_earned ─────────────────────────────────────────────────────
 
@@ -603,22 +603,22 @@ mod tests {
         let mut persistent = persistent_with_rank(1);
         // Clear layer 3 (required for rank 2).
         persistent.layer_record_mut(3).cleared = true;
-        let mut prestige = DeepPrestige::new();
-        prestige.warband_marks = 500;
+        let mut session = DeepSession::new();
+        session.warband_marks = 500;
 
-        let result = try_upgrade_guild_rank(&mut persistent, &mut prestige);
+        let result = try_upgrade_guild_rank(&mut persistent, &mut session);
         assert_eq!(result, Ok(GuildRank(2)));
         assert_eq!(persistent.guild_rank, GuildRank(2));
-        assert_eq!(prestige.warband_marks, 300); // 500 - 200
+        assert_eq!(session.warband_marks, 300); // 500 - 200
     }
 
     #[test]
     fn test_upgrade_guild_rank_fails_at_max() {
         let mut persistent = persistent_with_rank(5);
-        let mut prestige = DeepPrestige::new();
-        prestige.warband_marks = 99999;
+        let mut session = DeepSession::new();
+        session.warband_marks = 99999;
 
-        let result = try_upgrade_guild_rank(&mut persistent, &mut prestige);
+        let result = try_upgrade_guild_rank(&mut persistent, &mut session);
         assert_eq!(result, Err(GuildUpgradeError::AlreadyMaxRank));
     }
 
@@ -626,26 +626,26 @@ mod tests {
     fn test_upgrade_guild_rank_fails_without_layer_cleared() {
         let mut persistent = persistent_with_rank(1);
         // Layer 3 NOT cleared.
-        let mut prestige = DeepPrestige::new();
-        prestige.warband_marks = 500;
+        let mut session = DeepSession::new();
+        session.warband_marks = 500;
 
-        let result = try_upgrade_guild_rank(&mut persistent, &mut prestige);
+        let result = try_upgrade_guild_rank(&mut persistent, &mut session);
         assert_eq!(
             result,
             Err(GuildUpgradeError::LayerRequirementNotMet { required_layer: 3 })
         );
         // Marks should be unchanged.
-        assert_eq!(prestige.warband_marks, 500);
+        assert_eq!(session.warband_marks, 500);
     }
 
     #[test]
     fn test_upgrade_guild_rank_fails_with_insufficient_marks() {
         let mut persistent = persistent_with_rank(1);
         persistent.layer_record_mut(3).cleared = true;
-        let mut prestige = DeepPrestige::new();
-        prestige.warband_marks = 100; // Need 200
+        let mut session = DeepSession::new();
+        session.warband_marks = 100; // Need 200
 
-        let result = try_upgrade_guild_rank(&mut persistent, &mut prestige);
+        let result = try_upgrade_guild_rank(&mut persistent, &mut session);
         assert_eq!(
             result,
             Err(GuildUpgradeError::InsufficientMarks {
@@ -654,7 +654,7 @@ mod tests {
             })
         );
         // Marks should be unchanged.
-        assert_eq!(prestige.warband_marks, 100);
+        assert_eq!(session.warband_marks, 100);
         // Rank should be unchanged.
         assert_eq!(persistent.guild_rank, GuildRank(1));
     }
@@ -663,12 +663,12 @@ mod tests {
     fn test_upgrade_guild_rank_marks_not_deducted_on_failure() {
         let mut persistent = persistent_with_rank(2);
         // Layer 7 required for rank 3 — not cleared.
-        let mut prestige = DeepPrestige::new();
-        prestige.warband_marks = 1000;
+        let mut session = DeepSession::new();
+        session.warband_marks = 1000;
 
-        let _ = try_upgrade_guild_rank(&mut persistent, &mut prestige);
+        let _ = try_upgrade_guild_rank(&mut persistent, &mut session);
         assert_eq!(
-            prestige.warband_marks, 1000,
+            session.warband_marks, 1000,
             "Marks should not be deducted on failure"
         );
     }

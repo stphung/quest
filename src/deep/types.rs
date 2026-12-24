@@ -876,7 +876,7 @@ impl DeepPersistent {
 ///
 /// Persists across prestiges. Embedded in the character save file.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DeepPrestige {
+pub struct DeepSession {
     /// Current Warband Marks balance.
     pub warband_marks: u32,
     /// The mercenary roster for this prestige cycle.
@@ -890,7 +890,7 @@ pub struct DeepPrestige {
     pub recruit_pool: RecruitPool,
     /// Missions awaiting result collection by the player (completed but not yet shown).
     pub pending_results: Vec<Mission>,
-    /// Which generation (prestige cycle) this prestige state belongs to.
+    /// Which generation (prestige cycle) this session state belongs to.
     #[serde(default)]
     pub generation_number: u32,
     /// Log of completed missions this prestige cycle.
@@ -913,7 +913,7 @@ pub struct DeepPrestige {
     pub pool_refreshed_at: Option<DateTime<Utc>>,
 }
 
-impl Default for DeepPrestige {
+impl Default for DeepSession {
     fn default() -> Self {
         let now = Utc::now();
         Self {
@@ -937,7 +937,7 @@ impl Default for DeepPrestige {
     }
 }
 
-impl DeepPrestige {
+impl DeepSession {
     pub fn new() -> Self {
         Self::default()
     }
@@ -994,18 +994,21 @@ impl DeepPrestige {
 /// Combined runtime Deep state (both tiers in one place for convenience).
 ///
 /// `persistent` is saved to `~/.quest/deep.json`.
-/// `prestige` is saved alongside the character save.
+/// `session` is saved alongside the character save.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeepState {
     pub persistent: DeepPersistent,
-    pub prestige: DeepPrestige,
+    /// Serialized as `prestige`, its original name, so `deep.json` stays readable
+    /// by older builds and Time Vault snapshots.
+    #[serde(rename = "prestige")]
+    pub session: DeepSession,
 }
 
 impl DeepState {
     pub fn new() -> Self {
         Self {
             persistent: DeepPersistent::new(),
-            prestige: DeepPrestige::new(),
+            session: DeepSession::new(),
         }
     }
 
@@ -1016,9 +1019,9 @@ impl DeepState {
 
         let record = GenerationRecord {
             generation: self.persistent.generation_counter,
-            marks_earned: self.prestige.total_marks_earned,
-            missions_completed: self.prestige.total_missions_completed,
-            mercs_lost: self.prestige.total_mercs_lost,
+            marks_earned: self.session.total_marks_earned,
+            missions_completed: self.session.total_missions_completed,
+            mercs_lost: self.session.total_mercs_lost,
             deepest_layer_reached: self.persistent.deepest_layer_reached,
             gateway_opened_this_generation: self.persistent.gateway_opened,
         };
@@ -1028,7 +1031,7 @@ impl DeepState {
             self.persistent.generation_records.drain(..excess);
         }
 
-        self.prestige.generation_number = self.persistent.generation_counter;
+        self.session.generation_number = self.persistent.generation_counter;
     }
 
     /// Whether The Deep is fully available (discovered and at least one mission possible).
@@ -1463,11 +1466,11 @@ mod tests {
         assert_eq!(id3, 1); // mission counter is independent
     }
 
-    // ── DeepPrestige ──────────────────────────────────────────────────────────
+    // ── DeepSession ──────────────────────────────────────────────────────────
 
     #[test]
-    fn test_deep_prestige_spend_marks() {
-        let mut dp = DeepPrestige::new();
+    fn test_deep_session_spend_marks() {
+        let mut dp = DeepSession::new();
         dp.warband_marks = 500;
         assert!(dp.spend_marks(200));
         assert_eq!(dp.warband_marks, 300);
@@ -1478,17 +1481,17 @@ mod tests {
     // ── DeepState ─────────────────────────────────────────────────────────────
 
     #[test]
-    fn test_deep_state_on_prestige_preserves_prestige_state() {
+    fn test_deep_state_on_prestige_preserves_session_state() {
         let mut ds = DeepState::new();
         ds.persistent.discovered = true;
         ds.persistent.guild_rank = GuildRank(3);
-        ds.prestige.warband_marks = 9999;
+        ds.session.warband_marks = 9999;
         ds.on_prestige();
         // Mercs, missions, and marks persist across prestiges.
-        assert_eq!(ds.prestige.warband_marks, 9999);
+        assert_eq!(ds.session.warband_marks, 9999);
         // Generation counter advances.
         assert_eq!(ds.persistent.generation_counter, 1);
-        assert_eq!(ds.prestige.generation_number, 1);
+        assert_eq!(ds.session.generation_number, 1);
         // Persistent state is untouched.
         assert!(ds.persistent.discovered);
         assert_eq!(ds.persistent.guild_rank, GuildRank(3));
@@ -1499,14 +1502,14 @@ mod tests {
         let mut ds = DeepState::new();
         ds.persistent.discovered = true;
         ds.persistent.guild_rank = GuildRank(2);
-        ds.prestige.warband_marks = 1240;
+        ds.session.warband_marks = 1240;
 
         let json = serde_json::to_string(&ds).unwrap();
         let loaded: DeepState = serde_json::from_str(&json).unwrap();
 
         assert!(loaded.persistent.discovered);
         assert_eq!(loaded.persistent.guild_rank, GuildRank(2));
-        assert_eq!(loaded.prestige.warband_marks, 1240);
+        assert_eq!(loaded.session.warband_marks, 1240);
     }
 
     // ── Mercenary helpers ─────────────────────────────────────────────────────
@@ -1903,11 +1906,11 @@ mod tests {
         assert!(record.total_duration_reduction() > 0.0);
     }
 
-    // ── DeepPrestige lookups ──────────────────────────────────────────────────
+    // ── DeepSession lookups ──────────────────────────────────────────────────
 
     #[test]
-    fn test_deep_prestige_find_merc_and_mission_lookups() {
-        let mut prestige = DeepPrestige::new();
+    fn test_deep_session_find_merc_and_mission_lookups() {
+        let mut session = DeepSession::new();
         let merc = Mercenary {
             id: 7,
             name: "Test".to_string(),
@@ -1920,10 +1923,10 @@ mod tests {
             quality: MercQuality::Common,
             status: MercStatus::Available,
         };
-        prestige.roster.insert(7, merc);
-        assert!(prestige.find_merc(7).is_some());
-        assert!(prestige.find_merc_mut(7).is_some());
-        assert!(prestige.find_merc(999).is_none());
+        session.roster.insert(7, merc);
+        assert!(session.find_merc(7).is_some());
+        assert!(session.find_merc_mut(7).is_some());
+        assert!(session.find_merc(999).is_none());
 
         let now = Utc::now();
         let mission = Mission {
@@ -1939,16 +1942,16 @@ mod tests {
             result: None,
             is_first_orders: false,
         };
-        prestige.active_missions.push(mission);
-        assert!(prestige.find_mission_mut(42).is_some());
-        assert!(prestige.find_mission_mut(999).is_none());
-        assert_eq!(prestige.active_mission_count(), 1);
-        assert!(!prestige.has_any_pending_event());
+        session.active_missions.push(mission);
+        assert!(session.find_mission_mut(42).is_some());
+        assert!(session.find_mission_mut(999).is_none());
+        assert_eq!(session.active_mission_count(), 1);
+        assert!(!session.has_any_pending_event());
 
-        prestige.active_missions[0].status = MissionStatus::EventPending;
-        assert!(prestige.has_any_pending_event());
+        session.active_missions[0].status = MissionStatus::EventPending;
+        assert!(session.has_any_pending_event());
         assert_eq!(
-            prestige.active_mission_count(),
+            session.active_mission_count(),
             1,
             "EventPending missions still count as active"
         );
@@ -2053,7 +2056,7 @@ mod tests {
     #[test]
     fn test_default_impls_construct_without_panicking() {
         let _ = DeepPersistent::default();
-        let _ = DeepPrestige::default();
+        let _ = DeepSession::default();
         let _ = DeepState::default();
         let _ = DeepUiState::default();
         assert_eq!(GuildRank::default(), GuildRank::MIN);
