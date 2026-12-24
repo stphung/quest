@@ -228,14 +228,14 @@ fn bench_deep_pool_refresh(c: &mut Criterion) {
         // First call performs the initial full pool generation; subsequent
         // calls exercise the steady-state prune/replenish pass.
         quest::deep::missions::maybe_refresh_mission_pool(
-            &mut deep.prestige,
+            &mut deep.session,
             &deep.persistent,
             now,
             &mut rng,
         );
         b.iter(|| {
             quest::deep::missions::maybe_refresh_mission_pool(
-                &mut deep.prestige,
+                &mut deep.session,
                 &deep.persistent,
                 now,
                 &mut rng,
