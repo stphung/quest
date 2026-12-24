@@ -1,41 +1,21 @@
-# CI Scripts
+# Scripts
 
-## ci-checks.sh
+These run with Rust and what a machine usually has. None of them installs a
+tool on the machine.
 
-**The single source of truth for all quality checks.**
+| Script | What it does | Needs |
+|--------|--------------|-------|
+| `ci-checks.sh` | The PR checks (`make check`, and the pre-commit hook). Skips a check whose tool is missing and lists it at the end | Rust. Optional: rustfmt, clippy, cargo-audit, cargo-llvm-cov, Python 3 |
+| `drive.py` | Plays the real game: presses keys, checks the screen, takes screenshots | Python 3. PNGs need Chrome or Chromium |
+| `screenshot.sh` | Turns a captured screen into a PNG | Python 3, Chrome or Chromium. tmux only to capture a tmux pane |
+| `record.sh` | Records a tmux pane as a video | tmux, ffmpeg, Python 3, Chromium |
+| `ansi2html.py` | Converts a captured screen to HTML, for the two above | Python 3 |
+| `coverage.sh` | Older HTML coverage report. Not used by make or CI | cargo-tarpaulin |
 
-This script is used by both:
-- **Local development** (via `make check`)
-- **GitHub Actions CI** (in `.github/workflows/ci.yml`)
+`make check-full` runs every check in `ci-checks.sh` with its own copies of the
+tools, kept in `target/check-tools`. It needs rustup.
 
-### Why One Script?
+## Changing a check
 
-Having a single script ensures:
-- ✅ Local and CI run **identical** checks
-- ✅ No duplication or drift between environments
-- ✅ Easy to add/remove/modify checks in one place
-- ✅ Developers see exact same results as CI
-
-### Checks Performed
-
-1. **Format** - `cargo fmt --check`
-2. **Clippy** - `cargo clippy --all-targets -- -D warnings`
-3. **Tests** - `cargo test`
-4. **Build** - `cargo build --all-targets`
-5. **Security** - `cargo audit --deny yanked`
-
-### Usage
-
-**Locally:**
-```bash
-make check           # Easiest
-./scripts/ci-checks.sh  # Direct
-```
-
-**In CI:**
-Automatically runs on every PR and push to main.
-
-### Modifying Checks
-
-To add/remove/change checks, edit `scripts/ci-checks.sh` only.
-Both local and CI will automatically use the new version.
+`.github/workflows/ci.yml` has its own copy of these commands, so change both
+files together.

@@ -5,10 +5,21 @@
 # `/opsx:*` skills' bare `openspec ...` commands behave predictably.
 OPENSPEC_VERSION := 1.5.0
 
-.PHONY: check fmt lint test build audit all clean install setup openspec-setup coverage coverage-html coverage-check
+.PHONY: check check-full fmt lint test build audit all clean install setup openspec-setup coverage coverage-html coverage-check
 
-# Run all PR checks locally (uses same script as CI)
+# Run the PR checks locally, skipping any whose tool isn't installed
 check:
+	@./scripts/ci-checks.sh
+
+# Run every PR check. The tools go in target/check-tools, not on the machine;
+# `make clean` clears them. Needs rustup.
+check-full: export RUSTUP_HOME = $(CURDIR)/target/check-tools/rustup
+check-full: export RUSTUP_TOOLCHAIN = stable
+check-full: export PATH := $(CURDIR)/target/check-tools/bin:$(PATH)
+check-full:
+	@echo "Getting the check tools (kept in target/check-tools)..."
+	@rustup --quiet toolchain install stable --profile minimal -c rustfmt -c clippy -c llvm-tools --no-self-update
+	@cargo install --quiet --locked --root target/check-tools cargo-llvm-cov cargo-audit
 	@./scripts/ci-checks.sh
 
 # Auto-fix formatting

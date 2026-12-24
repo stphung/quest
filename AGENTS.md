@@ -8,7 +8,8 @@ A terminal-based idle RPG written in Rust. Your hero automatically battles throu
 make setup             # First time: configure git hooks, install the OpenSpec CLI
 cargo build            # Build
 cargo run              # Run the game
-make check             # Run all CI checks locally
+make check             # Run the CI checks this machine has the tools for
+make check-full        # Run every CI check; installs nothing outside target/
 make fmt               # Auto-fix formatting
 ```
 
@@ -33,16 +34,18 @@ Use `/opsx:explore` for read-only investigation before proposing. Requirements c
 
 **Before pushing code, run:**
 ```bash
-make check             # Runs scripts/ci-checks.sh (same as CI)
+make check             # Runs scripts/ci-checks.sh (same commands as CI)
 ```
 
-This runs all PR quality checks:
+This runs the PR quality checks:
 1. Format checking (`cargo fmt --check`)
 2. Clippy linting (`cargo clippy --all-targets -- -D warnings`)
 3. All tests (`cargo test`, plus the Act 2 flag-ON subset `QUEST_ACT2=1 cargo test flag_on`)
 4. Progression check (`cargo run --release --bin simulator -- --check-progression`, plus the Act 2 voyage gate `cargo run --release --bin voyage_simulator`)
 5. Security audit (`cargo audit --deny yanked`)
-6. Coverage check (`cargo llvm-cov --lib --fail-under-lines 90`) — only when `cargo-llvm-cov` is installed locally
+6. Coverage check (`cargo llvm-cov --lib --fail-under-lines 90`)
+
+**Only Rust is required, and checks never install tools on the machine.** `make check` skips a check whose tool is missing (rustfmt, clippy, cargo-audit, cargo-llvm-cov) and lists it at the end. Read that list: a skipped check has not passed. To run everything, use `make check-full`, which keeps its own copies of the tools in `target/check-tools` (`make clean` clears them). CI runs all six on every PR either way. When you add a check or a script, keep to this: use what is already there, say what was skipped, and don't install tools on someone's machine unasked.
 
 **Auto-fix formatting:**
 ```bash

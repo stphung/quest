@@ -8,7 +8,8 @@ description: Play the real game from a script against fixture save states, check
 Run the actual game binary against an isolated, pre-built save state, send real
 keystrokes, check the real rendered screen, and capture color PNG screenshots
 to embed in PRs. `scripts/drive.py` does all of this with only Python 3 (plus
-Chrome or Chromium for PNGs). Video recording also needs tmux and ffmpeg.
+Chrome or Chromium for PNGs). Video recording also needs tmux and ffmpeg; if
+they are missing, capture frames instead of installing them.
 
 ## Building blocks
 
