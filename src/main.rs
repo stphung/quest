@@ -267,6 +267,8 @@ fn main() -> io::Result<()> {
                                 &mut haven,
                                 &mut enhancement,
                                 &mut global_achievements,
+                                &mut deep_state,
+                                &mut loom_state,
                             );
                         }
                     }
@@ -345,6 +347,7 @@ fn main() -> io::Result<()> {
             &cloud.rx,
             &mut cloud.op_in_flight,
             &mut deep_state,
+            &mut loom_state,
         )?;
 
         match splash_result {
@@ -1063,10 +1066,24 @@ fn main() -> io::Result<()> {
                                     &mut haven,
                                     &mut enhancement,
                                     &mut global_achievements,
+                                    &mut deep_state,
+                                    &mut loom_state,
                                 );
                             }
-                            if let Some(reloaded) = cloud_result.reloaded_state {
-                                state = reloaded;
+                            match cloud_result.reloaded_state {
+                                Some(reloaded) => state = reloaded,
+                                // The hero is not in the new save files. Saving
+                                // would overwrite them, so leave without it.
+                                None if cloud_result.account_state_reloaded => break 'game_loop,
+                                None => {}
+                            }
+                            if cloud_result.account_state_reloaded {
+                                main_helpers::cloud_ops::finish_in_game_reload(
+                                    &mut state,
+                                    &mut deep_state,
+                                    &mut loom_state,
+                                    Utc::now().timestamp(),
+                                );
                             }
                             if cloud_result.needs_save_timestamp {
                                 state.last_save_time = Utc::now().timestamp();
@@ -1375,9 +1392,27 @@ fn main() -> io::Result<()> {
                                             &mut haven,
                                             &mut enhancement,
                                             &mut global_achievements,
+                                            &mut deep_state,
+                                            &mut loom_state,
                                         );
                                         state = *reloaded;
+                                        main_helpers::cloud_ops::finish_in_game_reload(
+                                            &mut state,
+                                            &mut deep_state,
+                                            &mut loom_state,
+                                            Utc::now().timestamp(),
+                                        );
                                         continue;
+                                    }
+                                    TimeVaultAction::HeroMissing => {
+                                        main_helpers::cloud_ops::reload_account_state(
+                                            &mut haven,
+                                            &mut enhancement,
+                                            &mut global_achievements,
+                                            &mut deep_state,
+                                            &mut loom_state,
+                                        );
+                                        break 'game_loop;
                                     }
                                     TimeVaultAction::Handled => {
                                         continue;
@@ -1413,10 +1448,26 @@ fn main() -> io::Result<()> {
                                             &mut haven,
                                             &mut enhancement,
                                             &mut global_achievements,
+                                            &mut deep_state,
+                                            &mut loom_state,
                                         );
                                     }
-                                    if let Some(reloaded) = resolve_result.reloaded_state {
-                                        state = reloaded;
+                                    match resolve_result.reloaded_state {
+                                        Some(reloaded) => state = reloaded,
+                                        // The hero is not in the new save files. Saving
+                                        // would overwrite them, so leave without it.
+                                        None if resolve_result.account_state_reloaded => {
+                                            break 'game_loop
+                                        }
+                                        None => {}
+                                    }
+                                    if resolve_result.account_state_reloaded {
+                                        main_helpers::cloud_ops::finish_in_game_reload(
+                                            &mut state,
+                                            &mut deep_state,
+                                            &mut loom_state,
+                                            Utc::now().timestamp(),
+                                        );
                                     }
                                     if resolve_result.needs_save_timestamp {
                                         state.last_save_time = Utc::now().timestamp();
