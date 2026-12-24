@@ -139,6 +139,12 @@ impl TimeVaultState {
         }
     }
 
+    /// Ask the player how to settle a conflict with the cloud.
+    pub fn ask_about(&mut self, divergence: crate::history::cloud::BranchDivergence) {
+        self.cloud_divergence = Some(divergence);
+        self.mode = BrowserMode::DivergenceResolution;
+    }
+
     /// Name of the currently selected branch, if any.
     pub fn selected_branch_name(&self) -> Option<&str> {
         self.branches

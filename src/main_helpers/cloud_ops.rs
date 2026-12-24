@@ -3,7 +3,7 @@
 
 use super::cloud_sync::CloudActionResult;
 use crate::history::cloud::{self, CloudOpResult, CloudStatus, ConflictChoice, PullOutcome};
-use crate::ui::time_vault_scene::{BrowserMode, TimeVaultState};
+use crate::ui::time_vault_scene::TimeVaultState;
 
 /// Spawn a background thread to push all branches to cloud.
 ///
@@ -87,8 +87,7 @@ pub fn finish_pull(
         Ok(PullOutcome::Pulled | PullOutcome::UpToDate) => CloudStatus::Linked,
         Ok(PullOutcome::Diverged(divergence)) => {
             if let Some(browser) = browser {
-                browser.cloud_divergence = Some(divergence);
-                browser.mode = BrowserMode::DivergenceResolution;
+                browser.ask_about(divergence);
             }
             CloudStatus::OutOfSync
         }
@@ -99,6 +98,9 @@ pub fn finish_pull(
 
 /// Settle a conflict on `branch_name` the way the player chose, then go on with
 /// the pull it interrupted. That asks about the next conflict, if there is one.
+///
+/// While another cloud operation runs, for example the upload of a snapshot,
+/// this only asks again. Otherwise the choice would be lost without a word.
 ///
 /// Commit the current progress first, whichever timeline is being played. The
 /// backup needs it (#840), and it turns a timeline that the rest of the pull
@@ -118,6 +120,13 @@ pub fn resolve_conflict(
     cloud_op_in_flight: &mut bool,
     tx: &std::sync::mpsc::Sender<CloudOpResult>,
 ) -> bool {
+    if *cloud_op_in_flight {
+        if let (Some(browser), Ok(Some(divergence))) = (browser, cloud::check_divergence(quest_dir))
+        {
+            browser.ask_about(divergence);
+        }
+        return false;
+    }
     let replaced = match choice {
         ConflictChoice::KeepLocal => {
             *status = CloudStatus::Syncing;
@@ -255,6 +264,7 @@ mod tests {
     };
     use crate::main_helpers::input_routing::{dispatch_time_vault_action, TimeVaultAction};
     use crate::main_helpers::persistence::{commit_save, save_files, spawn_background_save};
+    use crate::ui::time_vault_scene::BrowserMode;
     use chrono::Utc;
     use std::thread::JoinHandle;
 
@@ -782,6 +792,28 @@ mod tests {
                 assert_eq!(game.level_on(branch), expected, "{choice:?} {branch}");
             }
             game.assert_progress_survives_save(game.level_on("main"));
+        }
+    }
+
+    /// The game uploads each snapshot, also while the dialog is open.
+    #[test]
+    fn a_choice_made_during_an_upload_is_asked_again() {
+        for choice in CHOICES {
+            let (mut game, _remote, mut cloud) = side_conflict();
+            game.open_vault();
+            cloud.status = CloudStatus::Syncing;
+            cloud.op_in_flight = true;
+            cloud.tx.send(CloudOpResult::Pushed).unwrap();
+
+            // The upload finishes right after the key press.
+            game.resolve(choice, "side", &mut cloud);
+            assert_eq!(game.asked_about(), Some("side"), "{choice:?}");
+            assert_eq!(game.level_on("side"), 3);
+            assert_eq!(game.level_on("cloud/side"), 9);
+
+            game.resolve(choice, "side", &mut cloud);
+            assert!(matches!(cloud.status, CloudStatus::Linked), "{choice:?}");
+            assert_eq!(game.asked_about(), None);
         }
     }
 

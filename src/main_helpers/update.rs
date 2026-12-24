@@ -1532,9 +1532,6 @@ fn handle_time_vault_action(
             let (Some(repo), Some(config)) = (history_repo, &cloud_config) else {
                 return;
             };
-            if *cloud_op_in_flight {
-                return;
-            }
             // Files saved since the last snapshot are on disk only.
             match repo.commit_uncommitted() {
                 Ok(()) => {

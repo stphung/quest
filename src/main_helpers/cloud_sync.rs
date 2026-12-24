@@ -398,9 +398,6 @@ pub fn apply_cloud_resolve(
     let (Some(repo), Some(config)) = (history_repo, &cloud.config) else {
         return Some(action_result);
     };
-    if cloud.op_in_flight {
-        return Some(action_result);
-    }
 
     // Not pushed: the cloud would reject a diverged timeline.
     let snapshot = snapshot_current(
