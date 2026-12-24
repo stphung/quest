@@ -22,9 +22,8 @@ use chrono::{Duration, TimeZone, Utc};
 use quest::deep::{
     available_mission_count, generate_mission_pool, resolve_mission, resolve_offline_missions,
     start_mission, tick_all_missions, tick_mission, validate_squad_assignment, AvailableMission,
-    DeepPersistent, DeepPrestige, GuildRank, Infrastructure, MercArchetype, MercQuality,
-    MercStatus, Mercenary, Mission, MissionOutcome, MissionStatus, MissionType,
-    SquadAssignmentError,
+    DeepPersistent, DeepSession, GuildRank, Infrastructure, MercArchetype, MercQuality, MercStatus,
+    Mercenary, Mission, MissionOutcome, MissionStatus, MissionType, SquadAssignmentError,
 };
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
@@ -78,8 +77,8 @@ fn make_merc_resilient(
     }
 }
 
-fn make_prestige_with_mercs(mercs: Vec<Mercenary>) -> DeepPrestige {
-    let mut p = DeepPrestige::new();
+fn make_session_with_mercs(mercs: Vec<Mercenary>) -> DeepSession {
+    let mut p = DeepSession::new();
     p.roster = mercs.into_iter().map(|m| (m.id, m)).collect();
     p
 }
@@ -299,15 +298,15 @@ fn test_resolve_first_orders_guaranteed_success() {
         let mut rng = seeded_rng(seed + 2000);
         let mut persistent = DeepPersistent::new();
         let merc = make_merc(1, MercArchetype::Vanguard, 10);
-        let mut prestige = make_prestige_with_mercs(vec![merc]);
-        prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+        let mut session = make_session_with_mercs(vec![merc]);
+        session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
         let mut mission = past_mission(1, MissionType::SupplyRun, 1, vec![1], 1);
         mission.is_first_orders = true;
 
         resolve_mission(
             &mut mission,
-            &mut prestige,
+            &mut session,
             &mut persistent,
             Utc::now(),
             &mut rng,
@@ -328,23 +327,23 @@ fn test_resolve_first_orders_awards_15_marks() {
     let mut rng = seeded_rng(2001);
     let mut persistent = DeepPersistent::new();
     let merc = make_merc(1, MercArchetype::Scout, 10);
-    let mut prestige = make_prestige_with_mercs(vec![merc]);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
-    prestige.warband_marks = 0;
+    let mut session = make_session_with_mercs(vec![merc]);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    session.warband_marks = 0;
 
     let mut mission = past_mission(1, MissionType::SupplyRun, 1, vec![1], 1);
     mission.is_first_orders = true;
 
     resolve_mission(
         &mut mission,
-        &mut prestige,
+        &mut session,
         &mut persistent,
         Utc::now(),
         &mut rng,
     );
 
     assert_eq!(
-        prestige.warband_marks, 15,
+        session.warband_marks, 15,
         "First Orders should award exactly 15 Warband Marks"
     );
 }
@@ -354,15 +353,15 @@ fn test_resolve_first_orders_grants_familiarity_on_layer_1() {
     let mut rng = seeded_rng(2002);
     let mut persistent = DeepPersistent::new();
     let merc = make_merc(1, MercArchetype::Medic, 10);
-    let mut prestige = make_prestige_with_mercs(vec![merc]);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let mut session = make_session_with_mercs(vec![merc]);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
     let mut mission = past_mission(1, MissionType::SupplyRun, 1, vec![1], 1);
     mission.is_first_orders = true;
 
     resolve_mission(
         &mut mission,
-        &mut prestige,
+        &mut session,
         &mut persistent,
         Utc::now(),
         &mut rng,
@@ -383,15 +382,15 @@ fn test_resolve_first_orders_no_injuries_no_losses() {
     let mut rng = seeded_rng(2003);
     let mut persistent = DeepPersistent::new();
     let merc = make_merc(1, MercArchetype::Arcanist, 5);
-    let mut prestige = make_prestige_with_mercs(vec![merc]);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let mut session = make_session_with_mercs(vec![merc]);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
     let mut mission = past_mission(1, MissionType::SupplyRun, 1, vec![1], 1);
     mission.is_first_orders = true;
 
     resolve_mission(
         &mut mission,
-        &mut prestige,
+        &mut session,
         &mut persistent,
         Utc::now(),
         &mut rng,
@@ -407,21 +406,21 @@ fn test_resolve_first_orders_releases_squad() {
     let mut rng = seeded_rng(2004);
     let mut persistent = DeepPersistent::new();
     let merc = make_merc(1, MercArchetype::Saboteur, 10);
-    let mut prestige = make_prestige_with_mercs(vec![merc]);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let mut session = make_session_with_mercs(vec![merc]);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
     let mut mission = past_mission(1, MissionType::SupplyRun, 1, vec![1], 1);
     mission.is_first_orders = true;
 
     resolve_mission(
         &mut mission,
-        &mut prestige,
+        &mut session,
         &mut persistent,
         Utc::now(),
         &mut rng,
     );
 
-    let merc_status = &prestige.find_merc(1).unwrap().status;
+    let merc_status = &session.find_merc(1).unwrap().status;
     assert_eq!(
         *merc_status,
         MercStatus::Available,
@@ -434,26 +433,26 @@ fn test_resolve_first_orders_adds_warband_log_entry() {
     let mut rng = seeded_rng(2005);
     let mut persistent = DeepPersistent::new();
     let merc = make_merc(1, MercArchetype::Vanguard, 10);
-    let mut prestige = make_prestige_with_mercs(vec![merc]);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let mut session = make_session_with_mercs(vec![merc]);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
     let mut mission = past_mission(1, MissionType::SupplyRun, 1, vec![1], 1);
     mission.is_first_orders = true;
 
     resolve_mission(
         &mut mission,
-        &mut prestige,
+        &mut session,
         &mut persistent,
         Utc::now(),
         &mut rng,
     );
 
     assert_eq!(
-        prestige.warband_log.len(),
+        session.warband_log.len(),
         1,
         "First Orders should add one entry to warband_log"
     );
-    assert_eq!(prestige.warband_log[0].mission_name, "First Orders");
+    assert_eq!(session.warband_log[0].mission_name, "First Orders");
 }
 
 // =============================================================================
@@ -472,8 +471,8 @@ fn test_resolve_gateway_expedition_success_opens_gateway() {
         let _ = persistent.layer_record_mut(30);
         // Very powerful merc — should get Success most of the time.
         let merc = make_merc(1, MercArchetype::Vanguard, 5000);
-        let mut prestige = make_prestige_with_mercs(vec![merc]);
-        prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+        let mut session = make_session_with_mercs(vec![merc]);
+        session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
         let mut mission = Mission {
             id: 1,
@@ -491,7 +490,7 @@ fn test_resolve_gateway_expedition_success_opens_gateway() {
 
         resolve_mission(
             &mut mission,
-            &mut prestige,
+            &mut session,
             &mut persistent,
             Utc::now(),
             &mut rng,
@@ -525,8 +524,8 @@ fn test_resolve_gateway_expedition_failure_does_not_open_gateway() {
         let mut persistent = DeepPersistent::new();
         let _ = persistent.layer_record_mut(30);
         let merc = make_merc(1, MercArchetype::Scout, 1); // far below threshold
-        let mut prestige = make_prestige_with_mercs(vec![merc]);
-        prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+        let mut session = make_session_with_mercs(vec![merc]);
+        session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
         let mut mission = Mission {
             id: 1,
@@ -544,7 +543,7 @@ fn test_resolve_gateway_expedition_failure_does_not_open_gateway() {
 
         resolve_mission(
             &mut mission,
-            &mut prestige,
+            &mut session,
             &mut persistent,
             Utc::now(),
             &mut rng,
@@ -572,8 +571,8 @@ fn test_gateway_expedition_item_ilvl_is_layer_times_10() {
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(30);
     let merc = make_merc(1, MercArchetype::Vanguard, 5000);
-    let mut prestige = make_prestige_with_mercs(vec![merc]);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let mut session = make_session_with_mercs(vec![merc]);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
     let mut mission = Mission {
         id: 1,
@@ -591,7 +590,7 @@ fn test_gateway_expedition_item_ilvl_is_layer_times_10() {
 
     resolve_mission(
         &mut mission,
-        &mut prestige,
+        &mut session,
         &mut persistent,
         Utc::now(),
         &mut rng,
@@ -614,13 +613,13 @@ fn test_item_ilvl_supply_run_is_none() {
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(5);
     let merc = make_merc(1, MercArchetype::Vanguard, 100);
-    let mut prestige = make_prestige_with_mercs(vec![merc]);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let mut session = make_session_with_mercs(vec![merc]);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
     let mut mission = past_mission(1, MissionType::SupplyRun, 5, vec![1], 1);
     resolve_mission(
         &mut mission,
-        &mut prestige,
+        &mut session,
         &mut persistent,
         Utc::now(),
         &mut rng,
@@ -639,13 +638,13 @@ fn test_item_ilvl_recon_is_none() {
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(3);
     let merc = make_merc(1, MercArchetype::Scout, 100);
-    let mut prestige = make_prestige_with_mercs(vec![merc]);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let mut session = make_session_with_mercs(vec![merc]);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
     let mut mission = past_mission(1, MissionType::Recon, 3, vec![1], 1);
     resolve_mission(
         &mut mission,
-        &mut prestige,
+        &mut session,
         &mut persistent,
         Utc::now(),
         &mut rng,
@@ -664,8 +663,8 @@ fn test_item_ilvl_construction_is_none() {
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(2);
     let merc = make_merc(1, MercArchetype::Saboteur, 50);
-    let mut prestige = make_prestige_with_mercs(vec![merc]);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let mut session = make_session_with_mercs(vec![merc]);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
     let mut mission = past_mission(
         1,
@@ -676,7 +675,7 @@ fn test_item_ilvl_construction_is_none() {
     );
     resolve_mission(
         &mut mission,
-        &mut prestige,
+        &mut session,
         &mut persistent,
         Utc::now(),
         &mut rng,
@@ -695,13 +694,13 @@ fn test_item_ilvl_expedition_is_none() {
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(7);
     let merc = make_merc(1, MercArchetype::Vanguard, 500);
-    let mut prestige = make_prestige_with_mercs(vec![merc]);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let mut session = make_session_with_mercs(vec![merc]);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
     let mut mission = past_mission(1, MissionType::Expedition, 7, vec![1], 1);
     resolve_mission(
         &mut mission,
-        &mut prestige,
+        &mut session,
         &mut persistent,
         Utc::now(),
         &mut rng,
@@ -720,13 +719,13 @@ fn test_item_ilvl_breakthrough_is_none() {
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(4);
     let merc = make_merc(1, MercArchetype::Vanguard, 2000);
-    let mut prestige = make_prestige_with_mercs(vec![merc]);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let mut session = make_session_with_mercs(vec![merc]);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
     let mut mission = past_mission(1, MissionType::Breakthrough, 4, vec![1], 1);
     resolve_mission(
         &mut mission,
-        &mut prestige,
+        &mut session,
         &mut persistent,
         Utc::now(),
         &mut rng,
@@ -756,8 +755,8 @@ fn test_outcome_overpowered_ratio_mostly_success() {
         let _ = persistent.layer_record_mut(1);
         // Layer 1 Expedition threshold = 20. 200 >> 1.5× threshold.
         let merc = make_merc(1, MercArchetype::Vanguard, 200);
-        let mut prestige = make_prestige_with_mercs(vec![merc]);
-        prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+        let mut session = make_session_with_mercs(vec![merc]);
+        session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
         let mut mission = Mission {
             id: 1,
@@ -775,7 +774,7 @@ fn test_outcome_overpowered_ratio_mostly_success() {
 
         resolve_mission(
             &mut mission,
-            &mut prestige,
+            &mut session,
             &mut persistent,
             Utc::now(),
             &mut rng,
@@ -811,8 +810,8 @@ fn test_outcome_at_threshold_mostly_success() {
         let _ = persistent.layer_record_mut(1);
         // Layer 1 Expedition threshold = 20. Power = 25 → ratio 1.25 (in at-threshold band).
         let merc = make_merc(1, MercArchetype::Vanguard, 25);
-        let mut prestige = make_prestige_with_mercs(vec![merc]);
-        prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+        let mut session = make_session_with_mercs(vec![merc]);
+        session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
         let mut mission = Mission {
             id: 1,
@@ -830,7 +829,7 @@ fn test_outcome_at_threshold_mostly_success() {
 
         resolve_mission(
             &mut mission,
-            &mut prestige,
+            &mut session,
             &mut persistent,
             Utc::now(),
             &mut rng,
@@ -872,8 +871,8 @@ fn test_outcome_below_threshold_mixed_results() {
         let _ = persistent.layer_record_mut(1);
         // Layer 1 Expedition threshold = 20. Power = 17 → ratio 0.85 (in below-threshold band).
         let merc = make_merc(1, MercArchetype::Vanguard, 17);
-        let mut prestige = make_prestige_with_mercs(vec![merc]);
-        prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+        let mut session = make_session_with_mercs(vec![merc]);
+        session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
         let mut mission = Mission {
             id: 1,
@@ -891,7 +890,7 @@ fn test_outcome_below_threshold_mixed_results() {
 
         resolve_mission(
             &mut mission,
-            &mut prestige,
+            &mut session,
             &mut persistent,
             Utc::now(),
             &mut rng,
@@ -938,8 +937,8 @@ fn test_outcome_well_below_threshold_mostly_partial_or_failure() {
         let _ = persistent.layer_record_mut(1);
         // Layer 1 Expedition threshold = 20. Power = 5 → ratio 0.25 (well below).
         let merc = make_merc(1, MercArchetype::Scout, 5);
-        let mut prestige = make_prestige_with_mercs(vec![merc]);
-        prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+        let mut session = make_session_with_mercs(vec![merc]);
+        session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
         let mut mission = Mission {
             id: 1,
@@ -957,7 +956,7 @@ fn test_outcome_well_below_threshold_mostly_partial_or_failure() {
 
         resolve_mission(
             &mut mission,
-            &mut prestige,
+            &mut session,
             &mut persistent,
             Utc::now(),
             &mut rng,
@@ -993,9 +992,9 @@ fn test_medic_in_squad_reduces_injury_rate_for_teammates() {
         let _ = persistent.layer_record_mut(1);
 
         let ids: Vec<u64> = squad.iter().map(|m| m.id).collect();
-        let mut prestige = make_prestige_with_mercs(squad);
+        let mut session = make_session_with_mercs(squad);
         for id in &ids {
-            if let Some(m) = prestige.find_merc_mut(*id) {
+            if let Some(m) = session.find_merc_mut(*id) {
                 m.status = MercStatus::OnMission(1);
             }
         }
@@ -1016,7 +1015,7 @@ fn test_medic_in_squad_reduces_injury_rate_for_teammates() {
 
         resolve_mission(
             &mut mission,
-            &mut prestige,
+            &mut session,
             &mut persistent,
             Utc::now(),
             &mut rng,
@@ -1071,8 +1070,8 @@ fn test_danger_bonus_xp_disabled_when_underpowered() {
 
     // Danger bonus XP is disabled in current design.
     let merc = make_merc(1, MercArchetype::Vanguard, 3);
-    let mut prestige = make_prestige_with_mercs(vec![merc]);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let mut session = make_session_with_mercs(vec![merc]);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
     let mut mission = Mission {
         id: 1,
@@ -1090,7 +1089,7 @@ fn test_danger_bonus_xp_disabled_when_underpowered() {
 
     resolve_mission(
         &mut mission,
-        &mut prestige,
+        &mut session,
         &mut persistent,
         Utc::now(),
         &mut rng,
@@ -1115,8 +1114,8 @@ fn test_lost_merc_not_in_level_up_list() {
 
         // Fragile merc in a high-risk Breakthrough (risk_tier = 3, failure → high loss chance)
         let merc = make_merc_resilient(1, MercArchetype::Arcanist, 2, 0);
-        let mut prestige = make_prestige_with_mercs(vec![merc]);
-        prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+        let mut session = make_session_with_mercs(vec![merc]);
+        session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
         let mut mission = Mission {
             id: 1,
@@ -1134,7 +1133,7 @@ fn test_lost_merc_not_in_level_up_list() {
 
         resolve_mission(
             &mut mission,
-            &mut prestige,
+            &mut session,
             &mut persistent,
             Utc::now(),
             &mut rng,
@@ -1175,22 +1174,22 @@ fn test_tick_all_missions_breakthrough_success_populates_summary_breakthroughs()
         let mut persistent = DeepPersistent::new();
         let _ = persistent.layer_record_mut(1);
         let merc = make_merc(1, MercArchetype::Vanguard, 2000);
-        let mut prestige = make_prestige_with_mercs(vec![merc]);
-        prestige.warband_marks = 500;
+        let mut session = make_session_with_mercs(vec![merc]);
+        session.warband_marks = 500;
 
         let available = make_available_mission(MissionType::Breakthrough, 1);
         let mission = start_mission(
             &available,
             &[1],
-            &mut prestige,
+            &mut session,
             &mut persistent,
             false,
             now - Duration::hours(25),
             &mut rng,
         );
-        prestige.active_missions.push(mission);
+        session.active_missions.push(mission);
 
-        let summary = tick_all_missions(&mut prestige, &mut persistent, now, &mut rng);
+        let summary = tick_all_missions(&mut session, &mut persistent, now, &mut rng);
 
         if !summary.breakthroughs.is_empty() {
             assert!(
@@ -1216,23 +1215,23 @@ fn test_tick_all_missions_failed_breakthrough_not_in_summary_breakthroughs() {
     let _ = persistent.layer_record_mut(1);
     // Extremely weak merc → almost always Failure.
     let merc = make_merc(1, MercArchetype::Scout, 1);
-    let mut prestige = make_prestige_with_mercs(vec![merc]);
+    let mut session = make_session_with_mercs(vec![merc]);
 
     let available = make_available_mission(MissionType::Breakthrough, 1);
     let mission = start_mission(
         &available,
         &[1],
-        &mut prestige,
+        &mut session,
         &mut persistent,
         true,
         now - Duration::hours(25),
         &mut rng,
     );
-    prestige.active_missions.push(mission);
+    session.active_missions.push(mission);
 
-    let summary = tick_all_missions(&mut prestige, &mut persistent, now, &mut rng);
+    let summary = tick_all_missions(&mut session, &mut persistent, now, &mut rng);
 
-    let result = prestige
+    let result = session
         .pending_results
         .first()
         .and_then(|m| m.result.as_ref());
@@ -1253,19 +1252,19 @@ fn test_tick_all_missions_completes_mission_and_increments_counter() {
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(1);
     let merc = make_merc(1, MercArchetype::Vanguard, 50);
-    let mut prestige = make_prestige_with_mercs(vec![merc]);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let mut session = make_session_with_mercs(vec![merc]);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
     // Push a supply run that already ended.
-    prestige
+    session
         .active_missions
         .push(past_mission(1, MissionType::SupplyRun, 1, vec![1], 2));
 
-    let summary = tick_all_missions(&mut prestige, &mut persistent, now, &mut rng);
+    let summary = tick_all_missions(&mut session, &mut persistent, now, &mut rng);
 
     assert_eq!(summary.missions_completed, 1);
-    assert!(prestige.active_missions.is_empty());
-    assert_eq!(prestige.pending_results.len(), 1);
+    assert!(session.active_missions.is_empty());
+    assert_eq!(session.pending_results.len(), 1);
 }
 
 #[test]
@@ -1275,17 +1274,17 @@ fn test_tick_all_missions_does_not_complete_future_mission() {
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(1);
     let merc = make_merc(1, MercArchetype::Scout, 30);
-    let mut prestige = make_prestige_with_mercs(vec![merc]);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let mut session = make_session_with_mercs(vec![merc]);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
-    prestige
+    session
         .active_missions
         .push(future_mission(1, MissionType::SupplyRun, 1, vec![1]));
 
-    let summary = tick_all_missions(&mut prestige, &mut persistent, now, &mut rng);
+    let summary = tick_all_missions(&mut session, &mut persistent, now, &mut rng);
 
     assert_eq!(summary.missions_completed, 0);
-    assert_eq!(prestige.active_missions.len(), 1);
+    assert_eq!(session.active_missions.len(), 1);
 }
 
 #[test]
@@ -1294,16 +1293,16 @@ fn test_tick_all_missions_skips_non_active_status() {
     let mut rng = seeded_rng(8400);
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(1);
-    let prestige_initial_marks = 0u32;
-    let mut prestige = DeepPrestige::new();
-    prestige.warband_marks = prestige_initial_marks;
+    let session_initial_marks = 0u32;
+    let mut session = DeepSession::new();
+    session.warband_marks = session_initial_marks;
 
     // A Completed mission should be ignored by tick_all_missions.
     let mut mission = past_mission(1, MissionType::SupplyRun, 1, vec![], 2);
     mission.status = MissionStatus::Completed;
-    prestige.active_missions.push(mission);
+    session.active_missions.push(mission);
 
-    let summary = tick_all_missions(&mut prestige, &mut persistent, now, &mut rng);
+    let summary = tick_all_missions(&mut session, &mut persistent, now, &mut rng);
 
     // Already-Completed mission should not be processed again.
     assert_eq!(summary.missions_completed, 0);
@@ -1325,14 +1324,14 @@ fn test_tick_all_missions_mercs_lost_tracked_in_summary() {
 
         // Fragile merc on a high-risk mission in the past.
         let merc = make_merc_resilient(1, MercArchetype::Arcanist, 2, 0);
-        let mut prestige = make_prestige_with_mercs(vec![merc]);
-        prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+        let mut session = make_session_with_mercs(vec![merc]);
+        session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
-        prestige
+        session
             .active_missions
             .push(past_mission(1, MissionType::Breakthrough, 1, vec![1], 2));
 
-        let summary = tick_all_missions(&mut prestige, &mut persistent, now, &mut rng);
+        let summary = tick_all_missions(&mut session, &mut persistent, now, &mut rng);
 
         if summary.mercs_lost > 0 {
             assert_eq!(
@@ -1360,34 +1359,34 @@ fn test_offline_resolution_multiple_missions_different_timings() {
     let merc1 = make_merc(1, MercArchetype::Vanguard, 50);
     let merc2 = make_merc(2, MercArchetype::Scout, 40);
     let merc3 = make_merc(3, MercArchetype::Medic, 30);
-    let mut prestige = make_prestige_with_mercs(vec![merc1, merc2, merc3]);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
-    prestige.roster.get_mut(&2).unwrap().status = MercStatus::OnMission(2);
-    prestige.roster.get_mut(&3).unwrap().status = MercStatus::OnMission(3);
+    let mut session = make_session_with_mercs(vec![merc1, merc2, merc3]);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    session.roster.get_mut(&2).unwrap().status = MercStatus::OnMission(2);
+    session.roster.get_mut(&3).unwrap().status = MercStatus::OnMission(3);
 
     // Two missions ended in the past, one still running.
-    prestige
+    session
         .active_missions
         .push(past_mission(1, MissionType::SupplyRun, 1, vec![1], 5));
-    prestige
+    session
         .active_missions
         .push(past_mission(2, MissionType::SupplyRun, 1, vec![2], 2));
-    prestige
+    session
         .active_missions
         .push(future_mission(3, MissionType::SupplyRun, 1, vec![3]));
 
-    let summary = resolve_offline_missions(&mut prestige, &mut persistent, &mut rng);
+    let summary = resolve_offline_missions(&mut session, &mut persistent, &mut rng);
 
     assert_eq!(
         summary.missions_resolved, 2,
         "Two missions should have resolved offline"
     );
     assert_eq!(
-        prestige.active_missions.len(),
+        session.active_missions.len(),
         1,
         "One future mission should remain active"
     );
-    assert_eq!(prestige.pending_results.len(), 2);
+    assert_eq!(session.pending_results.len(), 2);
     assert!(
         summary.total_marks_earned > 0,
         "Offline marks should be non-zero for completed Supply Runs"
@@ -1398,9 +1397,9 @@ fn test_offline_resolution_multiple_missions_different_timings() {
 fn test_offline_resolution_no_missions_returns_zero() {
     let mut rng = seeded_rng(10001);
     let mut persistent = DeepPersistent::new();
-    let mut prestige = DeepPrestige::new();
+    let mut session = DeepSession::new();
 
-    let summary = resolve_offline_missions(&mut prestige, &mut persistent, &mut rng);
+    let summary = resolve_offline_missions(&mut session, &mut persistent, &mut rng);
 
     assert_eq!(summary.missions_resolved, 0);
     assert_eq!(summary.events_auto_resolved, 0);
@@ -1415,18 +1414,18 @@ fn test_offline_resolution_accumulates_marks_across_multiple_missions() {
     let _ = persistent.layer_record_mut(1);
     let merc1 = make_merc(1, MercArchetype::Vanguard, 200);
     let merc2 = make_merc(2, MercArchetype::Vanguard, 200);
-    let mut prestige = make_prestige_with_mercs(vec![merc1, merc2]);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
-    prestige.roster.get_mut(&2).unwrap().status = MercStatus::OnMission(2);
+    let mut session = make_session_with_mercs(vec![merc1, merc2]);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    session.roster.get_mut(&2).unwrap().status = MercStatus::OnMission(2);
 
-    prestige
+    session
         .active_missions
         .push(past_mission(1, MissionType::SupplyRun, 1, vec![1], 3));
-    prestige
+    session
         .active_missions
         .push(past_mission(2, MissionType::SupplyRun, 1, vec![2], 6));
 
-    let summary = resolve_offline_missions(&mut prestige, &mut persistent, &mut rng);
+    let summary = resolve_offline_missions(&mut session, &mut persistent, &mut rng);
 
     assert_eq!(summary.missions_resolved, 2);
     // Both supply runs should contribute marks.
@@ -1450,25 +1449,25 @@ fn test_warband_log_capped_at_10_entries() {
     // Resolve 12 supply runs and verify log stays at 10.
     for i in 1u64..=12 {
         let merc = make_merc(i, MercArchetype::Scout, 50);
-        let prestige = make_prestige_with_mercs(vec![merc.clone()]);
-        // We need the log to accumulate — share a single prestige across iterations.
+        let session = make_session_with_mercs(vec![merc.clone()]);
+        // We need the log to accumulate — share a single session across iterations.
         // But we need fresh state to avoid merc id conflicts. Simulate by
         // directly appending and truncating below.
-        let _ = prestige;
+        let _ = session;
     }
 
-    // Directly test the log cap via resolve_mission called 12 times on a shared prestige.
+    // Directly test the log cap via resolve_mission called 12 times on a shared session.
     let merc = make_merc(1, MercArchetype::Vanguard, 50);
-    let mut prestige = make_prestige_with_mercs(vec![merc]);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let mut session = make_session_with_mercs(vec![merc]);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
     for _ in 0..12 {
         // Reset merc status before each resolve.
-        prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+        session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
         let mut mission = past_mission(1, MissionType::SupplyRun, 1, vec![1], 1);
         resolve_mission(
             &mut mission,
-            &mut prestige,
+            &mut session,
             &mut persistent,
             Utc::now(),
             &mut rng,
@@ -1476,9 +1475,9 @@ fn test_warband_log_capped_at_10_entries() {
     }
 
     assert!(
-        prestige.warband_log.len() <= 10,
+        session.warband_log.len() <= 10,
         "Warband log should not exceed 10 entries, got {}",
-        prestige.warband_log.len()
+        session.warband_log.len()
     );
 }
 
@@ -1492,28 +1491,28 @@ fn test_total_marks_earned_and_missions_completed_incremented() {
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(1);
     let merc = make_merc(1, MercArchetype::Vanguard, 100);
-    let mut prestige = make_prestige_with_mercs(vec![merc]);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let mut session = make_session_with_mercs(vec![merc]);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
-    let initial_missions = prestige.total_missions_completed;
-    let initial_marks = prestige.total_marks_earned;
+    let initial_missions = session.total_missions_completed;
+    let initial_marks = session.total_marks_earned;
 
     let mut mission = past_mission(1, MissionType::SupplyRun, 1, vec![1], 2);
     resolve_mission(
         &mut mission,
-        &mut prestige,
+        &mut session,
         &mut persistent,
         Utc::now(),
         &mut rng,
     );
 
     assert_eq!(
-        prestige.total_missions_completed,
+        session.total_missions_completed,
         initial_missions + 1,
         "total_missions_completed should increment after resolution"
     );
     assert!(
-        prestige.total_marks_earned > initial_marks,
+        session.total_marks_earned > initial_marks,
         "total_marks_earned should increase after a Supply Run"
     );
 }
@@ -1525,10 +1524,10 @@ fn test_total_marks_earned_and_missions_completed_incremented() {
 #[test]
 fn test_validate_squad_merc_not_in_roster_rejected() {
     let persistent = DeepPersistent::new();
-    let prestige = DeepPrestige::new(); // empty roster
+    let session = DeepSession::new(); // empty roster
     let available = make_available_mission(MissionType::SupplyRun, 1);
 
-    let result = validate_squad_assignment(&available, &[42], &prestige, &persistent, true);
+    let result = validate_squad_assignment(&available, &[42], &session, &persistent, true);
     assert!(
         matches!(result, Err(SquadAssignmentError::MercNotAvailable(42))),
         "Missing merc id should return MercNotAvailable"
@@ -1548,8 +1547,8 @@ fn test_construction_always_succeeds_regardless_of_power() {
         let _ = persistent.layer_record_mut(2);
         // Extremely weak merc.
         let merc = make_merc(1, MercArchetype::Scout, 1);
-        let mut prestige = make_prestige_with_mercs(vec![merc]);
-        prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+        let mut session = make_session_with_mercs(vec![merc]);
+        session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
         let mut mission = Mission {
             id: 1,
@@ -1567,7 +1566,7 @@ fn test_construction_always_succeeds_regardless_of_power() {
 
         resolve_mission(
             &mut mission,
-            &mut prestige,
+            &mut session,
             &mut persistent,
             Utc::now(),
             &mut rng,
@@ -1601,11 +1600,11 @@ fn test_tick_mission_does_not_panic_on_mission_with_no_events() {
     let mut rng = seeded_rng(14000);
     let now = Utc::now();
     let merc = make_merc(1, MercArchetype::Vanguard, 50);
-    let prestige = make_prestige_with_mercs(vec![merc]);
+    let session = make_session_with_mercs(vec![merc]);
 
     let mut mission = future_mission(1, MissionType::SupplyRun, 1, vec![1]);
     // Supply runs have no events — tick should be a no-op.
-    let result = tick_mission(&mut mission, &prestige, now, &mut rng);
+    let result = tick_mission(&mut mission, &session, now, &mut rng);
     assert!(result.newly_pending.is_empty());
     assert!(result.auto_resolved.is_empty());
 }
@@ -1625,13 +1624,13 @@ fn test_resolve_mission_gains_familiarity() {
         .unwrap_or(0);
 
     let merc = make_merc(1, MercArchetype::Vanguard, 100);
-    let mut prestige = make_prestige_with_mercs(vec![merc]);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let mut session = make_session_with_mercs(vec![merc]);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
     let mut mission = past_mission(1, MissionType::SupplyRun, 1, vec![1], 2);
     resolve_mission(
         &mut mission,
-        &mut prestige,
+        &mut session,
         &mut persistent,
         Utc::now(),
         &mut rng,
@@ -1656,16 +1655,10 @@ fn test_resolve_recon_gains_more_familiarity_than_supply_run() {
         let mut persistent = DeepPersistent::new();
         let _ = persistent.layer_record_mut(1);
         let merc = make_merc(1, MercArchetype::Scout, 100);
-        let mut prestige = make_prestige_with_mercs(vec![merc]);
-        prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+        let mut session = make_session_with_mercs(vec![merc]);
+        session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
         let mut mission = past_mission(1, mission_type, 1, vec![1], 2);
-        resolve_mission(
-            &mut mission,
-            &mut prestige,
-            &mut persistent,
-            Utc::now(),
-            rng,
-        );
+        resolve_mission(&mut mission, &mut session, &mut persistent, Utc::now(), rng);
         persistent
             .layer_record(1)
             .map(|r| r.familiarity)
@@ -1698,8 +1691,8 @@ fn test_breakthrough_failure_layer_not_cleared() {
         let mut persistent = DeepPersistent::new();
         let _ = persistent.layer_record_mut(1);
         let merc = make_merc(1, MercArchetype::Scout, 1);
-        let mut prestige = make_prestige_with_mercs(vec![merc]);
-        prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+        let mut session = make_session_with_mercs(vec![merc]);
+        session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
         let mut mission = Mission {
             id: 1,
@@ -1717,7 +1710,7 @@ fn test_breakthrough_failure_layer_not_cleared() {
 
         resolve_mission(
             &mut mission,
-            &mut prestige,
+            &mut session,
             &mut persistent,
             Utc::now(),
             &mut rng,

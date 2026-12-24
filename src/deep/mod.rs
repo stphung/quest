@@ -11,7 +11,7 @@
 //! | State | Where | Survives prestige? |
 //! |---|---|---|
 //! | [`DeepPersistent`] | `~/.quest/deep.json` | Yes |
-//! | [`DeepPrestige`] | character save | No |
+//! | [`DeepSession`] | character save | No |
 //!
 //! Both tiers are combined in [`DeepState`] for convenience.
 //!
@@ -47,7 +47,7 @@ pub use types::{
     AvailableMission,
     CheckInEvent,
     DeepPersistent,
-    DeepPrestige,
+    DeepSession,
     DeepState,
     DeepUiState,
     // Enums
