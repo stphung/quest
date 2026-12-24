@@ -12,7 +12,7 @@ Keyboard input routing for the Game screen, dispatching to overlay handlers, min
 | `minigame_input.rs` | Dispatches keyboard events to all 14 challenge minigame input handlers; game-over cooldown (2s) logic |
 | `haven_input.rs` | Haven overlay input: room selection, build confirmation, Storm Forge confirmation |
 | `prestige_input.rs` | Prestige confirmation dialog and Vault item selection (equipment preservation across prestige) |
-| `soulforge_input.rs` | Soulforge enhancement overlay: slot selection, confirm/cancel, Soul Tithe toggle, hammering animation phase |
+| `soulforge_input.rs` | Soulforge enhancement overlay: slot selection, confirm (checks level and cost again)/cancel, Soul Tithe toggle, hammering animation phase |
 | `deep_input.rs` | The Deep overlay: Hub (roster/recruit), NewMission (pool/active/squad staging), Infrastructure, event response modal |
 | `stormglass_input.rs` | Stormglass Exchange overlay: menu navigation, Invoke Trial (rolling animation + pick), Chrono Surge, Storm Sigils (etch/reroll/pick), Storm Lure |
 | `time_vault_input.rs` | Time Vault overlay: branch/commit browsing, restore, fork, delete; GitHub cloud sync (token entry, repo selection, push/pull, divergence resolution) |

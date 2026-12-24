@@ -168,9 +168,34 @@ pub enum SoulforgePhase {
     Hammering,
     ResultSuccess,
     ResultFailure,
+    /// The attempt was dropped: nothing was charged, changed or counted.
+    Cancelled(AttemptCancelled),
 }
 
-/// Result of an enhancement attempt (for display)
+/// Why an attempt was dropped when the hammering ended. A cloud pull can replace
+/// the hero and the account after the attempt was checked and rolled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttemptCancelled {
+    CannotAfford { cost: u32, have: u32 },
+    LevelChanged { rolled_from: u8, now: u8 },
+    NotDiscovered,
+}
+
+impl std::fmt::Display for AttemptCancelled {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::CannotAfford { cost, have } => {
+                write!(f, "Prestige Ranks needed: {cost}. You have {have}.")
+            }
+            Self::LevelChanged { rolled_from, now } => {
+                write!(f, "This slot is now +{now}, not +{rolled_from}.")
+            }
+            Self::NotDiscovered => write!(f, "This save has not found the Soulforge yet."),
+        }
+    }
+}
+
+/// An enhancement attempt: rolled when the hammering starts, settled when it ends
 pub struct EnhancementResult {
     pub slot_index: usize,
     pub success: bool,

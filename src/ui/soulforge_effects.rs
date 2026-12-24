@@ -1,6 +1,8 @@
-//! Soulforge animation effects: hammering, success, failure rendering.
+//! Soulforge attempt screens: hammering, success, failure and cancelled rendering.
 
-use crate::enhancement::{enhancement_multiplier, EnhancementProgress, SoulforgeUiState};
+use crate::enhancement::{
+    enhancement_multiplier, AttemptCancelled, EnhancementProgress, SoulforgeUiState,
+};
 use ratatui::style::Color;
 
 use super::scene_fx::{
@@ -365,4 +367,25 @@ pub(super) fn render_failure_content(
         "Press any key to continue",
         Color::DarkGray,
     );
+}
+
+/// Render why the attempt was cancelled into a scene buffer.
+pub(super) fn render_cancelled_content(buffer: &mut [Vec<SceneCell>], reason: AttemptCancelled) {
+    let h = buffer.len();
+    let w = if h > 0 { buffer[0].len() } else { return };
+    let top = (h.saturating_sub(9) / 2) as i32;
+
+    for (row, text, color) in [
+        (0, "ENHANCEMENT CANCELLED", Color::Yellow),
+        (
+            2,
+            "Your save changed while you were hammering.",
+            Color::White,
+        ),
+        (3, &reason.to_string(), Color::White),
+        (5, "Nothing was spent.", Color::Green),
+        (8, "Press any key to continue", Color::DarkGray),
+    ] {
+        put_text_centered(buffer, top + row, w, text, color);
+    }
 }

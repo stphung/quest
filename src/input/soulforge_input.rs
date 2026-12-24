@@ -69,16 +69,26 @@ pub(super) fn handle_soulforge(
                 let current_level = enhancement.level(slot_index);
                 let target_level = current_level + 1;
 
-                let (success, new_level, cost) = if soulforge_ui.soul_tithe {
+                // A cloud pull can change the level or the ranks while this screen
+                // is open. If the shown attempt is no longer possible, go back to
+                // the menu, which shows what is.
+                let cost = if soulforge_ui.soul_tithe {
+                    soul_tithe_cost(target_level)
+                } else {
+                    (current_level < MAX_ENHANCEMENT_LEVEL).then(|| enhancement_cost(target_level))
+                };
+                let Some(cost) = cost.filter(|&cost| prestige_rank >= cost) else {
+                    soulforge_ui.phase = SoulforgePhase::Menu;
+                    soulforge_ui.soul_tithe = false;
+                    return InputResult::Continue;
+                };
+
+                let (success, new_level) = if soulforge_ui.soul_tithe {
                     // Soul Tithe: guaranteed success, higher cost
-                    let oc_cost = soul_tithe_cost(target_level).unwrap_or(0);
-                    (true, current_level + 1, oc_cost)
+                    (true, target_level)
                 } else {
                     // Standard: roll the outcome
-                    let cost = enhancement_cost(target_level);
-                    let mut rng = rand::rng();
-                    let (success, new_level) = roll_enhancement(current_level, &mut rng);
-                    (success, new_level, cost)
+                    roll_enhancement(current_level, &mut rand::rng())
                 };
 
                 soulforge_ui.last_result = Some(EnhancementResult {
@@ -104,7 +114,9 @@ pub(super) fn handle_soulforge(
             // No input accepted during hammering animation
             InputResult::Continue
         }
-        SoulforgePhase::ResultSuccess | SoulforgePhase::ResultFailure => {
+        SoulforgePhase::ResultSuccess
+        | SoulforgePhase::ResultFailure
+        | SoulforgePhase::Cancelled(_) => {
             // Any key returns to menu
             soulforge_ui.phase = SoulforgePhase::Menu;
             soulforge_ui.soul_tithe = false;
@@ -115,7 +127,7 @@ pub(super) fn handle_soulforge(
 
 #[cfg(test)]
 mod tests {
-    use crate::enhancement::{enhancement_cost, soul_tithe_cost, SoulforgePhase};
+    use crate::enhancement::{enhancement_cost, soul_tithe_cost, AttemptCancelled, SoulforgePhase};
     use crate::fixtures;
     use crate::input::harness::InputHarness;
     use crate::input::InputResult;
@@ -194,9 +206,9 @@ mod tests {
         assert_eq!(h.state.prestige_rank, 100);
     }
 
-    /// The handler only stages the outcome. `main.rs` charges the cost, applies
-    /// the level, and saves once the hammering animation ends, so applying or
-    /// signalling a save here would do it twice.
+    /// The handler only stages the outcome. `main_helpers::soulforge` charges the
+    /// cost and applies the level once the hammering animation ends, and `main.rs`
+    /// then saves, so doing either here would do it twice.
     #[test]
     fn standard_attempt_stages_a_result_without_applying_it() {
         // +1 has a 100% success rate, so the thread RNG cannot change this.
@@ -227,6 +239,38 @@ mod tests {
         }
     }
 
+    /// A cloud pull can replace the hero and the account while the confirmation is
+    /// open. Each case confirms an attempt that was possible when it opened.
+    #[test]
+    fn confirming_checks_the_attempt_again() {
+        // (keys to confirm, level and ranks after the pull, attempt starts)
+        for (keys, level, prestige, starts) in [
+            ("Enter", 4, enhancement_cost(5), true),
+            ("Enter", 4, enhancement_cost(5) - 1, false),
+            ("Enter", 10, 100, false),
+            ("Enter Right", 4, soul_tithe_cost(5).unwrap(), true),
+            ("Enter Right", 4, soul_tithe_cost(5).unwrap() - 1, false),
+            // No tithe is sold at these levels. It used to be free.
+            ("Enter Right", 2, 100, false),
+            ("Enter Right", 10, 100, false),
+        ] {
+            let case = format!("{keys}, then +{level} at P{prestige}");
+            let mut h = soulforge(4, 100);
+            h.replay(keys);
+            assert_eq!(h.soulforge_ui.phase, SoulforgePhase::Confirming, "{case}");
+            h.enhancement.levels[0] = level;
+            h.state.prestige_rank = prestige;
+            h.replay("Enter");
+            if starts {
+                assert_eq!(h.soulforge_ui.phase, SoulforgePhase::Hammering, "{case}");
+            } else {
+                assert_eq!(h.soulforge_ui.phase, SoulforgePhase::Menu, "{case}");
+                assert!(!h.soulforge_ui.soul_tithe, "{case}");
+                assert!(h.soulforge_ui.last_result.is_none(), "{case}");
+            }
+        }
+    }
+
     #[test]
     fn hammering_swallows_every_key() {
         let mut h = soulforge(0, 10);
@@ -239,7 +283,11 @@ mod tests {
 
     #[test]
     fn any_key_returns_from_a_result_to_the_menu() {
-        for phase in [SoulforgePhase::ResultSuccess, SoulforgePhase::ResultFailure] {
+        for phase in [
+            SoulforgePhase::ResultSuccess,
+            SoulforgePhase::ResultFailure,
+            SoulforgePhase::Cancelled(AttemptCancelled::NotDiscovered),
+        ] {
             let mut h = soulforge(4, 100);
             h.soulforge_ui.phase = phase;
             h.soulforge_ui.soul_tithe = true;

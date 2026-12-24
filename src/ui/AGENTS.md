@@ -76,7 +76,7 @@ src/ui/
 ├── runic_lights_scene.rs       # Runic Lights pattern puzzle
 ├── vault_warden_scene.rs       # Vault Warden security puzzle
 ├── soulforge_scene.rs          # Soulforge enhancement overlay (delegates to helpers below)
-├── soulforge_effects.rs        # Soulforge hammering/success/failure animation effects
+├── soulforge_effects.rs        # Soulforge hammering/success/failure effects and the cancelled screen
 ├── soulforge_slots.rs          # Soulforge slot selection menu
 ├── loom_scene.rs               # Loom of Worlds overlay (graph view + detail panel)
 ├── loom_graph.rs               # Canvas-based Loom DAG graph renderer (edges with glow/particle animation, resource-colored nodes, selection highlighting)
