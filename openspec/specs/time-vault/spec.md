@@ -184,6 +184,37 @@ The question SHALL NOT take the place of another dialog the player has open, and
 - **THEN** keeping the local version does not overwrite it, and the player is asked again with the new version
 - **AND** taking the cloud's version takes the one that was shown, and the next pull brings the new one or asks about it
 
+### Requirement: Restore Cloud Saves on a New Computer
+
+When the cloud holds a "main" timeline and nothing has been played on this computer, the system SHALL replace the local "main" with the cloud's, load the save files and all account-wide progress from it, and report the cloud as linked. This SHALL apply to a restore from the start screen and to every later pull. A computer counts as unplayed only if all of these hold: "main" is its only timeline and is active; "main" has a single snapshot, which contains no file except the ignore rule; and the save folder contains nothing except the history, the ignore rule, and the cloud configuration. In every other case, or if any of this cannot be read, the system SHALL keep the local saves and timelines as they are and treat a "main" that shares no snapshot with the cloud's as a conflict for the player to resolve. The system SHALL also leave the local "main" as it is when the cloud's "main" lacks the ignore rule that every save history has.
+
+#### Scenario: Restore on a computer without saves
+
+- **WHEN** the player links a cloud that holds saves, on a computer where nothing has been played
+- **THEN** the heroes and account-wide progress from the cloud's "main" timeline are loaded, and the status is linked
+- **AND** the cloud's other timelines are available in the Time Vault
+- **AND** the next snapshot continues the cloud's "main" timeline
+
+#### Scenario: Something was made on this computer
+
+- **WHEN** the player links a cloud that holds saves, on a computer with no heroes but with account-wide progress, earlier snapshots, another timeline, or any other file in the save folder
+- **THEN** no local file or timeline is changed, and the player is asked to resolve the conflict
+
+#### Scenario: The cloud is empty
+
+- **WHEN** the player restores from a cloud repository that has no timelines
+- **THEN** the cloud is linked, the local saves are unchanged, and the next push fills the cloud
+
+#### Scenario: The cloud has no main timeline
+
+- **WHEN** the player restores from a cloud that has other timelines but no "main"
+- **THEN** the cloud is linked, those timelines are available in the Time Vault, and the local "main" is unchanged
+
+#### Scenario: The repository does not hold saves
+
+- **WHEN** the player restores from a repository whose "main" was not made by the game
+- **THEN** none of its files are put in the save folder, and the status is out of sync
+
 ### Requirement: Fork and Switch Timelines
 
 The system SHALL let the player branch a new timeline from any snapshot under a chosen name and switch between existing timelines. Forking or switching SHALL first save and snapshot the current state, then check out the target timeline and reload the game. A new timeline name SHALL contain only lowercase letters, digits, hyphens, and underscores, SHALL be at most 16 characters, SHALL NOT be empty, SHALL NOT be "main", and SHALL NOT start with a hyphen; a name that is invalid or already in use SHALL be rejected without creating a timeline.
