@@ -24,9 +24,9 @@ The exclusion-list claim checks out with real numbers, though it's more nuanced 
 
 **Fix, in two independent parts:**
 1. ✅ **Done** (this PR): dropped `enhancement/logic.rs`, `stormglass/{earning,spending,types}.rs`, and `deep/discovery.rs` from the ignore regex in both `ci.yml` and `ci-checks.sh` — they were already covered (76–100%), so the gate should watch them. Kept `deep/persistence.rs` and `enhancement/persistence.rs` excluded (28.57%/9.52% — genuinely hard-to-test I/O glue). Verified locally: the gate still clears comfortably at 91.03% (up slightly from 90.57%, since the newly-included files pull the average up rather than down).
-2. **Tracked in [#673](https://github.com/stphung/quest/issues/673)**: `input/`, `main_helpers/`, `tick_events` (bin-only, structurally unreachable by `tests/`) need their own explicit coverage measurement — either move testable logic into `lib.rs`-reachable modules (the input-replay harness pattern already does this for some handlers, e.g. `time_vault_input.rs` at 95.30% and `harness.rs` at 85.35% show it works when done), or add a second, separate coverage gate scoped to the binary crate. That issue tracks writing the missing tests first (several files are a literal 0%) before gating on the number, so CI doesn't just start failing for no immediate benefit.
+2. ✅ **Done** ([#673](https://github.com/stphung/quest/issues/673)): `input/`, `main_helpers/` and `tick_events` (bin-only, structurally unreachable by `tests/`) now have tests for the files that were at or near 0%, and their own coverage minimum of 73% in `scripts/coverage-check.sh`. It started at 74.45%. Files that draw screens or run a screen's own loop are left out. `tick_events.rs` (7%) and `main_helpers/cloud_sync.rs` (24%) are counted but still thin.
 
-Separately, add a small test asserting `ci.yml`'s and `ci-checks.sh`'s coverage-ignore regexes stay identical — they've already drifted once (documented in CLAUDE.md) and nothing currently prevents it from recurring.
+✅ **Done**: `ci.yml` and `ci-checks.sh` had drifting copies of the coverage-ignore regex. Both now call `scripts/coverage-check.sh`, which has the only copy.
 
 ### 2. Two live production bugs surfaced during the audit (High)
 Not testing-strategy gaps in the abstract — real bugs, found because the review went looking for untested clock/ordering-sensitive code:

@@ -43,7 +43,7 @@ This runs the PR quality checks:
 3. All tests (`cargo test`, plus the Act 2 flag-ON subset `QUEST_ACT2=1 cargo test flag_on`)
 4. Progression check (`cargo run --release --bin simulator -- --check-progression`, plus the Act 2 voyage gate `cargo run --release --bin voyage_simulator`)
 5. Security audit (`cargo audit --deny yanked`)
-6. Coverage check (`cargo llvm-cov --lib --fail-under-lines 90`)
+6. Coverage check (`scripts/coverage-check.sh`): at least 90% of lines for game logic, and 73% for the code only the binary has (`src/input/`, `src/main_helpers/`, `src/tick_events.rs`). Raise the second number when its coverage improves
 
 **Only Rust is required, and checks never install tools on the machine.** `make check` skips a check whose tool is missing (rustfmt, clippy, cargo-audit, cargo-llvm-cov) and lists it at the end. Read that list: a skipped check has not passed. To run everything, use `make check-full`, which keeps its own copies of the tools in `target/check-tools` (`make clean` clears them). CI runs all six on every PR either way. When you add a check or a script, keep to this: use what is already there, say what was skipped, and don't install tools on someone's machine unasked.
 
@@ -83,7 +83,7 @@ Two habits that make verification meaningful:
 
 **On push to main:** Builds release binaries for 3 platforms (Linux, macOS x86/ARM), signs macOS binaries with an ad-hoc signature (prevents Gatekeeper blocking), and creates a GitHub release with downloadable binaries. This runs independently of the PR check jobs.
 
-**Key insight:** `scripts/ci-checks.sh` (run locally via `make check`) mirrors the PR jobs' commands but is not itself invoked by CI — the two are maintained in parallel, so keep them in sync when changing either. One known drift: the `coverage` job's `--ignore-filename-regex` in `ci.yml` excludes `utils/debug_menu`, `loom/graph`, `loom/layout`, and `loom/milestones` in addition to what `scripts/ci-checks.sh`'s local coverage step excludes.
+**Key insight:** `scripts/ci-checks.sh` (run locally via `make check`) mirrors the PR jobs' commands but is not itself invoked by CI — the two are maintained in parallel, so keep them in sync when changing either. The coverage minimums are the exception: both call `scripts/coverage-check.sh`, which has the only copy of those settings.
 
 ## Skills (`.claude/skills/`)
 

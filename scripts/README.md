@@ -6,6 +6,7 @@ tool on the machine.
 | Script | What it does | Needs |
 |--------|--------------|-------|
 | `ci-checks.sh` | The PR checks (`make check`, and the pre-commit hook). Skips a check whose tool is missing and lists it at the end | Rust. Optional: rustfmt, clippy, cargo-audit, cargo-llvm-cov, Python 3 |
+| `coverage-check.sh` | The coverage minimums, for game logic and for input and saving. The only copy of those settings | cargo-llvm-cov |
 | `drive.py` | Plays the real game: presses keys, checks the screen, takes screenshots | Python 3. PNGs need Chrome or Chromium |
 | `screenshot.sh` | Turns a captured screen into a PNG | Python 3, Chrome or Chromium. tmux only to capture a tmux pane |
 | `record.sh` | Records a tmux pane as a video | tmux, ffmpeg, Python 3, Chromium |
@@ -18,4 +19,4 @@ tools, kept in `target/check-tools`. It needs rustup.
 ## Changing a check
 
 `.github/workflows/ci.yml` has its own copy of these commands, so change both
-files together.
+files together. Coverage is the exception: both call `coverage-check.sh`.

@@ -67,11 +67,9 @@ coverage:
 coverage-html:
 	@cargo llvm-cov --lib --html --open
 
-# Enforce ≥90% line coverage on game logic (excludes UI, updater, build_info)
+# Enforce the coverage minimums (game logic, and input and saving)
 coverage-check:
-	@cargo llvm-cov --lib --summary-only --quiet \
-		--ignore-filename-regex "(ui/|utils/updater|utils/build_info|tick_events)" \
-		--fail-under-lines 90
+	@./scripts/coverage-check.sh
 
 # Clean build artifacts
 clean:

@@ -71,11 +71,9 @@ else
     skip "security audit (cargo-audit is not installed)"
 fi
 
-echo "📊 6/6 Checking game logic coverage (≥90% lines)..."
+echo "📊 6/6 Checking test coverage..."
 if cargo llvm-cov --version &> /dev/null; then
-    cargo llvm-cov --lib --summary-only --quiet \
-        --ignore-filename-regex "(ui/|utils/updater|utils/build_info|tick_events|history/|deep/persistence|enhancement/persistence)" \
-        --fail-under-lines 90
+    "$(dirname "$0")/coverage-check.sh"
     echo "✅ Coverage check passed"
     echo ""
 else
