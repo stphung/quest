@@ -522,7 +522,7 @@ pub fn push_all_branches(quest_dir: &Path, token: &str) -> Result<(), String> {
         .branches(Some(BranchType::Local))
         .map_err(|e| format!("Failed to list branches: {e}"))?
         .filter_map(|b| b.ok())
-        .filter_map(|(branch, _)| branch.name().ok().flatten().map(|n| n.to_string()))
+        .filter_map(|(branch, _)| branch.name().ok().map(|n| n.to_string()))
         .collect();
 
     for branch_name in &branches {
@@ -682,7 +682,7 @@ pub fn check_divergence(quest_dir: &Path) -> Result<Option<BranchDivergence>, St
         .branches(Some(BranchType::Local))
         .map_err(|e| format!("Failed to list branches: {e}"))?
         .filter_map(|b| b.ok())
-        .filter_map(|(branch, _)| branch.name().ok().flatten().map(|n| n.to_string()))
+        .filter_map(|(branch, _)| branch.name().ok().map(|n| n.to_string()))
         .collect();
 
     for branch_name in &branches {
@@ -777,7 +777,7 @@ fn fast_forward_all(quest_dir: &Path) -> Result<bool, String> {
         .branches(Some(BranchType::Remote))
         .map_err(|e| format!("Failed to list remote branches: {e}"))?
         .filter_map(|b| b.ok())
-        .filter_map(|(branch, _)| branch.name().ok().flatten().map(|n| n.to_string()))
+        .filter_map(|(branch, _)| branch.name().ok().map(|n| n.to_string()))
         .filter(|n| n.starts_with(&format!("{REMOTE_NAME}/")))
         .collect();
 
@@ -1107,11 +1107,7 @@ fn configure_fetch_refspec(repo: &Repository) -> Result<(), String> {
     let expected = format!("+refs/heads/*:refs/remotes/{REMOTE_NAME}/*");
     let has_refspec = remote
         .fetch_refspecs()
-        .map(|specs| {
-            specs
-                .iter()
-                .any(|s| s.ok().flatten().is_some_and(|s| s == expected))
-        })
+        .map(|specs| specs.iter().any(|s| s.is_ok_and(|s| s == expected)))
         .unwrap_or(false);
 
     if !has_refspec {

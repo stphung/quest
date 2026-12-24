@@ -225,7 +225,7 @@ impl HistoryRepo {
 
         for branch_result in self.repo.branches(Some(BranchType::Local))? {
             let (branch, _) = branch_result?;
-            let name = branch.name()?.unwrap_or("(unnamed)").to_string();
+            let name = branch.name().unwrap_or("(unnamed)").to_string();
             let is_active = active_branch.as_deref() == Some(&name);
 
             let head_commit = branch
