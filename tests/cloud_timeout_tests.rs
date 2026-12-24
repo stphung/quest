@@ -200,3 +200,17 @@ fn a_rejected_token_is_not_sent_again_and_again() {
     // Once without the token, once from the address, once from the callback.
     assert_eq!(requests.load(Ordering::SeqCst), 3);
 }
+
+#[test]
+fn an_outage_of_the_git_server_is_explained() {
+    let dir = save_folder();
+    let broken = server(|connection| {
+        read_request(connection);
+        let _ =
+            connection.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n");
+    });
+    set_remote(dir.path(), &format!("http://{broken}/saves.git"));
+    let error = run(dir.path(), |dir| cloud::fetch_all(dir, "token")).unwrap_err();
+    let shown = cloud::sanitize_cloud_error(&error);
+    assert!(shown.contains("temporarily unavailable"), "{error}");
+}

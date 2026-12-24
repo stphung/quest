@@ -64,7 +64,8 @@ Uses `ureq` for GitHub API calls and `git2` for remote operations. Cloud operati
 - `update_token()` -- replaces expired PAT while preserving repo link and the downloaded branches (deleting a git remote deletes those too)
 - `set_git_timeouts()` -- limits how long git waits for a server; without it git waits forever, and the cloud stays "syncing" (#862). `main` calls it before the first thread starts. The limits are per read or write and global for the process, so only `tests/cloud_timeout_tests.rs` sets short ones
 - `make_callbacks()` -- private; gives git the token once. Git asks again after every rejection, up to 15 times
-- `is_auth_error()` -- detects HTTP 401/403 (excludes rate-limiting) and a token that the git server rejected
+- `check_status()` -- private; every answer from the GitHub API goes through it. It turns an error status into `status code N: <GitHub's message>`, the text that the next two functions look for. ureq's own error has only the number, so a 403 for a rate limit would look like a rejected token
+- `is_auth_error()` -- detects HTTP 401/403 from the GitHub API (excludes rate-limiting) and a token that the git server rejected
 - `sanitize_cloud_error()` -- converts raw API errors to user-friendly messages
 
 **Cloud status flow**: Offline (no config) -> Linked (config exists, idle) -> Syncing (operation in progress) -> Linked (success) / OutOfSync (diverged) / TokenExpired (auth failure) / Error (other).

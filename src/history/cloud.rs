@@ -61,12 +61,42 @@ pub unsafe fn set_git_timeouts(connect: Duration, server: Duration) {
 }
 
 /// Create a ureq agent with standard timeout configuration.
+///
+/// An answer with an error status is not an `Err`, because ureq would only keep
+/// the number. Pass every answer through [`check_status`].
 fn github_agent() -> ureq::Agent {
     ureq::Agent::new_with_config(
         ureq::Agent::config_builder()
             .timeout_global(Some(HTTP_TIMEOUT))
+            .http_status_as_error(false)
             .build(),
     )
+}
+
+type GithubAnswer = ureq::http::Response<ureq::Body>;
+
+/// Turn an answer with an error status into the text that [`is_auth_error`] and
+/// [`sanitize_cloud_error`] look for.
+///
+/// It includes GitHub's own message: a 403 can be a rejected token or a rate
+/// limit, and only the message tells which.
+fn check_status(answer: GithubAnswer) -> Result<GithubAnswer, String> {
+    #[derive(Deserialize)]
+    struct GithubError {
+        message: String,
+    }
+
+    let status = answer.status();
+    if !status.is_client_error() && !status.is_server_error() {
+        return Ok(answer);
+    }
+    // An outage may answer with a web page instead.
+    let error = answer.into_body().read_json::<GithubError>();
+    let message = error.map(|error| error.message).unwrap_or_default();
+    Err(format!(
+        "GitHub API error: status code {}: {message}",
+        status.as_u16()
+    ))
 }
 
 /// Repository metadata returned from the GitHub API.
@@ -223,7 +253,8 @@ pub fn github_get_username(token: &str) -> Result<String, String> {
         .header("Authorization", &format!("Bearer {token}"))
         .header("Accept", "application/vnd.github+json")
         .call()
-        .map_err(|e| format!("GitHub API error: {e}"))?
+        .map_err(|e| format!("GitHub API error: {e}"))
+        .and_then(check_status)?
         .into_body()
         .read_json()
         .map_err(|e| format!("Failed to parse GitHub response: {e}"))?;
@@ -272,7 +303,8 @@ fn github_list_repos_by_topic(token: &str, username: &str) -> Result<Vec<RepoInf
         .header("Authorization", &format!("Bearer {token}"))
         .header("Accept", "application/vnd.github+json")
         .call()
-        .map_err(|e| format!("GitHub API error: {e}"))?
+        .map_err(|e| format!("GitHub API error: {e}"))
+        .and_then(check_status)?
         .into_body()
         .read_json()
         .map_err(|e| format!("Failed to parse search response: {e}"))?;
@@ -302,7 +334,8 @@ fn github_list_all_user_repos(token: &str) -> Result<Vec<RepoInfo>, String> {
         .header("Authorization", &format!("Bearer {token}"))
         .header("Accept", "application/vnd.github+json")
         .call()
-        .map_err(|e| format!("GitHub API error: {e}"))?
+        .map_err(|e| format!("GitHub API error: {e}"))
+        .and_then(check_status)?
         .into_body()
         .read_json()
         .map_err(|e| format!("Failed to parse repos response: {e}"))?;
@@ -346,30 +379,23 @@ pub fn github_ensure_repo(token: &str, repo_name: &str, private: bool) -> Result
     let username = github_get_username(token)?;
     let get_url = format!("{GITHUB_API}/repos/{username}/{repo_name}");
 
-    let get_result = github_agent()
+    let answer = github_agent()
         .get(&get_url)
         .header("User-Agent", USER_AGENT)
         .header("Authorization", &format!("Bearer {token}"))
         .header("Accept", "application/vnd.github+json")
-        .call();
+        .call()
+        .map_err(|e| format!("GitHub API error checking repo: {e}"))?;
 
-    match get_result {
-        Ok(resp) => {
-            let repo: GithubRepo = resp
-                .into_body()
-                .read_json()
-                .map_err(|e| format!("Failed to parse repo response: {e}"))?;
-            return Ok(repo.clone_url);
-        }
-        Err(ureq::Error::StatusCode(404)) => {
-            // Repo doesn't exist, create it below.
-        }
-        Err(e) => {
-            return Err(format!("GitHub API error checking repo: {e}"));
-        }
+    if answer.status() != ureq::http::StatusCode::NOT_FOUND {
+        let repo: GithubRepo = check_status(answer)?
+            .into_body()
+            .read_json()
+            .map_err(|e| format!("Failed to parse repo response: {e}"))?;
+        return Ok(repo.clone_url);
     }
 
-    // Create the repo.
+    // Repo doesn't exist, create it.
     #[derive(Serialize)]
     struct CreateRepo<'a> {
         name: &'a str,
@@ -392,7 +418,8 @@ pub fn github_ensure_repo(token: &str, repo_name: &str, private: bool) -> Result
         .header("Authorization", &format!("Bearer {token}"))
         .header("Accept", "application/vnd.github+json")
         .send_json(&body)
-        .map_err(|e| format!("GitHub API error creating repo: {e}"))?
+        .map_err(|e| format!("GitHub API error creating repo: {e}"))
+        .and_then(check_status)?
         .into_body()
         .read_json()
         .map_err(|e| format!("Failed to parse create-repo response: {e}"))?;
@@ -1262,8 +1289,9 @@ fn configure_fetch_refspec(repo: &Repository) -> Result<(), String> {
 
 /// Check whether an error message indicates an authentication failure (expired/revoked PAT).
 ///
-/// Matches HTTP 401/403 status codes and common GitHub auth error strings from ureq.
-/// Excludes rate-limiting (HTTP 403 with "rate limit") which is transient, not an auth issue.
+/// Matches HTTP 401/403 status codes as [`check_status`] writes them, and common GitHub auth
+/// error strings. Excludes rate-limiting (HTTP 403 with "rate limit") which is transient, not
+/// an auth issue.
 pub fn is_auth_error(error_msg: &str) -> bool {
     let msg = error_msg.to_lowercase();
     // Rate-limiting is NOT an auth error — user doesn't need a new token.
@@ -1279,7 +1307,8 @@ pub fn is_auth_error(error_msg: &str) -> bool {
 
 /// Convert a raw cloud error message into a user-friendly string.
 pub fn sanitize_cloud_error(error_msg: &str) -> String {
-    let msg = error_msg.to_lowercase();
+    // Git writes "unexpected http status code: 503".
+    let msg = error_msg.to_lowercase().replace("code: ", "code ");
     if msg.contains("rate limit") {
         return "GitHub rate limit reached — try again in a minute".to_string();
     }
@@ -1305,7 +1334,7 @@ pub fn sanitize_cloud_error(error_msg: &str) -> String {
     if msg.contains("push declined") || msg.contains("repository rule") {
         return "Push blocked by GitHub push protection — see wiki".to_string();
     }
-    if msg.contains(TOKEN_REJECTED) {
+    if is_auth_error(error_msg) {
         return "GitHub rejected the token — enter a new one".to_string();
     }
     // Truncate long raw errors for display.
@@ -1471,6 +1500,37 @@ mod tests {
 
         delete_config(dir.path()).unwrap();
         assert!(load_config(dir.path()).is_none());
+    }
+
+    /// Goes through ureq, so that a change in what it reports fails here.
+    #[test]
+    fn what_github_answers_is_recognized() {
+        use std::io::{Read, Write};
+        let limit = r#"{"message": "API rate limit exceeded for user ID 1."}"#;
+        let other_limit = r#"{"message": "You have exceeded a secondary rate limit."}"#;
+        let no_access = r#"{"message": "Resource not accessible by this token"}"#;
+        for (answer, body, is_auth, shown) in [
+            ("401 Unauthorized", "", true, "GitHub rejected"),
+            ("403 Forbidden", no_access, true, "GitHub rejected"),
+            ("403 Forbidden", limit, false, "GitHub rate limit"),
+            ("429 Too Many", other_limit, false, "GitHub rate limit"),
+            ("503 Unavailable", "<html>", false, "GitHub is temporar"),
+        ] {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}/user", listener.local_addr().unwrap());
+            let server = std::thread::spawn(move || {
+                let (mut connection, _) = listener.accept().unwrap();
+                let _ = connection.read(&mut [0; 4096]);
+                let length = body.len();
+                let head = format!("HTTP/1.1 {answer}\r\nContent-Length: {length}");
+                write!(connection, "{head}\r\nConnection: close\r\n\r\n{body}").unwrap();
+            });
+            let error = check_status(github_agent().get(&url).call().unwrap()).unwrap_err();
+            server.join().unwrap();
+            assert_eq!(is_auth_error(&error), is_auth, "{error}");
+            let text = sanitize_cloud_error(&error);
+            assert!(text.starts_with(shown), "{error} is shown as {text}");
+        }
     }
 
     #[test]

@@ -287,7 +287,7 @@ Linking a cloud SHALL fail if its timelines can't be downloaded, so that a confl
 
 #### Scenario: The token is rejected
 
-- **WHEN** the git server rejects the token of a linked cloud
+- **WHEN** the git server or the GitHub API rejects the token of a linked cloud
 - **THEN** the operation ends, and the status shows that the token has expired
 
 #### Scenario: The first link fails
