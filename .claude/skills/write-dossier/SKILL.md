@@ -15,7 +15,7 @@ doesn't show its receipts, and every balance claim backed by a real run,
 not a guess.
 
 **The concept-first rule.** A dossier is not a second copy of
-`constants.rs` or a module's `CLAUDE.md` — those already hold the precise
+`constants.rs` or a module's `AGENTS.md` — those already hold the precise
 numbers, and restating them here is redundant and buries the thing a
 dossier actually exists to explain: what a mechanic *means* and how it
 *relates* to everything else. Describe shape and relationship ("roughly
@@ -83,7 +83,7 @@ comparable set, not N one-off documents.
 2. **Header line** — `> Last refreshed: <date> @ <short-sha> | Sources: <list of src/ paths, spec paths, archived-change paths, test/simulator commands>`.
 3. **Status blockquote** — one paragraph: what this dossier covers, which specs/archives/decisions it complements (not replaces), links to sibling dossiers (an Act dossier links the other Act's dossier and the cross-act dossier), and — for living dossiers only — a pointer to the bottom `Refresh History` section so readers know the sections above are current-state-only.
 4. `## The Player's Experience` — narrative prose. Walk a fresh player through the system/Act as they'd actually encounter it, in order. This is the only section allowed to read like fiction-adjacent prose rather than a reference; still name every mechanic precisely enough that a developer recognizes it.
-5. `## Design Intent` — bullet list reconstructing *why*, not *what*. Pull from `docs/decisions.md` entries, archived `changes/archive/<name>/design.md` or `proposal.md` docs, and module `CLAUDE.md` design-rationale asides. Cite the specific decision-log heading or archived doc section for each bullet, not just "the design doc."
+5. `## Design Intent` — bullet list reconstructing *why*, not *what*. Pull from `docs/decisions.md` entries, archived `changes/archive/<name>/design.md` or `proposal.md` docs, and module `AGENTS.md` design-rationale asides. Cite the specific decision-log heading or archived doc section for each bullet, not just "the design doc."
 6. `## Mechanics & Constants` — the conceptual core, not a constants dump. One `###` subsection per subsystem (not one wall of prose — see Anti-Patterns), each opening with a short concept summary and then a bullet list of the specific behaviors that summary implies. Lead with what a subsystem *is* and how it *relates* to the rest of the design; reach for a number only per "When a number belongs in the prose" below, and skip the code citations entirely — no `file.rs:line`, no function or field names — this is prose, not a code review; the header/closing Sources lists are where a verifier looks. This is the section `doc-audit`/`meta-audit` hold to a factual standard, so whatever claims and numbers *do* appear must stay accurate under future refreshes — accuracy of what's said, not volume of what's cited or how it's cited.
 
    **When a number belongs in the prose:**
@@ -102,13 +102,13 @@ comparable set, not N one-off documents.
 
    Everything else — formula coefficients, full percentage tables, cost
    curves, exhaustive per-tier breakdowns — belongs in `constants.rs` and
-   the module's `CLAUDE.md`, not here.
+   the module's `AGENTS.md`, not here.
 7. `## Interrelations` — an ASCII diagram plus bullets: what flows *in* from other Acts/systems, what's mechanically isolated ("during"), what flows *out* (the hooks a future Act/system keys off), and any internal closed loops worth naming. Call out every named hook/flag explicitly (e.g. two different Act-3-hook flags, not just "the Act 3 hook") — by name, not by file path.
 8. `## Balance Evidence` — dated, sourced numbers from an actual run you performed this session (simulator, targeted test, `--check-progression`), not a re-statement of a design doc's aspirational numbers. Tables over prose. Note when thresholds carry intentional headroom.
 9. `## Fun Assessment` — score against the same seven heuristics every dossier uses (below). Dated. Cite concrete evidence per row, not vibes — evidence means what a player would observe or what a measured run showed, not a code reference.
 10. `## Open Questions & Decision History` — numbered list. Resolved items get `~~struck-through~~` text + **Resolved**: rationale; genuinely open items stay unstruck and get a one-line reason they're not urgent (or are). This is the one section where a `file.rs:line` citation belongs in the prose itself, when the finding *is* a specific place in the code. Don't silently drop a resolved item on refresh — the history is part of the value.
 11. `## Refresh History` (living dossiers only — omit entirely on a dossier's first version) — session-by-session log, most recent first, of what changed at each refresh and why. This is what lets sections 4-10 stay current-state-only instead of accumulating "as of the previous session..." caveats inline.
-12. `## Sources` — closing bullet list of every spec, archived change, CLAUDE.md, decisions.md, and test/simulator command cited above.
+12. `## Sources` — closing bullet list of every spec, archived change, AGENTS.md, decisions.md, and test/simulator command cited above.
 
 ### The seven Fun Assessment heuristics (shared across all dossiers)
 
@@ -196,7 +196,7 @@ its identity. Concretely, hunt in:
 - `openspec/changes/archive/<name>/design.md` and `proposal.md` for the
   relevant systems — section headers and bolded terms are usually the
   design's own vocabulary for a pillar, not incidental phrasing
-- Module `CLAUDE.md` files and the module's own doc comments (`//!` headers
+- Module `AGENTS.md` files and the module's own doc comments (`//!` headers
   in `.rs` files) for a self-declared identity — e.g. a module doc comment
   that files itself under "sub-project N, The <Name>" is naming something
   the dossier should name too, not just mechanically describe
@@ -252,13 +252,13 @@ generic and doesn't enumerate files by name.
 ## Anti-Patterns
 
 - **Numeric transcription.** Restating every constant, formula
-  coefficient, and percentage table from `constants.rs`/`CLAUDE.md` is
+  coefficient, and percentage table from `constants.rs`/`AGENTS.md` is
   redundant with those sources and buries the concept underneath
   arithmetic. If a paragraph reads like a copy of a constants file with
   prose stitched between the numbers, cut the arithmetic and keep the
   sentence that says what it *means* — see "When a number belongs in the
   prose" above. This is the single most common way a dossier drifts from
-  "player-eye synthesis" into "second CLAUDE.md."
+  "player-eye synthesis" into "second AGENTS.md."
 - **Code references sprinkled through prose.** `(src/zones/progression.rs)`
   after every claim, `compute_power_rating()` mid-sentence, "`colony.rs`'s
   own module doc says" — these read like a code review, not a design
@@ -276,7 +276,7 @@ generic and doesn't enumerate files by name.
   say so and cite the follow-up that superseded them (both dossiers do
   this for retired mechanics — follow the same pattern).
 - **Silently fixing a discrepancy that spans normative docs.** If a gap
-  reaches into `openspec/specs/*/spec.md` or a module `CLAUDE.md` (not just
+  reaches into `openspec/specs/*/spec.md` or a module `AGENTS.md` (not just
   the dossier itself), log it as an Open Question rather than editing those
   files yourself — that's a separate decision outside a dossier refresh's
   scope.

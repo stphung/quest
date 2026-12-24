@@ -91,7 +91,7 @@ Agent-invocable skills — ask in natural language to trigger them.
 | `audit` | "full audit", "audit everything" | Runs all 5 audit skills in parallel on isolated worktrees (perf, test, doc, wiki, dependency) |
 | `perf-audit` | "audit performance", "optimize hot paths" | Multi-agent perf audit: finds bottlenecks, auto-fixes, adds benchmarks |
 | `test-audit` | "audit the tests", "fix flaky tests" | Multi-agent test audit: finds flakiness + perf issues by area, auto-fixes, 10x verification |
-| `doc-audit` | "audit the docs", "update documentation" | Multi-agent docs audit: finds stale constants, missing files, outdated types across CLAUDE.md, README.md, and docs/ |
+| `doc-audit` | "audit the docs", "update documentation" | Multi-agent docs audit: finds stale constants, missing files, outdated types across AGENTS.md, README.md, and docs/ |
 | `wiki-audit` | "audit the wiki", "wiki is stale" | Multi-agent wiki audit: finds stale numbers, missing systems, broken links in quest.wiki/ |
 | `dependency-audit` | "audit dependencies", "update deps" | Multi-agent dependency audit: outdated versions, unused deps, security advisories, feature hygiene |
 | `add-challenge` | "add a challenge", "new minigame" | Checklist-driven agent for adding a new challenge minigame across all 17 integration points |
@@ -111,35 +111,37 @@ Agent-invocable skills — ask in natural language to trigger them.
 
 Entry point: `src/main.rs` — runs a 100ms tick game loop using Ratatui (with Crossterm backend). Its sibling `src/tick_events.rs` (binary-only, not part of the library crate) bridges core `TickEvent`s into UI combat-log entries and visual effects via `apply_tick_events()`.
 
-Larger modules have their own `CLAUDE.md` with implementation patterns, integration points, and extension guides. See the table below.
+Larger modules have their own `AGENTS.md` with implementation patterns, integration points, and extension guides (see the table below). Read a module's `AGENTS.md` before changing the module; it may not have loaded for you.
+
+Keep agent instructions in `AGENTS.md` only: a `CLAUDE.md` or `CLAUDE.local.md` in the repo root makes Claude Code skip every `AGENTS.md`.
 
 ## Modules
 
 | Module | Path | Docs | Purpose |
 |--------|------|------|---------|
-| Core | `src/core/` | [CLAUDE.md](src/core/CLAUDE.md) | Game tick engine, state, XP/leveling, constants |
-| Combat | `src/combat/` | [CLAUDE.md](src/combat/CLAUDE.md) | Combat state machine, damage pipelines |
-| Character | `src/character/` | [CLAUDE.md](src/character/CLAUDE.md) | Attributes, prestige, persistence |
-| Zones | `src/zones/` | [CLAUDE.md](src/zones/CLAUDE.md) | 50 zones, fracture regions, Loom zones, progression |
-| Dungeon | `src/dungeon/` | [CLAUDE.md](src/dungeon/CLAUDE.md) | Procedural generation, room system |
-| Fishing | `src/fishing/` | [CLAUDE.md](src/fishing/CLAUDE.md) | Sessions, 40 ranks, Storm Leviathan |
-| Items | `src/items/` | [CLAUDE.md](src/items/CLAUDE.md) | Generation, scoring, drop rates |
-| Enhancement | `src/enhancement/` | [CLAUDE.md](src/enhancement/CLAUDE.md) | Soulforge equipment enhancement |
-| Ascension | `src/ascension/` | [CLAUDE.md](src/ascension/CLAUDE.md) | Combat power multiplier system |
-| Deep | `src/deep/` | [CLAUDE.md](src/deep/CLAUDE.md) | Mercenary expedition system |
-| Stormglass | `src/stormglass/` | [CLAUDE.md](src/stormglass/CLAUDE.md) | Currency, Storm Sigils, daily rotation |
-| Power Cores | `src/power_cores/` | [CLAUDE.md](src/power_cores/CLAUDE.md) | Passive PR generation |
-| God Items | `src/god_items/` | [CLAUDE.md](src/god_items/CLAUDE.md) | 3 Norse mythology endgame items |
-| Haven | `src/haven/` | [CLAUDE.md](src/haven/CLAUDE.md) | Account-level base building |
-| Achievements | `src/achievements/` | [CLAUDE.md](src/achievements/CLAUDE.md) | Achievement tracking, titles, scores |
-| Challenges | `src/challenges/` | [CLAUDE.md](src/challenges/CLAUDE.md) | 14 challenge minigames |
-| History | `src/history/` | [CLAUDE.md](src/history/CLAUDE.md) | Git-based save versioning (Time Vault) |
-| Input | `src/input/` | [CLAUDE.md](src/input/CLAUDE.md) | Keyboard input routing |
-| UI | `src/ui/` | [CLAUDE.md](src/ui/CLAUDE.md) | Terminal UI components (Ratatui) |
-| Utils | `src/utils/` | [CLAUDE.md](src/utils/CLAUDE.md) | Build info, updater, debug menu, bug reports |
-| Loom | `src/loom/` | [CLAUDE.md](src/loom/CLAUDE.md) | Resource production chains, direct-pull refineries |
-| Vessel | `src/vessel/` | [CLAUDE.md](src/vessel/CLAUDE.md) | Act 2: Vessel launch gate + Voyage engine, dark behind the `ACT2_ENABLED` kill-switch (`QUEST_ACT2=1` to preview) |
-| Main Helpers | `src/main_helpers/` | [CLAUDE.md](src/main_helpers/CLAUDE.md) | Orchestration between main.rs and domain modules |
+| Core | `src/core/` | [AGENTS.md](src/core/AGENTS.md) | Game tick engine, state, XP/leveling, constants |
+| Combat | `src/combat/` | [AGENTS.md](src/combat/AGENTS.md) | Combat state machine, damage pipelines |
+| Character | `src/character/` | [AGENTS.md](src/character/AGENTS.md) | Attributes, prestige, persistence |
+| Zones | `src/zones/` | [AGENTS.md](src/zones/AGENTS.md) | 50 zones, fracture regions, Loom zones, progression |
+| Dungeon | `src/dungeon/` | [AGENTS.md](src/dungeon/AGENTS.md) | Procedural generation, room system |
+| Fishing | `src/fishing/` | [AGENTS.md](src/fishing/AGENTS.md) | Sessions, 40 ranks, Storm Leviathan |
+| Items | `src/items/` | [AGENTS.md](src/items/AGENTS.md) | Generation, scoring, drop rates |
+| Enhancement | `src/enhancement/` | [AGENTS.md](src/enhancement/AGENTS.md) | Soulforge equipment enhancement |
+| Ascension | `src/ascension/` | [AGENTS.md](src/ascension/AGENTS.md) | Combat power multiplier system |
+| Deep | `src/deep/` | [AGENTS.md](src/deep/AGENTS.md) | Mercenary expedition system |
+| Stormglass | `src/stormglass/` | [AGENTS.md](src/stormglass/AGENTS.md) | Currency, Storm Sigils, daily rotation |
+| Power Cores | `src/power_cores/` | [AGENTS.md](src/power_cores/AGENTS.md) | Passive PR generation |
+| God Items | `src/god_items/` | [AGENTS.md](src/god_items/AGENTS.md) | 3 Norse mythology endgame items |
+| Haven | `src/haven/` | [AGENTS.md](src/haven/AGENTS.md) | Account-level base building |
+| Achievements | `src/achievements/` | [AGENTS.md](src/achievements/AGENTS.md) | Achievement tracking, titles, scores |
+| Challenges | `src/challenges/` | [AGENTS.md](src/challenges/AGENTS.md) | 14 challenge minigames |
+| History | `src/history/` | [AGENTS.md](src/history/AGENTS.md) | Git-based save versioning (Time Vault) |
+| Input | `src/input/` | [AGENTS.md](src/input/AGENTS.md) | Keyboard input routing |
+| UI | `src/ui/` | [AGENTS.md](src/ui/AGENTS.md) | Terminal UI components (Ratatui) |
+| Utils | `src/utils/` | [AGENTS.md](src/utils/AGENTS.md) | Build info, updater, debug menu, bug reports |
+| Loom | `src/loom/` | [AGENTS.md](src/loom/AGENTS.md) | Resource production chains, direct-pull refineries |
+| Vessel | `src/vessel/` | [AGENTS.md](src/vessel/AGENTS.md) | Act 2: Vessel launch gate + Voyage engine, dark behind the `ACT2_ENABLED` kill-switch (`QUEST_ACT2=1` to preview) |
+| Main Helpers | `src/main_helpers/` | [AGENTS.md](src/main_helpers/AGENTS.md) | Orchestration between main.rs and domain modules |
 
 ### Simulators
 
@@ -155,7 +157,7 @@ Larger modules have their own `CLAUDE.md` with implementation patterns, integrat
 
 ### UI Snapshot Tests (`src/ui/snapshot_tests.rs`)
 
-Deterministic full-frame TUI snapshot tests (insta + ratatui `TestBackend`) covering each responsive size tier across fixture scenarios, plus the full-screen overlays (Haven, Deep, Loom, Soulforge, Stormglass, Time Vault, Voyage) in `src/ui/overlay_snapshot_tests.rs`; committed snapshots live in `src/ui/snapshots/`. Part of `cargo test`, so they gate CI. After an intentional UI change: review the diff, re-bless with `INSTA_UPDATE=always cargo test snapshot`, and commit the `.snap` changes. This is the first line of verification for any `src/ui/` change — use the `drive-game` skill for visual/e2e confirmation. Determinism rules (freezable `ui/clock.rs`, no direct wall-clock reads in render code) are documented in [src/ui/CLAUDE.md](src/ui/CLAUDE.md).
+Deterministic full-frame TUI snapshot tests (insta + ratatui `TestBackend`) covering each responsive size tier across fixture scenarios, plus the full-screen overlays (Haven, Deep, Loom, Soulforge, Stormglass, Time Vault, Voyage) in `src/ui/overlay_snapshot_tests.rs`; committed snapshots live in `src/ui/snapshots/`. Part of `cargo test`, so they gate CI. After an intentional UI change: review the diff, re-bless with `INSTA_UPDATE=always cargo test snapshot`, and commit the `.snap` changes. This is the first line of verification for any `src/ui/` change — use the `drive-game` skill for visual/e2e confirmation. Determinism rules (freezable `ui/clock.rs`, no direct wall-clock reads in render code) are documented in [src/ui/AGENTS.md](src/ui/AGENTS.md).
 
 ### Library Crate (`src/lib.rs`)
 
