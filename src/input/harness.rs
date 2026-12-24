@@ -101,7 +101,8 @@ impl InputHarness {
     }
 
     /// Borrow all owned state as a [`GameContext`] for a single dispatch call.
-    fn ctx(&mut self) -> GameContext<'_> {
+    /// `main_helpers::input_routing` tests also use it to route the result.
+    pub(crate) fn ctx(&mut self) -> GameContext<'_> {
         GameContext {
             state: &mut self.state,
             haven: &mut self.haven,
