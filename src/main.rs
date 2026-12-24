@@ -214,6 +214,14 @@ fn main() -> io::Result<()> {
         }
     }
 
+    // SAFETY: no other thread is running yet.
+    unsafe {
+        history::cloud::set_git_timeouts(
+            history::cloud::GIT_CONNECT_TIMEOUT,
+            history::cloud::GIT_SERVER_TIMEOUT,
+        );
+    }
+
     // Check for updates in background and feed startup splash when ready.
     let mut update_available = Some(std::thread::spawn(utils::updater::check_update_info));
 

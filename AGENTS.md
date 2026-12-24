@@ -15,7 +15,7 @@ make fmt               # Auto-fix formatting
 
 ## Spec-Driven Development (OpenSpec)
 
-Development is **spec-driven** via [OpenSpec](https://github.com/Fission-AI/OpenSpec). The `openspec/specs/` directory is a reverse-engineered, code-grounded baseline (20 capabilities, 221 requirements) that documents *what the game currently does* — see [openspec/README.md](openspec/README.md) for the capability index and the known code-vs-docs discrepancy log.
+Development is **spec-driven** via [OpenSpec](https://github.com/Fission-AI/OpenSpec). The `openspec/specs/` directory is a reverse-engineered, code-grounded baseline (20 capabilities, 222 requirements) that documents *what the game currently does* — see [openspec/README.md](openspec/README.md) for the capability index and the known code-vs-docs discrepancy log.
 
 **Start non-trivial work from a spec, not from code:**
 1. `/opsx:propose "<idea>"` — scaffold a change (proposal + design + tasks + delta specs) under `openspec/changes/`, grounded in the affected capability spec(s).
@@ -66,6 +66,7 @@ make fmt               # Applies rustfmt to all code
 | Loom (`src/loom/`) | `cargo test --test loom_tests` + `cargo test overlay_snapshot` (graph renderer) + progression check (Loom unlocks are asserted in the endgame scenario) |
 | Items, drops, generation (`src/items/`) | `cargo test --test item_tests` + `cargo test snapshot` (equipment panel renders names/tiers/colors). Keep `generate_item_with_rng` the single RNG entry point — fixtures depend on seeded generation |
 | `GameState` fields / serde / persistence | `cargo test --test save_compat_tests` — loads the committed save corpus (`tests/fixtures/saves/`) through the real load paths; a failure means existing player saves break (account loaders silently wipe progress on parse failure, so this is the only red flag you get). Fix with `serde(default)`/`alias`/migration, never by editing the corpus. Also `cargo test --test character_tests --test history_tests` |
+| Cloud sync (`src/history/cloud.rs`) | `cargo test --test cloud_timeout_tests` + `cargo test --bin quest cloud` + `cargo test --bin quest start_screen` |
 | A challenge minigame (`src/challenges/`) | That game's unit tests + `cargo test snapshot_all_minigames`. New minigame? Use the `add-challenge` skill — it covers all 17 integration points |
 | The Vessel / Voyage (`src/vessel/`) | `cargo test --test vessel_launch_gate_test --test ferryman_tests --test act2_flag_on_tests` + `QUEST_ACT2=1 cargo test flag_on` + `cargo test overlay_snapshot` (voyage scenes) + `cargo run --bin voyage_simulator`. Act 2 is dark by default (`vessel::ACT2_ENABLED = false`) — set `QUEST_ACT2=1` to see it in a real game |
 | Keyboard input (`src/input/`) | `cargo test input::replay_tests` — the headless input-replay harness (`src/input/harness.rs`) drives `handle_game_input` and asserts on resulting state/frames; extend `replay_tests.rs` for the key path you changed. For a consequential action, assert the returned `InputResult` too (e.g. `NeedsSaveWithEvent(SaveEvent::PrestigeRank(..))`) — a wrong variant silently skips the save. For visual/e2e confirmation, also drive the real game with the `drive-game` skill |

@@ -262,3 +262,35 @@ The system SHALL retain snapshots indefinitely and SHALL NOT automatically prune
 
 - **WHEN** a restore discards snapshots taken after the chosen point
 - **THEN** those snapshots are still recoverable from the underlying version history and are not permanently erased
+
+### Requirement: Cloud Operations Always End
+
+Every cloud operation SHALL end, even if the server stops answering. The system SHALL give up on a connection to the git server after 10 seconds, on a git server that neither sends nor accepts data after 30 seconds, and on a GitHub API request after 15 seconds in total. The 30 seconds SHALL start again whenever data moves, so that a slow connection is not cut off. When an operation gives up, the system SHALL show that the connection timed out, SHALL leave the save files as they are, and SHALL accept the next cloud action without a restart. If the token is rejected, the system SHALL end the operation instead of sending the token over and over.
+
+Linking a cloud SHALL fail if its timelines can't be downloaded, so that a conflict with saves already in the cloud does not go unnoticed. While no cloud is linked, the Time Vault SHALL offer to link one, even after an attempt that failed.
+
+#### Scenario: The server stops answering
+
+- **WHEN** the server accepts the connection for an upload or a download, but sends nothing for 30 seconds
+- **THEN** the operation ends, and the Time Vault shows that the connection timed out
+- **AND** the player can start another cloud operation right away
+
+#### Scenario: The connection is slow
+
+- **WHEN** an operation takes longer than 30 seconds in total, but the server is never silent for that long
+- **THEN** the operation is completed
+
+#### Scenario: A restore gets no answer
+
+- **WHEN** the server stops answering during a restore from the start screen
+- **THEN** the prompt shows that the connection timed out and accepts input again
+
+#### Scenario: The token is rejected
+
+- **WHEN** the git server rejects the token of a linked cloud
+- **THEN** the operation ends, and the status shows that the token has expired
+
+#### Scenario: The first link fails
+
+- **WHEN** linking a cloud from the Time Vault fails while no cloud is linked
+- **THEN** nothing is uploaded, and the player can link a cloud again from the Time Vault

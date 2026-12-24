@@ -4,6 +4,7 @@
 //! All functions return `Result<T, String>` for simplicity.
 
 use std::path::Path;
+use std::time::Duration;
 
 use git2::{BranchType, Repository};
 use serde::{Deserialize, Serialize};
@@ -28,7 +29,36 @@ const REPO_TOPIC: &str = "quest-time-vaults";
 const GITHUB_API: &str = "https://api.github.com";
 
 /// Timeout for HTTP requests to GitHub API.
-const HTTP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+const HTTP_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// Longest wait for a connection to the cloud's git server.
+pub const GIT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Longest wait for the git server to send or accept more data. Git servers
+/// send a sign of life every 5 seconds while they prepare or process saves, so
+/// a longer silence means that the connection is dead, not slow.
+pub const GIT_SERVER_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Error text for a token that the git server doesn't accept.
+const TOKEN_REJECTED: &str = "the server rejected the token";
+
+/// Limit how long git waits for a server. Without this it waits forever, and
+/// the cloud stays "syncing" until the game is restarted (#862).
+///
+/// `server` limits each single read and write, not the whole operation. A slow
+/// connection can take as long as it needs, as long as data keeps moving. The
+/// limits cover `http://` and `https://` on macOS and Linux. They don't cover
+/// looking up the server's name, which the system limits, or Windows, where
+/// libgit2 uses WinHTTP and ignores them.
+///
+/// # Safety
+/// The limits are global variables in libgit2 that every git thread reads
+/// without a lock. Call this before the first of those threads starts.
+pub unsafe fn set_git_timeouts(connect: Duration, server: Duration) {
+    // Setting a limit only fails for negative numbers.
+    let _ = git2::opts::set_server_connect_timeout_in_milliseconds(connect.as_millis() as i32);
+    let _ = git2::opts::set_server_timeout_in_milliseconds(server.as_millis() as i32);
+}
 
 /// Create a ureq agent with standard timeout configuration.
 fn github_agent() -> ureq::Agent {
@@ -475,12 +505,22 @@ pub fn authenticated_url(clone_url: &str, token: &str) -> String {
 // ── git2 remote operations ───────────────────────────────────────────────
 
 /// Build git2 `RemoteCallbacks` that authenticate via a PAT.
+///
+/// Git asks again each time the server rejects the answer, so this gives the
+/// token only once. The same token would be rejected again.
 fn make_callbacks(token: &str) -> git2::RemoteCallbacks<'_> {
     let mut callbacks = git2::RemoteCallbacks::new();
-    let token = token.to_string();
-    callbacks.credentials(move |_url, _username_from_url, _allowed_types| {
-        git2::Cred::userpass_plaintext("x-access-token", &token)
-    });
+    let mut token = Some(token.to_string());
+    callbacks.credentials(
+        move |_url, _username_from_url, _allowed_types| match token.take() {
+            Some(token) => git2::Cred::userpass_plaintext("x-access-token", &token),
+            None => Err(git2::Error::new(
+                git2::ErrorCode::Auth,
+                git2::ErrorClass::Http,
+                TOKEN_REJECTED,
+            )),
+        },
+    );
     callbacks
 }
 
@@ -974,8 +1014,10 @@ pub fn link_github(
     // 4. Configure fetch refspec so `fetch_all` works.
     configure_fetch_refspec(&repo)?;
 
-    // 5. Fetch remote refs (best-effort; empty repos will error, which is fine).
-    let _ = fetch_all(quest_dir, token);
+    // 5. Fetch remote refs. Don't go on without them: a conflict with saves
+    // already in the cloud would go unnoticed, and the upload that follows
+    // would fail with an error that doesn't explain it.
+    fetch_all(quest_dir, token)?;
 
     // 6. Save config.
     let config = CloudConfig {
@@ -1231,6 +1273,7 @@ pub fn is_auth_error(error_msg: &str) -> bool {
     msg.contains("status code 401")
         || msg.contains("status code 403")
         || msg.contains("bad credentials")
+        || msg.contains(TOKEN_REJECTED)
         || (msg.contains("401") && (msg.contains("unauthorized") || msg.contains("auth")))
 }
 
@@ -1252,15 +1295,23 @@ pub fn sanitize_cloud_error(error_msg: &str) -> String {
     if msg.contains("dns") || msg.contains("resolve") {
         return "Could not reach GitHub — check your internet".to_string();
     }
-    if msg.contains("timed out") || msg.contains("timeout") {
-        return "Connection to GitHub timed out — try again".to_string();
+    // OpenSSL hides that it was a timeout and only passes on the last errno.
+    if msg.contains("timed out")
+        || msg.contains("timeout")
+        || msg.contains("resource temporarily unavailable")
+    {
+        return "GitHub timed out — try again".to_string();
     }
     if msg.contains("push declined") || msg.contains("repository rule") {
         return "Push blocked by GitHub push protection — see wiki".to_string();
     }
+    if msg.contains(TOKEN_REJECTED) {
+        return "GitHub rejected the token — enter a new one".to_string();
+    }
     // Truncate long raw errors for display.
-    if error_msg.len() > 60 {
-        format!("{}...", &error_msg[..57])
+    if error_msg.chars().count() > 60 {
+        let start: String = error_msg.chars().take(57).collect();
+        format!("{start}...")
     } else {
         error_msg.to_string()
     }
@@ -1470,8 +1521,15 @@ mod tests {
 
     #[test]
     fn sanitize_cloud_error_timeout() {
-        let msg = sanitize_cloud_error("operation timed out");
-        assert!(msg.contains("timed out"));
+        for raw in [
+            "operation timed out",
+            // Git over HTTPS on Linux.
+            "Failed to fetch from cloud: SSL error: syscall failure: \
+             Resource temporarily unavailable; class=Os (2)",
+        ] {
+            let msg = sanitize_cloud_error(raw);
+            assert!(msg.contains("timed out"), "{msg}");
+        }
     }
 
     #[test]
@@ -1485,5 +1543,7 @@ mod tests {
         let result = sanitize_cloud_error(&long);
         assert!(result.len() < 65);
         assert!(result.ends_with("..."));
+        // A folder name can put any character at the cut.
+        assert!(sanitize_cloud_error(&"é".repeat(100)).ends_with("é..."));
     }
 }

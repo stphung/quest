@@ -205,23 +205,18 @@ fn handle_browse(key: KeyEvent, state: &mut TimeVaultState) -> TimeVaultAction {
             TimeVaultAction::Continue
         }
         KeyCode::Char('c') | KeyCode::Char('C') => {
-            if state.focus == PanelFocus::Left {
-                use crate::history::cloud::CloudStatus;
-                if matches!(&state.cloud_status, CloudStatus::Offline) {
-                    state.cloud_token_input.clear();
-                    state.cloud_token_error = None;
-                    state.mode = BrowserMode::LinkingCloud;
-                }
+            if state.focus == PanelFocus::Left && state.can_link_cloud() {
+                state.cloud_token_input.clear();
+                state.cloud_token_error = None;
+                state.mode = BrowserMode::LinkingCloud;
             }
             TimeVaultAction::Continue
         }
         KeyCode::Char('g') | KeyCode::Char('G') => {
             if state.focus == PanelFocus::Left {
                 use crate::history::cloud::CloudStatus;
-                let is_linked = !matches!(
-                    &state.cloud_status,
-                    CloudStatus::Offline | CloudStatus::Syncing
-                );
+                let is_linked =
+                    !state.can_link_cloud() && !matches!(&state.cloud_status, CloudStatus::Syncing);
                 if is_linked {
                     state.github_menu_selected = 0;
                     state.mode = BrowserMode::GitHubMenu;
@@ -899,6 +894,30 @@ mod tests {
         assert!(matches!(result, TimeVaultAction::Continue));
         assert_eq!(state.mode, BrowserMode::GitHubMenu);
         assert_eq!(state.github_menu_selected, 0);
+    }
+
+    /// Otherwise a first link that failed could only be tried again after a
+    /// restart: the GitHub menu needs a linked cloud (#862).
+    #[test]
+    fn a_failed_first_link_can_be_tried_again() {
+        for failed in [
+            CloudStatus::Error("timed out".to_string()),
+            CloudStatus::TokenExpired,
+        ] {
+            for (repo, pressed, opened) in [
+                (None, 'c', BrowserMode::LinkingCloud),
+                (None, 'g', BrowserMode::Browse),
+                (Some("quest-saves"), 'c', BrowserMode::Browse),
+                (Some("quest-saves"), 'g', BrowserMode::GitHubMenu),
+            ] {
+                let mut state = browsing_state();
+                state.focus = PanelFocus::Left;
+                state.cloud_status = failed.clone();
+                state.cloud_current_repo = repo.map(str::to_string);
+                handle_time_vault_input(key(KeyCode::Char(pressed)), &mut state);
+                assert_eq!(state.mode, opened, "{pressed} with {repo:?}");
+            }
+        }
     }
 
     #[test]
