@@ -31,7 +31,7 @@ Overlay with four spending options:
 
 A purchase saves as soon as it is paid for, before any roll is shown, so closing the game can't refund it or undo a bad roll (#837). Return `InputResult::NeedsSave` from any new spending option. Chrono Surge is the exception: the main loop saves its cost with the progress it buys.
 
-A roll belongs to the hero that paid for it. When a cloud pull or the Time Vault replaces the hero, `cloud_ops::finish_in_game_reload()` closes the Exchange, and `main.rs` closes it when a hero is loaded. Otherwise the Stormglass comes back and the choices are free (#864). `ExchangeUiState::close()` must clear anything a purchase puts on screen.
+A purchase belongs to the hero that paid for it. When a cloud pull or the Time Vault replaces the hero, `cloud_ops::finish_in_game_reload()` closes the Exchange, stops a running Chrono Surge, and closes the summary of one that just ended. Otherwise the Stormglass comes back and what it paid for is free (#864). `main.rs` also closes the Exchange when a hero is loaded; the surge and its summary end with the game loop. `ExchangeUiState::close()` must clear anything a purchase puts on screen, and a new option that goes on after the Exchange closes must be stopped in `finish_in_game_reload()` too.
 
 ### Storm Sigils
 Up to 5 sigil slots that provide permanent percentage-based bonuses. Character-level, persists through prestige.

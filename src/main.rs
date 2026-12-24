@@ -598,6 +598,8 @@ fn main() -> io::Result<()> {
                                 &mut deep_state,
                                 &mut loom_state,
                                 &mut exchange_ui,
+                                &mut chrono_surge,
+                                &mut chrono_summary,
                                 Utc::now().timestamp(),
                             ) {
                                 break 'game_loop;
@@ -1419,6 +1421,8 @@ fn main() -> io::Result<()> {
                                             &mut deep_state,
                                             &mut loom_state,
                                             &mut exchange_ui,
+                                            &mut chrono_surge,
+                                            &mut chrono_summary,
                                             Utc::now().timestamp(),
                                         );
                                         continue;
@@ -1475,6 +1479,8 @@ fn main() -> io::Result<()> {
                                         &mut deep_state,
                                         &mut loom_state,
                                         &mut exchange_ui,
+                                        &mut chrono_surge,
+                                        &mut chrono_summary,
                                         Utc::now().timestamp(),
                                     ) {
                                         break 'game_loop;

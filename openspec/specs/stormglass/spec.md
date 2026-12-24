@@ -116,6 +116,8 @@ Invoke Challenge SHALL cost 3,000 Stormglass and, on purchase, present three dis
 
 Chrono Surge SHALL offer four fixed tiers that fast-forward simulated game ticks in exchange for Stormglass, at exactly: 9,000 ticks for 500 Stormglass ("15 minutes"), 36,000 ticks for 2,000 Stormglass ("1 hour"), 144,000 ticks for 8,000 Stormglass ("4 hours"), and 288,000 ticks for 16,000 Stormglass ("8 hours"), where 10 ticks equal one simulated second. At the start of each surge the system SHALL roll for an overcharge proc whose chance (as a percentage) equals the summed value of all etched Sigil of Overcharge bonuses; on a successful proc the surge's tick count SHALL be multiplied by 1.5.
 
+A surge and its summary SHALL belong to the character that paid for them. When the save files under a running game are replaced, the system SHALL stop a running surge before it applies any more ticks, and SHALL close an open surge summary. When nothing is replaced, the surge SHALL keep running.
+
 #### Scenario: Purchasing a surge tier
 
 - **WHEN** the player selects the 4-hour Chrono Surge tier with at least 8,000 Stormglass
@@ -125,6 +127,21 @@ Chrono Surge SHALL offer four fixed tiers that fast-forward simulated game ticks
 
 - **WHEN** a Chrono Surge starts and the overcharge proc succeeds (its chance driven by the total Sigil of Overcharge bonus)
 - **THEN** the surge runs 1.5 times its base tick count and is flagged as overcharged
+
+#### Scenario: A cloud pull lands during a surge
+
+- **WHEN** a cloud pull replaces the save files while a Chrono Surge is running
+- **THEN** the surge stops without a summary, and the character has exactly the Stormglass, level, and progress from the pulled save
+
+#### Scenario: A cloud pull lands while a surge summary is open
+
+- **WHEN** a cloud pull replaces the save files while the summary of a finished surge is on screen
+- **THEN** the summary closes, because the pulled character does not have the progress it lists
+
+#### Scenario: A cloud pull finds nothing new during a surge
+
+- **WHEN** a cloud pull completes without changing the active timeline while a Chrono Surge is running
+- **THEN** the surge runs to its end and shows its summary
 
 ### Requirement: Storm Sigil Slots
 
