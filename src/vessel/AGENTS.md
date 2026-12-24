@@ -31,7 +31,7 @@ Enabling Act 2 for real is a one-line flip of `ACT2_ENABLED` to `true` (with a m
 
 ## Key Types
 
-### `GameState` fields (`core/game_state.rs`, documented fully in `src/core/CLAUDE.md`)
+### `GameState` fields (`core/game_state.rs`, documented fully in `src/core/AGENTS.md`)
 - `vessel_signal_discovered: bool` — persistent; set the first time the Zone 50 final boss falls
 - `vessel_launched: bool` — persistent; set by `perform_launch()`
 - `vessel_arrived: bool` — persistent; set when the Voyage reaches the Tree (`VoyageState::take_finale_playback()`)
@@ -213,7 +213,7 @@ The player commits a one-way, no-undo **wormhole jump** (`VoyageInputResult::Jum
 - **`mark_lost()` is reachable only from authored scenes** (currently the Thorns threat ledger in `voyage.rs`) — no tick-driven path calls it; this is the game's only permanent-loss mechanic and it is intentionally never random.
 - **Offline equivalence / chunking invariance is load-bearing.** `VoyageState::tick()` must produce identical results whether called once after a long gap or many times across small gaps (`tick_is_chunking_invariant` test). Any change to `step_minute()` must preserve this.
 - **`voyage.json` is keyed by `character_id`**, not by save slot — loading a different character's save will not pick up a stale voyage file (`load_voyage` checks and discards on mismatch).
-- **The launch cost is `vessel::LAUNCH_PR_COST = 250_000`**, matching the doc comment on `GameState::vessel_launched` (`core/game_state.rs`) and root `CLAUDE.md` — no drift as of this writing.
+- **The launch cost is `vessel::LAUNCH_PR_COST = 250_000`**, matching the doc comment on `GameState::vessel_launched` (`core/game_state.rs`) and root `AGENTS.md` — no drift as of this writing.
 
 - **The Time Vault rewinds the era with the hero.** The vault repo is the whole quest dir (`HistoryRepo` stages `["*"]`, `restore_to` hard-resets), so `voyage.json`/`colony.json` are snapshotted in every vault commit and rewound by every restore — restoring to pre-launch removes the crossing files; restoring forward returns them (pinned by `tests/act2_time_vault_interplay_test.rs`). The keyed-by-`character_id` load check protects the *non-vault* path only (switching characters).
 - **Act milestones are vault moments + achievements.** First arrival and the Last Crossing `commit_save` directly from `main.rs`'s voyage branch (`SaveEvent::VesselArrived`/`LastCrossing`); the delivery block reports to achievements (`on_crossing_delivered` → Ferryman tiers + covenant ledger, `on_landfall` → Heavy Lading / Swift Passage / Full Table records, `on_vessel_arrived`, `on_last_crossing`). Achievement unlock modals can't render over the Voyage screen, so the voyage loop drains `take_modal_queue()` into `voyage_ui.moments` as scene modals.

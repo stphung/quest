@@ -20,7 +20,7 @@
 
 > **Status: new.** This is the first dossier for Act 1 — the whole 50-zone
 > climb and every system hanging off it. `openspec/specs/` and the per-module
-> `CLAUDE.md` files are the living per-capability truth; this dossier is the
+> `AGENTS.md` files are the living per-capability truth; this dossier is the
 > cross-system, player-eye synthesis the capability specs don't hold on their
 > own — how the 20 capabilities feel as one arc, where they brace each other,
 > and where they quietly don't. Act 2's experiential design has its own deep
@@ -570,12 +570,12 @@ Surfaced during this dossier's research pass, not yet in `docs/decisions.md`:
    `MOB_FIGHT_TIMEOUT_SECONDS`/`DUNGEON_FIGHT_TIMEOUT_SECONDS`
    (`src/combat/orchestration.rs:49-62`) is a real, functioning mechanic
    (auto-retreat from an unwinnable fight without counting as a death) that
-   appears in neither `openspec/specs/combat/spec.md` nor root `CLAUDE.md`.
+   appears in neither `openspec/specs/combat/spec.md` nor root `AGENTS.md`.
    Worth a documentation pass; not a code bug.
 2. **Storm Lure's "guarantee" error is duplicated, not singular.** The known
-   discrepancy log only names `src/fishing/CLAUDE.md`; this pass found the
+   discrepancy log only names `src/fishing/AGENTS.md`; this pass found the
    identical wrong claim independently repeated in
-   `src/stormglass/CLAUDE.md:30` and in `openspec/specs/stormglass/spec.md:
+   `src/stormglass/AGENTS.md:30` and in `openspec/specs/stormglass/spec.md:
    55` itself — meaning the openspec baseline disagrees with its own sibling
    spec (`fishing/spec.md`, which has it right). Should be fixed in the same
    pass as the known fishing-doc item.
@@ -586,7 +586,7 @@ Surfaced during this dossier's research pass, not yet in `docs/decisions.md`:
    (`src/challenges/menu.rs:431-484`) has four weights with no logged
    rationale.
 4. **God Item power scoring remains deferred** (tracked as issue #272 per
-   `src/items/CLAUDE.md`) — the only thing preventing a God item from being
+   `src/items/AGENTS.md`) — the only thing preventing a God item from being
    auto-replaced by a higher-rolled non-God item is a hardcoded rarity
    check, not a power-formula floor. Low urgency while acquisition stays
    debug-only, but worth flagging before any player-facing acquisition path
@@ -599,7 +599,7 @@ Surfaced during this dossier's research pass, not yet in `docs/decisions.md`:
 
 Carried forward from `openspec/README.md`'s existing discrepancy log
 (re-verified current during this pass, not re-litigated): the boss-death
-retreat description, the Fracture dual-gate omission in root `CLAUDE.md`,
+retreat description, the Fracture dual-gate omission in root `AGENTS.md`,
 the Loom "302 vs 303" PR/hr comment, the Deep's "24h" Gateway comment, the
 achievements "29 titles"/"18 milestones" stale figures, and the God Item
 belt-lore/Ring-slot naming mismatch. None of these need re-deciding here —
@@ -611,7 +611,7 @@ anything with a resolved rationale.
 - Core systems: `openspec/specs/{game-loop,combat,character-progression,
   zones,items,enhancement,ascension,deep,loom,power-cores,fishing,dungeon,
   haven,stormglass,achievements,god-items,time-vault,persistence}/spec.md`
-- Per-module implementation docs: `src/*/CLAUDE.md`
+- Per-module implementation docs: `src/*/AGENTS.md`
 - Design rationale: `docs/decisions.md`
 - Cross-act framing: [`world-and-narrative.md`](world-and-narrative.md)
 - Known code-vs-docs drift: `openspec/README.md`

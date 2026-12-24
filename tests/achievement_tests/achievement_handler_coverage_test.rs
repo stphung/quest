@@ -1105,7 +1105,7 @@ fn test_sync_from_game_state_uses_max_of_saved_and_existing_fish_count() {
 fn test_sync_from_game_state_zone_10_complete() {
     let mut ach = Achievements::default();
     // Zone 10 has 4 subzones (Floating Isles / Storm Citadel have 4)
-    // Per CLAUDE.md: Zone 10 Storm Citadel has 4 subzones
+    // Per AGENTS.md: Zone 10 Storm Citadel has 4 subzones
     let defeated_bosses: std::collections::BTreeSet<(u32, u32)> =
         [(10, 1), (10, 2), (10, 3), (10, 4)].into_iter().collect();
     ach.sync_from_game_state(1, 0, 0, 0, &defeated_bosses, Some("Hero"));
