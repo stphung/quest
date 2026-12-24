@@ -94,6 +94,31 @@ pub fn snapshot_current(
     }
 }
 
+/// Make sure a snapshot holds the save files as they are on disk, for the start
+/// screen, where no hero is in play.
+///
+/// The snapshot describes the hero saved last. A conflict with the cloud shows
+/// that to the player, who decides by it.
+pub fn snapshot_files(
+    character_manager: &CharacterManager,
+    history_repo: &HistoryRepo,
+) -> Result<(), HistoryError> {
+    let heroes = character_manager.list_characters().unwrap_or_default();
+    let last_saved = heroes
+        .iter()
+        .filter(|hero| !hero.is_corrupted)
+        .max_by_key(|hero| hero.last_save_time)
+        .and_then(|hero| character_manager.load_character(&hero.filename).ok());
+    let result = match last_saved {
+        Some(hero) => commit_state(&hero, &SaveEvent::AutoSave, history_repo),
+        None => history_repo.commit_raw("Auto-save"),
+    };
+    match result {
+        Err(HistoryError::NothingToCommit) => Ok(()),
+        result => result,
+    }
+}
+
 /// Save all game state files and optionally create a git commit.
 ///
 /// Convenience wrapper that calls [`save_files`] then [`commit_save`].
@@ -375,5 +400,34 @@ mod tests {
         let repo = HistoryRepo::init(account.dir.path()).unwrap();
         assert!(!commit_save(&account.state, &SaveEvent::ManualSave, &repo));
         assert_eq!(repo.list_commits("main").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_snapshot_of_the_files_describes_the_hero_saved_last() {
+        let mut account = Account::new(true);
+        let repo = HistoryRepo::init(account.dir.path()).unwrap();
+        account.state.last_save_time = 2_000;
+        account.save_files();
+        account.state = fixtures::fresh("Earlier", 0);
+        account.state.last_save_time = 1_000;
+        account.manager.save_character(&account.state).unwrap();
+
+        let commits = || repo.list_commits("main").unwrap();
+        snapshot_files(&account.manager, &repo).unwrap();
+        assert_eq!(commits()[0].message, "Auto-save | Lv42 P7 Z1-1 2h15m @Hero");
+        assert_eq!(commits()[0].level, 42);
+
+        snapshot_files(&account.manager, &repo).unwrap();
+        assert_eq!(commits().len(), 2, "nothing new to snapshot");
+    }
+
+    #[test]
+    fn the_files_can_be_snapshotted_without_a_hero() {
+        let account = Account::new(true);
+        let repo = HistoryRepo::init(account.dir.path()).unwrap();
+        account.save_files();
+        account.manager.delete_character("hero.json").unwrap();
+        snapshot_files(&account.manager, &repo).unwrap();
+        assert_eq!(repo.list_commits("main").unwrap()[0].message, "Auto-save");
     }
 }

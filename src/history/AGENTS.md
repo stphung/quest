@@ -28,7 +28,7 @@ Git-based save versioning system. Every meaningful game event creates a git comm
 
 `HistoryRepo::init(quest_dir)` initializes or opens a git repo at `~/.quest/`. On first run, it stages all files, creates an initial commit, and renames master to main. It also ensures `.cloud.json` is in `.gitignore`.
 
-**Commit flow**: `commit()` checks for working tree changes, stages everything with `index.add_all(["*"])`, writes the tree, and creates a commit with the formatted message. The message format is `"{event description} | Lv{N} P{N} Z{N}-{N} {N}h{NN}m @{name}"`. `commit_raw()` is a simpler variant for auto-saves.
+**Commit flow**: `commit()` checks for working tree changes, stages everything with `index.add_all(["*"])`, writes the tree, and creates a commit with the formatted message. The message format is `"{event description} | Lv{N} P{N} Z{N}-{N} {N}h{NN}m @{name}"`. `commit_raw()` takes the message as it is. Its snapshots carry no level or playtime, so prefer `commit()`: a cloud conflict shows those details to the player.
 
 **Branch operations**:
 - `list_branches()` -- lists all local branches sorted by active-first, then alphabetical
@@ -56,8 +56,9 @@ Uses `ureq` for GitHub API calls and `git2` for remote operations. Cloud operati
 - `check_divergence()` -- detects branches that are both ahead AND behind remote
 - `reset_to_remote()` -- discards a branch's local commits and takes the cloud's version. Returns whether the save files were replaced, which is only the case for the current branch
 - `backup_and_reset()` -- keeps the local branch's last commit as a backup branch, then does the same. Commit the current progress first
-- `force_push_branch()` -- force-pushes local state to cloud (local wins)
+- `keep_local()` -- downloads, then overwrites the cloud's branch with the local one. Uploads nothing if the cloud changed since the last download: the player has not seen that version
 - These three settle a conflict on one branch: always pass `BranchDivergence.branch_name`, never `"main"` (#856). Go through `main_helpers::cloud_ops::resolve_conflict()`, which also finishes the interrupted pull and asks about the next conflict
+- `force_push_branch()` -- overwrites the cloud's branch without looking. To settle a conflict, use `keep_local()`
 - `update_token()` -- replaces expired PAT while preserving repo link
 - `is_auth_error()` -- detects HTTP 401/403 (excludes rate-limiting)
 - `sanitize_cloud_error()` -- converts raw API errors to user-friendly messages

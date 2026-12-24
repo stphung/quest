@@ -618,6 +618,9 @@ fn handle_github_menu(key: KeyEvent, state: &mut TimeVaultState) -> TimeVaultAct
 }
 
 fn handle_divergence_resolution(key: KeyEvent, state: &mut TimeVaultState) -> TimeVaultAction {
+    if state.ignores_conflict_key() {
+        return TimeVaultAction::Continue;
+    }
     let choice = match key.code {
         KeyCode::Char('k') | KeyCode::Char('K') => Some(ConflictChoice::KeepLocal),
         KeyCode::Char('c') | KeyCode::Char('C') => Some(ConflictChoice::UseCloud),
@@ -1332,10 +1335,16 @@ mod tests {
 
     // ── 10. Divergence Resolution ──────────────────────────────────────
 
+    /// The conflict dialog, open long enough to have been read.
     fn diverged_state() -> TimeVaultState {
         let mut state = browsing_state();
-        state.mode = BrowserMode::DivergenceResolution;
-        state.cloud_divergence = Some(BranchDivergence {
+        state.ask_about(divergence());
+        state.conflict_keys_since = 0;
+        state
+    }
+
+    fn divergence() -> BranchDivergence {
+        BranchDivergence {
             branch_name: "side".to_string(),
             local_level: 45,
             local_prestige: 5,
@@ -1343,8 +1352,33 @@ mod tests {
             remote_level: 60,
             remote_prestige: 5,
             remote_playtime: 0,
-        });
-        state
+        }
+    }
+
+    /// One key can discard a timeline, and the dialog can open between two key
+    /// presses: right after another conflict was settled, for example.
+    #[test]
+    fn keys_pressed_as_the_conflict_dialog_opens_are_ignored() {
+        for pressed in [KeyCode::Char('c'), KeyCode::Char('k'), KeyCode::Esc] {
+            let mut state = browsing_state();
+            let press = |state: &mut TimeVaultState, at| {
+                let _clock = crate::ui::clock::freeze_at_millis(at);
+                handle_time_vault_input(key(pressed), state)
+            };
+            {
+                let _clock = crate::ui::clock::freeze_at_millis(10_000);
+                state.ask_about(divergence());
+            }
+            // Holding the key down never answers.
+            for at in [10_000, 10_400, 10_800, 11_200] {
+                let result = press(&mut state, at);
+                assert!(matches!(result, TimeVaultAction::Continue));
+                assert_eq!(state.mode, BrowserMode::DivergenceResolution);
+                assert!(state.cloud_divergence.is_some());
+            }
+            press(&mut state, 11_700);
+            assert_eq!(state.mode, BrowserMode::Browse);
+        }
     }
 
     #[test]

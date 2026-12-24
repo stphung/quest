@@ -7,7 +7,7 @@ Keyboard input routing for the Game screen, dispatching to overlay handlers, min
 | File | Purpose |
 |------|---------|
 | `mod.rs` | Top-level dispatcher (`handle_game_input`) with numbered priority chain; modal dismiss handlers; debug menu routing; base game hotkeys |
-| `types.rs` | `GameOverlay` enum (22 variants), `InputResult` enum (23 variants), `HavenUiState` struct, `HavenConfirmation` enum |
+| `types.rs` | `GameOverlay` enum (22 variants), `InputResult` enum (21 variants), `HavenUiState` struct, `HavenConfirmation` enum |
 | `loom_input.rs` | Loom of Worlds overlay input: GraphView navigation (topology-based arrow key movement), shuttle build/demolish |
 | `minigame_input.rs` | Dispatches keyboard events to all 14 challenge minigame input handlers; game-over cooldown (2s) logic |
 | `haven_input.rs` | Haven overlay input: room selection, build confirmation, Storm Forge confirmation |
@@ -24,7 +24,7 @@ Keyboard input routing for the Game screen, dispatching to overlay handlers, min
 ## Key Types
 
 - **`GameOverlay`**: Enum with 22 variants representing the active modal/overlay. At most one is active at a time. Includes discovery modals, achievement browser, Time Vault, bug report, quit confirm, `VesselDiscovery` (signal discovery celebration), `Vessel { confirm_pending }` (construction overlay and launch confirmation), `PatternMilestoneUnlock { milestone }` (Loom pattern milestone celebration), and more.
-- **`InputResult`**: Enum with 23 variants describing what happened after processing input. Variants range from `Continue` (no-op) to `NeedsSaveWithEvent` (save + git commit) to cloud sync actions like `PushCloud`, `ResolveKeepLocal`, etc.
+- **`InputResult`**: Enum with 21 variants describing what happened after processing input. Variants range from `Continue` (no-op) to `NeedsSaveWithEvent` (save + git commit) to cloud sync actions like `PushCloud` and `ResolveConflict`. A new variant that can replace the save files must be added to `replaces_save_files()`.
 - **`HavenUiState`**: Tracks Haven overlay visibility, selected room index, confirmation state, and open timestamp for animations.
 - **`HavenConfirmation`**: Three-state enum (`None`, `Build`, `Forge`) for Haven build/forge confirmation dialogs.
 

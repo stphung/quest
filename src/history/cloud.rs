@@ -89,9 +89,14 @@ pub enum CloudOpResult {
     },
     /// All branches pushed to remote.
     Pushed,
-    /// "Keep local" overwrote the cloud's copy of a diverged branch. The pull it
-    /// interrupted can go on: handle this like [`Fetched`](Self::Fetched).
-    LocalKept,
+    /// "Keep local" is done, and the pull it interrupted can go on. Handle this
+    /// like [`Fetched`](Self::Fetched), but commit the current progress first:
+    /// the game went on during the upload, and the player only agreed to keep
+    /// their saves.
+    LocalKept {
+        /// False if nothing was uploaded, see [`keep_local`].
+        pushed: bool,
+    },
     /// The cloud's branches were downloaded. No save file has changed yet: the
     /// thread that saves the game must call [`apply_fetched`].
     Fetched,
@@ -1003,9 +1008,32 @@ pub fn unlink(quest_dir: &Path) -> Result<(), String> {
     delete_config(quest_dir)
 }
 
+/// Settle a conflict by overwriting the cloud's copy of a branch with the
+/// local one.
+///
+/// The player compared the local version with the one downloaded last. If the
+/// cloud has a different one by now, this uploads nothing and returns
+/// `Ok(false)`, and the player must be asked again.
+pub fn keep_local(quest_dir: &Path, branch_name: &str, token: &str) -> Result<bool, String> {
+    let cloud_head = || {
+        Repository::open(quest_dir)
+            .and_then(|repo| {
+                repo.refname_to_id(&format!("refs/remotes/{REMOTE_NAME}/{branch_name}"))
+            })
+            .ok()
+    };
+    let compared = cloud_head();
+    fetch_all(quest_dir, token)?;
+    if cloud_head() != compared {
+        return Ok(false);
+    }
+    force_push_branch(quest_dir, branch_name, token)?;
+    Ok(true)
+}
+
 /// Force-push a single branch to the cloud remote (overwrites remote history).
 ///
-/// Used to resolve divergence by choosing the local version.
+/// To settle a conflict, use [`keep_local`].
 pub fn force_push_branch(quest_dir: &Path, branch_name: &str, token: &str) -> Result<(), String> {
     let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
     push_branch(&repo, branch_name, token, true)

@@ -424,8 +424,7 @@ fn snapshot_time_vault_overlay() {
 fn snapshot_time_vault_conflict_dialog() {
     assert_overlay_snapshot("overlay_time_vault_conflict_80x24", || {
         let mut vault = TimeVaultState::new(vec![], vec![]);
-        vault.mode = time_vault_scene::BrowserMode::DivergenceResolution;
-        vault.cloud_divergence = Some(crate::history::cloud::BranchDivergence {
+        vault.ask_about(crate::history::cloud::BranchDivergence {
             branch_name: "before-ascension".to_string(),
             local_level: 45,
             local_prestige: 5,

@@ -3,7 +3,8 @@
 
 use super::cloud_sync::CloudActionResult;
 use crate::history::cloud::{self, CloudOpResult, CloudStatus, ConflictChoice, PullOutcome};
-use crate::ui::time_vault_scene::TimeVaultState;
+use crate::history::HistoryRepo;
+use crate::ui::time_vault_scene::{BrowserMode, TimeVaultState};
 
 /// Spawn a background thread to push all branches to cloud.
 ///
@@ -96,6 +97,56 @@ pub fn finish_pull(
     pulled
 }
 
+/// Ask the player about a conflict that is not settled yet, if there is one.
+///
+/// Reads the timelines again, so the question shows them as they are now.
+pub fn ask_about_conflict(quest_dir: &std::path::Path, browser: &mut TimeVaultState) {
+    if let Ok(Some(divergence)) = cloud::check_divergence(quest_dir) {
+        browser.ask_about(divergence);
+    }
+}
+
+/// Ask about a conflict that had to wait for another dialog to close. Call this
+/// every frame while the vault is open.
+pub fn ask_about_waiting_conflict(quest_dir: &std::path::Path, browser: &mut TimeVaultState) {
+    if browser.conflict_waiting && browser.mode == BrowserMode::Browse {
+        browser.conflict_waiting = false;
+        ask_about_conflict(quest_dir, browser);
+    }
+}
+
+/// Show the timelines as a cloud operation left them.
+///
+/// Keeps the selection, because the player may be about to use it. Does nothing
+/// while a dialog is open that acts on the selection.
+pub fn refresh_after_sync(repo: &HistoryRepo, browser: &mut TimeVaultState) {
+    if !matches!(
+        browser.mode,
+        BrowserMode::Browse | BrowserMode::DivergenceResolution
+    ) {
+        return;
+    }
+    let Ok(branches) = repo.list_branches() else {
+        return;
+    };
+    let branch = browser.selected_branch_name().map(str::to_string);
+    let commit = browser.selected_commit_id().map(str::to_string);
+    let position = branches
+        .iter()
+        .position(|b| Some(&b.name) == branch.as_ref());
+    browser.selected_branch = position.unwrap_or(0);
+    browser.branches = branches;
+    browser.commits = browser
+        .selected_branch_name()
+        .and_then(|name| repo.list_commits(name).ok())
+        .unwrap_or_default();
+    let position = browser
+        .commits
+        .iter()
+        .position(|c| Some(&c.id) == commit.as_ref());
+    browser.selected_commit = position.unwrap_or(0);
+}
+
 /// Settle a conflict on `branch_name` the way the player chose, then go on with
 /// the pull it interrupted. That asks about the next conflict, if there is one.
 ///
@@ -121,9 +172,8 @@ pub fn resolve_conflict(
     tx: &std::sync::mpsc::Sender<CloudOpResult>,
 ) -> bool {
     if *cloud_op_in_flight {
-        if let (Some(browser), Ok(Some(divergence))) = (browser, cloud::check_divergence(quest_dir))
-        {
-            browser.ask_about(divergence);
+        if let Some(browser) = browser {
+            ask_about_conflict(quest_dir, browser);
         }
         return false;
     }
@@ -132,14 +182,12 @@ pub fn resolve_conflict(
             *status = CloudStatus::Syncing;
             let dir = quest_dir.to_path_buf();
             let (branch, tok) = (branch_name.to_string(), token.to_string());
-            spawn_cloud_op(
-                cloud_op_in_flight,
-                tx,
-                move || match cloud::force_push_branch(&dir, &branch, &tok) {
-                    Ok(()) => CloudOpResult::LocalKept,
+            spawn_cloud_op(cloud_op_in_flight, tx, move || {
+                match cloud::keep_local(&dir, &branch, &tok) {
+                    Ok(pushed) => CloudOpResult::LocalKept { pushed },
                     Err(e) => CloudOpResult::Failed(e),
-                },
-            );
+                }
+            });
             return false;
         }
         ConflictChoice::UseCloud => {
@@ -256,15 +304,16 @@ mod tests {
     use crate::fixtures;
     use crate::haven::Haven;
     use crate::history::cloud::CloudConfig;
-    use crate::history::{HistoryRepo, SaveEvent};
+    use crate::history::SaveEvent;
     use crate::input::{GameOverlay, InputResult};
     use crate::loom::LoomState;
     use crate::main_helpers::cloud_sync::{
         apply_cloud_resolve, dispatch_cloud_action, poll_cloud_result, CloudSyncState,
     };
     use crate::main_helpers::input_routing::{dispatch_time_vault_action, TimeVaultAction};
-    use crate::main_helpers::persistence::{commit_save, save_files, spawn_background_save};
-    use crate::ui::time_vault_scene::BrowserMode;
+    use crate::main_helpers::persistence::{
+        commit_save, save_files, snapshot_current, spawn_background_save,
+    };
     use chrono::Utc;
     use std::thread::JoinHandle;
 
@@ -330,14 +379,25 @@ mod tests {
             finish_in_game_reload(&mut self.state, &mut self.deep, &mut self.loom, now);
         }
 
+        /// Without a cloud: the game uploads every snapshot in the background,
+        /// and the test could not tell when that is done.
         fn dispatch(&mut self, action: InputResult) -> TimeVaultAction {
             let mut cloud = CloudSyncState::new(self.dir.path());
+            cloud.config = None;
+            self.dispatch_linked(action, &mut cloud)
+        }
+
+        fn dispatch_linked(
+            &mut self,
+            action: InputResult,
+            cloud: &mut CloudSyncState,
+        ) -> TimeVaultAction {
             dispatch_time_vault_action(
                 &action,
                 &self.state,
-                &mut GameOverlay::None,
+                &mut self.overlay,
                 Some(&self.repo),
-                &mut cloud,
+                cloud,
                 self.dir.path(),
                 &self.manager,
                 &self.achievements,
@@ -396,6 +456,20 @@ mod tests {
                 .unwrap();
         }
 
+        /// The same, but this machine has not downloaded it yet.
+        fn play_elsewhere_unseen(&mut self, progress: u8) {
+            let repo = git2::Repository::open(self.dir.path()).unwrap();
+            let head = repo.head().unwrap();
+            let downloaded = format!(
+                "refs/remotes/{}/{}",
+                cloud::REMOTE_NAME,
+                head.shorthand().unwrap()
+            );
+            let seen = repo.refname_to_id(&downloaded).unwrap();
+            self.play_elsewhere(progress);
+            repo.reference(&downloaded, seen, true, "test").unwrap();
+        }
+
         /// Both machines play the active timeline on from its last snapshot.
         fn diverge(&mut self, here: u8, elsewhere: u8) {
             self.play_elsewhere(elsewhere);
@@ -420,22 +494,20 @@ mod tests {
         }
 
         /// The Soulforge level in a timeline's last snapshot. `cloud/main` is
-        /// the cloud's `main`.
+        /// the cloud's `main`, as downloaded last.
         fn level_on(&self, branch: &str) -> u8 {
-            let repo = git2::Repository::open(self.dir.path()).unwrap();
-            let file = repo
-                .revparse_single(&format!("{branch}:enhancement.json"))
-                .unwrap();
-            let json: serde_json::Value =
-                serde_json::from_slice(file.as_blob().unwrap().content()).unwrap();
-            json["levels"][0].as_u64().unwrap() as u8
+            level_in(self.dir.path(), branch)
         }
 
         fn open_vault(&mut self) {
-            let branches = self.repo.list_branches().unwrap();
-            self.overlay = GameOverlay::TimeVault {
-                browser: Box::new(TimeVaultState::new(branches, vec![])),
-            };
+            self.dispatch(InputResult::OpenTimeVault);
+        }
+
+        fn browser(&mut self) -> &mut TimeVaultState {
+            match &mut self.overlay {
+                GameOverlay::TimeVault { browser } => browser,
+                _ => panic!("the vault should be open"),
+            }
         }
 
         /// The timeline the open conflict dialog asks about.
@@ -472,7 +544,17 @@ mod tests {
             cloud: &mut CloudSyncState,
             autosave: &mut Option<JoinHandle<()>>,
         ) -> bool {
-            let action = poll_cloud_result(
+            let action = self.poll_frame(cloud, autosave);
+            self.apply(action.expect("a cloud operation should have finished"))
+        }
+
+        /// One frame of the main loop, whether or not something finished.
+        fn poll_frame(
+            &mut self,
+            cloud: &mut CloudSyncState,
+            autosave: &mut Option<JoinHandle<()>>,
+        ) -> Option<CloudActionResult> {
+            poll_cloud_result(
                 cloud,
                 &mut self.overlay,
                 self.dir.path(),
@@ -480,13 +562,30 @@ mod tests {
                 &self.state.character_name,
                 &self.enhancement,
                 autosave,
-            );
-            self.apply(action.expect("a cloud operation should have finished"))
+                Some(&self.repo),
+                || {
+                    snapshot_current(
+                        &self.manager,
+                        &self.state,
+                        &self.achievements,
+                        &self.haven,
+                        &self.enhancement,
+                        &self.deep,
+                        &self.loom,
+                        &self.repo,
+                    )
+                },
+            )
         }
 
         /// Settle a conflict, waiting for the upload if there is one. The game
-        /// must go on.
-        fn resolve(&mut self, choice: ConflictChoice, branch: &str, cloud: &mut CloudSyncState) {
+        /// must go on. Returns whether it was reloaded.
+        fn resolve(
+            &mut self,
+            choice: ConflictChoice,
+            branch: &str,
+            cloud: &mut CloudSyncState,
+        ) -> bool {
             if let GameOverlay::TimeVault { browser } = &mut self.overlay {
                 browser.cloud_divergence = None;
                 browser.mode = BrowserMode::Browse;
@@ -508,12 +607,17 @@ mod tests {
                 &self.loom,
                 Some(&self.repo),
             );
-            assert!(self.apply(action.expect("the choice should be handled")));
+            let action = action.expect("the choice should be handled");
+            let mut reloaded = action.account_state_reloaded;
+            assert!(self.apply(action));
             if cloud.op_in_flight {
                 let result = cloud.rx.recv().unwrap();
                 cloud.tx.send(result).unwrap();
-                assert!(self.poll(cloud, &mut None));
+                let action = self.poll_frame(cloud, &mut None).unwrap();
+                reloaded |= action.account_state_reloaded;
+                assert!(self.apply(action));
             }
+            reloaded
         }
 
         fn apply(&mut self, action: CloudActionResult) -> bool {
@@ -560,6 +664,17 @@ mod tests {
             self.reload();
             self.assert_progress(n);
         }
+    }
+
+    /// The Soulforge level in the last snapshot of a timeline in `repo`.
+    fn level_in(repo: &std::path::Path, branch: &str) -> u8 {
+        let repo = git2::Repository::open(repo).unwrap();
+        let file = repo
+            .revparse_single(&format!("{branch}:enhancement.json"))
+            .unwrap();
+        let json: serde_json::Value =
+            serde_json::from_slice(file.as_blob().unwrap().content()).unwrap();
+        json["levels"][0].as_u64().unwrap() as u8
     }
 
     /// #841: the pull used to replace the files on its own thread, so a save
@@ -749,7 +864,8 @@ mod tests {
 
             game.set_progress(5);
             game.state.character_level = 42;
-            game.resolve(choice, "side", &mut cloud);
+            let reloaded = game.resolve(choice, "side", &mut cloud);
+            assert!(!reloaded, "{choice:?}");
             assert!(matches!(cloud.status, CloudStatus::Linked), "{choice:?}");
             assert_eq!(game.state.character_level, 42);
             game.assert_progress_survives_save(5);
@@ -814,6 +930,151 @@ mod tests {
             game.resolve(choice, "side", &mut cloud);
             assert!(matches!(cloud.status, CloudStatus::Linked), "{choice:?}");
             assert_eq!(game.asked_about(), None);
+        }
+    }
+
+    /// The upload takes a while and the game goes on. A pull that then replaces
+    /// the timeline being played must ask about that progress first.
+    #[test]
+    fn progress_made_while_keep_local_uploads_is_not_replaced() {
+        let (mut game, _remote, mut cloud) = side_conflict();
+        game.switch("main");
+        game.play_elsewhere(8);
+        game.repo.switch_timeline("side").unwrap();
+        cloud::force_push_branch(game.dir.path(), "side", "token").unwrap();
+        game.repo.switch_timeline("main").unwrap();
+        game.open_vault();
+        cloud.op_in_flight = true;
+        let done = CloudOpResult::LocalKept { pushed: true };
+        cloud.tx.send(done).unwrap();
+
+        game.set_progress(6);
+        let action = game.poll_frame(&mut cloud, &mut None).unwrap();
+        assert!(action.pushed);
+        assert!(game.apply(action));
+        assert!(matches!(cloud.status, CloudStatus::OutOfSync));
+        assert_eq!(game.asked_about(), Some("main"));
+        game.assert_progress_survives_save(6);
+        let newest = &game.browser().commits[0];
+        assert!(newest.message.starts_with("Auto-save"), "in the list");
+    }
+
+    /// The player compared their saves with what was downloaded, not with what
+    /// another machine has uploaded since.
+    #[test]
+    fn keep_local_does_not_overwrite_a_cloud_version_the_player_has_not_seen() {
+        let (mut game, remote, mut cloud) = side_conflict();
+        game.play_elsewhere_unseen(10);
+        game.open_vault();
+        assert_eq!(game.level_on("cloud/side"), 9);
+        assert_eq!(level_in(remote.path(), "side"), 10);
+
+        game.set_progress(4);
+        game.resolve(ConflictChoice::KeepLocal, "side", &mut cloud);
+        assert_eq!(level_in(remote.path(), "side"), 10);
+        assert!(matches!(cloud.status, CloudStatus::OutOfSync));
+        assert_eq!(game.asked_about(), Some("side"));
+        game.assert_progress_survives_save(4);
+
+        game.resolve(ConflictChoice::KeepLocal, "side", &mut cloud);
+        assert_eq!(level_in(remote.path(), "side"), 4);
+        assert!(matches!(cloud.status, CloudStatus::Linked));
+    }
+
+    #[test]
+    fn use_cloud_takes_the_newest_cloud_version() {
+        let (mut game, _remote, mut cloud) = side_conflict();
+        game.play_elsewhere_unseen(10);
+        game.set_progress(4);
+        assert!(game.resolve(ConflictChoice::UseCloud, "side", &mut cloud));
+        game.assert_progress_survives_save(10);
+    }
+
+    /// A result arrives at any time. It must not take over a dialog the player
+    /// is typing in, because the next letter would answer it.
+    #[test]
+    fn a_conflict_waits_until_another_dialog_is_closed() {
+        let (mut game, _remote, mut cloud) = side_conflict();
+        game.open_vault();
+        let typing = BrowserMode::NamingFork {
+            commit_id: "abc".to_string(),
+        };
+        game.browser().mode = typing.clone();
+        game.start_pull(&mut cloud);
+        assert!(game.poll(&mut cloud, &mut None));
+        assert!(matches!(cloud.status, CloudStatus::OutOfSync));
+        assert_eq!(game.browser().mode, typing);
+        assert!(game.poll_frame(&mut cloud, &mut None).is_none());
+        assert_eq!(game.asked_about(), None);
+
+        game.browser().mode = BrowserMode::Browse;
+        assert!(game.poll_frame(&mut cloud, &mut None).is_none());
+        assert_eq!(game.asked_about(), Some("side"));
+
+        // "Later" means later, not the next frame.
+        game.browser().cloud_divergence = None;
+        game.browser().mode = BrowserMode::Browse;
+        assert!(game.poll_frame(&mut cloud, &mut None).is_none());
+        assert_eq!(game.asked_about(), None);
+    }
+
+    /// A failed upload leaves the conflict open, but its error message takes
+    /// the place of "out of sync".
+    #[test]
+    fn reopening_the_vault_asks_again_after_a_failed_upload() {
+        let (mut game, remote, mut cloud) = side_conflict();
+        game.open_vault();
+        drop(remote);
+        game.resolve(ConflictChoice::KeepLocal, "side", &mut cloud);
+        assert!(matches!(cloud.status, CloudStatus::Error(_)));
+        assert_eq!(game.asked_about(), None);
+
+        game.dispatch_linked(InputResult::OpenTimeVault, &mut cloud);
+        assert_eq!(game.asked_about(), Some("side"));
+    }
+
+    #[test]
+    fn a_pull_shows_new_timelines_and_keeps_the_selection() {
+        let mut game = Game::new();
+        game.set_progress(1);
+        game.snapshot();
+        let (_remote, mut cloud) = game.link_cloud();
+        game.set_progress(2);
+        game.snapshot();
+        let repo = git2::Repository::open(game.dir.path()).unwrap();
+        let head = repo.head().unwrap().peel_to_commit().unwrap();
+        repo.branch("another", &head, false).unwrap();
+        cloud::force_push_branch(game.dir.path(), "another", "token").unwrap();
+        let delete = |name| {
+            let branch = repo.find_branch(name, git2::BranchType::Local);
+            branch.unwrap().delete().unwrap();
+        };
+        delete("another");
+        repo.branch("side", &head, false).unwrap();
+
+        game.open_vault();
+        let commits = game.repo.list_commits("side").unwrap();
+        let selected = commits[1].id.clone();
+        let browser = game.browser();
+        (browser.selected_branch, browser.selected_commit) = (1, 1);
+        browser.commits = commits;
+
+        // A dialog that acts on the selection must not see it change.
+        for mode in [BrowserMode::ConfirmRestore, BrowserMode::Browse] {
+            let browsing = mode == BrowserMode::Browse;
+            game.browser().mode = mode;
+            game.start_pull(&mut cloud);
+            assert!(game.poll(&mut cloud, &mut None));
+            let browser = game.browser();
+            let names: Vec<_> = browser.branches.iter().map(|b| b.name.as_str()).collect();
+            let expected: &[&str] = if browsing {
+                &["main", "another", "side"]
+            } else {
+                &["main", "side"]
+            };
+            assert_eq!(names, expected);
+            assert_eq!(browser.selected_branch_name(), Some("side"));
+            assert_eq!(browser.selected_commit_id(), Some(selected.as_str()));
         }
     }
 

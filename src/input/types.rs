@@ -209,3 +209,34 @@ impl InputResult {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::history::cloud::ConflictChoice;
+
+    /// The main loop waits for a running autosave before it handles these.
+    #[test]
+    fn every_action_that_can_replace_the_save_files_says_so() {
+        let (commit_id, branch_name) = ("abc".to_string(), "side".to_string());
+        for action in [
+            InputResult::RestoreSave {
+                commit_id: commit_id.clone(),
+            },
+            InputResult::ForkSave {
+                commit_id,
+                branch_name: branch_name.clone(),
+            },
+            InputResult::SwitchSaveBranch {
+                branch_name: branch_name.clone(),
+            },
+            InputResult::ResolveConflict {
+                choice: ConflictChoice::KeepLocal,
+                branch_name,
+            },
+        ] {
+            assert!(action.replaces_save_files(), "{action:?}");
+        }
+        assert!(!InputResult::PullCloud.replaces_save_files());
+    }
+}

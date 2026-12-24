@@ -142,7 +142,9 @@ A cloud pull SHALL download in the background without changing any save file. Th
 
 ### Requirement: Cloud Conflicts Are Settled One Timeline at a Time
 
-When a timeline has new snapshots both locally and in the cloud, the system SHALL ask the player to settle that conflict, naming the timeline and showing the level, Prestige Rank, and playtime of both versions. The player SHALL be able to keep the local version and replace the cloud's, take the cloud's version and discard the local one, take the cloud's version and keep the local one as a backup timeline, or decide later. The choice SHALL apply only to the named timeline. The system SHALL snapshot the current state before it carries out the choice, and SHALL reload the game only if the save files of the active timeline were replaced. It SHALL then finish the pull that the conflict interrupted, and SHALL NOT report the cloud as linked while another timeline still conflicts.
+When a timeline has new snapshots both locally and in the cloud, the system SHALL ask the player to settle that conflict, naming the timeline and showing the level, Prestige Rank, and playtime of both versions. The player SHALL be able to keep the local version and replace the cloud's, take the cloud's version and discard the local one, take the cloud's version and keep the local one as a backup timeline, or decide later. The choice SHALL apply only to the named timeline. The system SHALL snapshot the current state before it carries out the choice, and SHALL reload the game only if the save files of the active timeline were replaced. It SHALL then finish the pull that the conflict interrupted, and SHALL NOT report the cloud as linked while another timeline still conflicts. While a conflict is not settled, the system SHALL ask about it whenever the player opens the Time Vault.
+
+The question SHALL NOT take the place of another dialog the player has open, and SHALL ignore every key until 0.5 seconds have passed without one.
 
 #### Scenario: A timeline other than main conflicts
 
@@ -165,6 +167,21 @@ When a timeline has new snapshots both locally and in the cloud, the system SHAL
 
 - **WHEN** the player settles a conflict on another timeline while the cloud has a newer version of the active one
 - **THEN** the active timeline is not replaced, and the player is asked about it as a conflict
+
+#### Scenario: A key is pressed as the question appears
+
+- **WHEN** the player is typing or holding a key as the question appears
+- **THEN** the key does not settle the conflict, and the question stays open
+
+#### Scenario: The player makes progress while "Keep local" uploads
+
+- **WHEN** the upload ends and the rest of the pull would replace the active timeline
+- **THEN** the progress made during the upload is snapshotted, and the player is asked about it as a conflict
+
+#### Scenario: The cloud changed after the player was asked
+
+- **WHEN** the player keeps the local version, but the cloud has a newer version than the one the question showed
+- **THEN** the cloud's version is not overwritten, and the player is asked again with the newer version
 
 ### Requirement: Fork and Switch Timelines
 
