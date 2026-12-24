@@ -73,7 +73,8 @@ impl SigilEffectType {
         }
     }
 
-    /// Display name for this sigil effect type.
+    /// Full name, shown when a sigil has just been etched. Rows that also show
+    /// the value use `short_name()`: the full name doesn't fit beside it.
     pub fn sigil_name(self) -> &'static str {
         match self {
             Self::XpPercent => "Sigil of Wisdom",
@@ -121,7 +122,7 @@ impl SigilEffectType {
         format!("{:.0}-{:.0}%", min, max)
     }
 
-    /// Short label for daily rotation display (e.g., "Fury", "Wisdom").
+    /// Name without "Sigil of" (e.g., "Fury", "Wisdom"), used in lists and rows.
     pub fn short_name(self) -> &'static str {
         match self {
             Self::XpPercent => "Wisdom",

@@ -2,6 +2,7 @@
 
 use crate::core::game_state::GameState;
 use crate::fishing::generation::LEVIATHAN_MIN_RANK;
+use crate::stormglass::sigils::{daily_sigil_pool_for_day, SigilEffectType};
 use crate::stormglass::spending::{
     available_trial_types, storm_lure_block, StormLureBlock, TRIAL_OPTION_COUNT,
 };
@@ -9,6 +10,7 @@ use crate::stormglass::types::{
     ChronoSurgeState, ChronoSurgeSummary, ExchangePhase, ExchangeUiState, CHRONO_SURGE_OPTIONS,
     INVOKE_TRIAL_COST, STORM_LURE_COST,
 };
+use chrono::Datelike;
 use ratatui::{
     layout::{Alignment, Rect},
     style::{Color, Modifier, Style},
@@ -1883,7 +1885,15 @@ fn sigil_grade_color(grade: crate::stormglass::sigils::SigilGrade) -> Color {
     }
 }
 
+/// Today's sigil rotation, read through the UI clock so tests can freeze it.
+fn todays_sigil_pool() -> Vec<SigilEffectType> {
+    daily_sigil_pool_for_day(super::clock::now_utc().date_naive().num_days_from_ce())
+}
+
 /// Render the sigils list screen with 5 slots.
+///
+/// Here and on every other row that also shows the value, sigils go by
+/// `short_name()`: the full name runs into the value.
 fn render_sigils_list(
     frame: &mut Frame,
     area: Rect,
@@ -1978,7 +1988,7 @@ fn render_sigils_list(
             if let Some(sigil) = &sigils.sigils[i] {
                 // Etched sigil: icon + name + value + grade
                 let icon = sigil.effect.icon();
-                let icon_name = format!("{} {}", icon, sigil.effect.sigil_name());
+                let icon_name = format!("{} {}", icon, sigil.effect.short_name());
                 put_text(&mut buffer, row, col, &icon_name, Color::White);
 
                 // Right-aligned: value + grade (pad grade to 2 chars for alignment)
@@ -2035,7 +2045,7 @@ fn render_sigils_list(
 
     // Daily rotation lines (rows 9-11) — show today's available sigils with countdown
     if 11 < h as i32 {
-        let pool = crate::stormglass::sigils::daily_sigil_pool();
+        let pool = todays_sigil_pool();
         let labels: Vec<String> = pool
             .iter()
             .map(|e| format!("{} {}", e.icon(), e.short_name()))
@@ -2300,7 +2310,7 @@ fn render_sigil_etch_confirm(frame: &mut Frame, area: Rect, state: &GameState) {
     );
 
     // Daily sigil pool names with icons (rows 10-11, with padding rows 9 and 12)
-    let pool = crate::stormglass::sigils::daily_sigil_pool();
+    let pool = todays_sigil_pool();
     let names: Vec<String> = pool
         .iter()
         .map(|e| format!("{} {}", e.icon(), e.short_name()))
@@ -2438,7 +2448,7 @@ fn render_sigil_reroll_confirm(
         let current_text = format!(
             "Destroying: {} {} {}",
             sigil.effect.icon(),
-            sigil.effect.sigil_name(),
+            sigil.effect.short_name(),
             sigil.effect.format_value(sigil.value)
         );
         put_text_centered(&mut buffer, 8, w, &current_text, Color::LightRed);
@@ -2679,7 +2689,7 @@ fn render_rolling_phase2(
         if let Some(sigil) = choice {
             // Match slots screen format: icon + sigil name
             let icon = sigil.effect.icon();
-            let display_str = format!("{} {}", icon, sigil.effect.sigil_name());
+            let display_str = format!("{} {}", icon, sigil.effect.short_name());
             let total_chars = display_str.chars().count();
             let sigil_start = stagger_ms * i as u128;
 
@@ -2755,7 +2765,7 @@ fn render_rolling_phase3(
         if let Some(sigil) = choice {
             // Match slots screen: icon + sigil name on left
             let icon = sigil.effect.icon();
-            let name_str = format!("{} {}", icon, sigil.effect.sigil_name());
+            let name_str = format!("{} {}", icon, sigil.effect.short_name());
             let col = 3i32;
             put_text(buffer, row, col, &name_str, Color::White);
 
@@ -2854,7 +2864,7 @@ fn render_sigil_choice_rows(
 
             // Icon + sigil name (left side)
             let icon = sigil.effect.icon();
-            let name_str = format!("{} {}", icon, sigil.effect.sigil_name());
+            let name_str = format!("{} {}", icon, sigil.effect.short_name());
             put_text(buffer, row, name_col, &name_str, Color::White);
 
             // Right-aligned: value + grade (matching slots screen)
