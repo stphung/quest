@@ -424,6 +424,10 @@ fn main() -> io::Result<()> {
             } => {
                 let mut state = *state;
 
+                // A cloud pull can remove the hero mid-hammering. The attempt must
+                // not carry on, and charge, the next hero.
+                soulforge_ui.close();
+
                 // Resolve Deep missions that completed while offline
                 main_helpers::offline::resolve_deep_offline(
                     &mut deep_state,
@@ -1803,108 +1807,26 @@ fn main() -> io::Result<()> {
                                         soulforge_ui.animation_tick =
                                             soulforge_ui.animation_tick.saturating_add(1);
                                         if soulforge_ui.animation_tick >= 50 {
-                                            if let Some(ref result) = soulforge_ui.last_result {
-                                                // Apply cost and level change after animation
-                                                state.prestige_rank -= result.cost;
-                                                enhancement::apply_enhancement_result(
-                                                    &mut enhancement,
-                                                    result.slot_index,
-                                                    result.new_level,
-                                                    result.success,
+                                            let settled = main_helpers::soulforge::finish_hammering(
+                                                &mut soulforge_ui,
+                                                &mut state,
+                                                &mut enhancement,
+                                                &mut global_achievements,
+                                            );
+                                            // Persist changes and commit
+                                            if let Some(event) = settled.filter(|_| !debug_mode) {
+                                                save_files(
+                                                    &character_manager,
+                                                    &state,
+                                                    &global_achievements,
+                                                    &haven,
+                                                    &enhancement,
+                                                    &deep_state,
+                                                    &loom_state,
                                                 );
-                                                global_achievements.on_enhancement_upgraded(
-                                                    result.new_level,
-                                                    &enhancement.levels,
-                                                    enhancement.total_attempts,
-                                                    Some(&state.character_name),
-                                                );
-
-                                                // Recalculate cached derived stats after enhancement change
-                                                state
-                                                    .recalculate_derived_stats(&enhancement.levels);
-                                                state.recalculate_prestige_bonuses();
-
-                                                const SLOTS: [crate::items::types::EquipmentSlot;
-                                                    7] = [
-                                                    crate::items::types::EquipmentSlot::Weapon,
-                                                    crate::items::types::EquipmentSlot::Armor,
-                                                    crate::items::types::EquipmentSlot::Helmet,
-                                                    crate::items::types::EquipmentSlot::Gloves,
-                                                    crate::items::types::EquipmentSlot::Boots,
-                                                    crate::items::types::EquipmentSlot::Amulet,
-                                                    crate::items::types::EquipmentSlot::Ring,
-                                                ];
-                                                let slot_name = SLOTS
-                                                    .get(result.slot_index)
-                                                    .map(|s| s.name())
-                                                    .unwrap_or("Unknown");
-                                                if result.success {
-                                                    state.combat_state.add_log_entry(
-                                                        format!(
-                                                            "\u{2692} {} enhanced to +{}!",
-                                                            slot_name, result.new_level
-                                                        ),
-                                                        false,
-                                                        true,
-                                                    );
-                                                } else {
-                                                    state.combat_state.add_log_entry(
-                                                    format!("\u{2692} Enhancement failed! {} dropped to +{}.", slot_name, result.new_level),
-                                                    false,
-                                                    true,
-                                                );
-
-                                                    // Stormglass consolation for failed enhancements (target +5 and above)
-                                                    if state.stormglass_discovered {
-                                                        let target_level = result.old_level + 1;
-                                                        let consolation =
-                                                        stormglass::earning::soulforge_consolation(
-                                                            target_level,
-                                                        );
-                                                        if consolation > 0 {
-                                                            state.stormglass += consolation;
-                                                            state.combat_state.add_log_entry(
-                                                            format!("\u{1F48E} +{} Stormglass recovered from failed enhancement", consolation),
-                                                            false,
-                                                            true,
-                                                        );
-                                                        }
-                                                    }
-                                                }
-
-                                                soulforge_ui.phase = if result.success {
-                                                    input::SoulforgePhase::ResultSuccess
-                                                } else {
-                                                    input::SoulforgePhase::ResultFailure
-                                                };
-                                                soulforge_ui.animation_tick = 0;
-
-                                                // Persist changes and commit
-                                                let soulforge_event = if result.success {
-                                                    history::SaveEvent::SoulforgeEnhanced(
-                                                        slot_name.to_string(),
-                                                        result.new_level,
-                                                    )
-                                                } else {
-                                                    history::SaveEvent::SoulforgeFailed(
-                                                        slot_name.to_string(),
-                                                        result.new_level,
-                                                    )
-                                                };
-                                                if !debug_mode {
-                                                    save_files(
-                                                        &character_manager,
-                                                        &state,
-                                                        &global_achievements,
-                                                        &haven,
-                                                        &enhancement,
-                                                        &deep_state,
-                                                        &loom_state,
-                                                    );
-                                                    last_save_instant = Some(Instant::now());
-                                                    last_save_time = Some(Local::now());
-                                                    pending_commit = Some(soulforge_event);
-                                                }
+                                                last_save_instant = Some(Instant::now());
+                                                last_save_time = Some(Local::now());
+                                                pending_commit = Some(event);
                                             }
                                         }
                                     }

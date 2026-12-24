@@ -7,8 +7,8 @@ Account-level equipment enhancement that persists across all characters. Each of
 ```
 src/enhancement/
 ├── mod.rs          # Public re-exports
-├── types.rs        # EnhancementProgress, constants, SoulforgePhase, SoulforgeUiState, EnhancementResult
-├── logic.rs        # Enhancement rolling, result application, Soulforge discovery
+├── types.rs        # EnhancementProgress, constants, SoulforgePhase, SoulforgeUiState, EnhancementResult, AttemptCancelled
+├── logic.rs        # Enhancement rolling, settling, result application, Soulforge discovery
 └── persistence.rs  # Save/load from ~/.quest/enhancement.json
 ```
 
@@ -31,13 +31,20 @@ Methods:
 - `set_level(slot_index, level)` -- Set level, clamped to MAX_ENHANCEMENT_LEVEL, updates highest_level_reached
 
 ### `SoulforgePhase` (`types.rs`)
-UI state machine: `Menu` -> `Confirming` -> `Hammering` -> `ResultSuccess` / `ResultFailure`.
+UI state machine: `Menu` -> `Confirming` -> `Hammering` -> `ResultSuccess` / `ResultFailure` / `Cancelled(AttemptCancelled)`.
 
 ### `SoulforgeUiState` (`types.rs`)
 Overlay state with `open`, `selected_slot`, `phase`, `animation_tick`, `last_result: Option<EnhancementResult>`, and `soul_tithe: bool`.
 
 ### `EnhancementResult` (`types.rs`)
-Display struct: `slot_index`, `success`, `old_level`, `new_level`, `cost`.
+One attempt: `slot_index`, `success`, `old_level`, `new_level`, `cost`. Rolled when the hammering starts, settled when it ends, then shown.
+
+### `AttemptCancelled` (`types.rs`)
+Why an attempt was dropped instead of settled: `CannotAfford`, `LevelChanged`, `NotDiscovered`. Its `Display` text is what the player reads.
+
+## Settling an Attempt
+
+`input/soulforge_input.rs` checks the cost and rolls the outcome when the player confirms. Nothing is charged until the hammering ends, 5 seconds later. A cloud pull can replace the hero and the account in that time, so `settle_attempt()` checks everything again and cancels a stale attempt whole. Don't clamp the cost, reroll, or apply `new_level` to a slot that moved: the cost, odds and outcome all belong to `old_level`.
 
 ## Enhancement Mechanics
 
@@ -96,6 +103,7 @@ Blocked when dungeon, fishing, or minigame is active. Once discovered, `enhancem
 ### logic.rs
 - `roll_enhancement(current_level, rng) -> (success, new_level)` -- Roll outcome without modifying state
 - `apply_enhancement_result(enhancement, slot_index, new_level, success)` -- Apply pre-rolled result, update counters
+- `settle_attempt(enhancement, prestige_rank, attempt) -> Result<(), AttemptCancelled>` -- Check a rolled attempt again, then charge it and apply it, or change nothing
 - `soulforge_discovery_chance(prestige_rank) -> f64` -- Calculate discovery probability
 - `try_discover_soulforge(enhancement, prestige_rank, rng) -> bool` -- Roll for discovery
 
@@ -121,9 +129,10 @@ Blocked when dungeon, fishing, or minigame is active. Once discovered, `enhancem
 - **character/derived_stats.rs**: `DerivedStats::calculate_derived_stats()` takes `enhancement_levels: &[u8; 7]` and applies `enhancement_multiplier()` to scale equipment attribute bonuses and affix values per slot
 - **core/tick.rs**: Stage 3 passes `enhancement.levels` to `calculate_derived_stats()`. Stage 11 rolls for Soulforge discovery (`try_discover_soulforge()`), emits `TickEvent::SoulforgeDiscovered`, and sets `enhancement_changed` flag
 - **core/tick.rs**: `game_tick()` takes `enhancement: &mut EnhancementProgress` as a parameter
-- **main.rs**: Loads/saves enhancement state. Handles Soulforge input routing and overlay management via `SoulforgeUiState`
+- **main.rs**: Loads/saves enhancement state. Runs the animation timer, and closes the overlay when a character is loaded so an attempt never carries over to another hero
+- **main_helpers/soulforge.rs**: `finish_hammering()` settles the attempt, then updates achievements, derived stats, the combat log and Stormglass consolation. Returns the `SaveEvent` for `main.rs` to save
 - **achievements/handlers.rs**: `on_soulforge_discovered()` and `on_enhancement_upgraded()` track Soulforge-related milestones
-- **ui/soulforge_scene.rs**: Soulforge overlay rendering (slot list, enhancement animation, result display)
+- **ui/soulforge_scene.rs**: Soulforge overlay rendering (slot list, enhancement animation, result and cancelled display)
 
 ## Constants (`types.rs`)
 

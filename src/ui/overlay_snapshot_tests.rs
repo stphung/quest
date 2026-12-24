@@ -31,7 +31,7 @@ use super::{
 use crate::achievements::Achievements;
 use crate::deep::{DeepUiState, DeepView};
 use crate::enhancement::{
-    EnhancementProgress, EnhancementResult, SoulforgePhase, SoulforgeUiState,
+    AttemptCancelled, EnhancementProgress, EnhancementResult, SoulforgePhase, SoulforgeUiState,
 };
 use crate::fixtures;
 use crate::history::types::{CommitInfo, TimelineInfo};
@@ -174,6 +174,22 @@ fn snapshot_soulforge_overlay_success() {
             let area = f.area();
             let ctx = LayoutContext::from_frame(f);
             soulforge_scene::render_soulforge(f, area, &ui, &enhancement, 25, &ctx);
+        })
+    });
+}
+
+/// A cloud pull left the hero too few Prestige Ranks for the attempt.
+#[test]
+fn snapshot_soulforge_overlay_cancelled() {
+    assert_overlay_snapshot("overlay_soulforge_cancelled_xl_160x45", || {
+        let mut ui = SoulforgeUiState::new();
+        ui.open = true;
+        ui.phase = SoulforgePhase::Cancelled(AttemptCancelled::CannotAfford { cost: 4, have: 1 });
+        render_overlay(|f| {
+            let area = f.area();
+            let ctx = LayoutContext::from_frame(f);
+            let enhancement = EnhancementProgress::new();
+            soulforge_scene::render_soulforge(f, area, &ui, &enhancement, 1, &ctx);
         })
     });
 }

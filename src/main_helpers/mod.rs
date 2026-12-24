@@ -11,4 +11,5 @@ pub mod offline;
 pub mod overlay;
 pub mod persistence;
 pub mod scene;
+pub mod soulforge;
 pub mod update;

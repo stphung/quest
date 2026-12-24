@@ -19,7 +19,7 @@ folded back into those specs.
 
 The specs in `specs/` were **reverse-engineered from the existing
 implementation** — they document the game as it is actually coded today, not a
-wishlist. Twenty capability specs (217 requirements, 539 scenarios) were each
+wishlist. Twenty capability specs (218 requirements, 543 scenarios) were each
 produced by reading the relevant `src/<module>/` code, its module `AGENTS.md`,
 the root `AGENTS.md` "Key Constants", and the design notes under `docs/`, then
 grounding every number against the source. All twenty pass
@@ -38,7 +38,7 @@ than silently editing the spec to match a regression.
 | [`character-progression`](specs/character-progression/spec.md) | 12 | Six attributes, XP→level curve, prestige loop, Prestige Rank bonuses/gates |
 | [`zones`](specs/zones/spec.md) | 12 | 50 zones + subzones, boss gating, Expanse, Fracture (12–30) & Loom (31–50) unlock tables |
 | [`items`](specs/items/spec.md) | 12 | Seeded generation, ilvl, T0–T9 tier curve, drop/rarity tables, scoring, auto-equip, 7 slots |
-| [`enhancement`](specs/enhancement/spec.md) | 8 | Soulforge +0–+10, success/cost tables, failure downgrade, Soul Tithe, discovery |
+| [`enhancement`](specs/enhancement/spec.md) | 9 | Soulforge +0–+10, success/cost tables, failure downgrade, stale-attempt cancel, Soul Tithe, discovery |
 | [`ascension`](specs/ascension/spec.md) | 9 | Ten tiers, PR cost table, multiplier curve, Deep/pattern gates, combat application |
 | [`deep`](specs/deep/spec.md) | 14 | Mercenary expeditions, Layers, guild rank, wall-clock missions, Layer→unlock mapping |
 | [`loom`](specs/loom/spec.md) | 13 | Extractor/Shuttle network, Woven Patterns, shuttle caps, WR→PR conversion |

@@ -47,6 +47,30 @@ The system SHALL require the player to be able to afford an attempt before it be
 - **WHEN** the player's Prestige Rank is less than the cost of enhancing a slot to its next level
 - **THEN** the enhancement for that slot cannot be started
 
+### Requirement: Cancel An Attempt That No Longer Applies
+
+An attempt is checked and rolled when the hammering starts, and settled when it ends. A cloud pull can replace the hero and the account in between. The system SHALL check the attempt again before charging for it, and SHALL cancel it if the player can no longer afford its cost, if the slot's enhancement level has changed since the roll, or if the Soulforge is no longer discovered. A cancelled attempt SHALL NOT charge Prestige Rank, change an enhancement level, count in the attempt statistics, unlock an achievement, or add a Time Vault snapshot. The system SHALL tell the player why the attempt was cancelled. An attempt SHALL NOT carry over to another character. Confirming an attempt SHALL check it against the current level and Prestige Rank, and SHALL return to the slot menu if it is no longer possible.
+
+#### Scenario: Hero can no longer pay
+
+- **WHEN** a cloud pull leaves the player with 1 Prestige Rank while an attempt costing 4 is hammering
+- **THEN** the attempt is cancelled, the player keeps the 1 Prestige Rank, and the overlay says that 4 are needed
+
+#### Scenario: Hero has exactly the cost
+
+- **WHEN** the hammering ends and the player's Prestige Rank equals the attempt's cost
+- **THEN** the attempt resolves normally and the player is left with 0 Prestige Rank
+
+#### Scenario: Slot level changed during the hammering
+
+- **WHEN** a cloud pull changes a slot from +3 to +9 while an attempt to reach +4 is hammering
+- **THEN** the attempt is cancelled, no Prestige Rank is charged, and the slot stays at +9
+
+#### Scenario: Hero is not in the pulled save
+
+- **WHEN** a cloud pull removes the hero while an attempt is hammering, and the player then loads another character
+- **THEN** the attempt is gone and the other character is not charged
+
 ### Requirement: Roll Standard Enhancement Success By Target Level
 
 The system SHALL determine the outcome of a standard enhancement attempt by rolling against a fixed success probability that depends only on the target level. Target levels +1 through +4 SHALL always succeed. The success probabilities SHALL be:

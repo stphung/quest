@@ -1,6 +1,6 @@
 //! Soulforge UI rendering: equipment enhancement overlay with animations.
 
-use crate::enhancement::{EnhancementProgress, SoulforgePhase, SoulforgeUiState};
+use crate::enhancement::{AttemptCancelled, EnhancementProgress, SoulforgePhase, SoulforgeUiState};
 use ratatui::{
     layout::{Alignment, Rect},
     style::{Color, Modifier, Style},
@@ -164,6 +164,9 @@ pub fn render_soulforge(
         SoulforgePhase::ResultFailure => {
             render_failure(frame, inner, soulforge_ui);
         }
+        SoulforgePhase::Cancelled(reason) => {
+            render_cancelled(frame, inner, reason);
+        }
     }
 }
 
@@ -320,6 +323,24 @@ fn render_failure(frame: &mut Frame, area: Rect, soulforge_ui: &SoulforgeUiState
 
     super::soulforge_effects::render_failure_content(&mut buffer, soulforge_ui);
 
+    render_buffer(frame, area, &buffer);
+}
+
+/// Render why an attempt was cancelled, over the resting forge.
+fn render_cancelled(frame: &mut Frame, area: Rect, reason: AttemptCancelled) {
+    let w = area.width as usize;
+    let h = area.height as usize;
+    if w == 0 || h == 0 {
+        return;
+    }
+
+    let mut buffer = vec![vec![SceneCell::default(); w]; h];
+    paint_forge_backdrop(
+        &mut buffer,
+        current_millis(),
+        &ForgeBackdropParams::normal(),
+    );
+    super::soulforge_effects::render_cancelled_content(&mut buffer, reason);
     render_buffer(frame, area, &buffer);
 }
 

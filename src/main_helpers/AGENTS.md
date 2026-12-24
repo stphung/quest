@@ -18,6 +18,7 @@ Thin orchestration wrappers extracted from `main.rs` to keep the game loop reada
 | `overlay.rs` | `draw_game_overlays()` -- renders all active game overlays on top of the main UI (modals, Haven, Soulforge, Stormglass, Deep, Loom, Vessel, Chrono Surge, debug menu, save indicator) |
 | `persistence.rs` | `save_files()` -- JSON-only save of character, achievements, Haven, enhancement, Deep, and Loom state; `commit_save()` -- creates a git history commit; `save_all()` -- wraps `save_files()` + optional `commit_save()`; `spawn_background_save()` -- spawns a background thread running `save_files()` (JSON-only, no git commit) so autosave doesn't block the game loop |
 | `scene.rs` | `is_realtime_minigame()`, `SceneKind` enum, `current_scene_kind()`, `is_wide_scene()` -- scene classification helpers for terminal redraw management |
+| `soulforge.rs` | `finish_hammering()` -- settles a Soulforge attempt when its animation ends: charges and applies it, or cancels it with a reason if a cloud pull made it stale. Returns the event to save, or `None` if nothing changed |
 | `update.rs` | Update check helpers, jittered interval, startup splash screen with character select, cloud sync polling, and the full character select loop |
 
 ## Pattern
