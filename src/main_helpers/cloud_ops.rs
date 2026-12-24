@@ -64,14 +64,15 @@ pub fn reload_account_state(
 ///
 /// - Marks derived stats dirty: the character was reloaded using the
 ///   Soulforge levels from before the reload.
-/// - Restarts the WR→PR clock at `now`. An older snapshot carries an older
-///   grant time, which would otherwise pay out up to 7 days of PR as offline
-///   progress. Zero means conversion has not started and is left alone.
+/// - Restarts the WR→PR and Power Core clocks at `now`. An older snapshot
+///   carries older grant times, which would otherwise pay out PR as offline
+///   progress. Zero means a clock has not started and is left alone.
 ///
 /// Not used on the start screen, where loading a character applies offline
 /// progress normally.
 pub fn finish_in_game_reload(
     state: &mut crate::core::game_state::GameState,
+    deep: &mut crate::deep::DeepState,
     loom: &mut crate::loom::LoomState,
     now: i64,
 ) {
@@ -79,12 +80,17 @@ pub fn finish_in_game_reload(
     if loom.persistent.wr_pr_last_granted_at != 0 {
         loom.persistent.wr_pr_last_granted_at = now;
     }
+    for last_granted in deep.persistent.power_core_last_granted.values_mut() {
+        if *last_granted != 0 {
+            *last_granted = now;
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::achievements::Achievements;
+    use crate::achievements::{AchievementId, Achievements};
     use crate::character::manager::CharacterManager;
     use crate::core::game_state::GameState;
     use crate::core::paths::test_override::QuestDirGuard;
@@ -155,8 +161,17 @@ mod tests {
 
         /// Run a Time Vault action the way the main loop does.
         fn vault(&mut self, action: InputResult, now: i64) {
+            let TimeVaultAction::StateReloaded(reloaded) = self.dispatch(action) else {
+                panic!("the vault action should reload the game");
+            };
+            self.reload();
+            self.state = *reloaded;
+            finish_in_game_reload(&mut self.state, &mut self.deep, &mut self.loom, now);
+        }
+
+        fn dispatch(&mut self, action: InputResult) -> TimeVaultAction {
             let mut cloud = CloudSyncState::new(self.dir.path());
-            let outcome = dispatch_time_vault_action(
+            dispatch_time_vault_action(
                 &action,
                 &self.state,
                 &mut GameOverlay::None,
@@ -174,13 +189,7 @@ mod tests {
                 &mut None,
                 &mut None,
                 &mut None,
-            );
-            let TimeVaultAction::StateReloaded(reloaded) = outcome else {
-                panic!("the vault action should reload the game");
-            };
-            self.reload();
-            self.state = *reloaded;
-            finish_in_game_reload(&mut self.state, &mut self.loom, now);
+            )
         }
 
         fn reload(&mut self) {
@@ -282,6 +291,66 @@ mod tests {
     }
 
     #[test]
+    fn restore_does_not_pay_out_power_cores_for_the_time_since_the_snapshot() {
+        const CORE: AchievementId = AchievementId::PowerCoreI;
+        let now = Utc::now().timestamp();
+        let mut game = Game::new();
+        game.set_progress(3);
+        game.achievements.unlock(CORE, None);
+        let clocks = &mut game.deep.persistent.power_core_last_granted;
+        clocks.insert(CORE, now - 30 * 86_400);
+        clocks.insert(AchievementId::PowerCoreII, 0);
+        let old = game.snapshot();
+        let rank = game.state.prestige_rank;
+
+        game.vault(InputResult::RestoreSave { commit_id: old }, now);
+        crate::power_cores::tick_power_cores(
+            &mut game.state,
+            &mut game.deep,
+            &game.achievements,
+            &mut Default::default(),
+        );
+        assert_eq!(game.state.prestige_rank, rank);
+        let clocks = &game.deep.persistent.power_core_last_granted;
+        assert_eq!(clocks[&CORE], now);
+        assert_eq!(clocks[&AchievementId::PowerCoreII], 0, "not started");
+    }
+
+    #[test]
+    fn restore_to_before_the_hero_existed_leaves_the_game() {
+        let mut game = Game::new();
+        game.set_progress(3);
+        let old = game.snapshot();
+
+        // A hero made after the target snapshot. The vault saves it on the
+        // current timeline first, then loads files that don't contain it.
+        let mut leaves = |hero: &str, action, held, expected, heroes| {
+            game.state = fixtures::fresh(hero, 0);
+            game.set_progress(held);
+            let outcome = game.dispatch(action);
+            assert!(matches!(outcome, TimeVaultAction::HeroMissing), "{hero}");
+            game.reload();
+            game.assert_progress(expected);
+            assert_eq!(game.manager.list_characters().unwrap().len(), heroes);
+        };
+
+        let commit_id = old.clone();
+        leaves("Restorer", InputResult::RestoreSave { commit_id }, 5, 3, 1);
+
+        let (commit_id, branch_name) = (old, "past".to_string());
+        let fork = InputResult::ForkSave {
+            commit_id,
+            branch_name,
+        };
+        leaves("Forker", fork, 7, 3, 1);
+
+        // The fork saved the Forker and its progress on main.
+        let branch_name = "main".to_string();
+        let switch = InputResult::SwitchSaveBranch { branch_name };
+        leaves("Switcher", switch, 9, 7, 2);
+    }
+
+    #[test]
     fn restore_recalculates_the_hero_from_the_restored_soulforge() {
         let mut game = Game::new();
         game.set_progress(3);
@@ -297,7 +366,7 @@ mod tests {
     fn finishing_a_reload_leaves_an_unstarted_loom_conversion_alone() {
         let mut state = fixtures::fresh("Hero", 0);
         let mut loom = LoomState::new();
-        finish_in_game_reload(&mut state, &mut loom, 1_000);
+        finish_in_game_reload(&mut state, &mut DeepState::new(), &mut loom, 1_000);
         assert_eq!(loom.persistent.wr_pr_last_granted_at, 0);
     }
 }

@@ -765,7 +765,8 @@ pub fn show_startup_splash_screen(
                         match crate::history::cloud::check_divergence(&dir) {
                             Ok(Some(div)) => CloudOpResult::Diverged(div),
                             Ok(None) => match crate::history::cloud::fast_forward_all(&dir) {
-                                Ok(_) => CloudOpResult::Pulled,
+                                Ok(true) => CloudOpResult::Pulled,
+                                Ok(false) => CloudOpResult::UpToDate,
                                 Err(e) => CloudOpResult::Failed(e),
                             },
                             Err(e) => CloudOpResult::Failed(e),
@@ -854,7 +855,7 @@ pub fn show_startup_splash_screen(
                             );
                         }
                     }
-                    CloudOpResult::Pushed => {
+                    CloudOpResult::Pushed | CloudOpResult::UpToDate => {
                         *cloud_status = CloudStatus::Linked;
                     }
                     CloudOpResult::Pulled => {
@@ -1548,7 +1549,8 @@ fn handle_time_vault_action(
                                     Ok(Some(div)) => CloudOpResult::Diverged(div),
                                     Ok(None) => {
                                         match crate::history::cloud::fast_forward_all(&dir) {
-                                            Ok(_) => CloudOpResult::Pulled,
+                                            Ok(true) => CloudOpResult::Pulled,
+                                            Ok(false) => CloudOpResult::UpToDate,
                                             Err(e) => CloudOpResult::Failed(e),
                                         }
                                     }
