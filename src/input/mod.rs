@@ -18,7 +18,7 @@ pub mod voyage_input;
 #[cfg(test)]
 mod fuzz_tests;
 #[cfg(test)]
-mod harness;
+pub(crate) mod harness;
 #[cfg(test)]
 mod replay_tests;
 
