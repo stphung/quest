@@ -213,18 +213,11 @@ impl Item {
 
     /// Returns the intrinsic power score for this item.
     ///
-    /// Computed from raw attribute totals (equal weight) plus weighted affix values.
+    /// Rarity, ilvl and tier set the base; how well the item rolled within its own
+    /// ranges adds up to 25%. God items score above every possible drop.
     /// Independent of character build — the same item always returns the same power.
     pub fn power(&self) -> u32 {
-        use crate::items::scoring::affix_power_weight;
-
-        let attr_total: f64 = self.attributes.as_array().iter().map(|&v| v as f64).sum();
-        let affix_total: f64 = self
-            .affixes
-            .iter()
-            .map(|a| a.value * affix_power_weight(a.affix_type))
-            .sum();
-        (attr_total + affix_total).round() as u32
+        super::scoring::item_power(self)
     }
 }
 
@@ -529,61 +522,6 @@ mod tests {
         ];
         // Unknown affix should be skipped entirely, leaving only the DamagePercent entry.
         assert_eq!(item.stat_summary(), "+10% Dmg");
-    }
-
-    #[test]
-    fn test_power_score_attributes_only() {
-        let mut item = empty_item(EquipmentSlot::Weapon);
-        item.attributes = AttributeBonuses {
-            str: 5,
-            dex: 5,
-            con: 0,
-            int: 0,
-            wis: 0,
-            cha: 0,
-        };
-        assert_eq!(item.power(), 10);
-    }
-
-    #[test]
-    fn test_power_score_weights_affixes() {
-        let mut item = empty_item(EquipmentSlot::Weapon);
-        // DamagePercent has weight 2.0, so 10.0 value contributes 20.0 power.
-        item.affixes = vec![Affix {
-            affix_type: AffixType::DamagePercent,
-            value: 10.0,
-        }];
-        assert_eq!(item.power(), 20);
-    }
-
-    #[test]
-    fn test_power_score_combines_attributes_and_affixes() {
-        let mut item = empty_item(EquipmentSlot::Weapon);
-        item.attributes = AttributeBonuses {
-            str: 10,
-            dex: 0,
-            con: 0,
-            int: 0,
-            wis: 0,
-            cha: 0,
-        };
-        item.affixes = vec![Affix {
-            affix_type: AffixType::HPBonus, // weight 0.5
-            value: 20.0,
-        }];
-        // 10 (attrs) + 20*0.5 (affix) = 20
-        assert_eq!(item.power(), 20);
-    }
-
-    #[test]
-    fn test_power_score_rounds_to_nearest_u32() {
-        let mut item = empty_item(EquipmentSlot::Weapon);
-        // CritChance weight 1.5 * 3.0 = 4.5, rounds to 5 (round-half-away-from-zero... actually round-half-to-even isn't used by f64::round)
-        item.affixes = vec![Affix {
-            affix_type: AffixType::CritChance,
-            value: 3.0,
-        }];
-        assert_eq!(item.power(), 5);
     }
 
     #[test]

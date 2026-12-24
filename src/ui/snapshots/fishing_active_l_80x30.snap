@@ -20,14 +20,14 @@ Buffer {
         "│█DEX 100/145 (+45) █WIS 100/145 (+45) │││▀▀▀▀█▀▀▀▀▀▀█▀▀▀▀██▀▀▀▀██▀▀▀▀▀▀▀▀▀▀▀▀││",
         "│█CON 100/145 (+45) █CHA 100/145 (+45) │││▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀││",
         "└──────────────────────────────────────┘││▀▀▀▀▀▀▀▀▀▀▀▀▀▀███▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀││",
-        "┌ Equipment ⚡436 ─────────────────────┐││▀▀▀▀▀▀▀▀▀▀▀▀█████▀▀▀`▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀││", // hidden by multi-width symbols: [(13, " ")]
-        "│Weapon Greatswo Legendary T2 Z11 ⚡41 │││▀▀▀▀▀▀▀▀▀▀▀▀▀▀·▀▀▀·'▀▀'▀▀▀▀▀▀▀▀▀▀▀▀▀││", // hidden by multi-width symbols: [(35, " ")]
-        "│ Armor Scale Ma      Epic T0 Z11 ⚡53 │││▀▀▀▀▀▀▀▀▀▀▀▀▀'▀▀▀▀▀`<><▀▀▀▀▀▀▀▀▀▀▀▀▀││", // hidden by multi-width symbols: [(35, " ")]
-        "│Helmet Thorned       Epic T0 Z11 ⚡72 │││▀▀▀▀▀▀▀▀▀▀▀█████●█▀▀█▀▀▀▀▀▀▀▀▀▀█▀▀▀▀││", // hidden by multi-width symbols: [(35, " ")]
-        "│Gloves Gauntlet      Epic T3 Z11 ⚡33 │││▀▀▀▀▀▀▀▀▀▀▀▀▀██°▀▀▀█▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀││", // hidden by multi-width symbols: [(35, " ")]
-        "│ Boots Boots of      Epic T2 Z11 ⚡51 │││▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀·▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀││", // hidden by multi-width symbols: [(35, " ")]
-        "│Amulet Talisman      Epic T0 Z11 ⚡57 │││▀▀▀▀▀▀▀▀▀█▀▀▀▀▀∘▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀││", // hidden by multi-width symbols: [(35, " ")]
-        "│  Ring Sturdy B      Epic T4 Z11 ⚡129│││▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀││", // hidden by multi-width symbols: [(35, " ")]
+        "┌ Equipment ⚡1055 ────────────────────┐││▀▀▀▀▀▀▀▀▀▀▀▀█████▀▀▀`▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀││", // hidden by multi-width symbols: [(13, " ")]
+        "│Weapon Greatswo Legendary T2 Z11 ⚡214│││▀▀▀▀▀▀▀▀▀▀▀▀▀▀·▀▀▀·'▀▀'▀▀▀▀▀▀▀▀▀▀▀▀▀││", // hidden by multi-width symbols: [(35, " ")]
+        "│ Armor Scale Ma      Epic T0 Z11 ⚡111│││▀▀▀▀▀▀▀▀▀▀▀▀▀'▀▀▀▀▀`<><▀▀▀▀▀▀▀▀▀▀▀▀▀││", // hidden by multi-width symbols: [(35, " ")]
+        "│Helmet Thorned       Epic T0 Z11 ⚡112│││▀▀▀▀▀▀▀▀▀▀▀█████●█▀▀█▀▀▀▀▀▀▀▀▀▀█▀▀▀▀││", // hidden by multi-width symbols: [(35, " ")]
+        "│Gloves Gauntlet      Epic T3 Z11 ⚡165│││▀▀▀▀▀▀▀▀▀▀▀▀▀██°▀▀▀█▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀││", // hidden by multi-width symbols: [(35, " ")]
+        "│ Boots Boots of      Epic T2 Z11 ⚡152│││▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀·▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀││", // hidden by multi-width symbols: [(35, " ")]
+        "│Amulet Talisman      Epic T0 Z11 ⚡116│││▀▀▀▀▀▀▀▀▀█▀▀▀▀▀∘▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀││", // hidden by multi-width symbols: [(35, " ")]
+        "│  Ring Sturdy B      Epic T4 Z11 ⚡185│││▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀││", // hidden by multi-width symbols: [(35, " ")]
         "└──────────────────────────────────────┘│──────────────────────────────────────│",
         "                                        │   Rank: Myth Seeker  |  Caught: 1/6  │",
         "                                        │        🐟 FISH ON! Reeling in!       │", // hidden by multi-width symbols: [(50, " ")]
@@ -336,7 +336,7 @@ Buffer {
         x: 34, y: 16, fg: Cyan, bg: Reset, underline: Reset, modifier: NONE,
         x: 35, y: 16, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 36, y: 16, fg: Cyan, bg: Reset, underline: Reset, modifier: NONE,
-        x: 38, y: 16, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 39, y: 16, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 40, y: 16, fg: White, bg: Reset, underline: Reset, modifier: NONE,
         x: 41, y: 16, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 42, y: 16, fg: Rgb(211, 233, 248), bg: Rgb(155, 192, 220), underline: Reset, modifier: NONE,
@@ -391,7 +391,7 @@ Buffer {
         x: 34, y: 17, fg: Cyan, bg: Reset, underline: Reset, modifier: NONE,
         x: 35, y: 17, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 36, y: 17, fg: Cyan, bg: Reset, underline: Reset, modifier: NONE,
-        x: 38, y: 17, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 39, y: 17, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 40, y: 17, fg: White, bg: Reset, underline: Reset, modifier: NONE,
         x: 41, y: 17, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 42, y: 17, fg: Rgb(118, 173, 208), bg: Rgb(38, 108, 160), underline: Reset, modifier: NONE,
@@ -443,7 +443,7 @@ Buffer {
         x: 34, y: 18, fg: Cyan, bg: Reset, underline: Reset, modifier: NONE,
         x: 35, y: 18, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 36, y: 18, fg: Cyan, bg: Reset, underline: Reset, modifier: NONE,
-        x: 38, y: 18, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 39, y: 18, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 40, y: 18, fg: White, bg: Reset, underline: Reset, modifier: NONE,
         x: 41, y: 18, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 42, y: 18, fg: Rgb(32, 100, 152), bg: Rgb(57, 122, 168), underline: Reset, modifier: NONE,
@@ -493,7 +493,7 @@ Buffer {
         x: 34, y: 19, fg: Cyan, bg: Reset, underline: Reset, modifier: NONE,
         x: 35, y: 19, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 36, y: 19, fg: Cyan, bg: Reset, underline: Reset, modifier: NONE,
-        x: 38, y: 19, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 39, y: 19, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 40, y: 19, fg: White, bg: Reset, underline: Reset, modifier: NONE,
         x: 41, y: 19, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 42, y: 19, fg: Rgb(26, 89, 140), bg: Rgb(43, 103, 152), underline: Reset, modifier: NONE,
@@ -547,7 +547,7 @@ Buffer {
         x: 34, y: 20, fg: Cyan, bg: Reset, underline: Reset, modifier: NONE,
         x: 35, y: 20, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 36, y: 20, fg: Cyan, bg: Reset, underline: Reset, modifier: NONE,
-        x: 38, y: 20, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 39, y: 20, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 40, y: 20, fg: White, bg: Reset, underline: Reset, modifier: NONE,
         x: 41, y: 20, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 42, y: 20, fg: Rgb(21, 78, 129), bg: Rgb(19, 73, 124), underline: Reset, modifier: NONE,
@@ -599,7 +599,7 @@ Buffer {
         x: 34, y: 21, fg: Cyan, bg: Reset, underline: Reset, modifier: NONE,
         x: 35, y: 21, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 36, y: 21, fg: Cyan, bg: Reset, underline: Reset, modifier: NONE,
-        x: 38, y: 21, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 39, y: 21, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 40, y: 21, fg: White, bg: Reset, underline: Reset, modifier: NONE,
         x: 41, y: 21, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 42, y: 21, fg: Rgb(19, 72, 122), bg: Rgb(14, 64, 113), underline: Reset, modifier: NONE,

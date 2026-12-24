@@ -1,21 +1,77 @@
-use super::types::{AffixType, Item, Rarity};
+use super::generation::{
+    ilvl_multiplier, max_affix_count, max_affix_value, max_attribute_total, tier_multiplier,
+};
+use super::types::{Affix, Item, Rarity};
+use crate::core::constants::{
+    ITEM_POWER_BASE_COMMON, ITEM_POWER_BASE_EPIC, ITEM_POWER_BASE_LEGENDARY, ITEM_POWER_BASE_MAGIC,
+    ITEM_POWER_BASE_MYTHIC, ITEM_POWER_BASE_RARE, ITEM_POWER_ROLL_BONUS, MAX_DROP_ILVL,
+    TIER_MULTIPLIERS,
+};
 use crate::core::game_state::GameState;
+use crate::god_items::get_god_item_definition;
 
-/// Returns the power weight for a given affix type.
-/// Used by intrinsic item power calculation (`Item::power()`).
-pub fn affix_power_weight(affix_type: AffixType) -> f64 {
-    match affix_type {
-        AffixType::DamagePercent => 2.0,
-        AffixType::CritChance => 1.5,
-        AffixType::CritMultiplier => 1.5,
-        AffixType::AttackSpeed => 1.2,
-        AffixType::HPBonus => 0.5, // Flat HP less valuable
-        AffixType::DamageReduction => 1.3,
-        AffixType::HPRegen => 1.0,
-        AffixType::DamageReflection => 0.8,
-        AffixType::XPGain => 1.0,
-        AffixType::Unknown => 0.0,
+/// Intrinsic power score (⚡): what the item's rarity, ilvl and tier are worth,
+/// raised by up to 25% for good rolls. See [`Item::power`].
+pub(super) fn item_power(item: &Item) -> u32 {
+    let (ilvl, tier) = power_scale(item);
+    let base = rarity_power_base(item.rarity) * ilvl_multiplier(ilvl) * tier_multiplier(tier);
+    (base * (1.0 + ITEM_POWER_ROLL_BONUS * roll_quality(item))).round() as u32
+}
+
+fn rarity_power_base(rarity: Rarity) -> f64 {
+    match rarity {
+        Rarity::Common => ITEM_POWER_BASE_COMMON,
+        Rarity::Magic => ITEM_POWER_BASE_MAGIC,
+        Rarity::Rare => ITEM_POWER_BASE_RARE,
+        Rarity::Epic => ITEM_POWER_BASE_EPIC,
+        Rarity::Legendary => ITEM_POWER_BASE_LEGENDARY,
+        Rarity::Mythic => ITEM_POWER_BASE_MYTHIC,
     }
+}
+
+/// The ilvl and tier an item's base power is taken from.
+///
+/// God items have fixed stats but are the ceiling of the game, so they are
+/// pinned to the best possible drop: last zone, top tier. To score them on
+/// their own ilvl instead, drop the Mythic arm.
+fn power_scale(item: &Item) -> (u32, u8) {
+    match item.rarity {
+        Rarity::Mythic => (MAX_DROP_ILVL, TIER_MULTIPLIERS.len() as u8 - 1),
+        // No zone drops above MAX_DROP_ILVL; the cap keeps a corrupt ilvl finite.
+        _ => (item.ilvl.min(MAX_DROP_ILVL), item.tier),
+    }
+}
+
+/// How well an item rolled, from 0.0 (nothing) to 1.0 (perfect).
+///
+/// The attribute total and each affix are judged against the best the generator
+/// could have rolled at this rarity, ilvl and tier, then averaged over every
+/// roll the item could have had. An affix that never rolled counts as zero, so
+/// gaining an affix never lowers the score.
+///
+/// A god item's passive counts as one more affix and may exceed a perfect roll.
+/// Ordinary rolls can't, which bounds legacy items from older roll ranges.
+fn roll_quality(item: &Item) -> f64 {
+    let affix_quality = |affix: &Affix| {
+        let max = max_affix_value(affix.affix_type, item.rarity, item.ilvl, item.tier);
+        if max > 0.0 {
+            // f64::max also maps NaN to 0.
+            (affix.value / max).max(0.0)
+        } else {
+            0.0
+        }
+    };
+
+    let attribute_total: f64 = item.attributes.as_array().iter().map(|&v| v as f64).sum();
+    let max_total = max_attribute_total(item.rarity, item.ilvl, item.tier) as f64;
+    let attributes = (attribute_total / max_total).min(1.0);
+    let affixes: f64 = item.affixes.iter().map(|a| affix_quality(a).min(1.0)).sum();
+    let passive = item.god_item_id.map_or(0.0, |id| {
+        affix_quality(&get_god_item_definition(id).passive.as_affix())
+    });
+
+    let possible_rolls = 1 + max_affix_count(item.rarity);
+    ((attributes + affixes + passive) / possible_rolls as f64).min(1.0)
 }
 
 pub fn auto_equip_if_better(item: Item, game_state: &mut GameState) -> bool {
@@ -44,7 +100,8 @@ pub fn auto_equip_if_better(item: Item, game_state: &mut GameState) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::types::{Affix, AttributeBonuses, EquipmentSlot, Rarity};
+    use super::super::generation::extreme_roll;
+    use super::super::types::{AffixType, AttributeBonuses, EquipmentSlot};
     use super::*;
     use chrono::Utc;
 
@@ -79,11 +136,11 @@ mod tests {
     fn test_auto_equip_higher_power_replaces() {
         let mut game_state = GameState::new("Test Hero".to_string(), Utc::now().timestamp());
 
-        // Equip weak item (power = 1)
+        // Equip weak item
         let weak = create_test_item(EquipmentSlot::Weapon, Rarity::Common, 1);
         auto_equip_if_better(weak, &mut game_state);
 
-        // Try stronger item (power = 10)
+        // Try stronger item
         let strong = create_test_item(EquipmentSlot::Weapon, Rarity::Rare, 10);
         let equipped = auto_equip_if_better(strong, &mut game_state);
 
@@ -104,11 +161,11 @@ mod tests {
     fn test_auto_equip_rejects_lower_power() {
         let mut game_state = GameState::new("Test Hero".to_string(), Utc::now().timestamp());
 
-        // Equip strong item (power = 10)
+        // Equip strong item
         let strong = create_test_item(EquipmentSlot::Weapon, Rarity::Rare, 10);
         auto_equip_if_better(strong, &mut game_state);
 
-        // Try weaker item (power = 1)
+        // Try weaker item
         let weak = create_test_item(EquipmentSlot::Weapon, Rarity::Common, 1);
         let equipped = auto_equip_if_better(weak, &mut game_state);
 
@@ -133,7 +190,7 @@ mod tests {
         game_state.attributes.set(AttributeType::Strength, 30);
         game_state.attributes.set(AttributeType::Dexterity, 10);
 
-        // Equip a STR item (power = 5)
+        // Equip a STR item
         let str_item = Item {
             slot: EquipmentSlot::Weapon,
             rarity: Rarity::Common,
@@ -150,7 +207,7 @@ mod tests {
         };
         auto_equip_if_better(str_item, &mut game_state);
 
-        // DEX item with higher power (power = 8) should replace it
+        // DEX item with higher power should replace it
         let dex_item = Item {
             slot: EquipmentSlot::Weapon,
             rarity: Rarity::Rare,
@@ -259,11 +316,11 @@ mod tests {
     fn test_auto_equip_affix_item_beats_attribute_item() {
         let mut game_state = GameState::new("Test Hero".to_string(), Utc::now().timestamp());
 
-        // Equip a small attribute-only item (power = 1)
+        // Equip a small attribute-only item
         let weak = create_test_item(EquipmentSlot::Weapon, Rarity::Common, 1);
         auto_equip_if_better(weak, &mut game_state);
 
-        // An item with good affixes should replace it (power = 1 + 20*2.0 = 41)
+        // An item with good affixes should replace it
         let affix_item = Item {
             slot: EquipmentSlot::Weapon,
             rarity: Rarity::Magic,
@@ -287,5 +344,96 @@ mod tests {
             equipped,
             "Item with strong affix should replace weak attribute-only item"
         );
+    }
+
+    const DROP_RARITIES: [Rarity; 5] = [
+        Rarity::Common,
+        Rarity::Magic,
+        Rarity::Rare,
+        Rarity::Epic,
+        Rarity::Legendary,
+    ];
+    const AFFIX_TYPES: [AffixType; 9] = [
+        AffixType::DamagePercent,
+        AffixType::CritChance,
+        AffixType::CritMultiplier,
+        AffixType::AttackSpeed,
+        AffixType::HPBonus,
+        AffixType::DamageReduction,
+        AffixType::HPRegen,
+        AffixType::DamageReflection,
+        AffixType::XPGain,
+    ];
+
+    /// Lowest and highest power the generator can produce, over all affix types.
+    fn power_bounds(rarity: Rarity, ilvl: u32, tier: u8) -> (u32, u32) {
+        let powers = |best| {
+            AFFIX_TYPES
+                .into_iter()
+                .map(move |a| extreme_roll(rarity, ilvl, tier, a, best).power())
+        };
+        (powers(false).min().unwrap(), powers(true).max().unwrap())
+    }
+
+    fn all_drop_ilvls() -> impl Iterator<Item = u32> {
+        crate::zones::get_all_zones()
+            .iter()
+            .map(|zone| crate::items::ilvl_for_zone(zone.id as usize))
+            .collect::<Vec<_>>()
+            .into_iter()
+    }
+
+    #[test]
+    fn max_drop_ilvl_matches_the_last_zone() {
+        assert_eq!(all_drop_ilvls().max(), Some(MAX_DROP_ILVL));
+    }
+
+    #[test]
+    fn worst_t9_is_never_below_best_t6() {
+        for ilvl in all_drop_ilvls() {
+            for rarity in DROP_RARITIES {
+                let (worst_t9, _) = power_bounds(rarity, ilvl, 9);
+                let (_, best_t6) = power_bounds(rarity, ilvl, 6);
+                assert!(
+                    worst_t9 >= best_t6,
+                    "{rarity:?} ilvl {ilvl}: worst T9 {worst_t9} < best T6 {best_t6}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn roll_luck_is_bounded() {
+        for ilvl in all_drop_ilvls() {
+            for rarity in DROP_RARITIES {
+                for tier in 0..=9 {
+                    let (worst, best) = power_bounds(rarity, ilvl, tier);
+                    let ratio = best as f64 / worst as f64;
+                    assert!(
+                        ratio <= 1.3,
+                        "{rarity:?} ilvl {ilvl} T{tier}: {best}/{worst} = {ratio:.2}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn perfect_roll_of_every_affix_type_scores_the_same() {
+        for affix_type in AFFIX_TYPES {
+            let item = extreme_roll(Rarity::Legendary, 500, 9, affix_type, true);
+            assert!((roll_quality(&item) - 1.0).abs() < 1e-9, "{affix_type:?}");
+        }
+    }
+
+    #[test]
+    fn worst_god_item_beats_every_possible_drop() {
+        let best_drop = all_drop_ilvls()
+            .flat_map(|ilvl| (0..=9).map(move |tier| (ilvl, tier)))
+            .map(|(ilvl, tier)| power_bounds(Rarity::Legendary, ilvl, tier).1)
+            .max()
+            .unwrap();
+        let bare_god_item = create_test_item(EquipmentSlot::Armor, Rarity::Mythic, 0);
+        assert!(bare_god_item.power() > best_drop);
     }
 }
