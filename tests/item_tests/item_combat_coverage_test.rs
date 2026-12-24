@@ -9,7 +9,6 @@ use quest::combat::enemy_generation::{
     generate_subzone_boss, generate_zone_enemy, generate_zone_enemy_name,
 };
 use quest::combat::types::{CombatState, Enemy};
-use quest::items::scoring::affix_power_weight;
 use quest::items::types::{Affix, AffixType, AttributeBonuses, EquipmentSlot, Item, Rarity};
 use quest::zones::get_all_zones;
 
@@ -179,74 +178,6 @@ fn prestige_bonuses_default_is_zeros() {
 // ═══════════════════════════════════════════════════════════════════
 // items/types — Item, EquipmentSlot, Rarity, AttributeBonuses, Affix
 // ═══════════════════════════════════════════════════════════════════
-
-#[test]
-fn item_power_attributes_only() {
-    let attrs = AttributeBonuses {
-        str: 5,
-        dex: 3,
-        con: 2,
-        int: 0,
-        wis: 0,
-        cha: 0,
-    };
-    let item = make_item(EquipmentSlot::Weapon, Rarity::Common, attrs, vec![]);
-    // power = sum(attrs) = 5 + 3 + 2 = 10
-    assert_eq!(item.power(), 10);
-}
-
-#[test]
-fn item_power_with_affixes() {
-    let attrs = AttributeBonuses {
-        str: 4,
-        ..AttributeBonuses::new()
-    };
-    let affixes = vec![Affix {
-        affix_type: AffixType::DamagePercent,
-        value: 10.0,
-    }];
-    let item = make_item(EquipmentSlot::Weapon, Rarity::Magic, attrs, affixes);
-    // power = 4 + (10.0 * 2.0) = 4 + 20 = 24
-    assert_eq!(item.power(), 24);
-}
-
-#[test]
-fn item_power_unknown_affix_contributes_zero() {
-    let attrs = AttributeBonuses {
-        str: 5,
-        ..AttributeBonuses::new()
-    };
-    let affixes = vec![Affix {
-        affix_type: AffixType::Unknown,
-        value: 100.0,
-    }];
-    let item = make_item(EquipmentSlot::Weapon, Rarity::Common, attrs, affixes);
-    // Unknown weight is 0.0, so power = 5 + (100.0 * 0.0) = 5
-    assert_eq!(item.power(), 5);
-}
-
-#[test]
-fn item_power_multiple_affixes() {
-    let attrs = AttributeBonuses::new(); // all zeros
-    let affixes = vec![
-        Affix {
-            affix_type: AffixType::CritChance,
-            value: 10.0,
-        }, // 10.0 * 1.5 = 15
-        Affix {
-            affix_type: AffixType::HPBonus,
-            value: 50.0,
-        }, // 50.0 * 0.5 = 25
-        Affix {
-            affix_type: AffixType::DamageReduction,
-            value: 5.0,
-        }, // 5.0 * 1.3 = 6.5
-    ];
-    let item = make_item(EquipmentSlot::Armor, Rarity::Epic, attrs, affixes);
-    // power = 0 + 15 + 25 + 6.5 = 46.5 -> rounded = 47 (note: round(46.5) = 46 or 47)
-    let expected = (15.0 + 25.0 + 6.5_f64).round() as u32;
-    assert_eq!(item.power(), expected);
-}
 
 #[test]
 fn item_stat_summary_shows_nonzero_attrs() {
@@ -534,20 +465,6 @@ fn item_slot_name_via_item() {
         vec![],
     );
     assert_eq!(item.slot_name(), "Boots");
-}
-
-#[test]
-fn affix_power_weights_correct() {
-    assert!((affix_power_weight(AffixType::DamagePercent) - 2.0).abs() < f64::EPSILON);
-    assert!((affix_power_weight(AffixType::CritChance) - 1.5).abs() < f64::EPSILON);
-    assert!((affix_power_weight(AffixType::CritMultiplier) - 1.5).abs() < f64::EPSILON);
-    assert!((affix_power_weight(AffixType::AttackSpeed) - 1.2).abs() < f64::EPSILON);
-    assert!((affix_power_weight(AffixType::HPBonus) - 0.5).abs() < f64::EPSILON);
-    assert!((affix_power_weight(AffixType::DamageReduction) - 1.3).abs() < f64::EPSILON);
-    assert!((affix_power_weight(AffixType::HPRegen) - 1.0).abs() < f64::EPSILON);
-    assert!((affix_power_weight(AffixType::DamageReflection) - 0.8).abs() < f64::EPSILON);
-    assert!((affix_power_weight(AffixType::XPGain) - 1.0).abs() < f64::EPSILON);
-    assert!((affix_power_weight(AffixType::Unknown) - 0.0).abs() < f64::EPSILON);
 }
 
 // ═══════════════════════════════════════════════════════════════════

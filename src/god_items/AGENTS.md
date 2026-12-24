@@ -33,6 +33,8 @@ God items are created via the debug menu (discovery/forging system not yet desig
 
 **Auto-equip protection**: The item scoring system in `items/scoring.rs` never replaces a god item (Rarity::Mythic) with a lower rarity item.
 
+**Power score**: god items are pinned to the top of the ⚡ scale, and `GodItemPassive::as_affix()` feeds the passive into roll quality. This affects only the number shown; see `items/AGENTS.md`.
+
 **Equipped-item query helpers**: Six public functions scan the equipment for god items and return their bonus values (or 0.0 if not equipped):
 - `equipped_god_item_dr()` -- Divine Bulwark damage reduction %
 - `equipped_god_item_attack_speed_percent()` -- Windborne attack speed %

@@ -278,11 +278,10 @@ the steeper of the two post-prestige frontiers.
 - Only bosses guarantee a drop, and only bosses can roll the very rarest
   tier at all.
 - Equipment fills 7 slots.
-- Auto-equip compares a computed power score — attributes plus weighted
-  affixes — and only swaps gear on a strict improvement.
-- God items are protected from being swapped out by a rarity check rather
-  than by that power score, because God-item power scoring itself is
-  still an open gap.
+- Auto-equip compares a computed power score — rarity, zone and tier, plus
+  up to 25% for good rolls — and only swaps gear on a strict improvement.
+- God items are protected from being swapped out by a rarity check, and
+  score above every possible drop.
 
 ### Enhancement (Soulforge)
 - Equipment enhances from +0 up to a hard cap, one slot at a time.
@@ -585,12 +584,8 @@ Surfaced during this dossier's research pass, not yet in `docs/decisions.md`:
    rebalance but stops there; the current 14-game table
    (`src/challenges/menu.rs:431-484`) has four weights with no logged
    rationale.
-4. **God Item power scoring remains deferred** (tracked as issue #272 per
-   `src/items/AGENTS.md`) — the only thing preventing a God item from being
-   auto-replaced by a higher-rolled non-God item is a hardcoded rarity
-   check, not a power-formula floor. Low urgency while acquisition stays
-   debug-only, but worth flagging before any player-facing acquisition path
-   ships.
+4. **God Item power scoring** — resolved by #618: God items now score above
+   every possible drop, so the rarity check and the power score agree.
 5. **Prestige tier *names* are cosmetically decoupled from the multiplier
    past rank 20** ("Eternal" repeating for thousands of ranks). Not a bug —
    just worth a deliberate decision on whether that's intended forever or

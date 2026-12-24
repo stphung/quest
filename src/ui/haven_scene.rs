@@ -627,11 +627,6 @@ pub fn render_vault_selection(
     let cursor_col = 2; // "▶ " or "  "
     let check_col = 4; // "[✓] " or "[ ] "
     let slot_col = 8; // "Weapon  "
-                      // Right-side: " Legendary  T9  Z10 ⚡999" = 27 chars
-    let right_cols = 27;
-    let left_fixed = cursor_col + check_col + slot_col;
-    let name_max = width.saturating_sub(left_fixed + right_cols);
-
     let slots = [
         EquipmentSlot::Weapon,
         EquipmentSlot::Armor,
@@ -641,6 +636,31 @@ pub fn render_vault_selection(
         EquipmentSlot::Amulet,
         EquipmentSlot::Ring,
     ];
+
+    // Base power and enhancement bonus, as shown in each slot's ⚡ column
+    let power_texts = std::array::from_fn::<_, 7, _>(|i| {
+        let base = game_state.equipment.get(slots[i]).as_ref()?.power();
+        let mult = crate::enhancement::enhancement_multiplier(enhancement_levels[i]);
+        let bonus = (base as f64 * mult).round() as u32 - base;
+        let bonus_text = if bonus > 0 {
+            format!("+{bonus}")
+        } else {
+            String::new()
+        };
+        Some((base.to_string(), bonus_text))
+    });
+    let widest_power = power_texts
+        .iter()
+        .flatten()
+        .map(|(base, bonus)| base.len() + bonus.len())
+        .max()
+        .unwrap_or(0);
+
+    // Right side: "Legendary  T9  Z10 ⚡" = 21 cells, then the power digits.
+    // Sized to the widest so none are clipped; at least 27 in total.
+    let right_cols = (21 + widest_power).max(27);
+    let left_fixed = cursor_col + check_col + slot_col;
+    let name_max = width.saturating_sub(left_fixed + right_cols);
 
     let items: Vec<ListItem> = slots
         .iter()
@@ -710,20 +730,17 @@ pub fn render_vault_selection(
                     format!("  Z{}", item.ilvl / 10),
                     Style::default().fg(Color::DarkGray),
                 ));
-                let base_power = item.power();
-                spans.push(Span::styled(
-                    format!(" \u{26a1}{}", base_power),
-                    Style::default().fg(Color::Cyan),
-                ));
-                let enh_bonus = {
-                    let mult = crate::enhancement::enhancement_multiplier(enhancement_levels[i]);
-                    (base_power as f64 * mult).round() as u32 - base_power
-                };
-                if enh_bonus > 0 {
+                if let Some((base_text, bonus_text)) = &power_texts[i] {
                     spans.push(Span::styled(
-                        format!("+{}", enh_bonus),
-                        super::stats_equipment::enhancement_style(enhancement_levels[i]),
+                        format!(" \u{26a1}{base_text}"),
+                        Style::default().fg(Color::Cyan),
                     ));
+                    if !bonus_text.is_empty() {
+                        spans.push(Span::styled(
+                            bonus_text.clone(),
+                            super::stats_equipment::enhancement_style(enhancement_levels[i]),
+                        ));
+                    }
                 }
 
                 ListItem::new(Line::from(spans))
@@ -799,5 +816,39 @@ pub fn render_vault_selection(
 
         let confirm_text = Paragraph::new(lines);
         frame.render_widget(confirm_text, confirm_inner);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rand::SeedableRng;
+
+    #[test]
+    fn vault_shows_power_in_full() {
+        let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(1);
+        let mut state = crate::fixtures::endgame("Hero", 0, &mut rng);
+        crate::fixtures::equip_god_item(&mut state, crate::god_items::GodItemId::Megingjord);
+        let ring = state.equipment.get(EquipmentSlot::Ring).as_ref().unwrap();
+        let base = ring.power();
+        let mult = crate::enhancement::enhancement_multiplier(10);
+        let bonus = (base as f64 * mult).round() as u32 - base;
+
+        let area = Rect::new(0, 0, 80, 24);
+        let ctx = crate::ui::responsive::LayoutContext::from_size(area.width, area.height);
+        let backend = ratatui::backend::TestBackend::new(area.width, area.height);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| render_vault_selection(f, area, &state, 3, 0, &[], &[10; 7], false, &ctx))
+            .unwrap();
+
+        let screen: String = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect();
+        assert!(screen.contains(&format!("{base}+{bonus}")));
     }
 }

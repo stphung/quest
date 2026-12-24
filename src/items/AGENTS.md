@@ -12,7 +12,7 @@ src/items/
 ├── generation.rs  # Rarity-based item generation (attributes + affixes)
 ├── drops.rs       # Drop rate calculation and item rolling
 ├── names.rs       # Procedural name generation with prefixes/suffixes
-└── scoring.rs     # Affix power weights and power-based auto-equip
+└── scoring.rs     # Item power formula and power-based auto-equip
 ```
 
 ## Key Types
@@ -102,19 +102,21 @@ Base attribute ranges at ilvl 10 (scaled by `ilvl_multiplier × tier_multiplier`
 Every item has a `power()` method that returns an intrinsic power score (displayed as ⚡ in cyan). This score is **character-independent** — the same item always produces the same power number regardless of who equips it.
 
 ```
-power = sum(all_attribute_values) + sum(affix_value × affix_power_weight)
+power = rarity_base × ilvl_multiplier × tier_multiplier × (1 + 0.25 × roll_quality)
 ```
 
-Affix power weights (from `affix_power_weight()`):
-- DamagePercent: 2.0x (highest)
-- CritChance, CritMultiplier: 1.5x
-- DamageReduction: 1.3x
-- AttackSpeed: 1.2x
-- HPRegen, XPGain: 1.0x
-- DamageReflection: 0.8x
-- HPBonus: 0.5x (lowest)
+- **`rarity_base`**: Common 10, Magic 20, Rare 35, Epic 55, Legendary 80, Mythic 120 (`ITEM_POWER_*` in `core/constants.rs`)
+- **`roll_quality`** (0–1): the attribute total and each affix, each divided by the best roll the generator could have made at that rarity, ilvl and tier, averaged over every roll the rarity can have. A missing affix counts as 0, so gaining an affix never lowers power
 
-Power score is shown in the equipment panel and scrolling loot ticker. God items intentionally do not score above T9 legendaries on the power formula — several options (scoring passives as affixes, a flat bonus, hand-set power, buffed stats) were considered and declined; see #272 (closed, not planned).
+All affix types count equally: a 98% HP roll is worth as much as a 98% damage roll. Luck moves power by at most 1.25x, so the worst T9 still matches the best T6 of the same rarity and ilvl. Raising `ITEM_POWER_ROLL_BONUS` above 0.25 breaks that.
+
+**Roll ranges are shared.** `generation.rs` holds the only copy (`attribute_base_range`, `affix_count_range`, `affix_base_range`, plus the scaling helpers). The generator rolls within them and `max_*` functions derive the best roll for scoring, so changing a range updates both.
+
+**God items are pinned to the top** (`power_scale()`): their base uses the last zone's ilvl (500) and T9, whatever the item carries, and the passive counts as an extra oversized affix. Asprika scores 2304, Megingjord 2564, Sleipnir 2600; the best possible drop scores 1733.
+
+**Odd items stay in range**: each ordinary roll is clamped to 0–1, unknown affixes add nothing, and ilvl above 500 scores as 500.
+
+Power score is shown in the equipment panel, the Vault screen and the scrolling loot ticker.
 
 ## Auto-Equip (`scoring.rs`)
 
@@ -152,10 +154,9 @@ Item rarity matches the fish rarity. Item ilvl is based on the current zone.
 ## Adding a New Affix Type
 
 1. Add variant to `AffixType` enum in `types.rs`
-2. Add generation rules in `generation.rs` (value ranges per rarity)
-3. Add weight in `scoring.rs` `affix_power_weight()` match
-4. Add display name/formatting in `names.rs` if it affects item names
-5. Apply the affix effect in `combat/logic.rs` or `character/derived_stats.rs`
+2. Add its ranges to `affix_base_range()` in `generation.rs`; the power score picks them up from there
+3. Add display name/formatting in `names.rs` if it affects item names
+4. Apply the affix effect in `combat/logic.rs` or `character/derived_stats.rs`
 
 ## Adding a New Equipment Slot
 
