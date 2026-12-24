@@ -741,6 +741,7 @@ pub fn show_startup_splash_screen(
     cloud_rx: &std::sync::mpsc::Receiver<CloudOpResult>,
     cloud_op_in_flight: &mut bool,
     deep_state: &mut crate::deep::DeepState,
+    loom_state: &mut crate::loom::LoomState,
 ) -> io::Result<StartupSplashResult> {
     let mut update_status: Option<UpdateInfoStatus> = None;
     let mut time_vault_browser: Option<TimeVaultState> = None;
@@ -848,6 +849,8 @@ pub fn show_startup_splash_screen(
                                 haven,
                                 enhancement,
                                 global_achievements,
+                                deep_state,
+                                loom_state,
                             );
                         }
                     }
@@ -860,6 +863,8 @@ pub fn show_startup_splash_screen(
                             haven,
                             enhancement,
                             global_achievements,
+                            deep_state,
+                            loom_state,
                         );
                     }
                     CloudOpResult::Unlinked => {
@@ -1131,6 +1136,8 @@ pub fn show_startup_splash_screen(
                                 haven,
                                 enhancement,
                                 global_achievements,
+                                deep_state,
+                                loom_state,
                                 quest_dir,
                                 cloud_config,
                                 cloud_status,
@@ -1323,6 +1330,8 @@ fn handle_time_vault_action(
     haven: &mut haven::Haven,
     enhancement: &mut enhancement::EnhancementProgress,
     global_achievements: &mut achievements::Achievements,
+    deep_state: &mut crate::deep::DeepState,
+    loom_state: &mut crate::loom::LoomState,
     quest_dir: &std::path::Path,
     cloud_config: &mut Option<CloudConfig>,
     cloud_status: &mut CloudStatus,
@@ -1347,6 +1356,8 @@ fn handle_time_vault_action(
                         haven,
                         enhancement,
                         global_achievements,
+                        deep_state,
+                        loom_state,
                     );
                     refresh_vault_browser(repo, browser, None);
                 }
@@ -1363,6 +1374,8 @@ fn handle_time_vault_action(
                         haven,
                         enhancement,
                         global_achievements,
+                        deep_state,
+                        loom_state,
                     );
                     refresh_vault_browser(repo, browser, None);
                 }
@@ -1376,6 +1389,8 @@ fn handle_time_vault_action(
                         haven,
                         enhancement,
                         global_achievements,
+                        deep_state,
+                        loom_state,
                     );
                     refresh_vault_browser(repo, browser, Some(&branch_name));
                 }
@@ -1596,6 +1611,8 @@ fn handle_time_vault_action(
                     haven,
                     enhancement,
                     global_achievements,
+                    deep_state,
+                    loom_state,
                 );
                 *cloud_status = CloudStatus::Linked;
                 browser.cloud_status = cloud_status.clone();
@@ -1610,6 +1627,8 @@ fn handle_time_vault_action(
                 haven,
                 enhancement,
                 global_achievements,
+                deep_state,
+                loom_state,
             );
             *cloud_status = CloudStatus::Linked;
             browser.cloud_status = cloud_status.clone();

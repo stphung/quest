@@ -91,6 +91,12 @@ The system SHALL let the player select an earlier snapshot on the active timelin
 - **WHEN** the player chooses to restore a snapshot but does not confirm
 - **THEN** no restore occurs and the save state is unchanged
 
+#### Scenario: Account-wide progress follows the reload
+
+- **WHEN** the save files are replaced by a restore, a fork, a timeline switch, or a cloud pull or conflict resolution
+- **THEN** the Haven, Soulforge, achievements, Deep, and Loom are all reloaded from those files along with the character
+- **AND** the next save writes the reloaded progress rather than the progress held before the reload
+
 ### Requirement: Fork and Switch Timelines
 
 The system SHALL let the player branch a new timeline from any snapshot under a chosen name and switch between existing timelines. Forking or switching SHALL first save and snapshot the current state, then check out the target timeline and reload the game. A new timeline name SHALL contain only lowercase letters, digits, hyphens, and underscores, SHALL be at most 16 characters, SHALL NOT be empty, SHALL NOT be "main", and SHALL NOT start with a hyphen; a name that is invalid or already in use SHALL be rejected without creating a timeline.
