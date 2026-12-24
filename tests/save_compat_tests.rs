@@ -167,12 +167,31 @@ fn deep_corpus_loads() {
     let deep: quest::deep::DeepState = load("deep.json");
     assert!(deep.persistent.discovered);
     assert_eq!(deep.persistent.deepest_layer_reached, 12);
-    assert_eq!(deep.prestige.active_missions.len(), 1);
+    assert_eq!(deep.session.active_missions.len(), 1);
     assert_eq!(
-        deep.prestige.active_missions[0].status,
+        deep.session.active_missions[0].status,
         quest::deep::MissionStatus::Active
     );
-    assert_eq!(deep.prestige.warband_marks, 45);
+    assert_eq!(deep.session.warband_marks, 45);
+}
+
+/// `DeepState::session` was once named `prestige`, and that is still its JSON
+/// key: older builds and Time Vault snapshots read the same file, and
+/// `load_deep` silently falls back to defaults when parsing fails.
+#[test]
+fn deep_session_keeps_prestige_json_key() {
+    // An existing-format file loads with its data...
+    let mut existing: serde_json::Value = load("deep.json");
+    assert!(existing.get("prestige").is_some());
+    existing["prestige"]["warband_marks"] = 1_234.into();
+    let deep: quest::deep::DeepState = serde_json::from_value(existing).unwrap();
+    assert_eq!(deep.session.warband_marks, 1_234);
+    assert_eq!(deep.session.active_missions.len(), 1);
+
+    // ...and is written back under the same key.
+    let saved = serde_json::to_value(&deep).unwrap();
+    assert_eq!(saved["prestige"]["warband_marks"], 1_234);
+    assert!(saved.get("session").is_none());
 }
 
 #[test]

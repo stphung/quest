@@ -28,7 +28,7 @@ use quest::deep::{
     event_trigger_points, generate_mission_events, generate_mission_pool,
     is_daily_supply_run_available, resolve_event, resolve_mission, resolve_offline_missions,
     start_mission, tick_mission_events, validate_squad_assignment, AvailableMission, CheckInEvent,
-    DeepPersistent, DeepPrestige, DeepState, EventChoice, GuildRank, Infrastructure, Layer,
+    DeepPersistent, DeepSession, DeepState, EventChoice, GuildRank, Infrastructure, Layer,
     LayerRecord, LayerTier, MercArchetype, MercQuality, MercStatus, Mercenary, Mission,
     MissionOutcome, MissionResult, MissionStatus, MissionType, SquadAssignmentError,
     AUTO_RESOLVE_TIMEOUT_HOURS,
@@ -514,19 +514,19 @@ fn test_deep_persistent_layer_record_read_only_after_mut_access() {
     assert!(dp.layer_record(4).is_none());
 }
 
-// ── DeepPrestige helpers ──────────────────────────────────────────────────────
+// ── DeepSession helpers ──────────────────────────────────────────────────────
 
 #[test]
-fn test_deep_prestige_spend_marks_success() {
-    let mut dp = DeepPrestige::new();
+fn test_deep_session_spend_marks_success() {
+    let mut dp = DeepSession::new();
     dp.warband_marks = 500;
     assert!(dp.spend_marks(200));
     assert_eq!(dp.warband_marks, 300);
 }
 
 #[test]
-fn test_deep_prestige_spend_marks_insufficient_leaves_balance_unchanged() {
-    let mut dp = DeepPrestige::new();
+fn test_deep_session_spend_marks_insufficient_leaves_balance_unchanged() {
+    let mut dp = DeepSession::new();
     dp.warband_marks = 100;
     let ok = dp.spend_marks(200);
     assert!(!ok);
@@ -534,16 +534,16 @@ fn test_deep_prestige_spend_marks_insufficient_leaves_balance_unchanged() {
 }
 
 #[test]
-fn test_deep_prestige_spend_marks_exact_amount_succeeds() {
-    let mut dp = DeepPrestige::new();
+fn test_deep_session_spend_marks_exact_amount_succeeds() {
+    let mut dp = DeepSession::new();
     dp.warband_marks = 250;
     assert!(dp.spend_marks(250));
     assert_eq!(dp.warband_marks, 0);
 }
 
 #[test]
-fn test_deep_prestige_available_merc_count() {
-    let mut dp = DeepPrestige::new();
+fn test_deep_session_available_merc_count() {
+    let mut dp = DeepSession::new();
     {
         let m = make_merc(1, MercArchetype::Vanguard, 20);
         dp.roster.insert(m.id, m);
@@ -561,8 +561,8 @@ fn test_deep_prestige_available_merc_count() {
 }
 
 #[test]
-fn test_deep_prestige_active_mission_count_excludes_completed() {
-    let mut dp = DeepPrestige::new();
+fn test_deep_session_active_mission_count_excludes_completed() {
+    let mut dp = DeepSession::new();
     let t = base_time();
     let active = make_active_mission(1, MissionType::Recon, 5, vec![1], t, 4 * 3600);
     let mut completed = make_active_mission(2, MissionType::SupplyRun, 2, vec![2], t, 2 * 3600);
@@ -573,8 +573,8 @@ fn test_deep_prestige_active_mission_count_excludes_completed() {
 }
 
 #[test]
-fn test_deep_prestige_has_any_pending_event() {
-    let mut dp = DeepPrestige::new();
+fn test_deep_session_has_any_pending_event() {
+    let mut dp = DeepSession::new();
     let t = base_time();
     let mut event_mission =
         make_active_mission(1, MissionType::Expedition, 8, vec![1], t, 8 * 3600);
@@ -584,8 +584,8 @@ fn test_deep_prestige_has_any_pending_event() {
 }
 
 #[test]
-fn test_deep_prestige_no_pending_events_when_all_active() {
-    let mut dp = DeepPrestige::new();
+fn test_deep_session_no_pending_events_when_all_active() {
+    let mut dp = DeepSession::new();
     let t = base_time();
     dp.active_missions.push(make_active_mission(
         1,
@@ -605,21 +605,21 @@ fn test_deep_state_on_prestige_preserves_operational_state() {
     let mut ds = DeepState::new();
     ds.persistent.discovered = true;
     ds.persistent.guild_rank = GuildRank(3);
-    ds.prestige.warband_marks = 9_999;
+    ds.session.warband_marks = 9_999;
     {
         let m = make_merc(1, MercArchetype::Scout, 10);
-        ds.prestige.roster.insert(m.id, m);
+        ds.session.roster.insert(m.id, m);
     }
 
     ds.on_prestige();
 
     // Operational state persists across prestiges.
-    assert_eq!(ds.prestige.warband_marks, 9_999);
-    assert_eq!(ds.prestige.roster.len(), 1);
+    assert_eq!(ds.session.warband_marks, 9_999);
+    assert_eq!(ds.session.roster.len(), 1);
 
     // Generation counter advances.
     assert_eq!(ds.persistent.generation_counter, 1);
-    assert_eq!(ds.prestige.generation_number, 1);
+    assert_eq!(ds.session.generation_number, 1);
 
     // Persistent fields survive.
     assert!(ds.persistent.discovered);
@@ -639,14 +639,14 @@ fn test_deep_state_serde_roundtrip() {
     let mut ds = DeepState::new();
     ds.persistent.discovered = true;
     ds.persistent.guild_rank = GuildRank(2);
-    ds.prestige.warband_marks = 1_240;
+    ds.session.warband_marks = 1_240;
 
     let json = serde_json::to_string(&ds).expect("serialize");
     let restored: DeepState = serde_json::from_str(&json).expect("deserialize");
 
     assert!(restored.persistent.discovered);
     assert_eq!(restored.persistent.guild_rank, GuildRank(2));
-    assert_eq!(restored.prestige.warband_marks, 1_240);
+    assert_eq!(restored.session.warband_marks, 1_240);
 }
 
 // ── Mission progress and timing ───────────────────────────────────────────────
@@ -818,7 +818,7 @@ fn test_layer_tier_boundaries() {
 
 #[test]
 fn test_spend_marks_from_zero_balance_fails_gracefully() {
-    let mut dp = DeepPrestige::new();
+    let mut dp = DeepSession::new();
     dp.warband_marks = 0;
     assert!(!dp.spend_marks(1), "Cannot spend more than zero balance");
     assert_eq!(dp.warband_marks, 0);
@@ -1286,8 +1286,8 @@ fn make_available_mission_simple(mission_type: MissionType, layer: u32) -> Avail
     }
 }
 
-fn make_prestige_with_merc(merc: Mercenary) -> DeepPrestige {
-    let mut p = DeepPrestige::new();
+fn make_session_with_merc(merc: Mercenary) -> DeepSession {
+    let mut p = DeepSession::new();
     p.roster.insert(merc.id, merc);
     p
 }
@@ -1381,11 +1381,11 @@ fn test_mission_pool_all_have_descriptions() {
 fn test_squad_rejected_below_power_threshold() {
     let persistent = DeepPersistent::new();
     let merc = make_merc(1, MercArchetype::Vanguard, 5); // power 5, need 50
-    let prestige = make_prestige_with_merc(merc);
+    let session = make_session_with_merc(merc);
     let mut available = make_available_mission_simple(MissionType::Expedition, 1);
     available.min_squad_power = 50;
 
-    let result = validate_squad_assignment(&available, &[1], &prestige, &persistent, false);
+    let result = validate_squad_assignment(&available, &[1], &session, &persistent, false);
     assert!(
         matches!(result, Err(SquadAssignmentError::InsufficientPower { .. })),
         "Should reject squad below power threshold"
@@ -1396,12 +1396,12 @@ fn test_squad_rejected_below_power_threshold() {
 fn test_squad_rejected_missing_required_archetype() {
     let persistent = DeepPersistent::new();
     let merc = make_merc(1, MercArchetype::Vanguard, 100);
-    let prestige = make_prestige_with_merc(merc);
+    let session = make_session_with_merc(merc);
     let mut available = make_available_mission_simple(MissionType::Breakthrough, 1);
     available.required_archetype = Some(MercArchetype::Medic);
     available.min_squad_power = 20;
 
-    let result = validate_squad_assignment(&available, &[1], &prestige, &persistent, false);
+    let result = validate_squad_assignment(&available, &[1], &session, &persistent, false);
     assert_eq!(
         result,
         Err(SquadAssignmentError::MissingRequiredArchetype(
@@ -1414,20 +1414,20 @@ fn test_squad_rejected_missing_required_archetype() {
 fn test_valid_squad_accepted() {
     let persistent = DeepPersistent::new();
     let merc = make_merc(1, MercArchetype::Vanguard, 30);
-    let prestige = make_prestige_with_merc(merc);
+    let session = make_session_with_merc(merc);
     let available = make_available_mission_simple(MissionType::SupplyRun, 1);
 
-    let result = validate_squad_assignment(&available, &[1], &prestige, &persistent, false);
+    let result = validate_squad_assignment(&available, &[1], &session, &persistent, false);
     assert!(result.is_ok(), "Valid squad should pass validation");
 }
 
 #[test]
 fn test_empty_squad_rejected() {
     let persistent = DeepPersistent::new();
-    let prestige = DeepPrestige::new();
+    let session = DeepSession::new();
     let available = make_available_mission_simple(MissionType::SupplyRun, 1);
 
-    let result = validate_squad_assignment(&available, &[], &prestige, &persistent, false);
+    let result = validate_squad_assignment(&available, &[], &session, &persistent, false);
     assert_eq!(result, Err(SquadAssignmentError::EmptySquad));
 }
 
@@ -1438,10 +1438,10 @@ fn test_injured_merc_rejected_from_squad() {
     merc.status = MercStatus::Injured {
         recover_at: chrono::Utc::now() + chrono::Duration::hours(6),
     };
-    let prestige = make_prestige_with_merc(merc);
+    let session = make_session_with_merc(merc);
     let available = make_available_mission_simple(MissionType::SupplyRun, 1);
 
-    let result = validate_squad_assignment(&available, &[1], &prestige, &persistent, false);
+    let result = validate_squad_assignment(&available, &[1], &session, &persistent, false);
     assert!(
         matches!(result, Err(SquadAssignmentError::MercNotAvailable(1))),
         "Injured merc should be rejected from squad"
@@ -1452,10 +1452,10 @@ fn test_injured_merc_rejected_from_squad() {
 fn test_concurrent_mission_limit_enforced() {
     let mut persistent = DeepPersistent::new();
     let merc = make_merc(1, MercArchetype::Scout, 30);
-    let mut prestige = make_prestige_with_merc(merc);
+    let mut session = make_session_with_merc(merc);
     // GuildRank 1 allows only 1 concurrent mission.
     let t = base_time();
-    prestige.active_missions.push(make_active_mission(
+    session.active_missions.push(make_active_mission(
         99,
         MissionType::SupplyRun,
         1,
@@ -1465,7 +1465,7 @@ fn test_concurrent_mission_limit_enforced() {
     ));
     let available = make_available_mission_simple(MissionType::Recon, 1);
 
-    let result = validate_squad_assignment(&available, &[1], &prestige, &persistent, false);
+    let result = validate_squad_assignment(&available, &[1], &session, &persistent, false);
     assert_eq!(result, Err(SquadAssignmentError::ConcurrentMissionLimit));
     let _ = persistent.next_mission_id(); // suppress unused warning
 }
@@ -1474,12 +1474,12 @@ fn test_concurrent_mission_limit_enforced() {
 fn test_free_supply_run_skips_marks_check() {
     let persistent = DeepPersistent::new();
     let merc = make_merc(1, MercArchetype::Vanguard, 30);
-    let mut prestige = make_prestige_with_merc(merc);
-    prestige.warband_marks = 0; // No marks.
+    let mut session = make_session_with_merc(merc);
+    session.warband_marks = 0; // No marks.
     let mut available = make_available_mission_simple(MissionType::SupplyRun, 1);
     available.marks_cost = 30;
 
-    let result = validate_squad_assignment(&available, &[1], &prestige, &persistent, true);
+    let result = validate_squad_assignment(&available, &[1], &session, &persistent, true);
     assert!(
         result.is_ok(),
         "Free daily Supply Run should bypass marks check"
@@ -1494,22 +1494,22 @@ fn test_start_mission_sets_merc_on_mission_status() {
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(1);
     let merc = make_merc(1, MercArchetype::Vanguard, 30);
-    let mut prestige = make_prestige_with_merc(merc);
-    prestige.warband_marks = 500;
+    let mut session = make_session_with_merc(merc);
+    session.warband_marks = 500;
 
     let available = make_available_mission_simple(MissionType::Expedition, 1);
     let now = base_time();
     let mission = start_mission(
         &available,
         &[1],
-        &mut prestige,
+        &mut session,
         &mut persistent,
         false,
         now,
         &mut rng,
     );
 
-    let merc_status = &prestige.find_merc(1).unwrap().status;
+    let merc_status = &session.find_merc(1).unwrap().status;
     assert!(
         matches!(merc_status, MercStatus::OnMission(id) if *id == mission.id),
         "Merc should be assigned to the started mission"
@@ -1522,8 +1522,8 @@ fn test_start_mission_deducts_marks() {
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(1);
     let merc = make_merc(1, MercArchetype::Scout, 30);
-    let mut prestige = make_prestige_with_merc(merc);
-    prestige.warband_marks = 300;
+    let mut session = make_session_with_merc(merc);
+    session.warband_marks = 300;
     let mut available = make_available_mission_simple(MissionType::Expedition, 1);
     available.marks_cost = 80;
 
@@ -1531,14 +1531,14 @@ fn test_start_mission_deducts_marks() {
     start_mission(
         &available,
         &[1],
-        &mut prestige,
+        &mut session,
         &mut persistent,
         false,
         now,
         &mut rng,
     );
 
-    assert_eq!(prestige.warband_marks, 220, "80 marks should be deducted");
+    assert_eq!(session.warband_marks, 220, "80 marks should be deducted");
 }
 
 #[test]
@@ -1547,8 +1547,8 @@ fn test_start_free_supply_run_does_not_deduct_marks() {
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(1);
     let merc = make_merc(1, MercArchetype::Medic, 30);
-    let mut prestige = make_prestige_with_merc(merc);
-    prestige.warband_marks = 100;
+    let mut session = make_session_with_merc(merc);
+    session.warband_marks = 100;
     let mut available = make_available_mission_simple(MissionType::SupplyRun, 1);
     available.marks_cost = 20;
 
@@ -1556,7 +1556,7 @@ fn test_start_free_supply_run_does_not_deduct_marks() {
     start_mission(
         &available,
         &[1],
-        &mut prestige,
+        &mut session,
         &mut persistent,
         true,
         now,
@@ -1564,7 +1564,7 @@ fn test_start_free_supply_run_does_not_deduct_marks() {
     );
 
     assert_eq!(
-        prestige.warband_marks, 100,
+        session.warband_marks, 100,
         "Free Supply Run should not deduct marks"
     );
 }
@@ -1575,8 +1575,8 @@ fn test_start_breakthrough_generates_events() {
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(1);
     let merc = make_merc(1, MercArchetype::Vanguard, 50);
-    let mut prestige = make_prestige_with_merc(merc);
-    prestige.warband_marks = 500;
+    let mut session = make_session_with_merc(merc);
+    session.warband_marks = 500;
     let mut available = make_available_mission_simple(MissionType::Breakthrough, 1);
     available.marks_cost = 150;
 
@@ -1584,7 +1584,7 @@ fn test_start_breakthrough_generates_events() {
     let mission = start_mission(
         &available,
         &[1],
-        &mut prestige,
+        &mut session,
         &mut persistent,
         false,
         now,
@@ -1606,14 +1606,14 @@ fn test_start_supply_run_generates_no_events() {
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(1);
     let merc = make_merc(1, MercArchetype::Medic, 20);
-    let mut prestige = make_prestige_with_merc(merc);
+    let mut session = make_session_with_merc(merc);
 
     let available = make_available_mission_simple(MissionType::SupplyRun, 1);
     let now = base_time();
     let mission = start_mission(
         &available,
         &[1],
-        &mut prestige,
+        &mut session,
         &mut persistent,
         true,
         now,
@@ -1635,8 +1635,8 @@ fn test_supply_run_always_succeeds() {
         let mut persistent = DeepPersistent::new();
         let _ = persistent.layer_record_mut(1);
         let merc = make_merc(1, MercArchetype::Vanguard, 1); // deliberately weak
-        let mut prestige = make_prestige_with_merc(merc);
-        prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+        let mut session = make_session_with_merc(merc);
+        session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
         let now = base_time();
         let mut mission = make_active_mission(
@@ -1649,7 +1649,7 @@ fn test_supply_run_always_succeeds() {
         );
         resolve_mission(
             &mut mission,
-            &mut prestige,
+            &mut session,
             &mut persistent,
             Utc::now(),
             &mut rng,
@@ -1670,8 +1670,8 @@ fn test_supply_run_never_injures_mercs() {
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(1);
     let merc = make_merc(1, MercArchetype::Scout, 1); // deliberately weak
-    let mut prestige = make_prestige_with_merc(merc);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let mut session = make_session_with_merc(merc);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
     let now = base_time();
     let mut mission = make_active_mission(
@@ -1684,7 +1684,7 @@ fn test_supply_run_never_injures_mercs() {
     );
     resolve_mission(
         &mut mission,
-        &mut prestige,
+        &mut session,
         &mut persistent,
         Utc::now(),
         &mut rng,
@@ -1707,9 +1707,9 @@ fn test_resolve_mission_awards_marks() {
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(1);
     let merc = make_merc(1, MercArchetype::Vanguard, 100); // very powerful
-    let mut prestige = make_prestige_with_merc(merc);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
-    let initial_marks = prestige.warband_marks;
+    let mut session = make_session_with_merc(merc);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let initial_marks = session.warband_marks;
 
     let now = base_time();
     let mut mission = make_active_mission(
@@ -1722,14 +1722,14 @@ fn test_resolve_mission_awards_marks() {
     );
     resolve_mission(
         &mut mission,
-        &mut prestige,
+        &mut session,
         &mut persistent,
         Utc::now(),
         &mut rng,
     );
 
     assert!(
-        prestige.warband_marks > initial_marks,
+        session.warband_marks > initial_marks,
         "Marks should increase after mission completion"
     );
 }
@@ -1746,8 +1746,8 @@ fn test_breakthrough_success_clears_layer() {
         let mut persistent = DeepPersistent::new();
         let _ = persistent.layer_record_mut(1);
         let merc = make_merc(1, MercArchetype::Vanguard, 500);
-        let mut prestige = make_prestige_with_merc(merc);
-        prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+        let mut session = make_session_with_merc(merc);
+        session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
         let mut mission = make_active_mission(
             1,
@@ -1759,7 +1759,7 @@ fn test_breakthrough_success_clears_layer() {
         );
         resolve_mission(
             &mut mission,
-            &mut prestige,
+            &mut session,
             &mut persistent,
             Utc::now(),
             &mut rng,
@@ -1791,8 +1791,8 @@ fn test_resolve_mission_merc_returns_available_after_safe_mission() {
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(1);
     let merc = make_merc(1, MercArchetype::Scout, 30);
-    let mut prestige = make_prestige_with_merc(merc);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let mut session = make_session_with_merc(merc);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
     let now = base_time();
     let mut mission = make_active_mission(
@@ -1805,13 +1805,13 @@ fn test_resolve_mission_merc_returns_available_after_safe_mission() {
     );
     resolve_mission(
         &mut mission,
-        &mut prestige,
+        &mut session,
         &mut persistent,
         Utc::now(),
         &mut rng,
     );
 
-    let merc_status = prestige.find_merc(1).unwrap().status.clone();
+    let merc_status = session.find_merc(1).unwrap().status.clone();
     assert_eq!(
         merc_status,
         MercStatus::Available,
@@ -1849,38 +1849,38 @@ fn test_offline_resolution_completes_elapsed_mission() {
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(1);
     let merc = make_merc(1, MercArchetype::Scout, 30);
-    let mut prestige = make_prestige_with_merc(merc);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let mut session = make_session_with_merc(merc);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
     let start = base_time();
     let mission = make_active_mission(1, MissionType::SupplyRun, 1, vec![1], start, 4 * 3600);
-    prestige.active_missions.push(mission);
+    session.active_missions.push(mission);
 
     // Simulate offline resolution with current time well past the end.
     // We call resolve_offline_missions which uses Utc::now() internally;
     // to make this deterministic, manually call resolve_mission on the elapsed mission.
     let elapsed_mission_id = 1u64;
-    let idx = prestige
+    let idx = session
         .active_missions
         .iter()
         .position(|m| m.id == elapsed_mission_id)
         .unwrap();
-    let mut mission = prestige.active_missions.remove(idx);
+    let mut mission = session.active_missions.remove(idx);
     resolve_mission(
         &mut mission,
-        &mut prestige,
+        &mut session,
         &mut persistent,
         Utc::now(),
         &mut rng,
     );
-    prestige.pending_results.push(mission);
+    session.pending_results.push(mission);
 
     assert!(
-        prestige.active_missions.is_empty(),
+        session.active_missions.is_empty(),
         "Elapsed mission should be removed from active"
     );
     assert!(
-        !prestige.pending_results.is_empty(),
+        !session.pending_results.is_empty(),
         "Completed mission should be in pending_results"
     );
 }
@@ -1891,15 +1891,15 @@ fn test_offline_resolution_leaves_running_mission_active() {
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(1);
     let merc = make_merc(1, MercArchetype::Scout, 30);
-    let mut prestige = make_prestige_with_merc(merc);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let mut session = make_session_with_merc(merc);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
     // Mission not yet complete (ends 5 hours from now).
     let start = base_time();
     let not_elapsed = make_active_mission(1, MissionType::Expedition, 5, vec![1], start, 8 * 3600);
-    prestige.active_missions.push(not_elapsed);
+    session.active_missions.push(not_elapsed);
 
-    let summary = resolve_offline_missions(&mut prestige, &mut persistent, &mut rng);
+    let summary = resolve_offline_missions(&mut session, &mut persistent, &mut rng);
 
     // The mission's end time is in the future (base_time() + 8h), so it won't be resolved.
     // resolve_offline_missions uses Utc::now() which is way after base_time(),
@@ -1920,13 +1920,13 @@ fn test_freelancer_rank_allows_only_1_concurrent_mission() {
     // GuildRank 1 = Freelancers = 1 concurrent slot.
     let merc1 = make_merc(1, MercArchetype::Scout, 20);
     let merc2 = make_merc(2, MercArchetype::Medic, 20);
-    let mut prestige = DeepPrestige::new();
-    prestige.roster.insert(merc1.id, merc1);
-    prestige.roster.insert(merc2.id, merc2);
+    let mut session = DeepSession::new();
+    session.roster.insert(merc1.id, merc1);
+    session.roster.insert(merc2.id, merc2);
 
     let t = base_time();
     // One active mission already running.
-    prestige.active_missions.push(make_active_mission(
+    session.active_missions.push(make_active_mission(
         99,
         MissionType::SupplyRun,
         1,
@@ -1936,7 +1936,7 @@ fn test_freelancer_rank_allows_only_1_concurrent_mission() {
     ));
 
     let available = make_available_mission_simple(MissionType::Recon, 1);
-    let result = validate_squad_assignment(&available, &[2], &prestige, &persistent, false);
+    let result = validate_squad_assignment(&available, &[2], &session, &persistent, false);
     assert_eq!(
         result,
         Err(SquadAssignmentError::ConcurrentMissionLimit),
@@ -1952,14 +1952,14 @@ fn test_company_rank_allows_2_concurrent_missions() {
     let merc1 = make_merc(1, MercArchetype::Scout, 20);
     let merc2 = make_merc(2, MercArchetype::Medic, 20);
     let merc3 = make_merc(3, MercArchetype::Arcanist, 20);
-    let mut prestige = DeepPrestige::new();
-    prestige.roster.insert(merc1.id, merc1);
-    prestige.roster.insert(merc2.id, merc2);
-    prestige.roster.insert(merc3.id, merc3);
+    let mut session = DeepSession::new();
+    session.roster.insert(merc1.id, merc1);
+    session.roster.insert(merc2.id, merc2);
+    session.roster.insert(merc3.id, merc3);
 
     let t = base_time();
     // Two missions already active.
-    prestige.active_missions.push(make_active_mission(
+    session.active_missions.push(make_active_mission(
         98,
         MissionType::SupplyRun,
         1,
@@ -1967,7 +1967,7 @@ fn test_company_rank_allows_2_concurrent_missions() {
         t,
         3600,
     ));
-    prestige.active_missions.push(make_active_mission(
+    session.active_missions.push(make_active_mission(
         99,
         MissionType::Recon,
         1,
@@ -1978,7 +1978,7 @@ fn test_company_rank_allows_2_concurrent_missions() {
 
     // Third mission should be rejected.
     let available = make_available_mission_simple(MissionType::Expedition, 1);
-    let result = validate_squad_assignment(&available, &[3], &prestige, &persistent, false);
+    let result = validate_squad_assignment(&available, &[3], &session, &persistent, false);
     assert_eq!(
         result,
         Err(SquadAssignmentError::ConcurrentMissionLimit),
@@ -1993,12 +1993,12 @@ fn test_company_rank_allows_2_concurrent_missions() {
 fn test_assigned_merc_unavailable_for_new_mission() {
     let persistent = DeepPersistent::new();
     let merc = make_merc(1, MercArchetype::Vanguard, 50);
-    let mut prestige = make_prestige_with_merc(merc);
+    let mut session = make_session_with_merc(merc);
     // Mark merc as already on a mission.
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(42);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(42);
 
     let available = make_available_mission_simple(MissionType::Recon, 1);
-    let result = validate_squad_assignment(&available, &[1], &prestige, &persistent, false);
+    let result = validate_squad_assignment(&available, &[1], &session, &persistent, false);
     assert!(
         matches!(result, Err(SquadAssignmentError::MercNotAvailable(1))),
         "OnMission merc should not be assignable to another mission"
@@ -2031,8 +2031,8 @@ fn test_danger_bonus_xp_disabled_when_underpowered() {
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(7);
     let merc = make_merc(1, MercArchetype::Vanguard, 5);
-    let mut prestige = make_prestige_with_merc(merc);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let mut session = make_session_with_merc(merc);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
     let now = base_time();
     let mut mission = make_active_mission(
@@ -2045,7 +2045,7 @@ fn test_danger_bonus_xp_disabled_when_underpowered() {
     );
     resolve_mission(
         &mut mission,
-        &mut prestige,
+        &mut session,
         &mut persistent,
         Utc::now(),
         &mut rng,
@@ -2067,8 +2067,8 @@ fn test_no_danger_bonus_xp_when_overpowered() {
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(1);
     let merc = make_merc(1, MercArchetype::Vanguard, 500);
-    let mut prestige = make_prestige_with_merc(merc);
-    prestige.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
+    let mut session = make_session_with_merc(merc);
+    session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
     let now = base_time();
     let mut mission = make_active_mission(
@@ -2081,7 +2081,7 @@ fn test_no_danger_bonus_xp_when_overpowered() {
     );
     resolve_mission(
         &mut mission,
-        &mut prestige,
+        &mut session,
         &mut persistent,
         Utc::now(),
         &mut rng,

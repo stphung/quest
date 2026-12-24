@@ -32,19 +32,20 @@ Two-tier persistence, mirroring the Haven and Soulforge pattern:
 | Tier | Struct | Saved to | Survives prestige? |
 |------|--------|----------|--------------------|
 | Account-level | `DeepPersistent` | `~/.quest/deep.json` | Yes |
-| Operational | `DeepPrestige` | character save | Yes |
+| Operational | `DeepSession` | character save | Yes |
 
 Both tiers are combined in `DeepState` for convenience. **All Deep state persists across prestiges** — mercenaries, missions, marks, and recruit pools are never wiped. `DeepState::on_prestige()` only advances the generation counter and records stats.
 
 ## Key Types
 
 ### `DeepState` (`types.rs`)
-Top-level container. `persistent` is saved to `deep.json`; `prestige` is saved with the character.
+Top-level container. `persistent` is saved to `deep.json`; `session` is saved with the character.
 
 ```rust
 pub struct DeepState {
     pub persistent: DeepPersistent,
-    pub prestige: DeepPrestige,
+    #[serde(rename = "prestige")] // saved key predates the field name
+    pub session: DeepSession,
 }
 ```
 
@@ -65,7 +66,7 @@ Key methods:
 - `frontier_layer()` — The deepest uncleared layer, or `deepest_layer_reached + 1` when all are cleared
 - `next_merc_id()` / `next_mission_id()` — Monotonically increasing id assignment
 
-### `DeepPrestige` (`types.rs`)
+### `DeepSession` (`types.rs`)
 Per-prestige operational state. Persists across prestiges (only generation counter advances).
 
 Key fields (beyond roster, active_missions, warband_marks):
@@ -137,7 +138,7 @@ Key functions:
 - `promotion_guild_rank_required(to) -> u8` — Guild rank needed to promote to the target tier
 - `promotion_cost(merc_id, to) -> u32` — Deterministic Marks cost within the tier's range (seeded by `merc_id`, rounded to nearest 5)
 - `can_promote(merc, guild_rank, available_marks) -> Result<(MercQuality, u32), PromotionError>` — Validates all three gates, returns target quality + cost on success
-- `promote_mercenary(merc, prestige, guild_rank)` / `promote_merc_by_id(merc_id, prestige, guild_rank)` — Spends Marks and applies the promotion's stat bump
+- `promote_mercenary(merc, session, guild_rank)` / `promote_merc_by_id(merc_id, session, guild_rank)` — Spends Marks and applies the promotion's stat bump
 
 `PromotionError` variants: `AlreadyElite`, `InsufficientMissions { have, need }`, `InsufficientRank { have, need }`, `InsufficientMarks { have, need }`. Reachable from `input/deep_input.rs`.
 
@@ -199,7 +200,7 @@ pub enum MissionType {
 Note: `Construction` carries the infrastructure type being built as a payload.
 
 ### `Mission` (`types.rs`)
-An active mission in `DeepPrestige::active_missions`. Uses wall-clock `DateTime<Utc>` for `started_at` / `ends_at`.
+An active mission in `DeepSession::active_missions`. Uses wall-clock `DateTime<Utc>` for `started_at` / `ends_at`.
 
 Key methods:
 - `progress(now)` — Fraction elapsed 0.0-1.0
@@ -324,7 +325,7 @@ The game tick does **not** simulate mission progress. It only checks for pending
 - **`main_helpers/persistence.rs`**: `save_all()` includes `deep` parameter, calls `save_deep()` when discovered
 - **`main_helpers/offline.rs`**: `resolve_deep_offline()` completes missions that finished while game was closed
 - **`ui/deep_scene.rs`**: Deep overlay rendering (Active, NewMission, Roster, Infrastructure, EventResponse, Recruit views)
-- **`ui/stats_panel.rs`**: Pending event indicator when `deep.prestige.has_any_pending_event()`
+- **`ui/stats_panel.rs`**: Pending event indicator when `deep.session.has_any_pending_event()`
 - **`achievements/`**: Deep-related achievements (discovery, layer milestones, guild ranks)
 
 ## Constants and Balance Reference

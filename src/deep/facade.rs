@@ -31,12 +31,8 @@ pub fn tick_deep_facade<R: Rng>(
     }
 
     let now = chrono::Utc::now();
-    let summary = crate::deep::missions::tick_all_missions(
-        &mut deep.prestige,
-        &mut deep.persistent,
-        now,
-        rng,
-    );
+    let summary =
+        crate::deep::missions::tick_all_missions(&mut deep.session, &mut deep.persistent, now, rng);
 
     if summary.missions_completed > 0 || summary.events_fired > 0 {
         result.deep_changed = true;
@@ -138,8 +134,8 @@ mod tests {
         let mut deep = DeepState::default();
         deep.persistent.discovered = true;
         let merc = make_merc(1, 100, 10);
-        deep.prestige.roster.insert(1, merc);
-        deep.prestige
+        deep.session.roster.insert(1, merc);
+        deep.session
             .active_missions
             .push(make_mission(1, MissionType::SupplyRun, 1, vec![1]));
 
@@ -150,8 +146,8 @@ mod tests {
 
         assert!(result.deep_changed);
         assert!(result.achievements_changed);
-        assert!(deep.prestige.active_missions.is_empty());
-        assert_eq!(deep.prestige.pending_results.len(), 1);
+        assert!(deep.session.active_missions.is_empty());
+        assert_eq!(deep.session.pending_results.len(), 1);
     }
 
     #[test]
@@ -159,8 +155,8 @@ mod tests {
         let mut deep = DeepState::default();
         deep.persistent.discovered = true;
         let merc = make_merc(1, 100, 10);
-        deep.prestige.roster.insert(1, merc);
-        deep.prestige
+        deep.session.roster.insert(1, merc);
+        deep.session
             .active_missions
             .push(make_mission(1, MissionType::SupplyRun, 1, vec![1]));
 
@@ -183,8 +179,8 @@ mod tests {
         // guarantees an effective power ratio well above 1.5, which succeeds on all
         // but a 5% RNG roll — seed 42 lands in the 95% success band.
         let merc = make_merc(1, 10_000, 50);
-        deep.prestige.roster.insert(1, merc);
-        deep.prestige
+        deep.session.roster.insert(1, merc);
+        deep.session
             .active_missions
             .push(make_mission(1, MissionType::Breakthrough, 1, vec![1]));
 
@@ -209,8 +205,8 @@ mod tests {
         let mut deep = DeepState::default();
         deep.persistent.discovered = true;
         let merc = make_merc(1, 10_000, 50);
-        deep.prestige.roster.insert(1, merc);
-        deep.prestige.active_missions.push(make_mission(
+        deep.session.roster.insert(1, merc);
+        deep.session.active_missions.push(make_mission(
             1,
             MissionType::GatewayExpedition,
             1,
@@ -245,8 +241,8 @@ mod tests {
         for seed in 0..300u64 {
             let mut deep_trial = DeepState::default();
             deep_trial.persistent.discovered = true;
-            deep_trial.prestige.roster.insert(1, make_merc(1, 1, 0));
-            deep_trial.prestige.active_missions.push(make_mission(
+            deep_trial.session.roster.insert(1, make_merc(1, 1, 0));
+            deep_trial.session.active_missions.push(make_mission(
                 1,
                 MissionType::Breakthrough,
                 1,
@@ -264,7 +260,7 @@ mod tests {
             );
 
             if matches!(
-                deep_trial.prestige.roster.get(&1).map(|m| &m.status),
+                deep_trial.session.roster.get(&1).map(|m| &m.status),
                 Some(MercStatus::Lost)
             ) {
                 assert!(result.deep_changed);

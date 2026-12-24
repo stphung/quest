@@ -89,8 +89,12 @@ pub enum CloudOpResult {
     },
     /// All branches pushed to remote.
     Pushed,
-    /// All branches pulled (fast-forwarded) from remote.
+    /// The remote was newer: the save files on disk have been replaced, so the
+    /// game must reload them.
     Pulled,
+    /// Fetched, but the save files on disk did not change. The game must not
+    /// reload: the files are older than what it holds in memory.
+    UpToDate,
     /// Cloud remote and config removed.
     Unlinked,
     /// At least one branch has diverged (ahead AND behind).
@@ -730,7 +734,9 @@ pub fn check_divergence(quest_dir: &Path) -> Result<Option<BranchDivergence>, St
 /// Also creates local branches for remote-only branches. If the current
 /// branch was updated, resets the working tree to match.
 ///
-/// Returns `Ok(true)` if any branch was updated.
+/// Returns `Ok(true)` only if the current branch was updated, which means the
+/// save files on disk changed. Updates to other branches leave the files, and
+/// any saves not yet committed, alone.
 pub fn fast_forward_all(quest_dir: &Path) -> Result<bool, String> {
     let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
     let mut updated = false;
@@ -786,7 +792,7 @@ pub fn fast_forward_all(quest_dir: &Path) -> Result<bool, String> {
                         &format!("cloud sync: fast-forward {local_name}"),
                     )
                     .map_err(|e| format!("Failed to fast-forward '{local_name}': {e}"))?;
-                    updated = true;
+                    updated |= head_branch.as_deref() == Some(local_name);
                 }
             }
             Err(_) => {
@@ -797,7 +803,6 @@ pub fn fast_forward_all(quest_dir: &Path) -> Result<bool, String> {
 
                 repo.branch(local_name, &remote_commit, false)
                     .map_err(|e| format!("Failed to create branch '{local_name}': {e}"))?;
-                updated = true;
             }
         }
     }
@@ -1157,6 +1162,42 @@ mod tests {
         let url = "http://github.com/user/repo.git";
         let result = authenticated_url(url, "token");
         assert_eq!(result, "http://github.com/user/repo.git");
+    }
+
+    #[test]
+    fn fast_forward_reports_only_changes_to_the_current_branch() {
+        let dir = tempfile::tempdir().unwrap();
+        let save = dir.path().join("save.json");
+        let vault = crate::history::HistoryRepo::init(dir.path()).unwrap();
+        let repo = Repository::open(dir.path()).unwrap();
+        let remote_at = |branch: &str, oid| {
+            let name = format!("refs/remotes/{REMOTE_NAME}/{branch}");
+            repo.reference(&name, oid, true, "test").unwrap();
+        };
+        let head = || repo.refname_to_id("refs/heads/main").unwrap();
+
+        std::fs::write(&save, "old").unwrap();
+        vault.commit_raw("old").unwrap();
+        let old = head();
+        std::fs::write(&save, "new").unwrap();
+        vault.commit_raw("new").unwrap();
+        let new = head();
+        vault.restore_to(&old.to_string()).unwrap();
+
+        // The remote matches, or only has news about another timeline.
+        std::fs::write(&save, "not committed yet").unwrap();
+        remote_at("main", old);
+        assert_eq!(fast_forward_all(dir.path()), Ok(false));
+        remote_at("other", old);
+        assert_eq!(fast_forward_all(dir.path()), Ok(false));
+        remote_at("other", new);
+        assert_eq!(fast_forward_all(dir.path()), Ok(false));
+        assert_eq!(repo.refname_to_id("refs/heads/other").unwrap(), new);
+        assert_eq!(std::fs::read_to_string(&save).unwrap(), "not committed yet");
+
+        remote_at("main", new);
+        assert_eq!(fast_forward_all(dir.path()), Ok(true));
+        assert_eq!(std::fs::read_to_string(&save).unwrap(), "new");
     }
 
     #[test]

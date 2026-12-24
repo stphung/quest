@@ -178,6 +178,11 @@ pub enum TimeVaultAction {
     /// Game state was reloaded from disk (restore / fork / switch).
     /// The caller must replace its `state` with the contained value.
     StateReloaded(Box<GameState>),
+    /// The save files were replaced, but the hero in play is not in them (the
+    /// snapshot is older than the hero). The caller must reload the account
+    /// state and leave for character select without saving: a save would bring
+    /// the hero back and overwrite the restored files.
+    HeroMissing,
 }
 
 /// Dispatch Time Vault `InputResult` variants.
@@ -278,9 +283,10 @@ pub fn dispatch_time_vault_action(
                         *last_save_instant = Some(Instant::now());
                         *last_save_time = Some(Local::now());
                     }
-                    if let Some(reloaded) = reloaded {
-                        return TimeVaultAction::StateReloaded(Box::new(reloaded));
-                    }
+                    return match reloaded {
+                        Some(reloaded) => TimeVaultAction::StateReloaded(Box::new(reloaded)),
+                        None => TimeVaultAction::HeroMissing,
+                    };
                 }
             }
             TimeVaultAction::Handled
@@ -318,9 +324,10 @@ pub fn dispatch_time_vault_action(
                         *last_save_instant = Some(Instant::now());
                         *last_save_time = Some(Local::now());
                     }
-                    if let Some(reloaded) = reloaded {
-                        return TimeVaultAction::StateReloaded(Box::new(reloaded));
-                    }
+                    return match reloaded {
+                        Some(reloaded) => TimeVaultAction::StateReloaded(Box::new(reloaded)),
+                        None => TimeVaultAction::HeroMissing,
+                    };
                 }
             }
             TimeVaultAction::Handled
@@ -355,9 +362,10 @@ pub fn dispatch_time_vault_action(
                         *last_save_instant = Some(Instant::now());
                         *last_save_time = Some(Local::now());
                     }
-                    if let Some(reloaded) = reloaded {
-                        return TimeVaultAction::StateReloaded(Box::new(reloaded));
-                    }
+                    return match reloaded {
+                        Some(reloaded) => TimeVaultAction::StateReloaded(Box::new(reloaded)),
+                        None => TimeVaultAction::HeroMissing,
+                    };
                 }
             }
             TimeVaultAction::Handled

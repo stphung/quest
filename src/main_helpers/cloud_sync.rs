@@ -44,7 +44,9 @@ impl CloudSyncState {
 
 /// Return value from `poll_cloud_result` when a cloud operation completes.
 pub struct CloudActionResult {
-    /// Reloaded game state when character data was refreshed from disk.
+    /// Reloaded game state when character data was refreshed from disk. `None`
+    /// with `account_state_reloaded` set means the hero is not in the new save
+    /// files: the caller must leave the game without saving.
     pub reloaded_state: Option<crate::core::game_state::GameState>,
     /// True when account-level state (haven/enhancement/achievements) was reloaded.
     pub account_state_reloaded: bool,
@@ -134,6 +136,9 @@ pub fn poll_cloud_result(
         CloudOpResult::Pushed => {
             cloud.status = CloudStatus::Linked;
             action_result.pushed = true;
+        }
+        CloudOpResult::UpToDate => {
+            cloud.status = CloudStatus::Linked;
         }
         CloudOpResult::Pulled => {
             cloud.status = CloudStatus::Linked;
@@ -314,7 +319,8 @@ pub fn dispatch_cloud_action(
                                 match history::cloud::check_divergence(&dir) {
                                     Ok(Some(div)) => CloudOpResult::Diverged(div),
                                     Ok(None) => match history::cloud::fast_forward_all(&dir) {
-                                        Ok(_) => CloudOpResult::Pulled,
+                                        Ok(true) => CloudOpResult::Pulled,
+                                        Ok(false) => CloudOpResult::UpToDate,
                                         Err(e) => CloudOpResult::Failed(e),
                                     },
                                     Err(e) => CloudOpResult::Failed(e),
@@ -536,5 +542,50 @@ mod tests {
 
         let reloaded = reload_character(&manager, "My Hero", &Default::default());
         assert_eq!(reloaded.unwrap().character_name, "My Hero");
+    }
+
+    fn poll(dir: &std::path::Path, result: CloudOpResult) -> CloudActionResult {
+        let manager = CharacterManager::with_dir(dir.to_path_buf()).unwrap();
+        let mut cloud = CloudSyncState::new(dir);
+        cloud.op_in_flight = true;
+        cloud.tx.send(result).unwrap();
+        let mut overlay = GameOverlay::None;
+        let action = poll_cloud_result(
+            &mut cloud,
+            &mut overlay,
+            dir,
+            &manager,
+            "My Hero",
+            &Default::default(),
+        );
+        assert!(matches!(cloud.status, CloudStatus::Linked));
+        action.unwrap()
+    }
+
+    /// The files are older than the running game, which may hold offline
+    /// progress that has not been saved yet.
+    #[test]
+    fn a_pull_that_changed_nothing_does_not_reload() {
+        let dir = tempfile::tempdir().unwrap();
+        CharacterManager::with_dir(dir.path().to_path_buf())
+            .unwrap()
+            .save_character(&crate::fixtures::fresh("My Hero", 0))
+            .unwrap();
+
+        let unchanged = poll(dir.path(), CloudOpResult::UpToDate);
+        assert!(!unchanged.account_state_reloaded);
+        assert!(unchanged.reloaded_state.is_none());
+
+        let pulled = poll(dir.path(), CloudOpResult::Pulled);
+        assert!(pulled.account_state_reloaded);
+        assert!(pulled.reloaded_state.is_some());
+    }
+
+    #[test]
+    fn a_pull_without_the_hero_reports_it_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let pulled = poll(dir.path(), CloudOpResult::Pulled);
+        assert!(pulled.account_state_reloaded);
+        assert!(pulled.reloaded_state.is_none());
     }
 }

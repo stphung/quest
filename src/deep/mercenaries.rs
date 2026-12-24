@@ -12,7 +12,7 @@
 //! All functions take `rng: &mut impl Rng` — no local RNG is created internally.
 //! Follows the Haven bonus injection pattern: no global state, all context passed as params.
 
-use super::types::{DeepPrestige, GuildRank, MercArchetype, MercStatus, Mercenary, RecruitPool};
+use super::types::{DeepSession, GuildRank, MercArchetype, MercStatus, Mercenary, RecruitPool};
 use chrono::Utc;
 use rand::{Rng, RngExt};
 use serde::{Deserialize, Serialize};
@@ -186,35 +186,35 @@ fn apply_promotion_stats(merc: &mut Mercenary, target: MercQuality) {
 /// Returns the mark cost on success.
 pub fn promote_mercenary(
     merc: &mut Mercenary,
-    prestige: &mut DeepPrestige,
+    session: &mut DeepSession,
     guild_rank: GuildRank,
 ) -> Result<u32, PromotionError> {
-    let (target, cost) = can_promote(merc, guild_rank, prestige.warband_marks)?;
-    prestige.spend_marks(cost);
+    let (target, cost) = can_promote(merc, guild_rank, session.warband_marks)?;
+    session.spend_marks(cost);
     apply_promotion_stats(merc, target);
     Ok(cost)
 }
 
 /// Promote a merc by id, working around the borrow-checker constraint where
-/// the merc lives inside `prestige.roster`.
+/// the merc lives inside `session.roster`.
 ///
 /// Returns `(merc_name, quality_name, cost)` on success for UI display.
 pub fn promote_merc_by_id(
     merc_id: u64,
-    prestige: &mut DeepPrestige,
+    session: &mut DeepSession,
     guild_rank: GuildRank,
 ) -> Result<(String, &'static str, u32), PromotionError> {
     // Validate with immutable borrow first
     let (target, cost) = {
-        let merc = prestige
+        let merc = session
             .find_merc(merc_id)
             .ok_or(PromotionError::AlreadyElite)?;
-        can_promote(merc, guild_rank, prestige.warband_marks)?
+        can_promote(merc, guild_rank, session.warband_marks)?
     };
 
     // Now mutate
-    prestige.spend_marks(cost);
-    let merc = prestige.find_merc_mut(merc_id).unwrap();
+    session.spend_marks(cost);
+    let merc = session.find_merc_mut(merc_id).unwrap();
     apply_promotion_stats(merc, target);
 
     let name = merc.name.clone();
@@ -1564,7 +1564,7 @@ mod tests {
 
     #[test]
     fn test_promote_mercenary_applies_stat_deltas() {
-        use crate::deep::types::DeepPrestige;
+        use crate::deep::types::DeepSession;
         let mut rng = seeded_rng(1);
         let mut merc =
             generate_mercenary(1, MercArchetype::Vanguard, MercQuality::Common, &mut rng);
@@ -1573,12 +1573,12 @@ mod tests {
         let pre_resilience = merc.resilience;
         let pre_expertise = merc.expertise;
 
-        let mut prestige = DeepPrestige {
+        let mut session = DeepSession {
             warband_marks: 1000,
             ..Default::default()
         };
 
-        let result = promote_mercenary(&mut merc, &mut prestige, GuildRank(2));
+        let result = promote_mercenary(&mut merc, &mut session, GuildRank(2));
         assert!(result.is_ok());
         assert_eq!(merc.quality, MercQuality::Uncommon);
 
@@ -1590,12 +1590,12 @@ mod tests {
 
         // Marks deducted
         let cost = promotion_cost(1, MercQuality::Uncommon);
-        assert_eq!(prestige.warband_marks, 1000 - cost);
+        assert_eq!(session.warband_marks, 1000 - cost);
     }
 
     #[test]
     fn test_promote_mercenary_rare_to_elite() {
-        use crate::deep::types::DeepPrestige;
+        use crate::deep::types::DeepSession;
         let mut rng = seeded_rng(1);
         let mut merc = generate_mercenary(1, MercArchetype::Arcanist, MercQuality::Rare, &mut rng);
         merc.missions_completed = 15;
@@ -1603,12 +1603,12 @@ mod tests {
         let pre_resilience = merc.resilience;
         let pre_expertise = merc.expertise;
 
-        let mut prestige = DeepPrestige {
+        let mut session = DeepSession {
             warband_marks: 1000,
             ..Default::default()
         };
 
-        let result = promote_mercenary(&mut merc, &mut prestige, GuildRank(4));
+        let result = promote_mercenary(&mut merc, &mut session, GuildRank(4));
         assert!(result.is_ok());
         assert_eq!(merc.quality, MercQuality::Elite);
 
@@ -1894,63 +1894,63 @@ mod tests {
 
     #[test]
     fn test_promote_merc_by_id_success() {
-        use crate::deep::types::DeepPrestige;
+        use crate::deep::types::DeepSession;
         let mut rng = seeded_rng(1);
         let mut merc = generate_mercenary(10, MercArchetype::Medic, MercQuality::Common, &mut rng);
         merc.missions_completed = 5;
         let merc_name = merc.name.clone();
 
-        let mut prestige = DeepPrestige {
+        let mut session = DeepSession {
             warband_marks: 1000,
             ..Default::default()
         };
-        prestige.roster.insert(merc.id, merc);
+        session.roster.insert(merc.id, merc);
 
-        let result = promote_merc_by_id(10, &mut prestige, GuildRank(2));
+        let result = promote_merc_by_id(10, &mut session, GuildRank(2));
         assert!(result.is_ok());
         let (name, quality_name, cost) = result.unwrap();
         assert_eq!(name, merc_name);
         assert_eq!(quality_name, "Uncommon");
         assert_eq!(cost, promotion_cost(10, MercQuality::Uncommon));
         assert_eq!(
-            prestige.find_merc(10).unwrap().quality,
+            session.find_merc(10).unwrap().quality,
             MercQuality::Uncommon
         );
     }
 
     #[test]
     fn test_promote_merc_by_id_not_found() {
-        use crate::deep::types::DeepPrestige;
-        let mut prestige = DeepPrestige {
+        use crate::deep::types::DeepSession;
+        let mut session = DeepSession {
             warband_marks: 1000,
             ..Default::default()
         };
-        let result = promote_merc_by_id(999, &mut prestige, GuildRank(2));
+        let result = promote_merc_by_id(999, &mut session, GuildRank(2));
         assert!(result.is_err());
     }
 
     #[test]
     fn test_promote_merc_by_id_insufficient_marks() {
-        use crate::deep::types::DeepPrestige;
+        use crate::deep::types::DeepSession;
         let mut rng = seeded_rng(1);
         let mut merc =
             generate_mercenary(11, MercArchetype::Vanguard, MercQuality::Common, &mut rng);
         merc.missions_completed = 5;
 
-        let mut prestige = DeepPrestige {
+        let mut session = DeepSession {
             warband_marks: 0,
             ..Default::default()
         };
-        prestige.roster.insert(merc.id, merc);
+        session.roster.insert(merc.id, merc);
 
-        let result = promote_merc_by_id(11, &mut prestige, GuildRank(2));
+        let result = promote_merc_by_id(11, &mut session, GuildRank(2));
         assert!(matches!(
             result,
             Err(PromotionError::InsufficientMarks { .. })
         ));
         // Roster/marks should be unchanged on failure.
-        assert_eq!(prestige.warband_marks, 0);
-        assert_eq!(prestige.find_merc(11).unwrap().quality, MercQuality::Common);
+        assert_eq!(session.warband_marks, 0);
+        assert_eq!(session.find_merc(11).unwrap().quality, MercQuality::Common);
     }
 
     // ── Injury Severity (Light) ───────────────────────────────────────────────
@@ -1978,7 +1978,7 @@ mod tests {
 
     #[test]
     fn test_promote_mercenary_uncommon_to_rare() {
-        use crate::deep::types::DeepPrestige;
+        use crate::deep::types::DeepSession;
         let mut rng = seeded_rng(1);
         let mut merc = generate_mercenary(1, MercArchetype::Scout, MercQuality::Uncommon, &mut rng);
         merc.missions_completed = 10;
@@ -1986,12 +1986,12 @@ mod tests {
         let pre_resilience = merc.resilience;
         let pre_expertise = merc.expertise;
 
-        let mut prestige = DeepPrestige {
+        let mut session = DeepSession {
             warband_marks: 1000,
             ..Default::default()
         };
 
-        let result = promote_mercenary(&mut merc, &mut prestige, GuildRank(3));
+        let result = promote_mercenary(&mut merc, &mut session, GuildRank(3));
         assert!(result.is_ok());
         assert_eq!(merc.quality, MercQuality::Rare);
 
