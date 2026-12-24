@@ -5,7 +5,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use crate::achievements::Achievements;
-use crate::character::manager::CharacterManager;
+use crate::character::manager::{sanitize_name, CharacterManager};
 use crate::core::game_state::GameState;
 use crate::deep::DeepState;
 use crate::enhancement::EnhancementProgress;
@@ -178,6 +178,11 @@ pub enum TimeVaultAction {
     /// Game state was reloaded from disk (restore / fork / switch).
     /// The caller must replace its `state` with the contained value.
     StateReloaded(Box<GameState>),
+    /// The save files were replaced, but the hero in play is not in them (the
+    /// snapshot is older than the hero). The caller must reload the account
+    /// state and leave for character select without saving: a save would bring
+    /// the hero back and overwrite the restored files.
+    HeroMissing,
 }
 
 /// Dispatch Time Vault `InputResult` variants.
@@ -278,9 +283,10 @@ pub fn dispatch_time_vault_action(
                         *last_save_instant = Some(Instant::now());
                         *last_save_time = Some(Local::now());
                     }
-                    if let Some(reloaded) = reloaded {
-                        return TimeVaultAction::StateReloaded(Box::new(reloaded));
-                    }
+                    return match reloaded {
+                        Some(reloaded) => TimeVaultAction::StateReloaded(Box::new(reloaded)),
+                        None => TimeVaultAction::HeroMissing,
+                    };
                 }
             }
             TimeVaultAction::Handled
@@ -318,9 +324,10 @@ pub fn dispatch_time_vault_action(
                         *last_save_instant = Some(Instant::now());
                         *last_save_time = Some(Local::now());
                     }
-                    if let Some(reloaded) = reloaded {
-                        return TimeVaultAction::StateReloaded(Box::new(reloaded));
-                    }
+                    return match reloaded {
+                        Some(reloaded) => TimeVaultAction::StateReloaded(Box::new(reloaded)),
+                        None => TimeVaultAction::HeroMissing,
+                    };
                 }
             }
             TimeVaultAction::Handled
@@ -355,9 +362,10 @@ pub fn dispatch_time_vault_action(
                         *last_save_instant = Some(Instant::now());
                         *last_save_time = Some(Local::now());
                     }
-                    if let Some(reloaded) = reloaded {
-                        return TimeVaultAction::StateReloaded(Box::new(reloaded));
-                    }
+                    return match reloaded {
+                        Some(reloaded) => TimeVaultAction::StateReloaded(Box::new(reloaded)),
+                        None => TimeVaultAction::HeroMissing,
+                    };
                 }
             }
             TimeVaultAction::Handled
@@ -433,7 +441,7 @@ fn reload_game_state(
     // mutable bindings since we return the reloaded character state only.
     // Account state reload happens in main.rs after receiving StateReloaded.
 
-    let filename = format!("{}.json", state.character_name);
+    let filename = format!("{}.json", sanitize_name(&state.character_name));
     if let Ok(mut reloaded) = character_manager.load_character(&filename) {
         reloaded.recalculate_derived_stats(&enhancement.levels);
         reloaded.recalculate_prestige_bonuses();

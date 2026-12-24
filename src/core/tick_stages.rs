@@ -988,13 +988,9 @@ pub(super) fn tick_deep_missions(
     }
 
     let now = chrono::Utc::now();
-    let pending_before = deep.prestige.pending_results.len();
-    let summary = crate::deep::missions::tick_all_missions(
-        &mut deep.prestige,
-        &mut deep.persistent,
-        now,
-        rng,
-    );
+    let pending_before = deep.session.pending_results.len();
+    let summary =
+        crate::deep::missions::tick_all_missions(&mut deep.session, &mut deep.persistent, now, rng);
 
     if summary.missions_completed > 0 || summary.events_fired > 0 || summary.mercs_recovered > 0 {
         result.deep_changed = true;
@@ -1031,7 +1027,7 @@ pub(super) fn tick_deep_missions(
     }
 
     // Emit tick events for newly completed missions
-    for pending in deep.prestige.pending_results.iter().skip(pending_before) {
+    for pending in deep.session.pending_results.iter().skip(pending_before) {
         if let Some(ref res) = pending.result {
             let outcome_str = match res.outcome {
                 crate::deep::MissionOutcome::Success => "Success",
@@ -1050,7 +1046,7 @@ pub(super) fn tick_deep_missions(
 
     // Check whether the mission pool needs a 6-hour refresh.
     if crate::deep::missions::maybe_refresh_mission_pool(
-        &mut deep.prestige,
+        &mut deep.session,
         &deep.persistent,
         now,
         rng,
@@ -1059,7 +1055,7 @@ pub(super) fn tick_deep_missions(
     }
 
     if crate::deep::missions::run_softlock_safeguards(
-        &mut deep.prestige,
+        &mut deep.session,
         &mut deep.persistent,
         now,
         rng,
@@ -3065,7 +3061,7 @@ mod tests {
         );
 
         assert!(result.deep_changed);
-        assert!(!deep.prestige.available_missions.is_empty());
+        assert!(!deep.session.available_missions.is_empty());
     }
 
     #[test]
@@ -3094,7 +3090,7 @@ mod tests {
                 quality: MercQuality::Common,
                 status: MercStatus::OnMission(1),
             };
-            deep.prestige.roster.insert(merc.id, merc);
+            deep.session.roster.insert(merc.id, merc);
 
             let now = Utc::now();
             let mission = Mission {
@@ -3110,7 +3106,7 @@ mod tests {
                 result: None,
                 is_first_orders: false,
             };
-            deep.prestige.active_missions.push(mission);
+            deep.session.active_missions.push(mission);
 
             let mut achievements = Achievements::default();
             let mut result = TickResult::default();
@@ -3175,7 +3171,7 @@ mod tests {
                 quality: MercQuality::Common,
                 status: MercStatus::OnMission(1),
             };
-            deep.prestige.roster.insert(merc.id, merc);
+            deep.session.roster.insert(merc.id, merc);
 
             let now = Utc::now();
             let mission = Mission {
@@ -3191,7 +3187,7 @@ mod tests {
                 result: None,
                 is_first_orders: false,
             };
-            deep.prestige.active_missions.push(mission);
+            deep.session.active_missions.push(mission);
 
             let mut achievements = Achievements::default();
             let mut result = TickResult::default();
@@ -3250,7 +3246,7 @@ mod tests {
                 quality: MercQuality::Common,
                 status: MercStatus::OnMission(1),
             };
-            deep.prestige.roster.insert(merc.id, merc);
+            deep.session.roster.insert(merc.id, merc);
 
             let now = Utc::now();
             let mission = Mission {
@@ -3266,7 +3262,7 @@ mod tests {
                 result: None,
                 is_first_orders: false,
             };
-            deep.prestige.active_missions.push(mission);
+            deep.session.active_missions.push(mission);
 
             let mut achievements = Achievements::default();
             let mut result = TickResult::default();
@@ -3324,7 +3320,7 @@ mod tests {
                 quality: MercQuality::Common,
                 status: MercStatus::OnMission(1),
             };
-            deep.prestige.roster.insert(merc.id, merc);
+            deep.session.roster.insert(merc.id, merc);
 
             let now = Utc::now();
             let mission = Mission {
@@ -3340,7 +3336,7 @@ mod tests {
                 result: None,
                 is_first_orders: false,
             };
-            deep.prestige.active_missions.push(mission);
+            deep.session.active_missions.push(mission);
 
             let mut achievements = Achievements::default();
             let mut result = TickResult::default();
@@ -3400,7 +3396,7 @@ mod tests {
                 quality: MercQuality::Common,
                 status: MercStatus::OnMission(1),
             };
-            deep.prestige.roster.insert(merc.id, merc);
+            deep.session.roster.insert(merc.id, merc);
 
             let now = Utc::now();
             let mission = Mission {
@@ -3416,7 +3412,7 @@ mod tests {
                 result: None,
                 is_first_orders: false,
             };
-            deep.prestige.active_missions.push(mission);
+            deep.session.active_missions.push(mission);
 
             let mut achievements = Achievements::default();
             let mut result = TickResult::default();
