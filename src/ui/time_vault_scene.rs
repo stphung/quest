@@ -28,6 +28,10 @@ const PARTICLE_COUNT: usize = 5;
 /// Particle drift speed (lower = slower).
 const PARTICLE_SPEED: f64 = 0.8;
 
+/// How long the conflict dialog ignores keys after it opens. A held key starts
+/// to repeat after 660 ms on some systems, and must not count as a new press.
+const CONFLICT_KEY_DELAY_MS: u128 = 750;
+
 /// Which panel has keyboard focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PanelFocus {
@@ -103,7 +107,12 @@ pub struct TimeVaultState {
     pub cloud_repo_selected: usize,
     /// Visibility toggle for new repo creation (default: private).
     pub cloud_new_repo_private: bool,
+    /// The conflict that [`BrowserMode::DivergenceResolution`] asks about.
     pub cloud_divergence: Option<crate::history::cloud::BranchDivergence>,
+    /// A conflict came up while another dialog was open. Ask once it is closed.
+    pub conflict_waiting: bool,
+    /// When the conflict dialog last opened or ignored a key.
+    pub conflict_keys_since: u128,
     /// Name of the currently linked repo (for highlighting in the picker).
     pub cloud_current_repo: Option<String>,
     /// Selected item in the GitHub submenu (0=Push, 1=Pull, 2=Repo, 3=Token, 4=Unlink).
@@ -134,9 +143,51 @@ impl TimeVaultState {
             cloud_repo_selected: 0,
             cloud_new_repo_private: true,
             cloud_divergence: None,
+            conflict_waiting: false,
+            conflict_keys_since: 0,
             cloud_current_repo: None,
             github_menu_selected: 0,
         }
+    }
+
+    /// Ask the player how to settle a conflict with the cloud.
+    ///
+    /// Sync results arrive at any time. While another dialog is open, the
+    /// question waits: `cloud_ops::ask_about_waiting_conflict()` asks it later.
+    pub fn ask_about(&mut self, divergence: crate::history::cloud::BranchDivergence) {
+        if !matches!(
+            self.mode,
+            BrowserMode::Browse | BrowserMode::DivergenceResolution
+        ) {
+            self.conflict_waiting = true;
+            return;
+        }
+        self.cloud_divergence = Some(divergence);
+        self.mode = BrowserMode::DivergenceResolution;
+        self.conflict_keys_since = current_millis();
+    }
+
+    /// No conflict is left, so take back the question if it is still open.
+    pub fn conflict_settled(&mut self) {
+        self.conflict_waiting = false;
+        self.cloud_divergence = None;
+        if self.mode == BrowserMode::DivergenceResolution {
+            self.mode = BrowserMode::Browse;
+        }
+    }
+
+    /// Whether the conflict dialog should ignore a key pressed now.
+    ///
+    /// A key pressed right after the dialog appeared was meant for whatever was
+    /// on screen before, and one key can discard a timeline. Each ignored key
+    /// starts the wait again, so typing on or holding a key answers nothing.
+    pub fn ignores_conflict_key(&mut self) -> bool {
+        let now = current_millis();
+        let ignore = now.saturating_sub(self.conflict_keys_since) < CONFLICT_KEY_DELAY_MS;
+        if ignore {
+            self.conflict_keys_since = now;
+        }
+        ignore
     }
 
     /// Name of the currently selected branch, if any.
@@ -546,6 +597,22 @@ fn paint_snapshot_panel(
     }
 }
 
+/// Describe one side of a conflict.
+///
+/// Some snapshots don't say what they hold, for example the ones older versions
+/// of the game took on the start screen. No hero is level 0, so don't show them
+/// as if there were nothing to lose.
+fn describe_version(level: u32, prestige: u32, playtime: u64) -> String {
+    if level == 0 {
+        return "progress not recorded".to_string();
+    }
+    format!(
+        "Lv{level} \u{00b7} P{prestige} \u{00b7} {}h {:02}m",
+        playtime / 3600,
+        (playtime % 3600) / 60
+    )
+}
+
 /// Paint a centered confirmation dialog into the scene buffer.
 fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
     let buf_h = buffer.len();
@@ -606,7 +673,7 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
         }
         BrowserMode::ConfirmPush | BrowserMode::ConfirmPull | BrowserMode::ConfirmUnlink => 7,
         BrowserMode::GitHubMenu => 10,
-        BrowserMode::DivergenceResolution => 12,
+        BrowserMode::DivergenceResolution => 13,
         BrowserMode::Browse => return,
     }
     .min(buf_h.saturating_sub(2));
@@ -1017,49 +1084,50 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
             );
 
             if let Some(div) = &state.cloud_divergence {
-                let local_h = div.local_playtime / 3600;
-                let local_m = (div.local_playtime % 3600) / 60;
-                let local_stats = format!(
-                    "Local:  Lv{} \u{00b7} P{} \u{00b7} {}h {:02}m",
-                    div.local_level, div.local_prestige, local_h, local_m
-                );
-                put_text(buffer, cy + 2, cx, &local_stats, Color::White);
+                let branch = format!("Branch: {}", div.branch_name);
+                put_text(buffer, cy + 2, cx, &branch, Color::White);
 
-                let remote_h = div.remote_playtime / 3600;
-                let remote_m = (div.remote_playtime % 3600) / 60;
-                let remote_stats = format!(
-                    "Cloud:  Lv{} \u{00b7} P{} \u{00b7} {}h {:02}m",
-                    div.remote_level, div.remote_prestige, remote_h, remote_m
+                let local =
+                    describe_version(div.local_level, div.local_prestige, div.local_playtime);
+                put_text(
+                    buffer,
+                    cy + 3,
+                    cx,
+                    &format!("Local:  {local}"),
+                    Color::White,
                 );
-                put_text(buffer, cy + 3, cx, &remote_stats, Color::Cyan);
+
+                let cloud =
+                    describe_version(div.remote_level, div.remote_prestige, div.remote_playtime);
+                put_text(buffer, cy + 4, cx, &format!("Cloud:  {cloud}"), Color::Cyan);
             }
 
-            put_text(buffer, cy + 5, cx, "[K]", Color::Cyan);
-            put_text(
-                buffer,
-                cy + 5,
-                cx + 4,
-                "Keep my saves, upload to cloud",
-                Color::DarkGray,
-            );
-            put_text(buffer, cy + 6, cx, "[C]", Color::Cyan);
+            put_text(buffer, cy + 6, cx, "[K]", Color::Cyan);
             put_text(
                 buffer,
                 cy + 6,
                 cx + 4,
-                "Use cloud saves (backup kept)",
+                "Keep my saves, upload to cloud",
                 Color::DarkGray,
             );
-            put_text(buffer, cy + 7, cx, "[B]", Color::Cyan);
+            put_text(buffer, cy + 7, cx, "[C]", Color::Cyan);
             put_text(
                 buffer,
                 cy + 7,
                 cx + 4,
+                "Use cloud saves, discard mine",
+                Color::DarkGray,
+            );
+            put_text(buffer, cy + 8, cx, "[B]", Color::Cyan);
+            put_text(
+                buffer,
+                cy + 8,
+                cx + 4,
                 "Keep both (create backup branch)",
                 Color::DarkGray,
             );
-            put_text(buffer, cy + 8, cx, "[Esc]", Color::Cyan);
-            put_text(buffer, cy + 8, cx + 6, "Cancel", Color::DarkGray);
+            put_text(buffer, cy + 9, cx, "[Esc]", Color::Cyan);
+            put_text(buffer, cy + 9, cx + 6, "Cancel", Color::DarkGray);
         }
         BrowserMode::GitHubMenu => {
             put_text(buffer, cy, cx, "GitHub", Color::White);
@@ -1220,6 +1288,15 @@ fn draw_controls(frame: &mut Frame, area: Rect, state: &TimeVaultState) {
 mod tests {
     use super::*;
     use ratatui::{backend::TestBackend, Terminal};
+
+    #[test]
+    fn a_version_without_details_is_not_shown_as_level_0() {
+        assert_eq!(
+            describe_version(45, 5, 30 * 3600 + 5 * 60),
+            "Lv45 \u{00b7} P5 \u{00b7} 30h 05m"
+        );
+        assert_eq!(describe_version(0, 0, 0), "progress not recorded");
+    }
 
     fn sample_commit() -> CommitInfo {
         CommitInfo {

@@ -140,6 +140,50 @@ A cloud pull SHALL download in the background without changing any save file. Th
 - **THEN** the backup timeline holds that progress
 - **AND** the game reloads from the cloud version
 
+### Requirement: Cloud Conflicts Are Settled One Timeline at a Time
+
+When a timeline has new snapshots both locally and in the cloud, the system SHALL ask the player to settle that conflict, naming the timeline and showing the level, Prestige Rank, and playtime of both versions. The player SHALL be able to keep the local version and replace the cloud's, take the cloud's version and discard the local one, take the cloud's version and keep the local one as a backup timeline, or decide later. The choice SHALL apply only to the named timeline. The system SHALL snapshot the current state before it carries out the choice, and SHALL reload the game only if the save files of the active timeline were replaced. It SHALL then finish the pull that the conflict interrupted, and SHALL NOT report the cloud as linked while another timeline still conflicts. While a conflict is not settled, the system SHALL ask about it whenever the player opens the Time Vault.
+
+The question SHALL NOT take the place of another dialog the player has open, and SHALL ignore every key until 0.75 seconds have passed without one. The system SHALL take the question back once the conflict is settled.
+
+#### Scenario: A timeline other than main conflicts
+
+- **WHEN** the player settles a conflict on a timeline other than "main"
+- **THEN** the choice is applied to that timeline
+- **AND** "main" keeps its snapshots, both locally and in the cloud
+
+#### Scenario: The conflict is on a timeline that is not being played
+
+- **WHEN** the player settles a conflict on a timeline that is not the active one
+- **THEN** the running game is not reloaded and keeps progress that has not been saved yet
+
+#### Scenario: Several timelines conflict
+
+- **WHEN** the player settles a conflict and another timeline still conflicts
+- **THEN** the player is asked about that timeline next
+- **AND** the cloud counts as linked only once no conflict is left
+
+#### Scenario: The rest of the pull would replace the timeline being played
+
+- **WHEN** the player settles a conflict on another timeline while the cloud has a newer version of the active one
+- **THEN** the active timeline is not replaced, and the player is asked about it as a conflict
+
+#### Scenario: A key is pressed as the question appears
+
+- **WHEN** the player is typing or holding a key as the question appears
+- **THEN** the key does not settle the conflict, and the question stays open
+
+#### Scenario: The player makes progress while "Keep local" uploads
+
+- **WHEN** the upload ends and the rest of the pull would replace the active timeline
+- **THEN** the progress made during the upload is snapshotted, and the player is asked about it as a conflict
+
+#### Scenario: The cloud changed after the player was asked
+
+- **WHEN** the player answers, but the cloud has a different version by now than the one the question showed
+- **THEN** keeping the local version does not overwrite it, and the player is asked again with the new version
+- **AND** taking the cloud's version takes the one that was shown, and the next pull brings the new one or asks about it
+
 ### Requirement: Fork and Switch Timelines
 
 The system SHALL let the player branch a new timeline from any snapshot under a chosen name and switch between existing timelines. Forking or switching SHALL first save and snapshot the current state, then check out the target timeline and reload the game. A new timeline name SHALL contain only lowercase letters, digits, hyphens, and underscores, SHALL be at most 16 characters, SHALL NOT be empty, SHALL NOT be "main", and SHALL NOT start with a hyphen; a name that is invalid or already in use SHALL be rejected without creating a timeline.

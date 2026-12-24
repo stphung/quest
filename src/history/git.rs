@@ -200,17 +200,6 @@ impl HistoryRepo {
         Ok(())
     }
 
-    /// Commit anything on disk that the last commit doesn't hold.
-    ///
-    /// Unlike [`commit_raw`](Self::commit_raw), having nothing to commit is a
-    /// success.
-    pub fn commit_uncommitted(&self) -> Result<(), HistoryError> {
-        match self.commit_raw("Auto-save") {
-            Err(HistoryError::NothingToCommit) => Ok(()),
-            result => result,
-        }
-    }
-
     /// List all branches with head commit info.
     ///
     /// The currently active branch is listed first, then the rest
