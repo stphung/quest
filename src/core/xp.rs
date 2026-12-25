@@ -58,7 +58,6 @@ pub fn apply_tick_xp<R: Rng>(
 ) -> (u32, Vec<AttributeType>) {
     state.xp_this_second += xp_gain as u64;
     state.character_xp += xp_gain as u64;
-    state.combat_seconds_this_tick = true;
 
     process_level_ups_from_current_xp(rng, state)
 }

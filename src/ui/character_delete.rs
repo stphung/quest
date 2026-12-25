@@ -184,8 +184,12 @@ impl CharacterDeleteScreen {
         f.render_widget(warning, chunks[2]);
 
         // Input label
-        let label = Paragraph::new(format!("Type '{}' to confirm:", character.character_name))
-            .alignment(Alignment::Center);
+        let mut label = format!("Type '{}' to confirm:", character.character_name);
+        if super::scene_fx::display_width(&label) > chunks[3].width as usize {
+            // 16 wide letters take 32 columns. The name is shown above, too.
+            label = "Type the name to confirm:".to_string();
+        }
+        let label = Paragraph::new(label).alignment(Alignment::Center);
         f.render_widget(label, chunks[3]);
 
         // Input field

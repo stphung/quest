@@ -69,7 +69,7 @@ pub struct GameState {
     pub consecutive_deaths: u32,           // Death loop tracking; reset to 0 every load
     pub recent_drops: VecDeque<RecentDrop>,  // Capped at 10; no screen shows them
     pub last_minigame_win: Option<MinigameWinInfo>,
-    pub xp_rate_samples: VecDeque<u64>,    // XP/sec of the last 900 seconds with a kill
+    pub xp_rate_samples: VecDeque<u64>,    // XP/sec of the last 900 seconds, without fishing
     pub xp_this_second: u64,               // Accumulator for current second
     pub chrono_surge_active: bool,
     pub ticker: Ticker,                    // Scrolling loot ticker state
@@ -77,7 +77,6 @@ pub struct GameState {
     pub cached_enhancement_levels: [u8; 7],   // Soulforge levels behind cached_derived_stats; auto-equip compares items with them
     pub cached_prestige_bonuses: PrestigeCombatBonuses,
     pub derived_stats_dirty: bool,            // Stage 3 then refreshes the derived stats, prestige bonuses, and god item bonuses
-    pub combat_seconds_this_tick: bool,
     pub game_over_shown_at: Option<Instant>,
     pub cached_power_rating: f64,             // Cached power rating (sqrt DPS x eHP)
     pub cached_fracture_zone_cap: u32,        // Cached fracture zone cap from Deep
