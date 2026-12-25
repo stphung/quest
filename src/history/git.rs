@@ -283,8 +283,8 @@ impl HistoryRepo {
 
     /// Stage all changes and create a commit with a formatted message.
     ///
-    /// Returns `Err(HistoryError::NothingToCommit)` if the working tree has no
-    /// changes since the last commit.
+    /// Returns `Err(HistoryError::NothingToCommit)` if nothing changed since the
+    /// last commit. A new backup alone doesn't count.
     pub fn commit(&self, event: &SaveEvent, meta: &CommitMetadata) -> Result<(), HistoryError> {
         let message = event.commit_message(
             meta.level,
@@ -536,12 +536,22 @@ impl HistoryRepo {
         Signature::now("Quest", "quest@localhost")
     }
 
-    /// Check whether the working tree has any staged or unstaged changes.
+    /// Whether the save folder holds anything that the last snapshot lacks.
+    ///
+    /// New files in `backups/` don't count, because `quest update` makes them
+    /// without anything being played. Counted, they would turn newer saves in
+    /// the cloud into a conflict. They stay in the folder and join the next
+    /// snapshot. Any other change counts, also one to an older backup.
     fn has_changes(&self) -> Result<bool, HistoryError> {
         let mut opts = StatusOptions::new();
         opts.include_untracked(true).recurse_untracked_dirs(true);
         let statuses = self.repo.statuses(Some(&mut opts))?;
-        Ok(!statuses.is_empty())
+        let new_backup = |file: &git2::StatusEntry<'_>| {
+            let folder = file.path_bytes().split(|&byte| byte == b'/').next();
+            file.status() == git2::Status::WT_NEW && folder == Some(BACKUPS.as_bytes())
+        };
+        let changed = statuses.iter().any(|file| !new_backup(&file));
+        Ok(changed)
     }
 
     /// Get the HEAD commit.
@@ -852,7 +862,8 @@ mod tests {
                 assert_eq!(read(&file).as_deref(), Some(text), "{way}");
             }
             // The next snapshot holds everything that is in the folder.
-            let _ = vault.commit_raw("next");
+            write("hero.json", "next");
+            vault.commit_raw("next").unwrap();
             assert!(!vault.has_changes().unwrap(), "{way}");
             let tree = vault.head_commit().unwrap().tree().unwrap();
             for file in ["backups/1/hero.json", "backups/2/hero.json"] {

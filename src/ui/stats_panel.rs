@@ -31,7 +31,8 @@ fn prestige_unlock_names(rank: u32) -> &'static [&'static str] {
     static MAP: LazyLock<HashMap<u32, Vec<&'static str>>> = LazyLock::new(|| {
         let mut m: HashMap<u32, Vec<&'static str>> = HashMap::new();
         for zone in crate::zones::get_all_zones() {
-            if zone.prestige_requirement > 0 {
+            // Zone 11 opens at any rank, when the boss of Zone 10 falls.
+            if zone.prestige_requirement > 0 && zone.id != crate::core::constants::EXPANSE_ZONE_ID {
                 m.entry(zone.prestige_requirement)
                     .or_default()
                     .push(zone.name);
@@ -933,7 +934,7 @@ fn format_play_time(total_seconds: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::zone_gate_hint;
+    use super::{prestige_unlock_names, zone_gate_hint};
 
     #[test]
     fn zone_11_is_not_said_to_need_a_rank() {
@@ -942,5 +943,16 @@ mod tests {
         assert!(zone_3.contains("need P5"), "{zone_3}");
         let zone_12 = zone_gate_hint(12, 49, 0).unwrap();
         assert!(zone_12.contains("need P50"), "{zone_12}");
+    }
+
+    /// Beating the boss of Zone 10 opens Zone 11 at any rank.
+    #[test]
+    fn rank_25_is_not_said_to_unlock_zone_11() {
+        assert!(prestige_unlock_names(25).is_empty());
+        assert_eq!(
+            prestige_unlock_names(20),
+            ["Floating Isles", "Storm Citadel"]
+        );
+        assert_eq!(prestige_unlock_names(50).len(), 3);
     }
 }

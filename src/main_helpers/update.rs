@@ -2574,6 +2574,58 @@ mod tests {
         }
     }
 
+    /// `quest update` adds a backup folder. That alone used to count as
+    /// progress, so newer saves in the cloud led to a conflict.
+    #[test]
+    fn only_progress_besides_a_new_backup_asks_about_newer_cloud_saves() {
+        type Act = fn(&StartScreen);
+        let ways: [(&str, bool, Act); 6] = [
+            ("only updated", false, |_| {}),
+            ("closed from the start screen", false, |screen| {
+                snapshot_files(&screen.manager, &screen.repo).unwrap();
+            }),
+            ("played on", true, |screen| screen.save(10)),
+            ("a new hero", true, |screen| {
+                let hero = crate::fixtures::fresh("Newest", 0);
+                screen.manager.save_character(&hero).unwrap();
+            }),
+            ("a hero deleted", true, |screen| {
+                screen.manager.delete_character("hero.json").unwrap();
+            }),
+            ("an older backup changed", true, |screen| {
+                std::fs::write(screen.dir.path().join("backups/old/hero.json"), "?").unwrap();
+            }),
+        ];
+        for (way, asks, act) in ways {
+            let mut screen = StartScreen::empty();
+            let old = screen.dir.path().join("backups/old");
+            std::fs::create_dir_all(&old).unwrap();
+            std::fs::write(old.join("hero.json"), "{}").unwrap();
+            screen.save(9);
+            screen.repo.commit_raw("snapshot").unwrap();
+            screen.play_elsewhere(12);
+            let backup = crate::utils::updater::backup_saves().unwrap().unwrap();
+            act(&screen);
+
+            let (dir, tx) = (screen.dir.path(), &screen.tx);
+            spawn_cloud_pull(&mut screen.in_flight, tx, dir, "token");
+            screen.finish();
+            assert_eq!(screen.asked_about().is_some(), asks, "{way}");
+            if !asks {
+                screen.assert_playing(12);
+            }
+            assert!(backup.join("hero.json").exists(), "{way}");
+
+            // The backup joins the next snapshot.
+            screen.save(13);
+            snapshot_files(&screen.manager, &screen.repo).unwrap();
+            let tree = screen.git.head().unwrap().peel_to_tree().unwrap();
+            let file = backup.join("hero.json");
+            let file = file.strip_prefix(screen.dir.path()).unwrap();
+            assert!(tree.get_path(file).is_ok(), "{way}");
+        }
+    }
+
     #[test]
     fn nothing_is_replaced_on_the_start_screen_without_a_snapshot() {
         let backup_failed =
