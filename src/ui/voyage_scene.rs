@@ -88,9 +88,9 @@ pub fn render_voyage(
             ..
         }
     );
-    if let Some(play) = &ui.scene_play {
+    if let Some(play) = &voyage.pages.scene {
         render_scene_play(frame, area, play);
-    } else if let Some(modal) = &ui.scene_modal {
+    } else if let Some(modal) = &voyage.pages.message {
         render_scene_modal(frame, area, modal);
     } else if !scene_waiting && !matches!(ui.view, VoyageView::Farewell { .. }) {
         // Doors wait their turn: the arrival scene reads first.
