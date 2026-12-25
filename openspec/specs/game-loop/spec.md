@@ -48,8 +48,6 @@ The system SHALL, on each tick, advance the active systems in this order:
 
 In a dungeon, step 8 SHALL bring in an enemy only in a combat, elite, or boss room that is not cleared yet.
 
-Known gap: two changes to the hero count late today: an item put on in a Treasure room (see items), and the bonuses of God Items after a hero is loaded (see god-items).
-
 #### Scenario: Idle combat tick with no enemy present
 
 - **WHEN** a tick runs outside a dungeon while no fishing session is active and the hero has no current enemy and is not regenerating

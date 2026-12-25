@@ -278,11 +278,10 @@ Every equipped item SHALL add its attributes to the hero's own attributes before
 
 Wisdom and Charisma on items SHALL raise experience in the same way as the hero's own. Affix types that were removed from the game SHALL stay on items from old saves and do nothing.
 
-Known gaps: three of these rules do not hold today.
+Known gaps: two of these rules do not hold today.
 
 - A Crit Multiplier affix adds only one hundredth of its value, so the best roll in Zone 10 raises the multiplier from 2.0× to 2.014×.
 - XP Gain affixes, and Wisdom and Charisma on items, change nothing. Experience depends only on the hero's own attributes.
-- An upgrade from a Treasure room is worn at once, but the hero fights with the old stats until the next level-up, equipped enemy drop, enhancement attempt, or change of Prestige Rank.
 
 #### Scenario: Item attributes count in combat
 

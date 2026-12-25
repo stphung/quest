@@ -1,12 +1,15 @@
 //! Item drops and dungeon runs, played through the real tick.
 
 use quest::achievements::{AchievementId, Achievements};
+use quest::character::DerivedStats;
 use quest::core::constants::BOSS_ENRAGE_SECONDS;
 use quest::core::tick::{game_tick_with_context, TickEvent, TickResult};
 use quest::core::tick_context::TickContext;
 use quest::deep::DeepState;
 use quest::dungeon::{Dungeon, DungeonSize, Room, RoomState, RoomType};
 use quest::dungeon::{DIR_DOWN, DIR_LEFT, DIR_RIGHT, DIR_UP};
+use quest::god_items::{asprika_definition, megingjord_definition, sleipnir_definition};
+use quest::items::EquipmentSlot;
 use quest::loom::LoomState;
 use quest::{Enemy, EnhancementProgress, GameState, Haven};
 use rand::SeedableRng;
@@ -104,6 +107,16 @@ fn dungeon_with_treasure_on_the_way() -> Dungeon {
     dungeon.player_position = (0, 0);
     dungeon.current_room_cleared = true;
     dungeon
+}
+
+/// Checks that the hero's stats are those of the equipment worn right now.
+fn assert_stats_match_equipment(state: &GameState) {
+    let expected =
+        DerivedStats::calculate_derived_stats(&state.attributes, &state.equipment, &[0; 7]);
+    assert_eq!(
+        format!("{:?}", state.cached_derived_stats),
+        format!("{expected:?}")
+    );
 }
 
 // ── The boss's item ─────────────────────────────────────────────────────────
@@ -261,4 +274,59 @@ fn treasure_room_pays_only_on_the_first_visit() {
 
     assert_eq!(visits, 2, "the hero has to walk back through the room");
     assert_eq!((items, caches), (1, 1));
+}
+
+// ── Stats follow the equipment ──────────────────────────────────────────────
+
+#[test]
+fn treasure_room_item_counts_from_the_next_tick() {
+    let mut rng = ChaCha8Rng::seed_from_u64(1);
+    let mut achievements = Achievements::default();
+    let mut state = hero_in(10, 1);
+    state.active_dungeon = Some(dungeon_with_treasure_on_the_way());
+
+    let found = (0..30).any(|_| {
+        tick(&mut state, &mut achievements, &mut rng)
+            .events
+            .iter()
+            .any(|event| {
+                matches!(
+                    event,
+                    TickEvent::DungeonTreasureFound { equipped: true, .. }
+                )
+            })
+    });
+    assert!(found);
+
+    tick(&mut state, &mut achievements, &mut rng);
+    assert_stats_match_equipment(&state);
+}
+
+#[test]
+fn god_item_bonuses_count_right_after_loading() {
+    let mut state = hero_in(3, 1);
+    for (slot, item) in [
+        (EquipmentSlot::Armor, asprika_definition().to_item()),
+        (EquipmentSlot::Boots, sleipnir_definition().to_item()),
+        (EquipmentSlot::Ring, megingjord_definition().to_item()),
+    ] {
+        state.equipment.set(slot, Some(item));
+    }
+
+    // Every path that loads a hero does this before the first tick.
+    state.recalculate_derived_stats(&[0; 7]);
+    state.recalculate_prestige_bonuses();
+    tick(
+        &mut state,
+        &mut Achievements::default(),
+        &mut ChaCha8Rng::seed_from_u64(1),
+    );
+
+    let bonuses = state.cached_god_item_bonuses;
+    assert_eq!(bonuses.damage_reduction_percent, 30.0);
+    assert_eq!(bonuses.damage_percent, 150.0);
+    assert_eq!(bonuses.attack_speed_percent, 100.0);
+    assert_eq!(bonuses.regen_reduction_percent, 50.0);
+    assert_eq!(bonuses.dungeon_speed_percent, 50.0);
+    assert_eq!(bonuses.fishing_reduction_percent, 50.0);
 }

@@ -20,7 +20,6 @@ use crate::dungeon::logic::{
     on_boss_defeated, on_elite_defeated, on_room_enemy_defeated, update_dungeon,
 };
 use crate::dungeon::rewards::{add_dungeon_xp, calculate_boss_xp_reward, on_treasure_room_entered};
-use crate::dungeon::types::RoomType;
 use crate::fishing::{
     check_rank_up_with_max, get_max_fishing_rank, tick_fishing_with_haven_result,
     HavenFishingBonuses,
@@ -575,9 +574,6 @@ pub(super) fn process_item_drop<R: Rng>(
         let stats = item.stat_summary();
         let icon = if was_boss { "\u{1f451}" } else { "\u{1f381}" };
         let equipped = auto_equip_if_better(item, state);
-        if equipped {
-            state.invalidate_derived_stats();
-        }
         // Check if stormglass salvage will occur (needs item_name later)
         let will_salvage = !equipped
             && (state.stormglass_discovered || state.prestige_rank >= STORMGLASS_MIN_PRESTIGE_RANK);
@@ -792,8 +788,6 @@ pub(super) fn sync_derived_stats(
     if state.derived_stats_dirty {
         state.recalculate_derived_stats(&enhancement.levels);
         state.recalculate_prestige_bonuses();
-        state.cached_god_item_bonuses =
-            crate::god_items::CachedGodItemBonuses::compute(&state.equipment);
     }
     let derived = state.cached_derived_stats;
     let mut max_hp = derived.max_hp;

@@ -98,8 +98,6 @@ Sleipnir SHALL additionally grant three non-combat quality-of-life bonuses while
 
 Because the three God Items occupy three different equipment slots (Armor, Boots, Ring), the system SHALL allow all three to be equipped at the same time, and SHALL apply every equipped God Item's attribute bonuses, combat passive, and non-combat bonuses concurrently. A God Item that is not equipped SHALL give nothing.
 
-Known gap: after a hero is loaded, the combat passives and the non-combat bonuses stay off until the next level-up, equipped enemy drop, or Prestige Rank from a Power Core or the Loom.
-
 #### Scenario: All three equipped at once
 
 - **WHEN** Asprika, Sleipnir, and Megingjord are all equipped

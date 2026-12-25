@@ -130,7 +130,7 @@ Power score is shown in the equipment panel, the Vault screen and the scrolling 
 
 ## Auto-Equip (`scoring.rs`)
 
-Auto-equip uses the intrinsic `power()` score to decide whether a new item replaces the current one. If the new item has strictly higher power, it replaces the equipped item. Equal power keeps the incumbent.
+Auto-equip uses the intrinsic `power()` score to decide whether a new item replaces the current one. If the new item has strictly higher power, it replaces the equipped item and marks the hero's derived stats for a refresh on the next tick. Equal power keeps the incumbent.
 
 **God item protection**: God (Mythic) items are never auto-replaced by lower rarity items.
 

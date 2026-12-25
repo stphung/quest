@@ -153,7 +153,7 @@ Called from `run_combat()` in `core/tick_stages.rs` each tick. Takes a generic `
 - **Items** (`items/drops.rs`): Mob drops via `try_drop_from_mob()`, boss drops via `try_drop_from_boss()`
 - **Zones** (`zones/data.rs`, `zones/progression.rs`, `zones/boss_defeat.rs`): Boss definitions, kill tracking, and what happens after a boss falls. The stat table itself is in `core/constants.rs`
 - **Dungeon** (`dungeon/logic.rs`): Dungeon room combat with zone-scaled enemies
-- **God Items** (`god_items/types.rs`): `CachedGodItemBonuses` supplies god item bonus values; `sync_derived_stats()` in `core/tick_stages.rs` recomputes it, only when the derived stats are marked dirty
+- **God Items** (`god_items/types.rs`): `CachedGodItemBonuses` supplies god item bonus values; `GameState::recalculate_derived_stats()` recomputes it, which `sync_derived_stats()` in `core/tick_stages.rs` calls only when the derived stats are marked dirty
 - **Stormglass** (`stormglass/sigils.rs`): `SigilBonuses` computed from etched sigils, injected into `CombatBonuses`
 - **UI** (`ui/combat_scene.rs`): HP bars, enemy sprites, visual effects
 

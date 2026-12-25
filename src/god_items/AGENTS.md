@@ -15,7 +15,7 @@ Three Norse mythology-themed endgame items with unique combat passives and non-c
 - **`GodItemPassive`**: Combat passive abilities -- `DivineBulwark { damage_reduction_percent }`, `Windborne { attack_speed_percent }`, `GiantsMight { damage_percent }`.
 - **`GodItemBonus`**: Non-combat bonuses -- `Swiftstrider { regen_reduction_percent }`, `Swiftfoot { dungeon_speed_percent }`, `NimbleHands { fishing_reduction_percent }`.
 - **`GodItemDefinition`**: Static definition containing `id`, `name`, `title`, `slot`, `attributes`, `affixes`, `passive`, and `bonuses`. The game never shows `title`. Has a `to_item()` method that creates a Rarity::Mythic Item with ilvl 100, tier 9.
-- **`CachedGodItemBonuses`**: Aggregated bonus values (DR%, attack speed%, damage%, regen/dungeon/fishing reductions) computed once via `compute(equipment)` in a single pass over equipped items, avoiding per-tick equipment scans. This is what the game reads. Only stage 3 of the tick refills it, when `derived_stats_dirty` is set, so code that equips or removes a god item must call `invalidate_derived_stats()`. `recalculate_derived_stats()` clears that flag without refilling the cache.
+- **`CachedGodItemBonuses`**: Aggregated bonus values (DR%, attack speed%, damage%, regen/dungeon/fishing reductions) computed once via `compute(equipment)` in a single pass over equipped items, avoiding per-tick equipment scans. This is what the game reads. `recalculate_derived_stats()` refills it together with the derived stats, and stage 3 of the tick calls that when `derived_stats_dirty` is set. Code that equips or removes a god item must call one of `recalculate_derived_stats()` and `invalidate_derived_stats()`; `auto_equip_if_better()` does.
 
 ## Item Definitions
 
