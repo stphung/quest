@@ -42,10 +42,8 @@ The system SHALL keep a new hero moving without any decision by the player. The 
 - defeat at least 300 ordinary enemies, counting those in dungeons
 - defeat at least 15 subzone bosses, zone bosses included
 - get at least 50 items from defeated enemies
-- die at most 20 times
+- die at most 40 times, counting every death, also one that makes the hero retreat (see combat)
 - unlock at least 5 achievements
-
-Known gap: the count leaves out every death that makes the hero retreat today: each death to a boss of a zone or subzone, and every third death in a row to ordinary enemies (see combat).
 
 #### Scenario: Enemies become too strong
 
@@ -56,6 +54,11 @@ Known gap: the count leaves out every death that makes the hero retreat today: e
 
 - **WHEN** a new hero enters Zone 2 after 40 minutes, reaches level 20 after 55 minutes, and meets the other limits
 - **THEN** the check passes for that seed
+
+#### Scenario: Bosses defeat a new hero too often
+
+- **WHEN** a change makes a new hero lose to bosses 41 times in 2 hours, retreating each time
+- **THEN** the check fails
 
 ### Requirement: The prestige loop works within six hours
 
