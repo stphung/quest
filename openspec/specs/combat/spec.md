@@ -217,8 +217,6 @@ The system SHALL handle player death without any prestige loss and by restoring 
 
 On death to an overworld mob the player SHALL retry the same encounter: the player and the enemy are both back at full HP, and both attack timers start again from zero. Only after 3 consecutive deaths SHALL the player retreat to the last safe zone in the same way as after a boss death. Defeating any enemy or retreating SHALL clear the count of consecutive deaths, and deaths in a dungeon SHALL NOT add to it. Both kinds of retreat SHALL be remembered for the frontier backoff in the `zones` capability.
 
-Known gap: a hero can still get stuck today. An item with more power can lower the hero's damage (see `items`), and once the hero has beaten a boss in a zone, that zone is the last safe zone. A hero who becomes too weak for its first enemies dies or retreats there again and again, until the player prestiges or buys enough strength elsewhere, such as an Ascension level.
-
 #### Scenario: Death inside a dungeon
 
 - **WHEN** the player's HP reaches zero while a dungeon is active

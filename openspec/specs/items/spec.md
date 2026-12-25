@@ -360,7 +360,7 @@ Roll quality SHALL range from 0 to 1. It is the sum of the item's attribute tota
 
 ### Requirement: Auto-Equip Higher-Power Items
 
-The system SHALL automatically equip a newly acquired item into its slot when the item's intrinsic power is strictly greater than the currently equipped item's power (treating an empty slot as power 0); on equal power it SHALL keep the incumbent. Only power SHALL count, so an upgrade can still lower the hero's damage. A Mythic ("God") item SHALL never be auto-replaced by an item of any lower rarity.
+The system SHALL automatically equip a newly acquired item into its slot when the item's intrinsic power is strictly greater than the currently equipped item's power (treating an empty slot as power 0); on equal power it SHALL keep the incumbent. An item that would replace another one SHALL also not make the hero weaker: the hero's average damage over time multiplied by its maximum HP SHALL be at least as high with the new item as with the old one. Damage over time counts critical hits, attack speed, the slot's Soulforge level, and the hero's other bonuses. Defense, HP regeneration, reflection, and experience do not count. An empty slot SHALL take any item, and a God Item SHALL replace any ordinary one. A Mythic ("God") item SHALL never be auto-replaced by an item of any lower rarity.
 
 #### Scenario: Upgrade replaces incumbent
 
@@ -371,6 +371,16 @@ The system SHALL automatically equip a newly acquired item into its slot when th
 
 - **WHEN** a new item has power equal to or lower than the equipped item
 - **THEN** the equipped item is kept and the new item is not auto-equipped
+
+#### Scenario: An upgrade that weakens the hero is refused
+
+- **WHEN** a hero wears a Common weapon with +20 Strength and finds an Epic weapon with more power, no attributes, and only an XP Gain affix
+- **THEN** the Common weapon is kept, and the Epic one is treated like any other item that is not equipped
+
+#### Scenario: Damage can be traded for HP
+
+- **WHEN** an item with more power lowers the hero's damage over time by 10% and raises its maximum HP by 20%
+- **THEN** the item is equipped, because the product of the two rises by 8%
 
 #### Scenario: God items are protected
 

@@ -183,9 +183,9 @@ every zone, against 1.25 times in the Loom zones.
   Treasure rooms, and from Legendary fish.
 - There is no inventory. A better item goes on by itself, and every other item
   is gone, or becomes Stormglass.
-- "Better" means a higher power number. Power counts every kind of bonus alike,
-  so a new item can lower the hero's damage. The Balance Evidence shows how
-  much that matters.
+- "Better" means a higher power number without making the hero weaker. Power
+  counts every kind of bonus alike, so an upgrade must also keep the hero's
+  damage times HP at least as high.
 
 ### Soulforge
 - Improves the seven equipment slots from +0 to +10, for Prestige Ranks.
@@ -386,7 +386,7 @@ fight at all in the last 5, 17 and 18 hours. A fourth won fewer than a tenth of
 the usual number for 11 hours. They had reached Zones 25 and 26, lost most of
 their damage to "better" items, and then died in the first subzone again and
 again. Stepping back didn't help, because the last safe zone was the zone they
-were already in. That breaks the rule that progress never stops. See Open
+were already in. That broke the rule that progress never stops. See Open
 Questions.
 
 ## Fun Assessment
@@ -397,7 +397,7 @@ score has changed since the last time.
 | # | Heuristic | Score | Evidence |
 |---|---|---|---|
 | 1 | Visible next goal | 4/5 | The next boss, the next zone and what it asks for, the next level, the next Layer and the next pattern are all on screen as numbers. One point off, because most systems are found by an unseen roll: a player can't tell that the Haven is close, or that there is one. |
-| 2 | Wall → reset → power | 5/5 | The whole prestige curve is built for this loop, and it holds: 14–15 prestiges in the first 6 hours of a planned run, with the first one well placed for a casual player. It thins out at high ranks, where challenges and Power Cores take over. The heroes that got stuck are a bug, not a wall. |
+| 2 | Wall → reset → power | 5/5 | The whole prestige curve is built for this loop, and it holds: 14–15 prestiges in the first 6 hours of a planned run, with the first one well placed for a casual player. It thins out at high ranks, where challenges and Power Cores take over. The heroes that got stuck were a bug, not a wall, and it is fixed. |
 | 3 | Discovery cadence | 5/5 | Eight systems are found in their own ways, at different ranks, and each plays differently. No other part of the game opens so much. |
 | 4 | Cross-system braiding | 5/5 | The strongest in the game. Prestige Rank connects nearly everything, and Stormbreaker, the Gateway and the gates of the late zones make systems open each other on purpose. |
 | 5 | Decision density | 2/5 | Idle by design. The hero fights, retreats, explores, fishes and changes equipment without a question. The real decisions are what to spend ranks on, what to send into the Deep, how to wire the Loom, and the minigames. |
@@ -414,12 +414,10 @@ Questions for the whole game are in
 [`docs/open-questions.md`](../open-questions.md), and bugs are the "Known gap"
 paragraphs in the specs. The ones here come from looking across Act 1.
 
-1. **Automatic equipping can stop progress.** Two rules that work alone fail
-   together: power ignores what a bonus does (`src/items/scoring.rs`), and the
-   last safe zone can be the zone that is too hard (`src/combat/orchestration.rs`).
-   Either one could change. Step back one zone further when the hero is
-   already in the safe zone, or compare damage as well as power. This is the
-   one finding in this dossier that a player would call broken.
+1. **Automatic equipping could stop progress.** Decided on 2026-12-24: an
+   upgrade that makes the hero weaker is refused. See
+   [`docs/decisions.md`](../decisions.md). The numbers under "Equipment that
+   makes a hero weaker" are from before that change.
 2. **Is the first prestige too early?** Level 10 takes about five minutes, and
    the game shows at once that a prestige is possible. The goal was half an hour
    or more. A player who waits until progress stops still lands in the goal, but

@@ -12,7 +12,7 @@ src/items/
 ├── generation.rs  # Rarity-based item generation (attributes + affixes)
 ├── drops.rs       # Drop rate calculation and item rolling
 ├── names.rs       # Procedural name generation with prefixes/suffixes
-└── scoring.rs     # Item power formula and power-based auto-equip
+└── scoring.rs     # Item power formula and auto-equip
 ```
 
 ## Key Types
@@ -59,7 +59,7 @@ Also used for dungeon Combat rooms. Dungeon Elites and dungeon bosses drop nothi
 ### Shared Steps
 - **Item generation** (`generation.rs`): `generate_item_with_rng()` creates Item with ilvl-scaled and tier-scaled attributes and affixes. Tier is rolled via `roll_tier()` on an exponential drop curve (T0 38% to T9 0.1%). `generate_item()` is the same with an unseeded RNG; Treasure rooms still use it, so their items don't follow the tick's seed
 - **Name generation** (`names.rs`): Procedural name from the slot, the rarity, and the first affix
-- **Auto-equip** (`scoring.rs`): `auto_equip_if_better()` compares intrinsic `power()` against current equipment
+- **Auto-equip** (`scoring.rs`): `auto_equip_if_better()` compares intrinsic `power()` against current equipment, and refuses an upgrade that weakens the hero
 
 ## Item Level (ilvl) and Tier Scaling
 
@@ -130,7 +130,9 @@ Power score is shown in the equipment panel, the Vault screen and the scrolling 
 
 ## Auto-Equip (`scoring.rs`)
 
-Auto-equip uses the intrinsic `power()` score to decide whether a new item replaces the current one. If the new item has strictly higher power, it replaces the equipped item and marks the hero's derived stats for a refresh on the next tick. Equal power keeps the incumbent.
+Auto-equip uses the intrinsic `power()` score to decide whether a new item replaces the current one. If the new item has strictly higher power and doesn't make the hero weaker, it replaces the equipped item and marks the hero's derived stats for a refresh on the next tick. Equal power keeps the incumbent.
+
+"Weaker" is `fight_strength()` (`core/power_rating.rs`): average damage over time × max HP, with the hero's bonuses and Soulforge levels. Power counts every roll alike, so without this check an upgrade could cost most of the damage and leave a hero stuck. Empty slots and God items skip it. An affix that should count here must be read in `fight_strength()` too.
 
 **God item protection**: God (Mythic) items are never auto-replaced by lower rarity items.
 

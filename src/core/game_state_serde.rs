@@ -126,6 +126,7 @@ impl FlatGameState {
             ticker: Ticker::new(),
             last_minigame_win: None,
             cached_derived_stats: DerivedStats::default(),
+            cached_enhancement_levels: [0; 7],
             cached_prestige_bonuses: PrestigeCombatBonuses::default(),
             derived_stats_dirty: true,
             xp_rate_samples: VecDeque::new(),

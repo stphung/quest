@@ -773,8 +773,23 @@ pub(super) fn sync_derived_stats(
         state.recalculate_derived_stats(&enhancement.levels);
         state.recalculate_prestige_bonuses();
     }
-    let derived = state.cached_derived_stats;
-    let mut max_hp = derived.max_hp;
+    let max_hp = boosted_max_hp(
+        state,
+        state.cached_derived_stats.max_hp,
+        sigil_bonuses,
+        ascension_mult,
+    );
+    state.combat_state.update_max_hp(max_hp);
+}
+
+/// Max HP with every bonus on top of the `base` from attributes and equipment.
+pub(crate) fn boosted_max_hp(
+    state: &GameState,
+    base: u64,
+    sigil_bonuses: &SigilBonuses,
+    ascension_mult: f64,
+) -> u64 {
+    let mut max_hp = base;
 
     // Apply flat HP bonus from prestige
     let prestige_combat = state.cached_prestige_bonuses;
@@ -792,7 +807,7 @@ pub(super) fn sync_derived_stats(
         max_hp = (max_hp as f64 * (1.0 + sigil_bonuses.max_hp_percent / 100.0)) as u64;
     }
 
-    state.combat_state.update_max_hp(max_hp);
+    max_hp
 }
 
 /// Compute merged Haven + Sigil bonuses for the current tick.
@@ -820,24 +835,15 @@ pub(super) fn compute_merged_bonuses(
     (haven_bonuses, sigil_bonuses)
 }
 
-/// Stage 6: Build CombatBonuses, run combat, and process events.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn run_combat<R: Rng>(
-    state: &mut GameState,
-    delta_time: f64,
+/// The hero's bonuses in a fight, merged from every source.
+pub(crate) fn combat_bonuses(
+    state: &GameState,
     haven_bonuses: &HavenBonuses,
     sigil_bonuses: &SigilBonuses,
     ascension_mult: f64,
-    achievements: &mut Achievements,
-    deep: &mut crate::deep::DeepState,
-    _loom: &crate::loom::LoomState,
-    debug_mode: bool,
-    result: &mut TickResult,
-    rng: &mut R,
-) {
+) -> CombatBonuses {
     let prestige_combat = state.cached_prestige_bonuses;
-    let derived = state.cached_derived_stats;
-    let combat_bonuses = CombatBonuses {
+    CombatBonuses {
         // Haven bonuses
         hp_regen_percent: haven_bonuses.hp_regen_percent,
         hp_regen_delay_reduction: haven_bonuses.hp_regen_delay_reduction,
@@ -862,7 +868,26 @@ pub(super) fn run_combat<R: Rng>(
         // Ascension multiplier from per-character Ascension level
         // (computed once per tick in `game_tick_with_context`)
         ascension_multiplier: ascension_mult,
-    };
+    }
+}
+
+/// Stage 6: Build CombatBonuses, run combat, and process events.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn run_combat<R: Rng>(
+    state: &mut GameState,
+    delta_time: f64,
+    haven_bonuses: &HavenBonuses,
+    sigil_bonuses: &SigilBonuses,
+    ascension_mult: f64,
+    achievements: &mut Achievements,
+    deep: &mut crate::deep::DeepState,
+    _loom: &crate::loom::LoomState,
+    debug_mode: bool,
+    result: &mut TickResult,
+    rng: &mut R,
+) {
+    let derived = state.cached_derived_stats;
+    let combat_bonuses = combat_bonuses(state, haven_bonuses, sigil_bonuses, ascension_mult);
     // NOTE: HP bonuses (flat_hp, ascension multiplier, sigil max HP%) are now
     // applied in sync_derived_stats (Stage 3) to prevent regen snap-back where
     // max HP is briefly reset to base between ticks.
