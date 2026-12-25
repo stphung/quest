@@ -104,7 +104,7 @@ pub fn game_tick_with_context<R: Rng>(ctx: &mut TickContext, rng: &mut R) -> Tic
     ctx.state.combat_state.tick_hud(delta_time);
 
     // ── 7. Spawn enemy if needed ────────────────────────────────
-    spawn_enemy_if_needed(ctx.state);
+    spawn_enemy_if_needed(ctx.state, rng);
 
     // ── 8. Update play time ─────────────────────────────────────
     tick_stages::update_play_time(ctx.state, ctx.tick_counter);

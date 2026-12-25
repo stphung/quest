@@ -70,7 +70,7 @@ Maze carving (`generate_maze()`) starts from the center of the grid, but the `En
 ## Generation Algorithm (`generation.rs`)
 
 ```rust
-pub fn generate_dungeon(level: u32, prestige_rank: u32, zone_id: u32) -> Dungeon
+pub fn generate_dungeon(level: u32, prestige_rank: u32, zone_id: u32, rng: &mut impl Rng) -> Dungeon
 ```
 
 1. Roll dungeon size from level and prestige rank
@@ -108,7 +108,7 @@ Winning a fight sets `current_room_cleared`, which lets the explorer move on.
 
 ## Integration Points
 
-- **Combat**: Dungeon combat uses the same combat system with zone-scaled enemies via `generate_dungeon_enemy(zone_id)`, `generate_dungeon_elite(zone_id)`, `generate_dungeon_boss(zone_id)` (`combat/enemy_generation.rs`), always with the stats of the zone's first subzone
+- **Combat**: Dungeon combat uses the same combat system with zone-scaled enemies via `generate_dungeon_enemy(zone_id, rng)`, `generate_dungeon_elite(zone_id, rng)`, `generate_dungeon_boss(zone_id, rng)` (`combat/enemy_generation.rs`), always with the stats of the zone's first subzone
 - **Items**: Treasure rooms use `rewards.rs`, which takes its slot and rarity rolls from `items/drops.rs`
 - **UI**: `ui/dungeon_map.rs` renders the map and its status line in place of the combat scene (`ui/combat_3d.rs` is not shown in a dungeon)
 - **Game State**: Active dungeon stored in `GameState.active_dungeon: Option<Dungeon>`. It is saved with the character, so a run goes on after a restart

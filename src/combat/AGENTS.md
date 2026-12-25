@@ -60,19 +60,19 @@ Struct whose fields encode the combat flow:
 
 ## Enemy Generation (Zone-Based Static Scaling)
 
-Enemies scale from a static `ZONE_ENEMY_STATS` table in `core/constants.rs`, **not** from player HP. Each zone has `(base_hp, hp_step, base_dmg, dmg_step, base_def, def_step)` tuples. Subzone depth adds incremental stats via `hp_step`/`dmg_step`/`def_step`. On spawn, HP and damage each get an additional random ±10% variance roll (`ENEMY_STAT_VARIANCE_MIN`/`MAX`, `enemy_generation.rs`); defense is not varied. These rolls and the enemy names come from the thread RNG, not from the tick loop's seeded one, so two runs with the same seed meet different enemies.
+Enemies scale from a static `ZONE_ENEMY_STATS` table in `core/constants.rs`, **not** from player HP. Each zone has `(base_hp, hp_step, base_dmg, dmg_step, base_def, def_step)` tuples. Subzone depth adds incremental stats via `hp_step`/`dmg_step`/`def_step`. On spawn, HP and damage each get an additional random ±10% variance roll (`ENEMY_STAT_VARIANCE_MIN`/`MAX`, `enemy_generation.rs`); defense is not varied. These rolls and the enemy names come from the tick loop's `rng`.
 
 ### Zone Enemy Generators (`enemy_generation.rs`)
 
 | Function | Purpose |
 |----------|---------|
-| `generate_zone_enemy(zone, subzone)` | Normal mob from zone/subzone stats |
-| `generate_subzone_boss(zone, subzone)` | Boss with multiplied stats (subzone or zone boss multipliers) |
-| `generate_enemy_for_current_zone(zone_id, subzone_id)` | Convenience wrapper for zone mob |
-| `generate_boss_for_current_zone(zone_id, subzone_id)` | Convenience wrapper for the subzone's boss |
-| `generate_dungeon_enemy(zone_id)` | Dungeon combat room enemy (base zone stats, depth 1) |
-| `generate_dungeon_elite(zone_id)` | Dungeon elite with `DUNGEON_ELITE_MULTIPLIERS` |
-| `generate_dungeon_boss(zone_id)` | Dungeon boss with `DUNGEON_BOSS_MULTIPLIERS` |
+| `generate_zone_enemy(zone, subzone, rng)` | Normal mob from zone/subzone stats |
+| `generate_subzone_boss(zone, subzone, rng)` | Boss with multiplied stats (subzone or zone boss multipliers) |
+| `generate_enemy_for_current_zone(zone_id, subzone_id, rng)` | Convenience wrapper for zone mob |
+| `generate_boss_for_current_zone(zone_id, subzone_id, rng)` | Convenience wrapper for the subzone's boss |
+| `generate_dungeon_enemy(zone_id, rng)` | Dungeon combat room enemy (base zone stats, depth 1) |
+| `generate_dungeon_elite(zone_id, rng)` | Dungeon elite with `DUNGEON_ELITE_MULTIPLIERS` |
+| `generate_dungeon_boss(zone_id, rng)` | Dungeon boss with `DUNGEON_BOSS_MULTIPLIERS` |
 
 ### Boss Stat Multipliers (from `core/constants.rs`)
 - **Subzone boss**: 3.0x HP, 1.5x DMG, 1.8x DEF

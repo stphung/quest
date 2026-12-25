@@ -21,6 +21,7 @@ pub fn try_discover_dungeon<R: Rng>(rng: &mut R, state: &mut GameState) -> bool 
         state.character_level,
         state.prestige_rank,
         zone_id,
+        rng,
     );
     state.active_dungeon = Some(dungeon);
 
@@ -42,7 +43,12 @@ mod tests {
         let mut rng = seeded_rng();
         let mut state = GameState::new("Test Hero".to_string(), 0);
 
-        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(1, 0, 1));
+        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(
+            1,
+            0,
+            1,
+            &mut rand::rng(),
+        ));
 
         for _ in 0..100 {
             assert!(!try_discover_dungeon(&mut rng, &mut state));
@@ -96,7 +102,12 @@ mod tests {
     fn test_discovery_blocked_during_active_dungeon() {
         let mut rng = seeded_rng();
         let mut state = GameState::new("Test Hero".to_string(), 0);
-        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(1, 0, 1));
+        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(
+            1,
+            0,
+            1,
+            &mut rand::rng(),
+        ));
 
         for _ in 0..100 {
             assert!(!try_discover_dungeon(&mut rng, &mut state));
