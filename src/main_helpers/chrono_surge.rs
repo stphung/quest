@@ -51,6 +51,7 @@ pub fn run_chrono_surge_batch(
     let mut rng = rand::rng();
     let mut needs_save = false;
     let sg_before_batch = state.stormglass;
+    let level_before_batch = state.character_level;
 
     for _ in 0..batch {
         let mut ctx = TickContext {
@@ -65,8 +66,7 @@ pub fn run_chrono_surge_batch(
         };
         let tick_result = crate::core::tick::game_tick_with_context(&mut ctx, &mut rng);
 
-        // Keep surge path headless (same semantics as [Esc] skip):
-        // collect summary counters only and avoid per-tick UI work.
+        // Collect summary counters only and avoid per-tick UI work.
         tally_chrono_surge_events(surge, &tick_result.events);
 
         if tick_result.achievements_changed
@@ -82,6 +82,9 @@ pub fn run_chrono_surge_batch(
 
         surge.ticks_remaining -= 1;
     }
+
+    // One kill can give several levels, but only one LeveledUp event.
+    surge.levels_gained += state.character_level.saturating_sub(level_before_batch);
 
     // Accelerate Deep mission timers by the wall-clock equivalent of this batch.
     if deep_state.persistent.discovered {
@@ -124,6 +127,41 @@ pub fn run_chrono_surge_batch(
     }
 }
 
+/// Run everything that is left of a surge at once ([Esc] skips the show).
+///
+/// The batches are the ones the show would have run, so a skipped surge gives
+/// what a watched one gives. Returns the summary and the event for the snapshot;
+/// the caller saves once at the end.
+#[allow(clippy::too_many_arguments)]
+pub fn finish_chrono_surge(
+    surge: &mut ChronoSurgeState,
+    state: &mut GameState,
+    tick_counter: &mut u32,
+    haven: &mut Haven,
+    enhancement: &mut EnhancementProgress,
+    deep_state: &mut DeepState,
+    global_achievements: &mut Achievements,
+    loom_state: &mut crate::loom::LoomState,
+    debug_mode: bool,
+) -> (ChronoSurgeSummary, SaveEvent) {
+    loop {
+        let batch = run_chrono_surge_batch(
+            surge,
+            state,
+            tick_counter,
+            haven,
+            enhancement,
+            deep_state,
+            global_achievements,
+            loom_state,
+            debug_mode,
+        );
+        if let Some(completed) = batch.completed {
+            return completed;
+        }
+    }
+}
+
 fn tally_chrono_surge_events(
     surge: &mut ChronoSurgeState,
     events: &[crate::core::tick::TickEvent],
@@ -141,10 +179,100 @@ fn tally_chrono_surge_events(
             | crate::core::tick::TickEvent::FishingItemFound { equipped: true, .. } => {
                 surge.items_equipped += 1;
             }
-            crate::core::tick::TickEvent::LeveledUp { .. } => {
-                surge.levels_gained += 1;
-            }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::deep::{Mission, MissionStatus, MissionType};
+    use chrono::Utc;
+
+    struct Surge {
+        surge: ChronoSurgeState,
+        state: GameState,
+        deep: DeepState,
+    }
+
+    impl Surge {
+        fn new(ticks: u64) -> Self {
+            let mut state = GameState::new("Hero".to_string(), 0);
+            state.chrono_surge_active = true;
+            let mut deep = DeepState::new();
+            deep.persistent.discovered = true;
+            Self {
+                surge: ChronoSurgeState::new(ticks, false),
+                state,
+                deep,
+            }
+        }
+
+        fn add_mission(&mut self, id: u64, left: Duration) {
+            let now = Utc::now();
+            self.deep.session.active_missions.push(Mission {
+                id,
+                mission_type: MissionType::SupplyRun,
+                layer: 1,
+                squad: Vec::new(),
+                started_at: now - Duration::hours(1),
+                ends_at: now + left,
+                events: Vec::new(),
+                pending_event_index: 0,
+                status: MissionStatus::Active,
+                result: None,
+                is_first_orders: false,
+            });
+        }
+
+        fn finish(&mut self) -> (ChronoSurgeSummary, SaveEvent) {
+            finish_chrono_surge(
+                &mut self.surge,
+                &mut self.state,
+                &mut 0,
+                &mut Haven::new(),
+                &mut EnhancementProgress::new(),
+                &mut self.deep,
+                &mut Achievements::default(),
+                &mut crate::loom::LoomState::new(),
+                true,
+            )
+        }
+    }
+
+    /// Skipping the show moves Deep missions as far as watching it (#881).
+    #[test]
+    fn skipping_a_surge_moves_deep_missions() {
+        let mut s = Surge::new(9_000); // 15 minutes
+        s.add_mission(1, Duration::minutes(10));
+        s.add_mission(2, Duration::hours(3));
+
+        let (summary, _) = s.finish();
+
+        assert_eq!(s.surge.ticks_remaining, 0);
+        assert_eq!(summary.ticks_completed, 9_000);
+        assert_eq!(summary.missions_completed, 1);
+        let results = &s.deep.session.pending_results;
+        assert_eq!(results.iter().map(|m| m.id).collect::<Vec<_>>(), [1]);
+        let left = s.deep.session.active_missions[0].ends_at - Utc::now();
+        let expected = Duration::hours(3) - Duration::minutes(15);
+        assert!((left - expected).abs() < Duration::minutes(1), "{left}");
+    }
+
+    /// The summary counts levels, not kills that gave a level.
+    #[test]
+    fn surge_summary_counts_every_level_of_one_kill() {
+        let mut s = Surge::new(3_000);
+        // The first XP gained turns the banked XP into hundreds of levels, far
+        // more than a new hero can win fights in five minutes.
+        s.state.character_xp = 1_000_000_000;
+        let level_before = s.state.character_level;
+
+        let (summary, _) = s.finish();
+
+        let gained = s.state.character_level - level_before;
+        assert!(u64::from(gained) > summary.kills, "one kill, many levels");
+        assert_eq!(summary.levels_gained, gained);
     }
 }
