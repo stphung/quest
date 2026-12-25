@@ -7,7 +7,7 @@ Buffer {
     content: [
         " Midgame Lv.45 | P:5 Diamond 4.04x | Zon",
         "           XP: 0/30186 (0.0%)           ",
-        "HP                                      ",
+        "██████████HP: 500/500 █████████         ",
         "                                        ",
         "   ⠙ Scanning the horizon... | DPS: 7   ",
         "                                        ",
@@ -20,7 +20,7 @@ Buffer {
         "                                        ",
         "                                        ",
         "💎750 SG │ Awaiting adventure...        ", // hidden by multi-width symbols: [(1, " ")]
-        "Esc:Quit         P:Prestige !:Bug       ",
+        "Esc:Quit        P:Prestige !:Bug        ",
     ],
     styles: [
         x: 0, y: 0, fg: White, bg: Reset, underline: Reset, modifier: BOLD,
@@ -30,8 +30,10 @@ Buffer {
         x: 34, y: 0, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
         x: 37, y: 0, fg: Green, bg: Reset, underline: Reset, modifier: NONE,
         x: 0, y: 1, fg: Yellow, bg: Rgb(30, 28, 8), underline: Reset, modifier: BOLD,
-        x: 0, y: 2, fg: Reset, bg: Green, underline: Reset, modifier: BOLD,
-        x: 2, y: 2, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 0, y: 2, fg: Green, bg: Reset, underline: Reset, modifier: BOLD,
+        x: 10, y: 2, fg: Reset, bg: Green, underline: Reset, modifier: BOLD,
+        x: 22, y: 2, fg: Green, bg: Reset, underline: Reset, modifier: BOLD,
+        x: 31, y: 2, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 3, y: 4, fg: Yellow, bg: Reset, underline: Reset, modifier: NONE,
         x: 28, y: 4, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
         x: 37, y: 4, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
@@ -43,6 +45,6 @@ Buffer {
         x: 0, y: 15, fg: Red, bg: Reset, underline: Reset, modifier: NONE,
         x: 8, y: 15, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 16, y: 15, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 33, y: 15, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 32, y: 15, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
     ]
 }

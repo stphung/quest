@@ -99,6 +99,13 @@ fn with_relative_prefix(
     }
 }
 
+/// Lines of the start screen with the name of the game in big letters.
+const SPLASH_LOGO: std::ops::Range<usize> = 1..8;
+/// Lines of the start screen with the greeting.
+const SPLASH_GREETING: std::ops::Range<usize> = 8..12;
+
+/// The text of the start screen. When the area has only a few `rows`, it leaves
+/// out decoration so that the heroes are in sight.
 #[allow(clippy::too_many_arguments)]
 fn build_startup_splash_text(
     update_status: Option<&UpdateInfoStatus>,
@@ -112,6 +119,7 @@ fn build_startup_splash_text(
     enhancement: &enhancement::EnhancementProgress,
     deep_state: &crate::deep::DeepState,
     vault_needs_attention: bool,
+    rows: usize,
 ) -> Vec<Line<'static>> {
     use crate::utils::build_info::{BUILD_COMMIT, BUILD_DATE};
     let now = ui::clock::now_utc();
@@ -417,6 +425,14 @@ fn build_startup_splash_text(
         ]
     };
     text.push(Line::from(hint_spans));
+
+    // The heroes matter more than the decoration above them: a low window
+    // gives up the greeting, and then the name of the game.
+    for decoration in [SPLASH_GREETING, SPLASH_LOGO] {
+        if text.len() > rows {
+            text.drain(decoration);
+        }
+    }
     text.push(Line::from(""));
 
     // Version panel (left rail)
@@ -893,6 +909,8 @@ pub fn show_startup_splash_screen(
             enhancement,
             deep_state,
             history_repo.is_some_and(|repo| repo.needs_attention()),
+            // Without the frame and the line at the bottom
+            terminal.size()?.height.saturating_sub(3) as usize,
         );
         // Achievement browser act/section switches request a full repaint
         // (emoji-wide cells can desync the terminal from ratatui's diff
@@ -1882,6 +1900,7 @@ mod tests {
             &enhancement::EnhancementProgress::new(),
             &crate::deep::DeepState::new(),
             false,
+            60,
         );
         let rows: Vec<String> = text.iter().map(|line| line.to_string()).collect();
         let screen = rows.join("\n");
@@ -1922,6 +1941,7 @@ mod tests {
                 &enhancement::EnhancementProgress::default(),
                 &crate::deep::DeepState::new(),
                 false,
+                60,
             );
             text.iter()
                 .map(|line| format!("{line}\n"))
@@ -1935,6 +1955,62 @@ mod tests {
         );
         assert!(draw(days(400)).contains("[-1y] Fix a bug"));
         assert_eq!(draw(days(3)), draw(days(3)));
+    }
+
+    /// The game starts from 16 rows, of which the text has 13.
+    #[test]
+    fn heroes_are_in_sight_on_the_start_screen_of_a_low_window() {
+        let heroes: Vec<CharacterInfo> = ["Astrid", "Bjorn", "Sigrid"]
+            .iter()
+            .map(|name| CharacterInfo {
+                character_id: String::new(),
+                character_name: name.to_string(),
+                filename: String::new(),
+                character_level: 100,
+                prestige_rank: 25,
+                play_time_seconds: 0,
+                last_save_time: 0,
+                ascension_level: 3,
+                is_corrupted: false,
+            })
+            .collect();
+        let draw = |saved: usize, selected: usize, rows: usize| -> String {
+            let text = build_startup_splash_text(
+                None,
+                true,
+                &heroes[..saved],
+                selected,
+                &achievements::Achievements::default(),
+                &CloudStatus::Offline,
+                None,
+                &haven::Haven::new(),
+                &enhancement::EnhancementProgress::default(),
+                &crate::deep::DeepState::new(),
+                true,
+                rows,
+            );
+            let rows: Vec<String> = text.iter().take(rows).map(Line::to_string).collect();
+            rows.join("\n")
+        };
+        for rows in 13..60 {
+            let screen = draw(0, 0, rows);
+            assert!(screen.contains("[Enter] Create"), "{rows} rows\n{screen}");
+            for saved in 1..=3 {
+                for (i, hero) in heroes[..saved].iter().enumerate() {
+                    let screen = draw(saved, i, rows);
+                    let selected = format!("\u{25b6} {}", hero.character_name);
+                    assert!(screen.contains(&selected), "{rows} rows\n{screen}");
+                    assert!(screen.contains("[Enter] Play"), "{rows} rows\n{screen}");
+                }
+            }
+        }
+        assert!(!draw(3, 0, 13).contains("███"));
+        assert!(draw(3, 0, 19).contains("███"));
+        let whole = draw(3, 0, 23);
+        assert!(
+            whole.contains("███") && whole.contains("Welcome back"),
+            "{whole}"
+        );
     }
 
     #[test]

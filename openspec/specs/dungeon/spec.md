@@ -226,7 +226,7 @@ Enemies defeated inside a dungeon SHALL NOT count toward the kills that bring ou
 
 ### Requirement: What the dungeon map shows
 
-While a dungeon is active the system SHALL show a map of it. The map SHALL show every room, every connection, and the place of the boss room from the start. Any other room SHALL show only as unexplored until the hero enters it, whether or not it has been revealed; from then on the map SHALL show what it was. On a terminal too small for the whole map, its bottom and right-hand parts SHALL be cut off, and it does not scroll to follow the hero. The system SHALL also show the dungeon's size, the number of rooms cleared out of the total, and whether the key is held. A room SHALL count as cleared when the hero first moves out of it, the Entrance included.
+While a dungeon is active the system SHALL show a map of it. The map SHALL show every room, every connection, and the place of the boss room from the start. Any other room SHALL show only as unexplored until the hero enters it, whether or not it has been revealed; from then on the map SHALL show what it was. On a terminal too small for the whole map, the map SHALL move with the hero, so that the hero's room is always in sight. The system SHALL also show the dungeon's size, the number of rooms cleared out of the total, and whether the key is held. A room SHALL count as cleared when the hero first moves out of it, the Entrance included.
 
 #### Scenario: Treasure is not given away
 
@@ -242,4 +242,4 @@ While a dungeon is active the system SHALL show a map of it. The map SHALL show 
 #### Scenario: Map larger than the terminal
 
 - **WHEN** the hero explores a Large dungeon on an 80x30 terminal
-- **THEN** the two bottom rows of the 9x9 grid are not drawn, and the hero is out of sight while in them
+- **THEN** two rows of the 9x9 grid are not drawn, and they are never the ones around the hero
