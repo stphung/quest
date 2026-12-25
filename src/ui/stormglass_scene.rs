@@ -146,6 +146,30 @@ fn centered_overlay_rect(area: Rect, width: u16, height: u16) -> Rect {
     Rect::new(x, y, overlay_width, overlay_height)
 }
 
+/// Clear the middle of the screen and draw the frame of an Exchange panel.
+/// Returns the area inside the border.
+fn open_panel(
+    frame: &mut Frame,
+    area: Rect,
+    width: u16,
+    height: u16,
+    title: &str,
+    color: Color,
+) -> Rect {
+    let panel_area = centered_overlay_rect(area, width, height);
+    frame.render_widget(Clear, panel_area);
+
+    let block = Block::default()
+        .title(Line::from(Span::styled(
+            title,
+            Style::default().fg(color).add_modifier(Modifier::BOLD),
+        )))
+        .title_alignment(Alignment::Center)
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(super::themed_border_color(color)));
+    super::render_themed_block(frame, panel_area, block, color, super::BorderFxContext)
+}
+
 fn phase_overlay_rect(area: Rect, phase: ExchangePhase) -> Rect {
     match phase {
         ExchangePhase::Menu => centered_overlay_rect(area, 52, 16),
@@ -408,33 +432,13 @@ fn render_exchange_menu(
     exchange_ui: &ExchangeUiState,
     state: &GameState,
 ) {
-    // Center overlay: 52 wide, 16 tall (or fit to terminal)
-    let overlay_width = 52u16.min(area.width.saturating_sub(4));
-    let overlay_height = 16u16.min(area.height.saturating_sub(2));
-    let x = area.x + (area.width.saturating_sub(overlay_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(overlay_height)) / 2;
-    let overlay_area = Rect::new(x, y, overlay_width, overlay_height);
-
-    frame.render_widget(Clear, overlay_area);
-
-    let title = " \u{1F48E} Stormglass Exchange \u{1F48E} ";
-    let block = Block::default()
-        .title(Line::from(Span::styled(
-            title,
-            Style::default()
-                .fg(ELECTRIC_BLUE)
-                .add_modifier(Modifier::BOLD),
-        )))
-        .title_alignment(Alignment::Center)
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(ELECTRIC_BLUE)));
-
-    let inner = super::render_themed_block(
+    let inner = open_panel(
         frame,
-        overlay_area,
-        block,
+        area,
+        52,
+        16,
+        " \u{1F48E} Stormglass Exchange \u{1F48E} ",
         ELECTRIC_BLUE,
-        super::BorderFxContext,
     );
 
     let w = inner.width as usize;
@@ -651,32 +655,13 @@ fn render_exchange_description(
 }
 
 fn render_invoke_trial_confirm(frame: &mut Frame, area: Rect, state: &GameState) {
-    // Center overlay: 52 wide, 14 tall
-    let overlay_width = 52u16.min(area.width.saturating_sub(4));
-    let overlay_height = 14u16.min(area.height.saturating_sub(2));
-    let x = area.x + (area.width.saturating_sub(overlay_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(overlay_height)) / 2;
-    let overlay_area = Rect::new(x, y, overlay_width, overlay_height);
-
-    frame.render_widget(Clear, overlay_area);
-
-    let block = Block::default()
-        .title(Line::from(Span::styled(
-            " \u{1F3B2} Invoke Challenge? \u{1F3B2} ",
-            Style::default()
-                .fg(ELECTRIC_BLUE)
-                .add_modifier(Modifier::BOLD),
-        )))
-        .title_alignment(Alignment::Center)
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(ELECTRIC_BLUE)));
-
-    let inner = super::render_themed_block(
+    let inner = open_panel(
         frame,
-        overlay_area,
-        block,
+        area,
+        52,
+        14,
+        " \u{1F3B2} Invoke Challenge? \u{1F3B2} ",
         ELECTRIC_BLUE,
-        super::BorderFxContext,
     );
 
     let w = inner.width as usize;
@@ -763,33 +748,7 @@ fn render_invoke_trial_confirm(frame: &mut Frame, area: Rect, state: &GameState)
 }
 
 fn render_invoke_trial_forfeit_confirm(frame: &mut Frame, area: Rect) {
-    // Small modal overlay: ~42 wide, ~8 tall, centered
-    let modal_width = 42u16.min(area.width.saturating_sub(4));
-    let modal_height = 8u16.min(area.height.saturating_sub(2));
-    let x = area.x + (area.width.saturating_sub(modal_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(modal_height)) / 2;
-    let modal_area = Rect::new(x, y, modal_width, modal_height);
-
-    frame.render_widget(Clear, modal_area);
-
-    let block = Block::default()
-        .title(Line::from(Span::styled(
-            " Abandon Trial? ",
-            Style::default()
-                .fg(Color::Yellow)
-                .add_modifier(Modifier::BOLD),
-        )))
-        .title_alignment(Alignment::Center)
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(Color::Yellow)));
-
-    let inner = super::render_themed_block(
-        frame,
-        modal_area,
-        block,
-        Color::Yellow,
-        super::BorderFxContext,
-    );
+    let inner = open_panel(frame, area, 42, 8, " Abandon Trial? ", Color::Yellow);
 
     let text = Paragraph::new(vec![
         Line::from(""),
@@ -825,31 +784,13 @@ fn render_invoke_trial_forfeit_confirm(frame: &mut Frame, area: Rect) {
 }
 
 fn render_invoke_trial_rolling(frame: &mut Frame, area: Rect, exchange_ui: &ExchangeUiState) {
-    let overlay_width = 52u16.min(area.width.saturating_sub(4));
-    let overlay_height = 14u16.min(area.height.saturating_sub(2));
-    let x = area.x + (area.width.saturating_sub(overlay_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(overlay_height)) / 2;
-    let overlay_area = Rect::new(x, y, overlay_width, overlay_height);
-
-    frame.render_widget(Clear, overlay_area);
-
-    let block = Block::default()
-        .title(Line::from(Span::styled(
-            " \u{1F3B2} Casting the Lot \u{1F3B2} ",
-            Style::default()
-                .fg(ELECTRIC_BLUE)
-                .add_modifier(Modifier::BOLD),
-        )))
-        .title_alignment(Alignment::Center)
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(ELECTRIC_BLUE)));
-
-    let inner = super::render_themed_block(
+    let inner = open_panel(
         frame,
-        overlay_area,
-        block,
+        area,
+        52,
+        14,
+        " \u{1F3B2} Casting the Lot \u{1F3B2} ",
         ELECTRIC_BLUE,
-        super::BorderFxContext,
     );
 
     let w = inner.width as usize;
@@ -1074,32 +1015,13 @@ fn render_trial_option_rows(
 }
 
 fn render_invoke_trial(frame: &mut Frame, area: Rect, exchange_ui: &ExchangeUiState) {
-    // Center overlay: 52 wide, 14 tall
-    let overlay_width = 52u16.min(area.width.saturating_sub(4));
-    let overlay_height = 14u16.min(area.height.saturating_sub(2));
-    let x = area.x + (area.width.saturating_sub(overlay_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(overlay_height)) / 2;
-    let overlay_area = Rect::new(x, y, overlay_width, overlay_height);
-
-    frame.render_widget(Clear, overlay_area);
-
-    let block = Block::default()
-        .title(Line::from(Span::styled(
-            " \u{1F3B2} Invoke Challenge \u{1F3B2} ",
-            Style::default()
-                .fg(ELECTRIC_BLUE)
-                .add_modifier(Modifier::BOLD),
-        )))
-        .title_alignment(Alignment::Center)
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(ELECTRIC_BLUE)));
-
-    let inner = super::render_themed_block(
+    let inner = open_panel(
         frame,
-        overlay_area,
-        block,
+        area,
+        52,
+        14,
+        " \u{1F3B2} Invoke Challenge \u{1F3B2} ",
         ELECTRIC_BLUE,
-        super::BorderFxContext,
     );
 
     let w = inner.width as usize;
@@ -1164,32 +1086,13 @@ fn render_chrono_surge_select(
     exchange_ui: &ExchangeUiState,
     state: &GameState,
 ) {
-    let overlay_width = 52u16.min(area.width.saturating_sub(4));
-    let overlay_height = 16u16.min(area.height.saturating_sub(2));
-    let x = area.x + (area.width.saturating_sub(overlay_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(overlay_height)) / 2;
-    let overlay_area = Rect::new(x, y, overlay_width, overlay_height);
-
-    frame.render_widget(Clear, overlay_area);
-
-    let title = " \u{231B} Chrono Surge \u{231B} ";
-    let block = Block::default()
-        .title(Line::from(Span::styled(
-            title,
-            Style::default()
-                .fg(ELECTRIC_BLUE)
-                .add_modifier(Modifier::BOLD),
-        )))
-        .title_alignment(Alignment::Center)
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(ELECTRIC_BLUE)));
-
-    let inner = super::render_themed_block(
+    let inner = open_panel(
         frame,
-        overlay_area,
-        block,
+        area,
+        52,
+        16,
+        " \u{231B} Chrono Surge \u{231B} ",
         ELECTRIC_BLUE,
-        super::BorderFxContext,
     );
 
     let w = inner.width as usize;
@@ -1701,36 +1604,18 @@ pub fn render_chrono_surge_summary(
     summary: &ChronoSurgeSummary,
     _ctx: &super::responsive::LayoutContext,
 ) {
-    let overlay_width = 48u16.min(area.width.saturating_sub(4));
     let base_height = if summary.missions_completed > 0 {
         15u16
     } else {
         14u16
     };
-    let overlay_height = base_height.min(area.height.saturating_sub(2));
-    let x = area.x + (area.width.saturating_sub(overlay_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(overlay_height)) / 2;
-    let overlay_area = Rect::new(x, y, overlay_width, overlay_height);
-
-    frame.render_widget(Clear, overlay_area);
-
-    let block = Block::default()
-        .title(Line::from(Span::styled(
-            " \u{231B} Chrono Surge Complete \u{231B} ",
-            Style::default()
-                .fg(ELECTRIC_BLUE)
-                .add_modifier(Modifier::BOLD),
-        )))
-        .title_alignment(Alignment::Center)
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(ELECTRIC_BLUE)));
-
-    let inner = super::render_themed_block(
+    let inner = open_panel(
         frame,
-        overlay_area,
-        block,
+        area,
+        48,
+        base_height,
+        " \u{231B} Chrono Surge Complete \u{231B} ",
         ELECTRIC_BLUE,
-        super::BorderFxContext,
     );
 
     let w = inner.width as usize;
@@ -1886,32 +1771,13 @@ fn render_sigils_list(
     exchange_ui: &ExchangeUiState,
     state: &GameState,
 ) {
-    let overlay_width = 52u16.min(area.width.saturating_sub(4));
-    let overlay_height = 17u16.min(area.height.saturating_sub(2));
-    let x = area.x + (area.width.saturating_sub(overlay_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(overlay_height)) / 2;
-    let overlay_area = Rect::new(x, y, overlay_width, overlay_height);
-
-    frame.render_widget(Clear, overlay_area);
-
-    let title = " \u{16B1} Etch Storm Sigils \u{16B1} ";
-    let block = Block::default()
-        .title(Line::from(Span::styled(
-            title,
-            Style::default()
-                .fg(ELECTRIC_BLUE)
-                .add_modifier(Modifier::BOLD),
-        )))
-        .title_alignment(Alignment::Center)
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(ELECTRIC_BLUE)));
-
-    let inner = super::render_themed_block(
+    let inner = open_panel(
         frame,
-        overlay_area,
-        block,
+        area,
+        52,
+        17,
+        " \u{16B1} Etch Storm Sigils \u{16B1} ",
         ELECTRIC_BLUE,
-        super::BorderFxContext,
     );
 
     let w = inner.width as usize;
@@ -2090,31 +1956,13 @@ fn render_sigils_list(
 
 /// Render the unlock confirmation dialog.
 fn render_sigil_unlock_confirm(frame: &mut Frame, area: Rect, state: &GameState) {
-    let overlay_width = 52u16.min(area.width.saturating_sub(4));
-    let overlay_height = 14u16.min(area.height.saturating_sub(2));
-    let x = area.x + (area.width.saturating_sub(overlay_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(overlay_height)) / 2;
-    let overlay_area = Rect::new(x, y, overlay_width, overlay_height);
-
-    frame.render_widget(Clear, overlay_area);
-
-    let block = Block::default()
-        .title(Line::from(Span::styled(
-            " \u{16B1} Unlock Sigil Slot? \u{16B1} ",
-            Style::default()
-                .fg(ELECTRIC_BLUE)
-                .add_modifier(Modifier::BOLD),
-        )))
-        .title_alignment(Alignment::Center)
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(ELECTRIC_BLUE)));
-
-    let inner = super::render_themed_block(
+    let inner = open_panel(
         frame,
-        overlay_area,
-        block,
+        area,
+        52,
+        14,
+        " \u{16B1} Unlock Sigil Slot? \u{16B1} ",
         ELECTRIC_BLUE,
-        super::BorderFxContext,
     );
 
     let w = inner.width as usize;
@@ -2211,31 +2059,13 @@ fn render_sigil_unlock_confirm(frame: &mut Frame, area: Rect, state: &GameState)
 
 /// Render the etch confirmation dialog.
 fn render_sigil_etch_confirm(frame: &mut Frame, area: Rect, state: &GameState) {
-    let overlay_width = 52u16.min(area.width.saturating_sub(4));
-    let overlay_height = 16u16.min(area.height.saturating_sub(2));
-    let x = area.x + (area.width.saturating_sub(overlay_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(overlay_height)) / 2;
-    let overlay_area = Rect::new(x, y, overlay_width, overlay_height);
-
-    frame.render_widget(Clear, overlay_area);
-
-    let block = Block::default()
-        .title(Line::from(Span::styled(
-            " \u{16B1} Etch Sigil? \u{16B1} ",
-            Style::default()
-                .fg(ELECTRIC_BLUE)
-                .add_modifier(Modifier::BOLD),
-        )))
-        .title_alignment(Alignment::Center)
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(ELECTRIC_BLUE)));
-
-    let inner = super::render_themed_block(
+    let inner = open_panel(
         frame,
-        overlay_area,
-        block,
+        area,
+        52,
+        16,
+        " \u{16B1} Etch Sigil? \u{16B1} ",
         ELECTRIC_BLUE,
-        super::BorderFxContext,
     );
 
     let w = inner.width as usize;
@@ -2353,31 +2183,13 @@ fn render_sigil_reroll_confirm(
     exchange_ui: &ExchangeUiState,
     state: &GameState,
 ) {
-    let overlay_width = 52u16.min(area.width.saturating_sub(4));
-    let overlay_height = 14u16.min(area.height.saturating_sub(2));
-    let x = area.x + (area.width.saturating_sub(overlay_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(overlay_height)) / 2;
-    let overlay_area = Rect::new(x, y, overlay_width, overlay_height);
-
-    frame.render_widget(Clear, overlay_area);
-
-    let block = Block::default()
-        .title(Line::from(Span::styled(
-            " \u{16B1} Reroll Sigil? \u{16B1} ",
-            Style::default()
-                .fg(ELECTRIC_BLUE)
-                .add_modifier(Modifier::BOLD),
-        )))
-        .title_alignment(Alignment::Center)
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(ELECTRIC_BLUE)));
-
-    let inner = super::render_themed_block(
+    let inner = open_panel(
         frame,
-        overlay_area,
-        block,
+        area,
+        52,
+        14,
+        " \u{16B1} Reroll Sigil? \u{16B1} ",
         ELECTRIC_BLUE,
-        super::BorderFxContext,
     );
 
     let w = inner.width as usize;
@@ -2485,31 +2297,13 @@ fn render_sigil_reroll_confirm(
 
 /// Render the sigil rolling animation (4 phases over 4 seconds).
 fn render_sigil_rolling(frame: &mut Frame, area: Rect, exchange_ui: &ExchangeUiState) {
-    let overlay_width = 52u16.min(area.width.saturating_sub(4));
-    let overlay_height = 14u16.min(area.height.saturating_sub(2));
-    let x = area.x + (area.width.saturating_sub(overlay_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(overlay_height)) / 2;
-    let overlay_area = Rect::new(x, y, overlay_width, overlay_height);
-
-    frame.render_widget(Clear, overlay_area);
-
-    let block = Block::default()
-        .title(Line::from(Span::styled(
-            " \u{16B1} Sigil Inscription \u{16B1} ",
-            Style::default()
-                .fg(ELECTRIC_BLUE)
-                .add_modifier(Modifier::BOLD),
-        )))
-        .title_alignment(Alignment::Center)
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(ELECTRIC_BLUE)));
-
-    let inner = super::render_themed_block(
+    let inner = open_panel(
         frame,
-        overlay_area,
-        block,
+        area,
+        52,
+        14,
+        " \u{16B1} Sigil Inscription \u{16B1} ",
         ELECTRIC_BLUE,
-        super::BorderFxContext,
     );
 
     let w = inner.width as usize;
@@ -2880,31 +2674,13 @@ fn render_sigil_choice_rows(
 
 /// Render the pick-1-of-3 sigil selection screen.
 fn render_sigil_pick(frame: &mut Frame, area: Rect, exchange_ui: &ExchangeUiState) {
-    let overlay_width = 52u16.min(area.width.saturating_sub(4));
-    let overlay_height = 14u16.min(area.height.saturating_sub(2));
-    let x = area.x + (area.width.saturating_sub(overlay_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(overlay_height)) / 2;
-    let overlay_area = Rect::new(x, y, overlay_width, overlay_height);
-
-    frame.render_widget(Clear, overlay_area);
-
-    let block = Block::default()
-        .title(Line::from(Span::styled(
-            " \u{16B1} Choose a Sigil \u{16B1} ",
-            Style::default()
-                .fg(ELECTRIC_BLUE)
-                .add_modifier(Modifier::BOLD),
-        )))
-        .title_alignment(Alignment::Center)
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(ELECTRIC_BLUE)));
-
-    let inner = super::render_themed_block(
+    let inner = open_panel(
         frame,
-        overlay_area,
-        block,
+        area,
+        52,
+        14,
+        " \u{16B1} Choose a Sigil \u{16B1} ",
         ELECTRIC_BLUE,
-        super::BorderFxContext,
     );
 
     let w = inner.width as usize;
@@ -2965,32 +2741,7 @@ fn render_sigil_pick(frame: &mut Frame, area: Rect, exchange_ui: &ExchangeUiStat
 
 /// Render the forfeit confirmation overlay (shown on top of pick screen).
 fn render_sigil_forfeit_confirm(frame: &mut Frame, area: Rect) {
-    let modal_width = 42u16.min(area.width.saturating_sub(4));
-    let modal_height = 8u16.min(area.height.saturating_sub(2));
-    let x = area.x + (area.width.saturating_sub(modal_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(modal_height)) / 2;
-    let modal_area = Rect::new(x, y, modal_width, modal_height);
-
-    frame.render_widget(Clear, modal_area);
-
-    let block = Block::default()
-        .title(Line::from(Span::styled(
-            " Abandon Sigil? ",
-            Style::default()
-                .fg(Color::Yellow)
-                .add_modifier(Modifier::BOLD),
-        )))
-        .title_alignment(Alignment::Center)
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(Color::Yellow)));
-
-    let inner = super::render_themed_block(
-        frame,
-        modal_area,
-        block,
-        Color::Yellow,
-        super::BorderFxContext,
-    );
+    let inner = open_panel(frame, area, 42, 8, " Abandon Sigil? ", Color::Yellow);
 
     let text = Paragraph::new(vec![
         Line::from(""),
@@ -3027,31 +2778,13 @@ fn render_sigil_forfeit_confirm(frame: &mut Frame, area: Rect) {
 
 /// Render the Storm Lure purchase confirmation screen.
 fn render_storm_lure_confirm(frame: &mut Frame, area: Rect, state: &GameState) {
-    let overlay_width = 52u16.min(area.width.saturating_sub(4));
-    let overlay_height = 14u16.min(area.height.saturating_sub(2));
-    let x = area.x + (area.width.saturating_sub(overlay_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(overlay_height)) / 2;
-    let overlay_area = Rect::new(x, y, overlay_width, overlay_height);
-
-    frame.render_widget(Clear, overlay_area);
-
-    let block = Block::default()
-        .title(Line::from(Span::styled(
-            " \u{26A1} Storm Lure? \u{26A1} ",
-            Style::default()
-                .fg(ELECTRIC_BLUE)
-                .add_modifier(Modifier::BOLD),
-        )))
-        .title_alignment(Alignment::Center)
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(ELECTRIC_BLUE)));
-
-    let inner = super::render_themed_block(
+    let inner = open_panel(
         frame,
-        overlay_area,
-        block,
+        area,
+        52,
+        14,
+        " \u{26A1} Storm Lure? \u{26A1} ",
         ELECTRIC_BLUE,
-        super::BorderFxContext,
     );
 
     let w = inner.width as usize;
@@ -3137,31 +2870,13 @@ fn render_storm_lure_confirm(frame: &mut Frame, area: Rect, state: &GameState) {
 }
 
 fn render_sigil_result(frame: &mut Frame, area: Rect, exchange_ui: &ExchangeUiState) {
-    let overlay_width = 52u16.min(area.width.saturating_sub(4));
-    let overlay_height = 14u16.min(area.height.saturating_sub(2));
-    let x = area.x + (area.width.saturating_sub(overlay_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(overlay_height)) / 2;
-    let overlay_area = Rect::new(x, y, overlay_width, overlay_height);
-
-    frame.render_widget(Clear, overlay_area);
-
-    let block = Block::default()
-        .title(Line::from(Span::styled(
-            " \u{16B1} Sigil Etched! \u{16B1} ",
-            Style::default()
-                .fg(ELECTRIC_BLUE)
-                .add_modifier(Modifier::BOLD),
-        )))
-        .title_alignment(Alignment::Center)
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(ELECTRIC_BLUE)));
-
-    let inner = super::render_themed_block(
+    let inner = open_panel(
         frame,
-        overlay_area,
-        block,
+        area,
+        52,
+        14,
+        " \u{16B1} Sigil Etched! \u{16B1} ",
         ELECTRIC_BLUE,
-        super::BorderFxContext,
     );
 
     let w = inner.width as usize;
