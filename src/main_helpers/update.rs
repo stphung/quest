@@ -29,7 +29,7 @@ use std::io;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use super::achievements::log_synced_achievements;
+use super::achievements::clear_synced_achievements;
 use super::cloud_ops::{
     ask_about_waiting_conflict, finish_pull, open_vault, refresh_after_sync, reload_account_state,
     resolve_conflict, spawn_cloud_pull, status_after_upload, vault_error,
@@ -1785,7 +1785,7 @@ fn load_character_for_game(
                 Some(&state.character_name),
             );
 
-            log_synced_achievements(&mut state, global_achievements);
+            clear_synced_achievements(global_achievements);
 
             // Process offline progression
             let current_time = chrono::Utc::now().timestamp();

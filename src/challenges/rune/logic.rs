@@ -172,15 +172,8 @@ pub fn submit_guess<R: Rng>(game: &mut RuneGame, rng: &mut R) -> bool {
 
 impl_apply_game_result! {
     variant: Rune;
-    result_body: |result, state, reward| {
-        match result {
-            RuneResult::Win => (true, ""),
-            RuneResult::Loss => (false, "The tablet fades. The code remains a mystery."),
-        }
-    }
+    result_body: |result, _state, _reward| { matches!(result, RuneResult::Win) }
     game_type: crate::achievements::MinigameType::Rune;
-    icon: "\u{16B1}";
-    win_message: "The runes glow with approval! Code deciphered.";
 }
 
 #[cfg(test)]

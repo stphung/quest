@@ -132,7 +132,7 @@ Blocked when dungeon, fishing, or minigame is active. Once discovered, `enhancem
 - **core/tick_stages.rs**: Stage 3 passes `enhancement.levels` to `calculate_derived_stats()` when the derived stats are flagged as stale. Stage 11 rolls for Soulforge discovery (`try_discover_soulforge()`), emits `TickEvent::SoulforgeDiscovered`, and sets `enhancement_changed` flag
 - **core/tick.rs**: `game_tick_with_context()` gets the progress as `TickContext::enhancement`
 - **main.rs**: Loads/saves enhancement state. Runs the animation timer, and closes the overlay when a character is loaded so an attempt never carries over to another hero
-- **main_helpers/soulforge.rs**: `finish_hammering()` settles the attempt, then updates achievements, derived stats, the combat log and Stormglass consolation. Returns the `SaveEvent` for `main.rs` to save
+- **main_helpers/soulforge.rs**: `finish_hammering()` settles the attempt, then updates achievements, derived stats and Stormglass consolation. Returns the `SaveEvent` for `main.rs` to save
 - **achievements/handlers.rs**: `on_soulforge_discovered()` and `on_enhancement_upgraded()` track Soulforge-related milestones
 - **ui/soulforge_scene.rs**, **ui/soulforge_slots.rs**, **ui/soulforge_effects.rs**: Soulforge overlay rendering (slot list, enhancement animation, result and cancelled display)
 

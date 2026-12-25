@@ -114,7 +114,7 @@ Agent-invocable skills — ask in natural language to trigger them.
 
 ## Architecture
 
-Entry point: `src/main.rs` — runs a 100ms tick game loop using Ratatui (with Crossterm backend). Its sibling `src/tick_events.rs` (binary-only, not part of the library crate) turns core `TickEvent`s into ticker messages and damage numbers via `apply_tick_events()`. It also writes combat-log entries and visual effects, which no screen shows.
+Entry point: `src/main.rs` — runs a 100ms tick game loop using Ratatui (with Crossterm backend). Its sibling `src/tick_events.rs` (binary-only, not part of the library crate) turns core `TickEvent`s into ticker messages and damage numbers via `apply_tick_events()`. It also creates visual effects, which no screen shows.
 
 Larger modules have their own `AGENTS.md` with implementation patterns, integration points, and extension guides (see the table below). Read a module's `AGENTS.md` before changing the module; it may not have loaded for you.
 

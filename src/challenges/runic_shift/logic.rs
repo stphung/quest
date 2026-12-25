@@ -592,49 +592,8 @@ impl DifficultyInfo for RunicShiftDifficulty {
 
 impl_apply_game_result! {
     variant: RunicShift;
-    result_body: |result, state, reward| {
-        let won = matches!(result, RunicShiftResult::Win);
-        let (clears, matches_count, best_chain, forfeit_pending, remaining) =
-            match state.active_minigame.as_ref() {
-                Some(crate::challenges::ActiveMinigame::RunicShift(g)) => (
-                    g.clears,
-                    g.matches,
-                    g.best_chain,
-                    g.forfeit_pending,
-                    g.runes_at_or_above_target_line(),
-                ),
-                _ => (0, 0, 0, false, 0),
-            };
-        if won {
-            state.combat_state.add_log_entry(
-                format!(
-                    "\u{21C4} Sigil Surge mastered! All sigils are below the line (best chain x{}, {} blocks, {} matches).",
-                    best_chain, clears, matches_count
-                ),
-                false,
-                true,
-            );
-        } else if forfeit_pending {
-            state.combat_state.add_log_entry(
-                "\u{21C4} You abandon the shifting sigils.".to_string(),
-                false,
-                true,
-            );
-        } else {
-            state.combat_state.add_log_entry(
-                format!(
-                    "\u{21C4} The sigils overwhelm you with {} sigils still at/above the line.",
-                    remaining
-                ),
-                false,
-                true,
-            );
-        }
-        (won, "The sigils rise beyond control.")
-    }
+    result_body: |result, _state, _reward| { matches!(result, RunicShiftResult::Win) }
     game_type: crate::achievements::MinigameType::RunicShift;
-    icon: "\u{21C4}";
-    win_message: "Sigil Surge conquered!";
 }
 
 #[cfg(test)]

@@ -392,25 +392,7 @@ fn main() -> io::Result<()> {
                         &mut loom_state,
                         report.elapsed_seconds,
                     ) {
-                        state.combat_state.add_log_entry(
-                            "\u{1f52e} Loom produced resources while offline".to_string(),
-                            false,
-                            true,
-                        );
                         if loom_report.patterns_completed > 0 {
-                            state.combat_state.add_log_entry(
-                                format!(
-                                    "\u{1f9f5} {} Woven Pattern{} completed offline",
-                                    loom_report.patterns_completed,
-                                    if loom_report.patterns_completed == 1 {
-                                        ""
-                                    } else {
-                                        "s"
-                                    },
-                                ),
-                                false,
-                                true,
-                            );
                             // Sync Loom zone unlocks for offline pattern completions
                             let count = loom_state.persistent.completed_pattern_count();
                             let loom_cap = crate::loom::loom_zone_cap_for_patterns(count);

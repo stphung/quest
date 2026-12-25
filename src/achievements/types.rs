@@ -678,7 +678,7 @@ pub struct Achievements {
     #[serde(skip)]
     pub pending_notifications: Vec<AchievementId>,
 
-    /// Achievements unlocked this tick that need to be logged (not persisted)
+    /// Achievements unlocked this tick, still to be announced (not persisted)
     #[serde(skip)]
     pub newly_unlocked: Vec<AchievementId>,
 

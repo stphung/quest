@@ -3,33 +3,10 @@
 use crate::achievements;
 use crate::core::game_state::GameState;
 
-/// Log synced achievements to the combat log after loading a character.
-pub fn log_synced_achievements(
-    state: &mut GameState,
-    global_achievements: &mut achievements::Achievements,
-) {
-    let synced_count = global_achievements.pending_count();
-    if synced_count > 0 {
-        if synced_count == 1 {
-            if let Some(id) = global_achievements.pending_notifications.first() {
-                if let Some(def) = achievements::get_achievement_def(*id) {
-                    state.combat_state.add_log_entry(
-                        format!("\u{1f3c6} Achievement Unlocked: {}", def.name),
-                        false,
-                        true,
-                    );
-                }
-            }
-        } else {
-            state.combat_state.add_log_entry(
-                format!(
-                    "\u{1f3c6} {} achievements synced from progress!",
-                    synced_count
-                ),
-                false,
-                true,
-            );
-        }
+/// Drop the "newly unlocked" list after a hero is loaded, so that achievements
+/// found by the sync don't each add a ticker entry. The pop-up still shows them.
+pub fn clear_synced_achievements(global_achievements: &mut achievements::Achievements) {
+    if global_achievements.pending_count() > 0 {
         global_achievements.newly_unlocked.clear();
     }
 }

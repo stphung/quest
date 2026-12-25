@@ -450,16 +450,8 @@ fn test_fishing_tick_produces_messages() {
     let result =
         tick_fishing_with_haven_result(&mut state, &mut rng, &default_fishing_bonuses(), 0.0);
 
-    // game_tick processes these messages (lines 1137-1188)
-    // Messages get added to combat_log with 🎣 prefix
-    for message in &result.messages {
-        state
-            .combat_state
-            .add_log_entry(format!("🎣 {}", message), false, true);
-    }
-
-    // Verify messages were produced and logged
-    // (fishing always produces at least phase transition messages)
+    // Fishing always produces at least a phase transition message
+    assert!(!result.messages.is_empty());
 }
 
 #[test]
@@ -546,24 +538,13 @@ fn test_dungeon_tick_produces_events() {
 
     let delta_time = TICK_INTERVAL_MS as f64 / 1000.0;
 
-    // Tick the dungeon — should produce room entry events
-    let events = update_dungeon(&mut state, delta_time, 0.0);
-
-    // game_tick processes these events (lines 1060-1113)
-    for event in &events {
-        match event {
-            DungeonEvent::EnteredRoom { room_type, .. } => {
-                let message = format!("Entered {:?} room", room_type);
-                state.combat_state.add_log_entry(message, false, true);
-            }
-            DungeonEvent::FoundKey => {
-                state
-                    .combat_state
-                    .add_log_entry("Found the dungeon key!".to_string(), false, true);
-            }
-            _ => {}
-        }
-    }
+    // The hero waits a moment before moving on, so give it a minute of ticks
+    let entered_a_room = (0..600).any(|_| {
+        update_dungeon(&mut state, delta_time, 0.0)
+            .iter()
+            .any(|event| matches!(event, DungeonEvent::EnteredRoom { .. }))
+    });
+    assert!(entered_a_room, "Hero should enter a room");
 }
 
 #[test]
@@ -602,19 +583,11 @@ fn test_dungeon_treasure_room_gives_item() {
         dungeon.current_room_cleared = false;
 
         // on_treasure_room_entered generates an item and auto-equips (game_tick line 1069)
-        if let Some((item, equipped)) = on_treasure_room_entered(&mut rng, &mut state, 0.0) {
+        if let Some((item, _)) = on_treasure_room_entered(&mut rng, &mut state, 0.0) {
             assert!(
                 !item.display_name.is_empty(),
                 "Treasure item should have a name"
             );
-            // game_tick logs the result (line 1075-1076)
-            let status = if equipped {
-                "Equipped!"
-            } else {
-                "Kept current gear"
-            };
-            let message = format!("Found: {} [{}]", item.display_name, status);
-            state.combat_state.add_log_entry(message, false, true);
         }
     }
 }
@@ -709,42 +682,6 @@ fn test_challenge_discovery_possible_at_prestige_1() {
     assert!(
         !state.challenge_menu.challenges.is_empty(),
         "Challenge should be added to menu"
-    );
-}
-
-// =============================================================================
-// 8. Achievement Unlock Notification (game_tick lines 1536-1545)
-// =============================================================================
-
-#[test]
-fn test_achievement_unlock_adds_to_combat_log() {
-    let mut state = GameState::new("Achievement Log Test".to_string(), 0);
-    let mut achievements = Achievements::default();
-
-    // Trigger an achievement that actually exists: Level10 (first level milestone)
-    achievements.on_level_up(10, Some(&state.character_name));
-
-    // game_tick logs newly unlocked achievements (lines 1537-1545)
-    for id in achievements.take_newly_unlocked() {
-        if let Some(def) = quest::achievements::get_achievement_def(id) {
-            state.combat_state.add_log_entry(
-                format!("Achievement Unlocked: {}", def.name),
-                false,
-                true,
-            );
-        }
-    }
-
-    // Check that achievement was logged
-    let has_achievement_log = state
-        .combat_state
-        .combat_log
-        .iter()
-        .any(|entry| entry.message.contains("Achievement Unlocked"));
-
-    assert!(
-        has_achievement_log,
-        "Achievement unlock should be added to combat log"
     );
 }
 

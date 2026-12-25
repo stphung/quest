@@ -31,11 +31,6 @@ pub(super) fn handle_haven(
                             Some(state.character_name.clone()),
                         );
 
-                        state.combat_state.add_log_entry(
-                            "\u{26a1} You forged the legendary Stormbreaker!".to_string(),
-                            false,
-                            true,
-                        );
                         haven_ui.confirmation = HavenConfirmation::None;
                         return InputResult::NeedsSaveAll;
                     }
@@ -55,7 +50,7 @@ pub(super) fn handle_haven(
             match key.code {
                 KeyCode::Enter => {
                     let room = haven::HavenRoomId::ALL[haven_ui.selected_room];
-                    if let Some((tier, p_spent)) =
+                    if let Some((tier, _)) =
                         haven::try_build_room(room, haven, &mut state.prestige_rank)
                     {
                         state.invalidate_bonuses();
@@ -67,14 +62,6 @@ pub(super) fn handle_haven(
                         );
                         // Haven saved via NeedsSaveAllWithEvent (skipped in debug mode)
                         let room_name = room.name().to_string();
-                        state.combat_state.add_log_entry(
-                            format!(
-                                "\u{1f3e0} Built {} (spent {} Prestige Ranks)",
-                                room_name, p_spent
-                            ),
-                            false,
-                            true,
-                        );
                         haven_ui.confirmation = HavenConfirmation::None;
                         let event = if tier > 1 {
                             crate::history::SaveEvent::HavenRoomUpgraded(room_name, tier)

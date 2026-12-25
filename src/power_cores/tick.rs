@@ -70,7 +70,7 @@ pub fn tick_power_cores(
             .power_core_last_granted
             .insert(def.achievement_id, new_last);
 
-        // Emit one event per cycle so the log/ticker reflects each grant.
+        // Emit one event per cycle so the ticker reflects each grant.
         for _ in 0..completed_cycles {
             result.events.push(TickEvent::PowerCoreGranted {
                 core_name: def.name,
@@ -85,7 +85,7 @@ pub fn tick_power_cores(
 ///
 /// Calculates completed cycles per core while the game was closed and grants
 /// accumulated PR to `state`.  Unlike the per-tick function this does NOT
-/// emit `TickEvent`s — the offline report (or a log entry) is the caller's
+/// emit `TickEvent`s — the offline report is the caller's
 /// responsibility.
 ///
 /// Returns the total prestige ranks granted, or 0 if none.

@@ -286,17 +286,8 @@ pub fn handle_first_click<R: Rng>(game: &mut MinesweeperGame, row: usize, col: u
 
 impl_apply_game_result! {
     variant: Minesweeper;
-    result_body: |result, state, reward| {
-        match result {
-            super::super::MinesweeperResult::Win => (true, ""),
-            super::super::MinesweeperResult::Loss => {
-                (false, "A trap detonates! The scout pulls you to safety.")
-            }
-        }
-    }
+    result_body: |result, _state, _reward| { matches!(result, super::super::MinesweeperResult::Win) }
     game_type: crate::achievements::MinigameType::Minesweeper;
-    icon: "\u{26A0}";
-    win_message: "All traps identified! The scout salutes you.";
 }
 
 #[cfg(test)]

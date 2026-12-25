@@ -70,7 +70,7 @@ Total PR for I-VI: 1,245 PR. Total for all ten: 29,745 PR. The Deep layer and th
 
 ## Integration Points
 
-- **Input** (`input/mod.rs`): `U` opens the dialog once the Deep is discovered and the hero has ascended before or the account has reached Layer 3. `Y` calls `ascend()`; on success it writes the log line and ticker entry, unlocks the achievement, re-syncs Loom zone unlocks, closes the dialog, and asks for a save with a Time Vault snapshot. Any other `AscendResult` does nothing: the dialog already shows which requirement is missing
+- **Input** (`input/mod.rs`): `U` opens the dialog once the Deep is discovered and the hero has ascended before or the account has reached Layer 3. `Y` calls `ascend()`; on success it adds the ticker entry, unlocks the achievement, re-syncs Loom zone unlocks, closes the dialog, and asks for a save with a Time Vault snapshot. Any other `AscendResult` does nothing: the dialog already shows which requirement is missing
 - **Combat** (`combat/events.rs`): `CombatBonuses::ascension_multiplier` field applied to player damage (`combat/player_attack.rs`) and defense (`combat/enemy_attack.rs`)
 - **Core** (`core/tick.rs`): Computes the multiplier once per tick from `ascension_combat_multiplier(state.ascension_level)`
 - **Core** (`core/tick_stages.rs`): `run_combat()` puts it into `CombatBonuses`; `sync_derived_stats()` applies it to player max HP, after the flat prestige HP and before the sigil HP bonus

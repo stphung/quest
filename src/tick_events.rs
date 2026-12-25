@@ -1,17 +1,15 @@
-//! Maps [`TickEvent`]s to combat log entries and visual effects.
+//! Maps [`TickEvent`]s to ticker messages, damage numbers, and visual effects.
 //!
 //! This is a binary-only module (not part of `lib.rs`) because it bridges
 //! pure game-logic events from [`core::tick`] to UI types like
 //! [`VisualEffect`] and [`EffectType`].
 
-use crate::ascension::ascension_combat_multiplier;
 use crate::combat::types::{DamageFlash, DAMAGE_FLASH_DURATION};
 use crate::core::game_state::{GameState, TickerEntry, TickerSegment};
 use crate::core::tick::TickEvent;
 use crate::items::types::Rarity;
 use crate::ui::combat_effects::{EffectType, VisualEffect};
 use crate::ui::rarity_color;
-use crate::ui::stats_prestige::to_roman;
 use crate::zones::BossDefeatResult;
 use ratatui::style::Color;
 
@@ -27,7 +25,7 @@ pub struct TickEventFlags {
     pub pattern_milestone_reached: Option<crate::loom::PatternMilestone>,
 }
 
-/// Maps tick events to combat log entries and visual effects.
+/// Maps tick events to ticker messages, damage numbers, and visual effects.
 /// Returns flags indicating which discovery events were present.
 pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> TickEventFlags {
     let mut haven_discovered = false;
@@ -41,15 +39,6 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
     for event in events {
         match event {
             TickEvent::PlayerAttack { damage, was_crit } => {
-                let message = if *was_crit {
-                    format!("\u{1f4a5} CRITICAL HIT for {} damage!", damage)
-                } else {
-                    format!("\u{2694} You hit for {} damage", damage)
-                };
-                game_state
-                    .combat_state
-                    .add_log_entry(message, *was_crit, true);
-
                 let (text, color, bold) = if *was_crit {
                     (format!("\u{2605}{}\u{2605}", damage), Color::Yellow, true)
                 } else {
@@ -71,9 +60,7 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                 let impact_effect = VisualEffect::new(EffectType::HitImpact, 0.3);
                 game_state.combat_state.visual_effects.push(impact_effect);
             }
-            TickEvent::PlayerAttackBlocked { weapon_needed } => {
-                let message = format!("\u{1f6ab} {} required to damage this foe!", weapon_needed);
-                game_state.combat_state.add_log_entry(message, false, true);
+            TickEvent::PlayerAttackBlocked { .. } => {
                 game_state
                     .combat_state
                     .enemy_damage_floats
@@ -84,9 +71,7 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                         remaining: DAMAGE_FLASH_DURATION,
                     });
             }
-            TickEvent::EnemyAttack { damage, enemy_name } => {
-                let message = format!("\u{1f6e1} {} hits you for {} damage", enemy_name, damage);
-                game_state.combat_state.add_log_entry(message, false, false);
+            TickEvent::EnemyAttack { damage, .. } => {
                 game_state
                     .combat_state
                     .player_damage_floats
@@ -98,8 +83,6 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     });
             }
             TickEvent::DamageReflected { damage } => {
-                let message = format!("\u{1f4a5} {} reflected!", damage);
-                game_state.combat_state.add_log_entry(message, false, true);
                 game_state
                     .combat_state
                     .enemy_damage_floats
@@ -121,17 +104,7 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                         remaining: DAMAGE_FLASH_DURATION,
                     });
             }
-            TickEvent::EnemyDefeated {
-                xp_gained,
-                enemy_name,
-            } => {
-                let message = format!("\u{2728} {} defeated! +{} XP", enemy_name, xp_gained);
-                game_state.combat_state.add_log_entry(message, false, true);
-            }
-            TickEvent::BossEnrage { message } => {
-                game_state
-                    .combat_state
-                    .add_log_entry(message.clone(), false, false);
+            TickEvent::BossEnrage { .. } => {
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{1f525}",
                     text: "Boss Enraged!".to_string(),
@@ -141,8 +114,6 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                 });
             }
             TickEvent::PlayerDied => {
-                let message = "\u{1f480} You died! Boss encounter reset.".to_string();
-                game_state.combat_state.add_log_entry(message, false, false);
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{2620}",
                     text: "Slain!".to_string(),
@@ -152,10 +123,6 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                 });
             }
             TickEvent::PlayerDiedInDungeon => {
-                let message =
-                    "\u{1f480} You fell in the dungeon... (escaped without prestige loss)"
-                        .to_string();
-                game_state.combat_state.add_log_entry(message, false, false);
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{2620}",
                     text: "Slain!".to_string(),
@@ -214,77 +181,7 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     segments: Some(segs),
                 });
             }
-            TickEvent::SubzoneBossDefeated { xp_gained, result } => {
-                // Build message from BossDefeatResult
-                let message = match result {
-                    BossDefeatResult::SubzoneComplete { .. } => {
-                        format!(
-                            "\u{1f451} Boss defeated! +{} XP \u{2014} Moving to next area.",
-                            xp_gained
-                        )
-                    }
-                    BossDefeatResult::ZoneComplete {
-                        old_zone,
-                        new_zone_id,
-                        ..
-                    } => {
-                        let new_zone = crate::zones::get_zone(*new_zone_id)
-                            .map(|z| z.name)
-                            .unwrap_or("???");
-                        format!(
-                            "\u{1f451} {} conquered! +{} XP \u{2014} Advancing to {}!",
-                            old_zone, xp_gained, new_zone
-                        )
-                    }
-                    BossDefeatResult::ZoneCompleteButGated {
-                        zone_name,
-                        required_prestige,
-                        ..
-                    } => {
-                        format!(
-                            "\u{1f451} {} conquered! +{} XP \u{2014} Next zone requires Prestige {}.",
-                            zone_name, xp_gained, required_prestige
-                        )
-                    }
-                    BossDefeatResult::StormsEnd => {
-                        format!(
-                            "\u{1f451} All zones conquered! +{} XP \u{2014} You have completed the game!",
-                            xp_gained
-                        )
-                    }
-                    BossDefeatResult::WeaponRequired { .. } => {
-                        // Should not reach here — filtered at event creation
-                        String::new()
-                    }
-                    BossDefeatResult::ExpanseCycle => {
-                        format!(
-                            "\u{1f451} The Endless defeated! +{} XP \u{2014} The Expanse cycles anew...",
-                            xp_gained
-                        )
-                    }
-                    BossDefeatResult::FractureCycle { zone_id }
-                    | BossDefeatResult::LoomZoneCycle { zone_id } => {
-                        let zone_name = crate::zones::get_zone(*zone_id)
-                            .map(|z| z.name)
-                            .unwrap_or("Unknown");
-                        format!(
-                            "\u{1f451} {} conquered! +{} XP \u{2014} Zone cycles anew...",
-                            zone_name, xp_gained
-                        )
-                    }
-                    BossDefeatResult::FrontierBackoff {
-                        blocked_zone_id, ..
-                    } => {
-                        let blocked_name = crate::zones::get_zone(*blocked_zone_id)
-                            .map(|z| z.name)
-                            .unwrap_or("Unknown");
-                        format!(
-                            "\u{1f451} Boss defeated! +{} XP \u{2014} {} has bested you before; holding position to regroup...",
-                            xp_gained, blocked_name
-                        )
-                    }
-                };
-                game_state.combat_state.add_log_entry(message, false, true);
+            TickEvent::SubzoneBossDefeated { result, .. } => {
                 // Push zone advancement to ticker
                 match result {
                     BossDefeatResult::SubzoneComplete { .. } => {
@@ -360,16 +257,6 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     _ => {} // WeaponRequired doesn't go to ticker
                 }
             }
-            TickEvent::DungeonRoomEntered { message, .. } => {
-                game_state
-                    .combat_state
-                    .add_log_entry(message.clone(), false, true);
-            }
-            TickEvent::DungeonBossUnlocked => {
-                let message = "\u{1f479} Somewhere deep in the dungeon, a sealed door grinds open."
-                    .to_string();
-                game_state.combat_state.add_log_entry(message, false, true);
-            }
             TickEvent::DungeonTreasureFound {
                 item_name,
                 rarity,
@@ -378,13 +265,6 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                 power,
                 equipped,
             } => {
-                let status = if *equipped {
-                    "Equipped!"
-                } else {
-                    "Kept current gear"
-                };
-                let message = format!("\u{1f48e} Found: {} [{}]", item_name, status);
-                game_state.combat_state.add_log_entry(message, false, true);
                 let rc = rarity_color(*rarity);
                 let tc = crate::ui::tier_color(*tier);
                 let mut segs = vec![
@@ -425,8 +305,6 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                 });
             }
             TickEvent::DungeonKeyFound => {
-                let message = "\u{1f5dd}\u{fe0f} A heavy key clatters to the ground. The way forward is open.".to_string();
-                game_state.combat_state.add_log_entry(message, false, true);
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{1F5DD}",
                     text: "Key found!".to_string(),
@@ -435,17 +313,7 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     segments: None,
                 });
             }
-            TickEvent::DungeonBossDefeated {
-                bonus_xp,
-                total_xp,
-                items_collected,
-                ..
-            } => {
-                let message = format!(
-                    "\u{1f3c6} Dungeon Complete! +{} bonus XP ({} total, {} items)",
-                    bonus_xp, total_xp, items_collected
-                );
-                game_state.combat_state.add_log_entry(message, false, true);
+            TickEvent::DungeonBossDefeated { .. } => {
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{1F451}",
                     text: "Dungeon Boss!".to_string(),
@@ -454,15 +322,7 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     segments: None,
                 });
             }
-            TickEvent::DungeonEliteDefeated {
-                xp_gained,
-                enemy_name,
-            } => {
-                let message = format!(
-                    "\u{2694}\u{fe0f} {} defeated! +{} XP",
-                    enemy_name, xp_gained
-                );
-                game_state.combat_state.add_log_entry(message, false, true);
+            TickEvent::DungeonEliteDefeated { .. } => {
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{2694}",
                     text: "Elite!".to_string(),
@@ -471,15 +331,7 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     segments: None,
                 });
             }
-            TickEvent::DungeonCompleted {
-                xp_earned,
-                items_collected,
-            } => {
-                let message = format!(
-                    "\u{1f3c6} Dungeon Complete! +{} XP, {} items found",
-                    xp_earned, items_collected
-                );
-                game_state.combat_state.add_log_entry(message, false, true);
+            TickEvent::DungeonCompleted { .. } => {
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{1F3F0}",
                     text: "Dungeon Complete!".to_string(),
@@ -489,10 +341,6 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                 });
             }
             TickEvent::DungeonFailed => {
-                let message =
-                    "\u{1f480} The dungeon spits you out, broken but alive. No prestige lost."
-                        .to_string();
-                game_state.combat_state.add_log_entry(message, false, false);
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{1F480}",
                     text: "Dungeon failed".to_string(),
@@ -501,15 +349,7 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     segments: None,
                 });
             }
-            TickEvent::FishingMessage { message } => {
-                game_state
-                    .combat_state
-                    .add_log_entry(message.clone(), false, true);
-            }
-            TickEvent::FishingItemFound { item_name, message } => {
-                game_state
-                    .combat_state
-                    .add_log_entry(message.clone(), false, true);
+            TickEvent::FishingItemFound { item_name, .. } => {
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{1F41F}",
                     text: item_name.clone(),
@@ -518,10 +358,7 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     segments: None,
                 });
             }
-            TickEvent::FishingRankUp { message } => {
-                game_state
-                    .combat_state
-                    .add_log_entry(message.clone(), false, true);
+            TickEvent::FishingRankUp { .. } => {
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{1F3A3}",
                     text: "Rank Up!".to_string(),
@@ -531,13 +368,8 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                 });
             }
             TickEvent::FishCaught {
-                fish_name,
-                rarity,
-                message,
+                fish_name, rarity, ..
             } => {
-                game_state
-                    .combat_state
-                    .add_log_entry(message.clone(), false, true);
                 let text = format!("{} {}", fish_name, rarity.name());
                 let color = rarity_color(*rarity);
                 game_state.ticker.push(TickerEntry {
@@ -548,18 +380,7 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     segments: None,
                 });
             }
-            TickEvent::StormLeviathanCaught => {
-                // Achievement persistence handled by achievements_changed flag at call site
-            }
-            TickEvent::ChallengeDiscovered {
-                message, follow_up, ..
-            } => {
-                game_state
-                    .combat_state
-                    .add_log_entry(message.clone(), false, true);
-                game_state
-                    .combat_state
-                    .add_log_entry(follow_up.clone(), false, true);
+            TickEvent::ChallengeDiscovered { .. } => {
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{1F3B2}",
                     text: "New Challenge!".to_string(),
@@ -568,10 +389,7 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     segments: None,
                 });
             }
-            TickEvent::DungeonDiscovered { message } => {
-                game_state
-                    .combat_state
-                    .add_log_entry(message.clone(), false, true);
+            TickEvent::DungeonDiscovered { .. } => {
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{1F3F0}",
                     text: "Dungeon Found!".to_string(),
@@ -580,10 +398,7 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     segments: None,
                 });
             }
-            TickEvent::FishingSpotDiscovered { message } => {
-                game_state
-                    .combat_state
-                    .add_log_entry(message.clone(), false, true);
+            TickEvent::FishingSpotDiscovered { .. } => {
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{1F41F}",
                     text: "Fishing Spot Found!".to_string(),
@@ -593,8 +408,6 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                 });
             }
             TickEvent::AchievementUnlocked { name } => {
-                let message = format!("\u{1f3c6} Achievement Unlocked: {}", name);
-                game_state.combat_state.add_log_entry(message, false, true);
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{1F3C6}",
                     text: name.clone(),
@@ -614,23 +427,12 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
             }
             TickEvent::DeepDiscovered => {
                 deep_discovered = true;
-                game_state.combat_state.add_log_entry(
-                    "\u{2693} A mercenary captain has found you. The Deep awaits...".to_string(),
-                    false,
-                    true,
-                );
             }
             TickEvent::VesselSignalDiscovered => {
                 // Act 2 kill-switch: the flag still persists on GameState
                 // (set in tick_stages), but nothing is shown while disabled.
                 if crate::vessel::act2_enabled() {
                     vessel_signal_discovered = true;
-                    game_state.combat_state.add_log_entry(
-                        "\u{2726} A signal from beyond the branches. The Loom resonates..."
-                            .to_string(),
-                        false,
-                        true,
-                    );
                     game_state.ticker.push(TickerEntry {
                         icon: "\u{2726}",
                         text: "A signal from beyond".to_string(),
@@ -651,10 +453,7 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     });
                 }
             }
-            TickEvent::DeepMissionComplete { message } => {
-                game_state
-                    .combat_state
-                    .add_log_entry(message.clone(), false, true);
+            TickEvent::DeepMissionComplete { .. } => {
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{1F4DC}",
                     text: "Mission Complete!".to_string(),
@@ -663,10 +462,7 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     segments: None,
                 });
             }
-            TickEvent::DeepEventPending { message } => {
-                game_state
-                    .combat_state
-                    .add_log_entry(message.clone(), false, true);
+            TickEvent::DeepEventPending { .. } => {
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{26A1}",
                     text: "Deep Event!".to_string(),
@@ -675,10 +471,7 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     segments: None,
                 });
             }
-            TickEvent::DeepMercInjured { message } => {
-                game_state
-                    .combat_state
-                    .add_log_entry(message.clone(), false, false);
+            TickEvent::DeepMercInjured { .. } => {
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{1FA79}",
                     text: "Merc Injured".to_string(),
@@ -687,10 +480,7 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     segments: None,
                 });
             }
-            TickEvent::DeepMercLost { message } => {
-                game_state
-                    .combat_state
-                    .add_log_entry(message.clone(), false, false);
+            TickEvent::DeepMercLost { .. } => {
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{1FAA6}",
                     text: "Merc Lost!".to_string(),
@@ -699,10 +489,7 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     segments: None,
                 });
             }
-            TickEvent::DeepBreakthrough { message } => {
-                game_state
-                    .combat_state
-                    .add_log_entry(message.clone(), false, true);
+            TickEvent::DeepBreakthrough { .. } => {
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{2B50}",
                     text: "Breakthrough!".to_string(),
@@ -711,10 +498,7 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     segments: None,
                 });
             }
-            TickEvent::DeepGuildRankUp { message } => {
-                game_state
-                    .combat_state
-                    .add_log_entry(message.clone(), false, true);
+            TickEvent::DeepGuildRankUp { .. } => {
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{2694}",
                     text: "Guild Rank Up!".to_string(),
@@ -745,10 +529,7 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     segments: None,
                 });
             }
-            TickEvent::FractureRegionUnlocked { region, message } => {
-                game_state
-                    .combat_state
-                    .add_log_entry(message.clone(), false, true);
+            TickEvent::FractureRegionUnlocked { region, .. } => {
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{1F30B}",
                     text: region.unlock_ticker_text().to_string(),
@@ -759,13 +540,6 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                 fracture_region_unlocked = Some(*region);
             }
             TickEvent::Ascended { level } => {
-                let roman = to_roman(*level);
-                let multiplier = ascension_combat_multiplier(*level);
-                let message = format!(
-                    "\u{2728} Ascended to Ascension {}! ({:.1}x multiplier)",
-                    roman, multiplier
-                );
-                game_state.combat_state.add_log_entry(message, false, true);
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{2728}",
                     text: format!("Ascension {}!", level),
@@ -784,21 +558,15 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                 });
             }
             TickEvent::CombatRetreat { zone_name } => {
-                let message = format!("\u{1f3c3} Overwhelmed! You retreat to {}...", zone_name);
-                game_state
-                    .combat_state
-                    .add_log_entry(message.clone(), false, false);
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{1f3c3}",
-                    text: message,
+                    text: format!("Overwhelmed! You retreat to {}...", zone_name),
                     color: Color::Yellow,
                     bold: true,
                     segments: None,
                 });
             }
             TickEvent::PowerCoreGranted { core_name } => {
-                let message = format!("\u{26A1} Power Core [{}] granted +1 PR", core_name);
-                game_state.combat_state.add_log_entry(message, false, true);
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{26A1}",
                     text: format!("{} Core!", core_name),
@@ -809,28 +577,8 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
             }
             TickEvent::LoomDiscovered => {
                 loom_discovered = true;
-                game_state.combat_state.add_log_entry(
-                    "\u{29BF} The Gateway opens. Beyond it, threads of reality stretch into the void. The Loom of Worlds awaits...".to_string(),
-                    false,
-                    true,
-                );
             }
-            TickEvent::WovenRealityPRGranted { pr_amount, wr_rate } => {
-                game_state.combat_state.add_log_entry(
-                    format!(
-                        "\u{29BF} Woven Reality grants +{} Prestige Rank{} ({:.1} WR/hr)",
-                        pr_amount,
-                        if *pr_amount == 1 { "" } else { "s" },
-                        wr_rate,
-                    ),
-                    false,
-                    true,
-                );
-            }
-            TickEvent::PatternMilestoneReached { milestone, message } => {
-                game_state
-                    .combat_state
-                    .add_log_entry(message.clone(), false, true);
+            TickEvent::PatternMilestoneReached { milestone, .. } => {
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{1F9F5}",
                     text: milestone.unlock_ticker_text().to_string(),
@@ -840,6 +588,13 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                 });
                 pattern_milestone_reached = Some(*milestone);
             }
+            // Nothing on screen announces these.
+            TickEvent::EnemyDefeated { .. }
+            | TickEvent::DungeonRoomEntered { .. }
+            | TickEvent::DungeonBossUnlocked
+            | TickEvent::FishingMessage { .. }
+            | TickEvent::StormLeviathanCaught
+            | TickEvent::WovenRealityPRGranted { .. } => {}
         }
     }
     TickEventFlags {
@@ -868,7 +623,7 @@ mod tests {
     }
 
     /// While Act 2 is dark-shipped, the vessel events must map to NOTHING —
-    /// no log line, no ticker entry, no discovery flag. (The persistent
+    /// no ticker entry, no discovery flag. (The persistent
     /// `vessel_signal_discovered` GameState flag is set elsewhere, in
     /// tick_stages, deliberately unconditionally.)
     #[test]

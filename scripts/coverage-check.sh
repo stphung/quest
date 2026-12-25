@@ -6,7 +6,7 @@
 # Usage: scripts/coverage-check.sh [lib|bin]    (both when left out)
 #
 # lib: the game logic in the library crate.
-# bin: the code only the game binary has: input handling, saving and combat log
+# bin: the code only the game binary has: input handling, saving and tick
 #      events. Tests under tests/ can't reach it, so it has its own minimum.
 set -euo pipefail
 

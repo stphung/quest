@@ -97,17 +97,9 @@ All 14 challenge types use the `impl_apply_game_result!` macro in `mod.rs` to ge
 impl_apply_game_result! {
     fn apply_newgame_result;
     variant: NewGame;
-    result_body: |result, state, reward| {
-        use newgame::types::NewGameResult;
-        let (won, loss_message) = match result {
-            NewGameResult::Win => (true, ""),
-            NewGameResult::Loss => (false, "Defeated!"),
-        };
-        (won, loss_message)
-    }
+    // `true` when the player won. Use a block for extra effects, as Chess does.
+    result_body: |result, _state, _reward| { matches!(result, NewGameResult::Win) }
     game_type: crate::achievements::MinigameType::NewGame;
-    icon: "\u{265F}";           // Unicode icon for combat log
-    win_message: "Victory!";
 }
 ```
 

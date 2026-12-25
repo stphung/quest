@@ -111,7 +111,7 @@ What happens to a hero in a debug run is not saved. The start screen of a debug 
 
 ### Requirement: What the debug menu can do
 
-The backtick key SHALL open and close the debug menu in the main view, in the challenge menu, and during a challenge, but not while another window is open. Tab, Shift+Tab, Left, and Right SHALL change the category, Up and Down the option, Enter SHALL run the option, and Esc SHALL close the menu. The menu SHALL close after an option has run, except in the borders category, and the result SHALL be written to the combat log (no screen shows that log today, see `terminal-interface`).
+The backtick key SHALL open and close the debug menu in the main view, in the challenge menu, and during a challenge, but not while another window is open. Tab, Shift+Tab, Left, and Right SHALL change the category, Up and Down the option, Enter SHALL run the option, and Esc SHALL close the menu. The menu SHALL close after an option has run, except in the borders category.
 
 | Category | What its options do |
 |---|---|
@@ -129,7 +129,7 @@ The backtick key SHALL open and close the debug menu in the main view, in the ch
 #### Scenario: Travel to a zone
 
 - **WHEN** the player chooses to travel to Zone 20 in the debug menu
-- **THEN** the hero is in Zone 20, the menu closes, and the combat log shows the result
+- **THEN** the hero is in Zone 20, and the menu closes
 
 ### Requirement: Give the terminal back on exit
 

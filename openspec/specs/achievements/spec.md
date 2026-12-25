@@ -291,7 +291,7 @@ The game SHALL also show the icon of the best achievement of a series as a badge
 
 The system SHALL batch achievements unlocked in close succession into a single notification burst using a 500-millisecond accumulation window that begins at the first unlock in a batch; the batched set becomes ready to display as a modal only after the window elapses. The system SHALL additionally track unviewed unlocks as a pending-notification badge count that is cleared when the player opens the achievement browser, and SHALL surface each newly unlocked achievement once for event logging. Notification-tracking state SHALL be transient and SHALL NOT be persisted to disk.
 
-The pop-up for one achievement SHALL show its name, description, and points. `terminal-interface` says how it waits for its turn, how several pop-ups are joined into one, and which keys close it. It SHALL also wait until a fishing session is over (see `game-loop`). Each unlock during play SHALL also add a line to the combat log and an entry to the ticker. During a Chrono Surge neither the line nor the pop-up appears (see `stormglass`), but the badge still counts.
+The pop-up for one achievement SHALL show its name, description, and points. `terminal-interface` says how it waits for its turn, how several pop-ups are joined into one, and which keys close it. It SHALL also wait until a fishing session is over (see `game-loop`). Each unlock during play SHALL also add an entry to the ticker. During a Chrono Surge neither the entry nor the pop-up appears (see `stormglass`), but the badge still counts.
 
 #### Scenario: Rapid unlocks batch into one modal
 
@@ -306,7 +306,7 @@ The pop-up for one achievement SHALL show its name, description, and points. `te
 #### Scenario: Fishing delays the pop-up
 
 - **WHEN** an achievement unlocks in the middle of a fishing session
-- **THEN** its line appears in the combat log at once, and the pop-up appears after the session
+- **THEN** its entry appears in the ticker at once, and the pop-up appears after the session
 
 ### Requirement: Vessel Act Milestones
 

@@ -342,25 +342,8 @@ fn check_win_condition(game: &mut MorrisGame) {
 
 impl_apply_game_result! {
     variant: Morris;
-    result_body: |result, state, reward| {
-        let forfeit = matches!(
-            state.active_minigame.as_ref(),
-            Some(crate::challenges::ActiveMinigame::Morris(g)) if g.forfeit_pending
-        );
-        match result {
-            MorrisResult::Win => (true, ""),
-            MorrisResult::Loss => {
-                if forfeit {
-                    (false, "You concede. The sage gathers their stones quietly.")
-                } else {
-                    (false, "The sage nods knowingly and departs.")
-                }
-            }
-        }
-    }
+    result_body: |result, _state, _reward| { matches!(result, MorrisResult::Win) }
     game_type: crate::achievements::MinigameType::Morris;
-    icon: "\u{25CB}";
-    win_message: "Victory! The sage bows with respect.";
 }
 
 #[cfg(test)]

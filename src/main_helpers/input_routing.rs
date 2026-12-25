@@ -262,12 +262,7 @@ pub fn dispatch_time_vault_action(
                         browser.error = Some(super::cloud_ops::vault_error(&error));
                     }
                 } else {
-                    let reloaded = reload_game_state(
-                        state,
-                        character_manager,
-                        enhancement,
-                        "\u{23F3} Save restored",
-                    );
+                    let reloaded = reload_game_state(state, character_manager, enhancement);
                     refresh_vault_browser(overlay, repo, None);
                     if !debug_mode {
                         *last_save_instant = Some(Instant::now());
@@ -308,12 +303,7 @@ pub fn dispatch_time_vault_action(
                         browser.error = Some(super::cloud_ops::vault_error(&error));
                     }
                 } else {
-                    let reloaded = reload_game_state(
-                        state,
-                        character_manager,
-                        enhancement,
-                        &format!("\u{1F500} Timeline branched: {branch_name}"),
-                    );
+                    let reloaded = reload_game_state(state, character_manager, enhancement);
                     refresh_vault_browser(overlay, repo, None);
                     if !debug_mode {
                         *last_save_instant = Some(Instant::now());
@@ -351,12 +341,7 @@ pub fn dispatch_time_vault_action(
                         browser.error = Some(super::cloud_ops::vault_error(&error));
                     }
                 } else {
-                    let reloaded = reload_game_state(
-                        state,
-                        character_manager,
-                        enhancement,
-                        &format!("\u{1F500} Timeline switched: {branch_name}"),
-                    );
+                    let reloaded = reload_game_state(state, character_manager, enhancement);
                     refresh_vault_browser(overlay, repo, Some(branch_name));
                     if !debug_mode {
                         *last_save_instant = Some(Instant::now());
@@ -439,7 +424,6 @@ fn reload_game_state(
     state: &GameState,
     character_manager: &CharacterManager,
     enhancement: &EnhancementProgress,
-    log_message: &str,
 ) -> Option<GameState> {
     // Reload account-level state (haven, enhancement, achievements)
     // Note: the caller is responsible for writing these back to their
@@ -450,9 +434,6 @@ fn reload_game_state(
     if let Ok(mut reloaded) = character_manager.load_character(&filename) {
         reloaded.recalculate_derived_stats(&enhancement.levels);
         reloaded.recalculate_prestige_bonuses();
-        reloaded
-            .combat_state
-            .add_log_entry(log_message.to_string(), false, true);
         // Suppress offline XP on the reloaded save
         reloaded.last_save_time = Utc::now().timestamp();
         Some(reloaded)
@@ -1051,11 +1032,6 @@ mod tests {
             restored.last_save_time >= before,
             "a restored save must not earn offline XP for its age"
         );
-        assert!(restored
-            .combat_state
-            .combat_log
-            .iter()
-            .any(|e| e.message.contains("Save restored")));
         assert!(s.save_is_stamped());
         assert!(s.last_commit_instant.is_some() && s.last_commit_time.is_some());
         assert_eq!(s.levels("main")[0], 10);

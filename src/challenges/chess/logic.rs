@@ -224,24 +224,19 @@ impl_apply_game_result! {
             ChessResult::Win => {
                 state.chess_stats.games_won += 1;
                 state.chess_stats.prestige_earned += reward.prestige_ranks;
-                (true, "")
+                true
             }
             ChessResult::Loss => {
                 state.chess_stats.games_lost += 1;
-                (
-                    false,
-                    "The mysterious figure nods respectfully and vanishes.",
-                )
+                false
             }
             ChessResult::Draw => {
                 state.chess_stats.games_drawn += 1;
-                (false, "The figure smiles knowingly and fades away.")
+                false
             }
         }
     }
     game_type: crate::achievements::MinigameType::Chess;
-    icon: "♟";
-    win_message: "Checkmate! You defeated the mysterious figure.";
 }
 
 #[cfg(test)]

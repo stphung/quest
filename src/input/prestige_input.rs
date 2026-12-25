@@ -1,7 +1,7 @@
 //! Prestige confirmation and vault selection input handling.
 
 use super::types::{GameOverlay, InputResult};
-use crate::character::prestige::{get_prestige_tier, perform_prestige};
+use crate::character::prestige::perform_prestige;
 use crate::core::game_state::GameState;
 use crate::deep::DeepState;
 use crate::haven::Haven;
@@ -85,14 +85,6 @@ pub(super) fn handle_vault_selection(
                     );
                     *overlay = GameOverlay::None;
                     let new_rank = state.prestige_rank;
-                    state.combat_state.add_log_entry(
-                        format!(
-                            "Prestiged to {}! (Vault preserved items)",
-                            get_prestige_tier(new_rank).name
-                        ),
-                        false,
-                        true,
-                    );
                     return InputResult::NeedsSaveWithEvent(
                         crate::history::SaveEvent::PrestigeRank(new_rank),
                     );
@@ -168,11 +160,6 @@ pub(super) fn handle_prestige_confirm(
                 );
                 *overlay = GameOverlay::None;
                 let new_rank = state.prestige_rank;
-                state.combat_state.add_log_entry(
-                    format!("Prestiged to {}!", get_prestige_tier(new_rank).name),
-                    false,
-                    true,
-                );
                 return InputResult::NeedsSaveWithEvent(crate::history::SaveEvent::PrestigeRank(
                     new_rank,
                 ));

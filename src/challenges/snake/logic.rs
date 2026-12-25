@@ -222,30 +222,8 @@ impl DifficultyInfo for SnakeDifficulty {
 
 impl_apply_game_result! {
     variant: Snake;
-    result_body: |result, state, reward| {
-        let won = matches!(result, SnakeResult::Win);
-        let (score, target) = match state.active_minigame.as_ref() {
-            Some(ActiveMinigame::Snake(g)) => (g.score, g.target_score),
-            _ => (0, 0),
-        };
-        if won {
-            state.combat_state.add_log_entry(
-                format!("~ You conquered the Serpent's Path! ({}/{} food)", score, target),
-                false,
-                true,
-            );
-        } else {
-            state.combat_state.add_log_entry(
-                format!("~ The serpent falls after {} food.", score),
-                false,
-                true,
-            );
-        }
-        (won, "The serpent has fallen.")
-    }
+    result_body: |result, _state, _reward| { matches!(result, SnakeResult::Win) }
     game_type: crate::achievements::MinigameType::Snake;
-    icon: "~";
-    win_message: "Serpent's Path conquered!";
 }
 
 #[cfg(test)]

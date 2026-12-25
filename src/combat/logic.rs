@@ -995,36 +995,6 @@ mod tests {
     }
 
     #[test]
-    fn test_combat_log_add_entry() {
-        let mut combat = CombatState::new(100);
-        assert!(combat.combat_log.is_empty());
-
-        combat.add_log_entry("Hit for 10".to_string(), false, true);
-        assert_eq!(combat.combat_log.len(), 1);
-        assert_eq!(combat.combat_log[0].message, "Hit for 10");
-        assert!(!combat.combat_log[0].is_crit);
-        assert!(combat.combat_log[0].is_player_action);
-
-        combat.add_log_entry("Critical hit for 20".to_string(), true, true);
-        assert_eq!(combat.combat_log.len(), 2);
-        assert!(combat.combat_log[1].is_crit);
-    }
-
-    #[test]
-    fn test_combat_log_caps_at_10_entries() {
-        let mut combat = CombatState::new(100);
-
-        for i in 0..15 {
-            combat.add_log_entry(format!("Entry {}", i), false, true);
-        }
-
-        assert_eq!(combat.combat_log.len(), 10);
-        // First entry should be "Entry 5" (entries 0-4 were evicted)
-        assert_eq!(combat.combat_log[0].message, "Entry 5");
-        assert_eq!(combat.combat_log[9].message, "Entry 14");
-    }
-
-    #[test]
     fn test_enemy_min_damage_with_high_defense() {
         let mut rng = seeded_rng();
         // When defense >= enemy damage, player takes minimum 1 damage (min floor)

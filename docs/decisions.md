@@ -197,7 +197,8 @@ ground and shrank as the hero won, and shaking and flashing could each be switch
 simple sprite with a combat log replaced it, and then pixel art with each zone's colors.
 
 **Why**: a sprite is easier to read at a glance. The colors show which zone you are in, and a
-crown marks a boss. No screen has shown the log since #213.
+crown marks a boss. No screen showed the log after #213, so it was removed in December 2026:
+the ticker carries the news, and damage floats over the fighters.
 
 ## Items and Soulforge
 
