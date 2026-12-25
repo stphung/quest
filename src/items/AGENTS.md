@@ -104,7 +104,7 @@ Base attribute ranges at ilvl 10 (scaled by `ilvl_multiplier × tier_multiplier`
 `character/calculation.rs` turns affixes into `DerivedStats`. "Apply the stats of equipped items" in `openspec/specs/items/spec.md` has the full table. Three of them don't do what their names suggest:
 
 - **`XPGain`** has no effect. It only reaches `DerivedStats::xp_multiplier`, which nothing reads. Kill and offline XP use the hero's own WIS and CHA, so those two attributes do nothing on items either
-- **`CritMultiplier`** is divided by 100 like a percentage, although it rolls 0.05 to 0.35 before scaling. A roll of 1.40 adds 0.014x
+- **`CritMultiplier`** is not a percentage: a roll of 1.40 makes 2.0x into 3.40x. Saves from before items had levels hold it in percent, and `Equipment::upgrade_old_items()` converts those on load
 - **`DamageReduction`** raises the defense from DEX. It doesn't reduce the damage taken by a percentage
 
 ## Intrinsic Power Score (`types.rs` + `scoring.rs`)

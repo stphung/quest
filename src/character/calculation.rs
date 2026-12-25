@@ -104,8 +104,8 @@ pub fn calculate_derived_stats(
     crit_chance_percent = (crit_chance_percent as f64 + crit_bonus) as u32;
     xp_multiplier *= xp_mult;
 
-    // Base crit multiplier, affix adds percentage (e.g., +50% means 2.5x)
-    let crit_multiplier = BASE_CRIT_MULTIPLIER + (crit_mult_bonus / AFFIX_PERCENT_DIVISOR);
+    // Unlike the percentage affixes, this one is stored as what it adds: 0.5 makes 2.0x into 2.5x
+    let crit_multiplier = BASE_CRIT_MULTIPLIER + crit_mult_bonus;
 
     // Attack speed: higher = faster attacks (1.0 = normal, 1.25 = 25% faster)
     let attack_speed_multiplier = 1.0 + (attack_speed_bonus / AFFIX_PERCENT_DIVISOR);
