@@ -15,18 +15,19 @@ make fmt               # Auto-fix formatting
 
 ## Spec-Driven Development (OpenSpec)
 
-Development is **spec-driven** via [OpenSpec](https://github.com/Fission-AI/OpenSpec). The `openspec/specs/` directory is a reverse-engineered, code-grounded baseline (20 capabilities, 224 requirements) that documents *what the game currently does* — see [openspec/README.md](openspec/README.md) for the capability index and the known code-vs-docs discrepancy log.
+Development is **spec-driven** via [OpenSpec](https://github.com/Fission-AI/OpenSpec). `openspec/specs/` says *what the game does now*, one spec per capability — see [openspec/README.md](openspec/README.md) for the list and the rules for writing them.
 
 **Start non-trivial work from a spec, not from code:**
 1. `/opsx:propose "<idea>"` — scaffold a change (proposal + design + tasks + delta specs) under `openspec/changes/`, grounded in the affected capability spec(s).
 2. `/opsx:apply` — implement the change's tasks, then verify with the targeted commands in "How to Verify Your Change" below and finish with `make check`.
-3. `/opsx:sync` or `/opsx:archive` — fold the delta specs back into `openspec/specs/` so the baseline stays true.
+3. `/opsx:sync` or `/opsx:archive` — fold the delta specs back into `openspec/specs/` so they stay true.
 
-Use `/opsx:explore` for read-only investigation before proposing. Requirements carry exact balance numbers — keep them in sync with "Key Constants" below. When a spec and the code disagree, that is a bug in one of them; reconcile deliberately.
+Use `/opsx:explore` for read-only investigation before proposing. Requirements carry exact balance numbers — keep them in sync with "Key Constants" below. When a spec and the code disagree, one of them has a bug: find out which was intended, and fix the other. A bug that stays for now gets a `Known gap:` paragraph in the spec ([openspec/README.md](openspec/README.md) has the format); remove it when you fix the bug.
 
 **Design-process docs** (the *how/why*, which the behavioral specs don't hold) — see [docs/README.md](docs/README.md) for the "where does this doc go?" map:
-- Per-change design + plan live in that change's `design.md` / `tasks.md`, preserved in `openspec/changes/archive/` when it ships. Historical pre-OpenSpec design docs were backported there. **Never delete `openspec/changes/archive/`** — it is the durable design-rationale trail.
-- Cross-act / cross-system story and world design lives in `docs/dossiers/` (e.g. `world-and-narrative.md`); pre-commitment exploration lives in `docs/explorations/`; resolved decisions go in `docs/decisions.md`.
+- The design for one change lives in that change's `design.md`, which moves to `openspec/changes/archive/` when it ships. Design docs from before OpenSpec are there too. **Never delete an archived `design.md` or `proposal.md`**: they are the only record of why things were built the way they were. A build plan (`tasks.md`) can go once its change has shipped.
+- Design that spans systems or acts lives in `docs/dossiers/`. Decisions go in `docs/decisions.md`, and open questions in `docs/open-questions.md`.
+- Keep documents only for work in progress and for what has shipped. When work goes on hold, note where it stands on its GitHub issue, delete its design docs, and add a row to "On hold" in `docs/README.md`.
 
 ## Development Workflow
 
@@ -113,7 +114,7 @@ Agent-invocable skills — ask in natural language to trigger them.
 
 ## Architecture
 
-Entry point: `src/main.rs` — runs a 100ms tick game loop using Ratatui (with Crossterm backend). Its sibling `src/tick_events.rs` (binary-only, not part of the library crate) bridges core `TickEvent`s into UI combat-log entries and visual effects via `apply_tick_events()`.
+Entry point: `src/main.rs` — runs a 100ms tick game loop using Ratatui (with Crossterm backend). Its sibling `src/tick_events.rs` (binary-only, not part of the library crate) turns core `TickEvent`s into ticker messages and damage numbers via `apply_tick_events()`. It also writes combat-log entries and visual effects, which no screen shows.
 
 Larger modules have their own `AGENTS.md` with implementation patterns, integration points, and extension guides (see the table below). Read a module's `AGENTS.md` before changing the module; it may not have loaded for you.
 
@@ -143,13 +144,13 @@ Keep agent instructions in `AGENTS.md` only: a `CLAUDE.md` or `CLAUDE.local.md` 
 | Input | `src/input/` | [AGENTS.md](src/input/AGENTS.md) | Keyboard input routing |
 | UI | `src/ui/` | [AGENTS.md](src/ui/AGENTS.md) | Terminal UI components (Ratatui) |
 | Utils | `src/utils/` | [AGENTS.md](src/utils/AGENTS.md) | Build info, updater, debug menu, bug reports |
-| Loom | `src/loom/` | [AGENTS.md](src/loom/AGENTS.md) | Resource production chains, direct-pull refineries |
+| Loom | `src/loom/` | [AGENTS.md](src/loom/AGENTS.md) | Resource production chains: Extractors, Shuttles, Woven Patterns |
 | Vessel | `src/vessel/` | [AGENTS.md](src/vessel/AGENTS.md) | Act 2: Vessel launch gate + Voyage engine, dark behind the `ACT2_ENABLED` kill-switch (`QUEST_ACT2=1` to preview) |
 | Main Helpers | `src/main_helpers/` | [AGENTS.md](src/main_helpers/AGENTS.md) | Orchestration between main.rs and domain modules |
 
 ### Simulators
 
-**Game Simulator** (`src/bin/simulator/`): Headless game balance simulator calling `game_tick_with_context()` with no UI/delay. Supports `--ticks`, `--seed`, `--prestige`, `--runs`, `--strategy <profile>` (casual/optimal/speedrun), `--stormbreaker`, `--assertions`, `--check-progression`. Strategy profiles inject challenge wins, enhancement, sigils, ascension, and auto-prestige.
+**Game Simulator** (`src/bin/simulator/`): Headless game balance simulator calling `game_tick_with_context()` with no UI/delay. Supports `--ticks`, `--seed`, `--prestige`, `--runs`, `--strategy <profile>` (casual/optimal/speedrun), `--stormbreaker`, `--assertions`, `--check-progression`. A strategy profile plays for the player: it prestiges, buys Haven rooms and Ascension levels at the real price, and hands out challenge wins, Soulforge levels, Deep Layers, and Loom patterns for free, and sigils for a little Stormglass.
 
 **Progression check** (`simulator --check-progression`): CI gate asserting the game still progresses. Runs 3 scenarios across multiple seeds — early-game (2h at P0), prestige-economy (6h, optimal strategy), endgame-systems (30h at P200 speedrun) — and asserts coarse progression facts (zone/level pacing, PR economy, Deep/Loom/Ascension unlocks). Scenarios and thresholds live in `src/bin/simulator/scenarios.rs`; thresholds carry ~2x headroom because the tick loop is not perfectly deterministic. Runs as the `Balance` job on every PR and as step 4 of `make check`.
 
@@ -157,7 +158,7 @@ Keep agent instructions in `AGENTS.md` only: a `CLAUDE.md` or `CLAUDE.local.md` 
 
 **Voyage Simulator** (`src/bin/voyage_simulator.rs`): Headless Act 2 voyage simulator — plays crossings in simulated wall-clock time and asserts every strategy completes. Supports `--runs`, `--seed`, `--strategy`, `--checkin-hours`.
 
-**Fixture Generator** (`src/bin/mkstate.rs`): Writes character save fixtures for named scenarios (`fresh`, `midgame`, `endgame`, `boss`, plus `custom` shaped entirely by override flags). Pair with the `QUEST_DIR` env var (honored by `core::paths::get_quest_dir()`) to run the game against an isolated save directory. `scripts/drive.py` then plays the real game against those saves: it presses keys, checks what is on screen and takes color PNG screenshots, with no tmux needed (the `drive-game` skill has the recipe). The scenario builders live in `src/fixtures.rs` (`quest::fixtures`), shared with the UI snapshot tests — mkstate feeds them the wall clock and thread RNG, tests feed a fixed timestamp and a seeded RNG.
+**Fixture Generator** (`src/bin/mkstate.rs`): Writes character save fixtures for named scenarios (`fresh`, `midgame`, `endgame`, `boss`, plus `custom` shaped entirely by override flags), and on request `loom.json`, `voyage.json`, and `colony.json`. Pair with the `QUEST_DIR` env var (honored by `core::paths::get_quest_dir()`) to run the game against an isolated save directory. `scripts/drive.py` then plays the real game against those saves: it presses keys, checks what is on screen and takes color PNG screenshots, with no tmux needed (the `drive-game` skill has the recipe). The scenario builders live in `src/fixtures.rs` (`quest::fixtures`), shared with the UI snapshot tests — mkstate feeds them the wall clock and thread RNG, tests feed a fixed timestamp and a seeded RNG.
 
 ### UI Snapshot Tests (`src/ui/snapshot_tests.rs`)
 
@@ -183,7 +184,7 @@ module/
 All challenge minigames use 4 difficulty levels: Novice, Apprentice, Journeyman, Master.
 
 ### Forfeit Pattern
-All interactive minigames: first Esc sets `forfeit_pending`, second Esc confirms, any other key cancels.
+All interactive minigames: first Esc sets `forfeit_pending`, second Esc confirms, any other key cancels. Don't copy it from Chess or Morris: there the arrow keys and Enter don't cancel yet.
 
 ### Haven Bonus Injection
 Haven bonuses are passed as explicit parameters rather than accessed globally. This keeps modules decoupled.
@@ -196,38 +197,38 @@ Haven bonuses are passed as explicit parameters rather than accessed globally. T
 - **HP regen after kill**: 2.5s
 - **Autosave**: every 30s
 - **Update check**: every 15min +/-5min jitter
-- **XP gain**: Only from defeating enemies (200-400 ticks of passive XP per kill, scaled by prestige multiplier + Haven bonus)
+- **XP gain**: Mostly from defeating enemies (200-400 ticks of passive XP per kill, scaled by the prestige multiplier, WIS, CHA, and the Haven + Storm Sigil XP bonus). Fish, the dungeon boss bonus, and challenge wins before Stormglass is discovered give XP too
 - **Offline XP**: 25% rate, max 7 days (simulates kills)
 - **Mob item drop rate**: 15% base + 1% per prestige rank (capped at 25%), max rarity Epic
-- **Boss item drops**: Guaranteed, can include Legendary (2% normal boss, 5% Zone 10 final boss)
-- **Item level**: ilvl = zone_id x 10 (Zone 1 = ilvl 10, Zone 10 = ilvl 100)
+- **Boss item drops**: Guaranteed, can include Legendary (2% normal boss, 5% every boss in Zone 10)
+- **Item level**: ilvl = zone_id x 10 (Zone 1 = ilvl 10, Zone 50 = ilvl 500)
 - **Item tier**: T0-T9 quality roll (exponential curve: T0 38%, T9 0.1%). Stat multiplier: T0 0.40x to T9 1.00x
-- **Boss spawn**: After 10 kills in subzone (kills reset to 0 after boss death)
+- **Boss spawn**: After 10 kills in subzone (kills reset to 0 after the boss dies or enrages, and when the hero retreats or prestiges)
 - **Haven discovery**: requires P10+, base chance 0.000014/tick + 0.000007 per rank above 10
 - **Challenge discovery**: ~2hr avg per challenge (requires P1+)
 - **Soulforge discovery**: requires P15+, base chance 0.000014/tick + 0.000007 per rank above 15
-- **The Deep discovery**: triggers on first Expanse cycle boss kill (The Endless) at P15+ (no per-tick RNG roll)
+- **The Deep discovery**: triggers when the boss of The Endless, the last subzone of the Expanse (Zone 11), falls at P15+ (no per-tick RNG roll)
 - **Enhancement levels**: 0-10, success rates 100% (+1-4), 70%/55%/40% (+5-7), 30%/20%/10% (+8-10)
 - **Enhancement costs**: 1 PR (+1-4), 2/3/3 PR (+5-7), 4 PR (+8-9), 5 PR (+10)
-- **Fracture zone stat scaling**: 1.6x per zone from Zone 11 base (FRACTURE_ZONE_STAT_MULTIPLIER)
+- **Fracture zone stat scaling**: 1.6x per zone from Zone 11 base. The scaled numbers are in `ZONE_ENEMY_STATS`; the game never reads `FRACTURE_ZONE_STAT_MULTIPLIER`
 - **Fracture zone unlock** (dual-gated: Deep layer + prestige): Layer 3 + P50 -> Z12-14, Layer 7 + P75 -> Z15-17, Layer 12 + P100 -> Z18-20, Layer 18 + P150 -> Z21-23, Layer 25 + P200 -> Z24-26, Layer 30 + P300 -> Z27-30
 - **Ascension cost**: [35, 65, 120, 200, 325, 500] PR for I-VI; [1500, 4000, 8000, 15000] PR for VII-X
 - **Ascension multiplier**: 2^level for I-VI (2x to 64x); 64 * 1.5^(level-6) for VII+ (96x, 144x, 216x, 324x)
 - **Ascension pattern gates**: VII = 8 patterns, VIII = 16, IX = 22, X = 28 completed Woven Patterns
-- **Loom Zone stat scaling**: 1.25x per zone from Zone 30 base (LOOM_ZONE_STAT_MULTIPLIER)
+- **Loom Zone stat scaling**: 1.25x per zone from Zone 30 base, also in `ZONE_ENEMY_STATS`
 - **Loom Zone unlock** (triple-gated: patterns + ascension + prestige): 4p/—/P2k -> Z31-34, 8p/VII/P5k -> Z35-38, 16p/VIII/P15k -> Z39-42, 22p/IX/P30k -> Z43-46, 28p/X/P50k -> Z47-50
 - **WR→PR conversion**: PR/hr = WR × (1 + WR/100) — self-multiplying, ~1:1 at low rates, 2.3× at max (activates when all 28 patterns complete)
-- **Shuttle level caps**: Asc 0-VI = 1, VII = 3, VIII = 5, IX = 7, X = 10
-- **Power Cores**: 6 cores (2-18 PR/day), unlocked at Deep Layers 3/7/12/18/25/30, max 48 PR/day total
+- **Shuttle level**: always 1 in the game. The caps by Ascension (0-VI = 1, VII = 3, VIII = 5, IX = 7, X = 10) are only used by the simulator
+- **Power Cores**: 6 cores (2-18 PR/day), unlocked at Deep Layers 3/7/12/18/25/30, 48 PR/day together
 - **Act 2 kill-switch**: `vessel::ACT2_ENABLED = false` (compile-time); `QUEST_ACT2=1` env var overrides at runtime for preview/tests
 - **Vessel launch gate**: clear Zone 50 to discover the signal, then burn 250,000 PR in a single all-or-nothing action (requires 28 Woven Patterns + Ascension X)
 
 ## Combat Mechanics
 
 - **Enemy scaling**: Static zone-based stats from `ZONE_ENEMY_STATS` table. Fracture zones scale 1.6x per zone from Zone 11 base. Loom zones scale 1.25x per zone from Zone 30 base
-- **Damage pipeline** (player -> enemy): base -> Giant's Might % -> Haven % -> prestige flat -> ascension mult -> defense -> min 1 -> crit (base 2x + CritMultiplier affix bonus)
-- **Defense pipeline** (enemy -> player): base -> prestige flat -> ascension mult -> Bulwark DR %
-- **Death**: Boss death retreats to Subzone 1 of the highest zone with a defeated boss (Zone 1 if none), preserving prestige; dungeon death exits dungeon (no prestige loss)
+- **Damage pipeline** (player -> enemy): base -> Giant's Might % -> Haven + Storm Sigil damage % -> prestige flat -> ascension mult -> enemy defense -> min 1 -> crit (base 2x + CritMultiplier affix bonus)
+- **Defense pipeline** (enemy -> player): enemy damage - (base defense + prestige flat) x ascension mult -> min 1 -> Bulwark + Storm Sigil damage reduction % -> min 1
+- **Death**: Dying to a boss retreats to Subzone 1 of the highest zone with a defeated boss (Zone 1 if none). So do the third death in a row to an ordinary enemy, and 30s without beating one (60s in a dungeon). A boss that isn't beaten in 60s enrages and sends the hero to Subzone 1 of the current zone. A dungeon death exits the dungeon. No death costs prestige
 - **Weapon gates**: Zone 10 final boss requires Stormbreaker
 
 ## Dependencies

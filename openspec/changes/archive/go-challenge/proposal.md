@@ -15,4 +15,4 @@ Add a 9x9 Go challenge with MCTS AI to the Quest idle RPG. Players compete again
 
 ## Impact
 
-Historical feature work. See `design.md` for the full design record and `tasks.md` for the implementation plan (where one was recorded).
+Historical feature work. See `design.md` for the full design record.

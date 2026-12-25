@@ -1,4 +1,6 @@
+# Worktrees
 .worktrees/
+.claude/worktrees/
 
 # Rust
 /target/
@@ -14,8 +16,8 @@ Cargo.lock
 # OS
 .DS_Store
 Thumbs.db
-.worktrees/
-.worktrees/
+
+# Tools
 .superpowers/
 
 # insta pending snapshots (accepted snapshots in src/**/snapshots/ ARE committed)

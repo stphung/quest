@@ -15,4 +15,4 @@ Storm Sigils are currently rendered as a sub-panel nested inside the Equipment b
 
 ## Impact
 
-Historical feature work. See `design.md` for the full design record and `tasks.md` for the implementation plan (where one was recorded).
+Historical feature work. See `design.md` for the full design record.

@@ -15,4 +15,4 @@ The Haven is an account-level base building system presented as a skill tree. Pl
 
 ## Impact
 
-Historical feature work. See `design.md` for the full design record and `tasks.md` for the implementation plan (where one was recorded).
+Historical feature work. See `design.md` for the full design record.

@@ -15,4 +15,4 @@ A chess minigame where the player plays a full game of chess against an AI oppon
 
 ## Impact
 
-Historical feature work. See `design.md` for the full design record and `tasks.md` for the implementation plan (where one was recorded).
+Historical feature work. See `design.md` for the full design record.

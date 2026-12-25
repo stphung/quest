@@ -19,5 +19,3 @@ exclude:
   - build.rs
   - openspec
   - docs/dossiers
-  - docs/reviews
-  - docs/screenshots

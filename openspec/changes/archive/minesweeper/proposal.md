@@ -15,4 +15,4 @@ A single-player puzzle challenge where the player reveals safe tiles on a grid w
 
 ## Impact
 
-Historical feature work. See `design.md` for the full design record and `tasks.md` for the implementation plan (where one was recorded).
+Historical feature work. See `design.md` for the full design record.

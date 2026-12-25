@@ -269,8 +269,6 @@
   .summit { text-align: center; padding: 80px 0 40px; }
   .summit .peak { font-size: clamp(2rem, 6vw, 3.4rem); font-style: italic; font-weight: 500; color: var(--summit); line-height: 1.15; max-width: 22ch; margin: 0 auto 22px; text-shadow: 0 0 40px color-mix(in srgb, var(--summit) 30%, transparent); text-wrap: balance; }
   .summit p { margin: 0 auto; max-width: 54ch; }
-  .summit .bridge { display: inline-flex; align-items: center; gap: 12px; margin-top: 34px; border: 1px solid color-mix(in srgb, var(--gold) 40%, var(--line)); border-radius: 999px; padding: 12px 22px; font-family: ui-monospace, monospace; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); text-decoration: none; transition: border-color .2s, color .2s; }
-  .summit .bridge:hover { border-color: var(--gold); color: var(--gold-2); }
 
   /* Constants */
   .const-wrap { overflow-x: auto; margin-top: 14px; border: 1px solid var(--line); border-radius: 14px; }
@@ -314,7 +312,7 @@
   <section class="block">
     <p class="kicker"><span class="ord">00</span> The core loop</p>
     <h2>You don't press attack. You <span class="roman">build the hero who does.</span></h2>
-    <p class="lede">Quest is an idle RPG: a 100 ms tick loop runs the combat while you make the decisions that matter — where to travel, what to equip, when to prestige. The moment-to-moment is fully automatic.</p>
+    <p class="lede">Quest is an idle RPG: a 100 ms tick loop runs the combat while you make the decisions that matter: when to prestige, what to build, and which challenges to take. The moment-to-moment is fully automatic.</p>
     <div class="loop">
       <div class="step"><div class="st-n">Auto-attack</div><div class="st-d">every 1.5 s</div></div>
       <span class="arrow">→</span>
@@ -330,7 +328,7 @@
       <span class="chip"><b>100ms</b> tick · 10/sec</span>
       <span class="chip"><b>25%</b> offline XP · max 7 days</span>
       <span class="chip"><b>30s</b> autosave</span>
-      <span class="chip">XP only from kills</span>
+      <span class="chip">XP mostly from kills</span>
     </div>
   </section>
 
@@ -362,7 +360,7 @@
           <h3>The World</h3>
           <span class="m-sub">static enemy tables</span>
         </div>
-        <p>Reached by fighting alone, no unlock required. Ends at the <strong>Storm Citadel</strong>, Zone 10, whose final boss will not fall to anything but the <strong>Stormbreaker</strong> — the one hard weapon gate in the game.</p>
+        <p>Reached by fighting and prestige: from Zone 3 on, every second zone needs five more ranks, up to P20 for Zones 9 and 10. The climb ends at the <strong>Storm Citadel</strong>, Zone 10, whose final boss will not fall to anything but the <strong>Stormbreaker</strong> — the one hard weapon gate in the game. Zone 11, the Expanse, then loops until the Fracture opens.</p>
         <div class="waynames">
           <span class="wayname">Sunny Fields</span>
           <span class="wayname boss">Sporeling Queen</span>
@@ -382,7 +380,7 @@
           <h3>The Fracture</h3>
           <span class="m-sub">×1.6 stats / zone</span>
         </div>
-        <p>Opened by <strong>the Deep</strong>. These zones don't exist until mercenary expeditions crack them open, layer by layer — and their enemy stats scale a brutal 1.6× per zone from the Zone 11 base.</p>
+        <p>Opened by <strong>the Deep</strong>. These zones don't exist until mercenary expeditions crack them open, layer by layer, for heroes of P50 to P300 — and their enemy stats scale a brutal 1.6× per zone from the Zone 11 base.</p>
         <div class="waynames">
           <span class="wayname">The Pale Archive</span>
           <span class="wayname boss">The Archivist Eternal</span>
@@ -413,20 +411,20 @@
       </div>
     </div>
 
-    <div class="gate-flag"><b>Boss rules.</b> A subzone boss spawns after 10 kills. Boss death drops guaranteed loot (2% Legendary; 5% on the Zone 10 final boss) but sends you back to subzone 1. Dungeon deaths just eject you — no prestige loss.</div>
+    <div class="gate-flag"><b>Boss rules.</b> A subzone boss spawns after 10 kills. Beating it always gives an item (2% Legendary, 5% for the bosses of Zone 10). Losing to it sends the hero back to subzone 1 of the last safe zone. Dying in a dungeon only ends the dungeon, and no death costs prestige.</div>
   </section>
 
   <!-- ===== 3. LOOT ===== -->
   <section class="block">
     <p class="kicker"><span class="ord">03</span> Loot</p>
-    <h2>Every kill rolls the <span class="gilt">quality dice</span></h2>
+    <h2>Every drop rolls the <span class="gilt">quality dice</span></h2>
     <p class="lede">Items drop at the zone's item level and roll a tier from T0 to T9 on a steep exponential curve — the multiplier on every stat runs 0.40× at T0 to a perfect 1.00× at T9. A T9 is a 1-in-1000 heartbeat.</p>
     <div class="tier-scale">
       <div class="tier-row" id="tierRow"></div>
     </div>
     <div class="loot-grid">
       <div class="loot-card"><h4>Mob drops</h4><p>15% base, +1% per prestige rank (capped 25%). Max rarity Epic.</p></div>
-      <div class="loot-card"><h4>Boss drops</h4><p>Guaranteed. Can roll Legendary — the only ordinary path to the top rarity.</p></div>
+      <div class="loot-card"><h4>Boss drops</h4><p>Guaranteed, and can be Legendary. Ordinary enemies never drop one; dungeon treasure and Legendary fish can.</p></div>
       <div class="loot-card"><h4>Item level</h4><p><code>zone × 10</code>. Zone 1 = ilvl 10; Zone 50 = ilvl 500.</p></div>
       <div class="loot-card"><h4>Seeded generation</h4><p>One RNG entry point (<code>generate_item_with_rng</code>) so drops are reproducible.</p></div>
     </div>
@@ -505,7 +503,7 @@
       </div></div>
       <div class="layer"><span class="tier-key">P15+</span><div>
         <h4>The Deep — mercenary expeditions</h4>
-        <p>A wholly different rhythm: recruit a company and send squads on 2–24 hour wall-clock missions into an underground structure. Its layer milestones open Ascension I–VI, the fracture zones (12–30), and Power Cores — up to 48 passive PR/day.</p>
+        <p>A wholly different rhythm: recruit a company and send squads on missions into an underground structure that take 1 to 40 real hours. Its layer milestones open Ascension I–VI, the fracture zones (12–30), and Power Cores — up to 48 passive PR/day.</p>
         <div class="l-facts"><span class="chip">generational</span><span class="chip">never punishes absence</span></div>
       </div></div>
       <div class="layer gold"><span class="tier-key">DEEP → LOOM</span><div>
@@ -514,7 +512,7 @@
       </div></div>
       <div class="layer"><span class="tier-key">LOOM</span><div>
         <h4>The Loom of Worlds</h4>
-        <p>A Factorio-style production graph: 6 extractors feed buildable shuttles through direct-pull chains to sustain <strong>28 Woven Patterns</strong>. Complete all 28 and the WR→PR conversion switches on — self-multiplying passive prestige — and Loom zones 31–50 open.</p>
+        <p>A Factorio-style production graph: 6 extractors feed buildable shuttles through direct-pull chains to sustain <strong>28 Woven Patterns</strong>. Patterns open Loom zones 31–50 in five steps, and completing all 28 switches on the WR→PR conversion: self-multiplying passive prestige.</p>
       </div></div>
     </div>
   </section>
@@ -526,8 +524,8 @@
     <div class="sides">
       <div class="side"><h4>Fishing <span class="tag">40 ranks</span></h4><p>A separate progression across 8 tiers, climbing toward the ten-encounter hunt for the <strong>Storm Leviathan</strong>.</p></div>
       <div class="side"><h4>Dungeons <span class="tag">procedural</span></h4><p>Generated rooms with elites and bosses on their own attack cadence. Death just exits — no prestige lost.</p></div>
-      <div class="side"><h4>Stormglass <span class="tag">currency</span></h4><p>Storm Sigils and a daily rotation — the shop layer, including the Storm Lure that guarantees a Leviathan.</p></div>
-      <div class="side"><h4>God Items <span class="tag">×3</span></h4><p>Three Norse-mythology endgame artifacts — the top of the item ladder.</p></div>
+      <div class="side"><h4>Stormglass <span class="tag">currency</span></h4><p>Storm Sigils and a daily rotation — the shop layer, including the Storm Lure, which raises the odds of meeting the Leviathan.</p></div>
+      <div class="side"><h4>God Items <span class="tag">×3</span></h4><p>Three Norse-mythology artifacts at the top of the item ladder. There is no way to earn one yet.</p></div>
       <div class="side"><h4>Achievements <span class="tag">titles</span></h4><p>Tracked milestones that award titles and scores across the whole account.</p></div>
       <div class="side"><h4>Time Vault <span class="tag">history</span></h4><p>Git-based save versioning — the game keeps a real history of your character you can look back through.</p></div>
     </div>
@@ -539,7 +537,6 @@
       <p class="kicker" style="justify-content:center"><span class="ord">08</span> The summit</p>
       <p class="peak">Clear Zone 50, and something distant answers.</p>
       <p>The Root of All Scars falls; the roots of the world lie open. Defeating the Zone 50 final boss records a signal in your save — the seed of everything that comes after. To follow it you'll need all <strong>28 Woven Patterns</strong>, <strong>Ascension X</strong>, and <strong>250,000 Prestige Ranks</strong> to burn in a single breath.</p>
-      <a class="bridge" href="act2-the-crossing.html">▲ continue to Act II · The Crossing →</a>
     </div>
   </section>
 
@@ -553,7 +550,7 @@
         <tbody>
           <tr><td>Tick interval</td><td class="v">100 ms · 10/sec</td></tr>
           <tr><td>Player attack</td><td class="v">every 1.5 s</td></tr>
-          <tr><td>XP per kill</td><td class="v">200–400</td></tr>
+          <tr><td>XP per kill</td><td class="v">200–400 × XP rate</td></tr>
           <tr><td>Offline XP</td><td class="v">25% · max 7 days</td></tr>
           <tr><td>Boss spawn</td><td class="v">after 10 kills</td></tr>
           <tr><td>Item level</td><td class="v">zone × 10</td></tr>
@@ -570,7 +567,7 @@
       </table>
     </div>
     <footer>
-      Sources: root <code>AGENTS.md</code> · <code>src/core/</code>, <code>src/zones/</code>, <code>src/items/</code>, <code>src/character/</code>, <code>src/deep/</code>, <code>src/loom/</code>, <code>src/ascension/</code>, <code>src/haven/</code>, <code>src/fishing/</code>. Companion to the Act II · The Crossing storyboard.
+      Every rule with its exact numbers: <code>openspec/specs/</code>. Sources: root <code>AGENTS.md</code> · <code>src/core/</code>, <code>src/zones/</code>, <code>src/items/</code>, <code>src/character/</code>, <code>src/deep/</code>, <code>src/loom/</code>, <code>src/ascension/</code>, <code>src/haven/</code>, <code>src/fishing/</code>.
     </footer>
   </section>
 </div>

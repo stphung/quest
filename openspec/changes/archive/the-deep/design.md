@@ -8789,3 +8789,87 @@ Add `pub quality: MercQuality` to `Mercenary` in `src/deep/types.rs` and move `M
 ### `src/deep/mercenaries.rs` (if quality field added)
 - Re-export `MercQuality` or move it to `types.rs`
 - Set `quality` field in `generate_mercenary()`
+
+---
+
+## deep-implementation-plan.md (design sections)
+
+> The decisions and risks from the build plan, which has since been removed.
+
+### 1.3 Key Design Decisions
+
+- **Wall-clock time stored as `i64` Unix timestamps** (like `last_save_time` in `GameState`). Avoids `SystemTime` serialization issues.
+- **`DeepState` is account-level** (like Haven/Enhancement), persisted to `~/.quest/deep.json`.
+- **Mercenary IDs are sequential `u64`** (monotonic counter in `DeepState.next_merc_id`), not UUIDs. Simpler and sufficient.
+- **Infrastructure uses a `[Option<InfrastructureType>; 2]` fixed array** per layer — exactly 2 slots, enforced at the type level.
+- **Missions store `started_at: i64` and `duration_seconds: u64`** rather than `ends_at`. This allows duration modifiers (Outpost -25%, Saboteur -15%) to be recalculated without stored dependency.
+- **`LayerState` uses a `Vec<LayerState>` indexed by layer number (0-based internally, displayed 1-based)**. Only layers that have been reached need entries.
+
+### 1.4 Serde Considerations
+
+- All types derive `Serialize, Deserialize` with `#[serde(default)]` on optional/new fields for backward compatibility.
+- `MercenaryStatus::Injured { recover_at: i64 }` stores the wall-clock recovery timestamp.
+- Event choices reference archetypes by enum, not string.
+
+### Risk Assessment
+
+#### 1. Wall-Clock Time Implementation (HIGH RISK)
+
+**Risk:** Quest has never used wall-clock time for game mechanics. All existing systems run on the 100ms tick loop. Introducing real-time missions creates new complexity around:
+- Time zone handling (use UTC consistently)
+- Clock manipulation/cheating (accept it — idle game convention)
+- Offline catch-up (missions completed while game was closed)
+- Multiple events firing simultaneously on catch-up
+
+**Mitigation:**
+- All time as `i64` Unix timestamps (UTC), never `SystemTime` in persisted state
+- `tick_missions()` accepts `current_time` parameter (testable, no wall-clock dependency in logic)
+- Offline catch-up processes missions in chronological order, not all-at-once
+- Auto-resolve always picks safest option — no negative surprise from offline events
+
+#### 2. `game_tick()` Signature Change (MEDIUM RISK)
+
+**Risk:** Adding `deep: &mut DeepState` to `game_tick()` touches every call site — main.rs, simulator, and 30+ integration test files.
+
+**Mitigation:**
+- This is the same mechanical change that was done when `enhancement` was added
+- Can be done as a single atomic commit before any Deep logic is added
+- Tests only need a `DeepState::default()` stub initially
+
+#### 3. Mission State Persistence Complexity (MEDIUM RISK)
+
+**Risk:** Active missions carry complex state (pending events, squad assignments, timestamps). Serialization bugs could corrupt saves or lose in-progress missions.
+
+**Mitigation:**
+- Use `#[serde(default)]` on all fields for backward compatibility
+- Round-trip serialization tests for every state combination
+- `load_deep()` returns `DeepState::new()` on any parse failure (same as Enhancement)
+- Completed missions are moved to a separate `completed_missions` vec (bounded, e.g., last 20)
+
+#### 4. UI Complexity — Multiple Sub-Views (MEDIUM RISK)
+
+**Risk:** The Deep overlay has 7 sub-views (Main, Roster, Missions, Layers, EventResponse, Recruitment, MissionSetup). This is significantly more complex than Haven (2 panels) or Soulforge (slot list + animation).
+
+**Mitigation:**
+- Each sub-view is a separate file (follows Haven's haven_tree.rs/haven_details.rs pattern)
+- MVP ships with only 2 sub-views (Main + Roster)
+- State machine in `DeepView` enum prevents invalid transitions
+- Sub-views are stateless renderers — all state lives in `DeepUiState`
+
+#### 5. Balancing Mission Durations and Rewards (LOW RISK)
+
+**Risk:** Getting the feel right for 2-24 hour missions requires playtesting that can't be unit-tested.
+
+**Mitigation:**
+- All duration/reward values are constants in `economy.rs` and `types.rs` — easy to tune
+- Simulator can be extended with `--deep` flag for accelerated testing
+- MVP starts with conservative values (shorter durations, higher rewards) and tunes down
+
+#### 6. Prestige Reset Interaction (LOW RISK)
+
+**Risk:** The split persistence model (some state persists, some resets) could have edge cases.
+
+**Mitigation:**
+- The exact same pattern is used by Haven (persists) + GameState (resets)
+- `reset_deep_for_prestige()` is a single function with clear documentation
+- Integration test covers: prestige -> verify guild/layers preserved, mercs/marks cleared

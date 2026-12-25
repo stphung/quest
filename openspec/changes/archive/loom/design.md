@@ -3124,3 +3124,22 @@ The Codex stays as a separate Tab view, unchanged. It serves as the recipe disco
 - New `output_rate_tracker` field on `Shuttle` is transient (not serialized), initialized empty on load.
 - Shuttle cap reduction handled gracefully (see Shuttle Cap section).
 - `LoomView::FlowView` → `LoomView::GraphView` rename: `FlowView` was not persisted, so no save migration needed.
+
+---
+
+## 2026-03-07-loom-refineries-plan.md (design sections)
+
+> Refineries had no separate design doc. These sections come from the build plan, which has since been removed.
+
+**Goal:** Add buildable, recipe-locked processing nodes (Refineries) to the Loom of Worlds, creating multi-step Factorio-style production chains below the existing 6 Extractor nodes.
+
+**Architecture:** Introduce a unified `LoomNodeRef` addressing type that covers both fixed Extractors (`NodeId`) and dynamic Refineries (by index). Refineries are stored in a new `Vec<Refinery>` on `LoomPersistent`. Pipes, flow simulation, and reactions all operate on `LoomNodeRef` instead of `NodeId`. The UI renders Refineries in a scrollable processing area below the existing 3x2 Extractor grid. Pattern completion gates which Refinery tiers can be built; resource costs gate each instance.
+
+### Design Decisions
+
+1. **Refineries are recipe-locked**: Each Refinery runs exactly one recipe, chosen at build time. It has no base production — it only processes piped-in resources.
+2. **3-tier production chains**: T1 Refineries process base→derived recipes, T2 process derived→derived, T3 process high-tier recipes. Tier is determined by the recipe's tier field.
+3. **Pattern-gated unlocks**: Completing Woven Patterns unlocks the ability to build Refinery tiers. T1 after pattern 1, T2 after pattern 6, T3 after pattern 12.
+4. **Resource costs**: Building a Refinery costs stockpile resources. T1: 25 of a base resource. T2: 15 of a T1 product. T3: 10 of a T2 product.
+5. **Refinery limit**: Max Refineries = number of completed patterns. Starts at 1 after first pattern, grows to 18 max.
+6. **Layout**: Extractors stay in fixed top 3x2 grid. Refineries appear in a scrollable processing area below, 2 columns wide.

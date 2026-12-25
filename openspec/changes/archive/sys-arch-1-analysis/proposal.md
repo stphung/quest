@@ -15,4 +15,4 @@ Analysis of game logic modules for refactoring opportunities. Produced as resear
 
 ## Impact
 
-Historical feature work. See `design.md` for the full design record and `tasks.md` for the implementation plan (where one was recorded).
+Historical feature work. See `design.md` for the full design record.

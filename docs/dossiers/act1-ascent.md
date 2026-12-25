@@ -1,609 +1,465 @@
 # Act 1: The Ascent — Design Dossier
 
-> Last refreshed: 2026-07-08 @ ee708f3 (doc-audit: fixed stale constants;
-> no source changed) | Sources: `src/core/` (incl.
-> `power_rating.rs`), `src/combat/`, `src/character/`, `src/zones/`,
-> `src/items/`, `src/enhancement/`, `src/ascension/`, `src/deep/`,
-> `src/loom/`, `src/power_cores/`, `src/god_items/`, `src/haven/`,
-> `src/stormglass/`, `src/fishing/`, `src/dungeon/`, `src/achievements/`,
-> `src/challenges/`, `src/history/`, all 20 `openspec/specs/` capabilities,
-> `openspec/README.md`'s discrepancy log, `docs/decisions.md`,
-> `docs/storyboards/act1-the-ascent.html`, and simulator runs
-> (`--check-progression`, three-strategy sweeps at a P300 baseline)
->
-> **doc-audit note (2026-07-20)**: the refreshed-at sha above does not
-> resolve in current repo history, and source paths this dossier covers
-> have changed since (e.g. perf work touching combat/ascension/loom/deep
-> tick paths). Spot checks this run found the Mechanics & Constants and
-> Interrelations sections still accurate, but this dossier needs a manual
-> refresh to restore a resolvable provenance sha.
+> Last refreshed: 2026-12-24 @ 7dacfb8 | Sources: the Act 1 specs in
+> `openspec/specs/`, checked against the code on the same day; the per-module
+> `AGENTS.md` files; `docs/decisions.md`; and simulator runs (the progression
+> check, three plans played for 100 hours, and twelve more 100-hour runs that
+> recorded every change of equipment)
 
-> **Status: new.** This is the first dossier for Act 1 — the whole 50-zone
-> climb and every system hanging off it. `openspec/specs/` and the per-module
-> `AGENTS.md` files are the living per-capability truth; this dossier is the
-> cross-system, player-eye synthesis the capability specs don't hold on their
-> own — how the 20 capabilities feel as one arc, where they brace each other,
-> and where they quietly don't. Act 2's experiential design has its own deep
-> dossier in [`act2-pilgrimage.md`](act2-pilgrimage.md); the cross-act
-> through-line lives in [`world-and-narrative.md`](world-and-narrative.md).
+> This dossier covers Act 1: the climb through 50 zones and every system that
+> hangs off it. The specs in `openspec/specs/` say what each system does, one
+> by one. This is the view across them, from the player's side: how they feel
+> as one arc, where they hold each other up, and where they don't. The story
+> across acts is in [`world-and-narrative.md`](world-and-narrative.md). The
+> sections below describe the game as it is now, and
+> [Refresh History](#refresh-history) says what changed.
 
 ## The Player's Experience
 
-A fresh hero starts at Level 1 in Zone 1 ("Meadow"), Subzone 1, and the game
-begins doing its thing without being asked: a fast, steady tick loop
-auto-fights whatever's in front of the hero, banking XP with every kill. A
-run of kills spawns the subzone boss; the boss down, the zone frontier
-pushes forward. There is no failure state that costs anything durable — a
-mob death just retries the same fight until it's won or the player retreats
-after a few losses in a row, and a boss death retreats to the highest zone
-with a defeated boss, never punishing progress already banked. The felt
-shape of the first hour is pure ascent: level up, gear drops, numbers go up,
-the frontier zone advances.
+A new hero starts at Level 1 in Zone 1, the Meadow, and the game begins
+without being asked. The hero fights whatever comes, earns XP with every kill,
+and puts on better equipment as it drops. Ten kills bring the boss of the
+subzone, and beating the boss opens the next one. Nothing durable can be lost.
+A hero who dies to an ordinary enemy tries again, and after three deaths in a
+row steps back. A hero who dies to a boss steps back at once. The first hour is
+pure ascent: levels, equipment, bigger numbers, new places.
 
-Ten zones in, Zone 10's final boss won't take a hit at all — the game
-flatly refuses damage until the player has forged the **Stormbreaker**, and
-that quest reaches sideways into two other systems the player has been
-building in parallel: fish to the maximum rank, hunt the Storm Leviathan
-across a run of encounters whose odds deliberately rise and fall rather
-than cleanly decreasing (a narrative arc, not a clean probability curve),
-then build the Storm Forge capstone in Haven — which itself requires both
-the War Room and Vault branches complete — before the forge action
-unlocks. It's the single most cross-system demand Act 1 makes of the
-player before its own halfway point.
+**Prestige** is the first big idea. It resets level, attributes, equipment and
+zones, and in return the hero gets a Prestige Rank. Ranks raise XP and add
+damage, defense, HP and critical chance. They are also money: the Haven, the
+Soulforge, the Stormbreaker and Ascension are all paid for in ranks, and a hero
+who spends them is weaker until they are earned back. Every later choice in the
+act comes down to this question: keep the strength, or buy something with it?
 
-Past Zone 10 comes **the Expanse** — an infinite eleventh zone that cycles
-forever ("The Endless" / boss "Avatar of Infinity") until the player has
-somewhere else to go. The first Expanse-cycle boss kill past a prestige
-floor is the deterministic (non-RNG) trigger that unlocks **The Deep** —
-mercenary expeditions that run on the wall clock, not the tick, so for the
-first time part of the game keeps moving while the terminal is closed.
-From here the shape of play forks: **prestige** resets level, attributes,
-and equipment back to zero in exchange for a permanent, ever-climbing
-multiplier (see Design Intent) and unlocks a cascade of gated systems —
-Haven, Soulforge enhancement, the Deep, Ascension (Deep-layer gated, then
-pattern-gated), the Loom (pattern + Ascension + prestige triple-gated),
-Fracture zones (Deep-layer **and** prestige dual-gated), and Loom zones
-(all three axes at once). None of these are single unlocks so much as
-parallel frontiers that keep receding as the player invests in them — the
-Deep's Layers, the Loom's completable Woven Patterns (plus one eternal one
-that never completes, by design), Ascension's ten tiers, Fracture's
-regions, Loom-zone's chapters.
+Zone 10 ends in a wall. Its last boss takes no damage at all until the player
+has forged the **Stormbreaker**, and that quest leads sideways into two other
+systems. The hero has to reach the top fishing rank, meet the Storm Leviathan
+ten times, and then land it. The Haven has to be built up to its last room, the
+Storm Forge, and that room needs both branches of the Haven finished. It is the
+longest quest of the act.
 
-Around this all sits the meta-layer: a wide roster of challenge minigames
-discovered passively provides the game's only genuinely *active*,
-skill-based moments against otherwise idle mechanics; a large slate of
-achievements and unlockable titles track milestones across the whole
-account; the git-backed Time Vault silently snapshots the save at every
-major beat so nothing is ever truly lost. Dungeons, discovered independently
-of prestige, interleave procedurally-generated side content with a boss-key
-gate. By the endgame the "climb" reframes twice more — the Deep is a
-*descent* through numbered Layers, and clearing Zone 50 (Loom's final
-chapter) surfaces a signal from a dying branch of Yggdrasil that becomes Act
-2's launch gate: the Loom's patterns, Ascension's top tier, and a huge
-one-time burn of Prestige Ranks, spent in a single action. Act 1 never stops
-being about *more* — more zones, more gear, more multipliers stacking on
-multipliers — right up to the moment it hands the player something to burn
-it all on.
+Behind Zone 10 lies **the Expanse**, a zone that starts over each time it is
+finished. Beating its last boss at Prestige Rank 15 or higher opens **the
+Deep**, and the game changes shape. The Deep sends mercenaries on missions that
+take hours of real time, whether the game is open or not. From here on,
+several frontiers move at once, and each one opens another:
+
+- Breakthroughs in the Deep open Ascension, the Power Cores, and, together with
+  Prestige Rank, the Fracture zones.
+- At Layer 30 a three-day mission, the Gateway Expedition, opens **the Loom**,
+  a network of machines that weaves patterns.
+- Finished patterns open the higher Ascension levels and, together with
+  Ascension and Prestige Rank, the Loom zones.
+- When all 28 patterns are done, the Loom turns its output into Prestige Ranks.
+
+Around the climb there is always something else. Dungeons and fishing spots
+interrupt the fighting by themselves. Fourteen challenge minigames wait in a
+menu for a player who wants to use skill. Spare items turn into Stormglass,
+which buys a jump forward in time, permanent bonuses, or another challenge.
+Achievements and titles count across all heroes, and the Time Vault takes a
+snapshot at every milestone, so a hero can always go back.
+
+The act ends in Zone 50. Beating it brings a signal from a dying branch of the
+world tree, and with it the way into Act 2: 250,000 Prestige Ranks, burned in a
+single action. That act is built, but switched off for now.
 
 ## Design Intent
 
-Act 1's own design record is scattered across `docs/decisions.md` rather
-than one design doc — it predates OpenSpec and the dossier format, so this
-section reconstructs intent from the decisions actually made:
+The headings in quotes are entries in `docs/decisions.md`.
 
-- **"The golden ratio"** (`docs/decisions.md` "Balance Philosophy: Active
-  Play ~2-3x Idle, Endgame in Weeks Not Hours") — the single named principle
-  behind every other pacing decision in this section: active decisions
-  (prestige timing, minigames, Haven) should meaningfully outpace pure idle
-  play, no hard walls (progress slows but never stops), and every prestige
-  should feel like a genuine power boost. A named milestone-feel table gives
-  it teeth, tuned so each early milestone lands within a session and later
-  ones stretch to weeks — "I get it now" at first prestige, "New system!"
-  at Haven, "Finally!" at Stormbreaker, "One more run" once the Expanse
-  cycles forever — the same shape the Balance Evidence section below
-  measures against. The same decision also codifies **danger zones** (the
-  core tick/XP/level constants and every progression gate — no edits
-  without simulation) versus safe-to-tune levers (fish weights, enemy
-  names, affix ranges, room types, UI).
-- **10 zones, not 20.** The original plan was 20 zones across two eras
-  ("Planar Journey" at Zones 11-20 with weapon-forging gates per zone). The
-  shipped design compresses this to 10 authored zones + the infinite Expanse
-  for endless replay without needing 10 more authored zones, plus the
-  Stormbreaker quest as a single satisfying endgame gate instead of a
-  forging chain repeated per zone (`docs/decisions.md` "Zone Count: 10 vs
-  20", "Zone Progression Design: Competing Proposals"). Fracture (12-30) and
-  Loom (31-50) zones were added later as post-prestige frontiers, not part
-  of this original two-era plan.
-- **Sub-linear prestige, deliberately.** Several formulas were compared,
-  ranging from one that "trivializes everything" within the first few
-  prestiges to one that "still runs away" further out; the shipped curve
-  was chosen specifically because it asymptotes toward a modest ceiling
-  instead, preserving a "wall → reset → power fantasy" loop at *every*
-  stage rather than letting late prestiges become trivially fast
-  (`docs/decisions.md` "Prestige Multiplier Formula"). This is the same
-  heuristic Act 2's dossier scores against — it originates here.
-- **Equipment wipes completely on prestige** so each cycle is a genuine
-  reset, with the Haven Vault room as an earned, bounded exception rather
-  than a default (`docs/decisions.md` "Equipment Reset on Prestige").
-- **Stormbreaker as a quest chain, not a drop.** A pure-RNG legendary drop
-  for a hard progression gate "feels bad (no agency)"; the shipped
-  fishing→Haven→forge chain braids three systems together and gives the
-  player something to plan toward over its intended ~month-scale pace
-  (`docs/decisions.md` "Stormbreaker: Drop vs Forge").
-- **Haven bonuses changed shape from design to implementation** more than
-  once — War Room became Double Strike instead of attack-interval reduction
-  specifically to avoid touching tick timing; the Fishing Dock became
-  Double-Fish-chance + max-rank increase instead of a flat XP boost, to
-  extend the fishing system's own depth (ranks 31-40) rather than just
-  accelerating it (`docs/decisions.md` "Haven Bonus Types: Design vs
-  Implementation").
-- **JSON over binary saves**, chosen for debuggability and because save
-  files are small enough that binary encoding buys nothing — serde's
-  structural validation is treated as sufficient, though this is also the
-  root of the silent-wipe hazard flagged below (`docs/decisions.md` "Save
-  Format: Binary vs JSON").
-- **Challenge discovery weights and AI choice per game** were tuned
-  explicitly for accessibility ordering (Rune/Minesweeper most common, Go/
-  Chess rarest) and per-game algorithm fit (MCTS for Go's high branching
-  factor and absent eval function, minimax+alpha-beta elsewhere) —
-  `docs/decisions.md` "Challenge Discovery Weights", "AI Algorithms Per
-  Game". The weight table has been revised twice since (6→10→14 games; see
-  Open Questions).
-- **The recurring motifs** `world-and-narrative.md` names for the
-  cross-act arc — rebirth cycles, the Storm as threshold/reward, "the
-  endless" as both engine and dread — are Act 1's own vocabulary first; Act
-  2 inherited and re-purposed them, not the other way around.
+- **Active play is worth two to three times as much as waiting** ("Playing
+  actively beats waiting by two to three times"). Progress may slow down but
+  never stops, and every prestige should feel like a jump in power. The entry
+  sets a pace for the first milestones, which the Balance Evidence below
+  measures against.
+- **Prestige has diminishing returns** ("Prestige multiplies XP with
+  diminishing returns"). Exponential formulas made late cycles shorter than
+  early ones. The chosen curve keeps each cycle a real climb, so the loop of
+  wall, reset and power holds at every stage.
+- **The first run is hard on purpose** ("The first run is hard on purpose").
+  The struggle in Zone 1 teaches that prestige is the way forward.
+- **A prestige takes the equipment** ("Prestige takes the hero's equipment").
+  Each cycle is a real new start, and keeping a few items is a perk that the
+  Haven's Vault has to earn.
+- **Zones are hard, not adaptive** ("Enemy strength depends on the zone, never
+  on the hero"). Enemies used to grow with the hero, and then nothing the hero
+  did gave real power. Now a zone is hard for a hero who comes early and easy
+  for one who comes back strong.
+- **Ten zones first, then fifty** ("Ten zones first, then fifty"). The first
+  ten make a complete story. The later ones exist to give the Deep, Ascension
+  and the Loom something to open.
+- **Stormbreaker is a quest, not a drop** ("Stormbreaker is forged, not
+  found"). A player can plan for a goal and can do nothing about a random drop.
+- **The Soulforge improves the slot** ("The Soulforge improves the slot, not
+  the item"). Improving an item that the next prestige takes away would feel
+  like a punishment.
+- **Missions run on real time** ("Missions run on real time, and being away
+  costs nothing extra"). Hours and days give the Deep a rhythm of its own, and
+  nobody is punished for leaving.
+- **The Loom grows beside combat** ("The Loom grows beside combat, not instead
+  of it"). It gives back Prestige Ranks and zones, and the player moves from
+  fighting to building at their own speed.
+- **Challenges wait** ("Challenges wait in a menu"). They need attention and
+  their prizes are large, so none ever starts by itself.
+
+The motifs that [`world-and-narrative.md`](world-and-narrative.md) names
+(rebirth, the Storm, the endless) began as Act 1's own vocabulary.
 
 ## Mechanics & Constants
 
-### Tick loop & time
-A fixed, short tick — not a wall-clock delta — drives everything, so play
-speed never drifts with framerate or scheduling hiccups.
+### Time
+The game moves in small fixed steps, ten a second, and most systems count
+those steps. Four follow the real clock instead: the Deep, the Power Cores, the
+Loom, and the Act 2 voyage. That split decides what happens while the player is
+away:
 
-- Autosave and the update-checker each run on their own independent timers.
-- The update-checker's timer is randomly jittered so many clients don't
-  all check in at once.
-- A stale comment describing that jitter overstates how long it actually is.
+- Closed, the hero earns XP at a quarter of the normal rate, for at most seven
+  days. No items, no zones, no discoveries.
+- Closed, the Deep, the Power Cores and the Loom go on.
+- **Chrono Surge**, bought with Stormglass, plays hours of the game in seconds.
+  It moves Deep missions along as well, but not the Loom or the Power Cores.
 
-### Combat pipelines
-Player damage builds in a fixed order, and incoming damage runs the mirror
-version on the way in:
+### Combat
+The hero and the enemy trade hits on their own timers. A hit grows in a fixed
+order: equipment and Haven percentages, then a flat bonus from prestige, then
+the Ascension multiplier. The enemy's defense comes off after that, and a hit
+never does less than 1 damage.
 
-- Base hit → percentage bonuses (equipment, Haven) → a flat prestige bonus
-  → the Ascension multiplier → the enemy's defense subtracts → a crit,
-  and occasionally a second "double-strike" hit, can land on top.
-- Different enemy roles attack at different speeds; the player is quicker
-  than most of them — the zone boss matches its pace, and the dungeon boss
-  just edges it out.
+What happens after a defeat depends on the place:
 
-Death is handled differently depending on where it happens:
+- To an ordinary enemy: the same fight again. The third death in a row, or 30
+  seconds without a winner, sends the hero back to the last safe zone.
+- To a boss: straight back to the last safe zone. A boss that is not beaten in
+  60 seconds enrages and ends the fight.
+- In a dungeon: the hero leaves it and loses nothing else.
 
-- A dungeon death costs nothing and exits cleanly.
-- Dying to a mob just retries the same fight until it's won or the player
-  retreats after a few losses in a row.
-- Dying to a boss retreats to the last zone with a defeated boss rather
-  than the current one — described elsewhere as simply "resets to the
-  start," which isn't quite what happens (a known documentation gap).
-- A boss fight that drags on too long without resolving forces a loss on
-  an enrage timer.
-- A previously undocumented mechanic: a mob fight that stalls out
-  entirely auto-retreats on its own, with no death recorded at all — this
-  exists in neither the combat spec nor the root project docs.
+The last safe zone is the highest zone in which the hero has beaten any boss.
+That is often the zone the hero is already in, which matters below.
 
-**Frontier Backoff** is a second-order fix for a problem the retreat rule
-above creates on its own: retreating from a death sends the player back
-into the zone they just cleared, and re-beating that zone's boss
-auto-advances straight back into the zone that killed them — a death loop
-wrapped around the death-loop guard. Frontier Backoff detects the pattern
-and makes boss-defeat advancement cycle the safe zone instead of walking
-straight back into danger, with a cooldown that grows the more it happens
-and clears on the next real win. It's the game's answer to the single
-hardest edge of the climb — the frontier — existing specifically because
-the simpler rule isn't safe against itself.
+**Frontier Backoff** repairs a problem that this rule makes. A hero who dies in
+a new zone goes back, beats the old zone's boss again, and walks straight into
+the same death. After a retreat caused by a death, the game keeps the hero in
+the safe zone for a while, longer each time.
 
-**Power Rating** is the single number the game reduces all of the above
-to: a geometric mean of effective damage-per-second and effective HP,
-folding in every bonus source at once — equipment, enhancement, prestige,
-Haven, god items, sigils, Ascension. It's cached and rendered permanently
-in the stats panel header — the closest thing in the game to a literal,
-always-on-screen expression of "power in one place" (see Design Intent
-and Fun Assessment). The item-level power *score* used for auto-equip
-decisions (see Items, below) is a related but distinct, narrower number —
-a common point of confusion since both get called "power."
+**Power Level** is the one number that sums up a hero: the square root of
+damage per second times effective HP. It rewards balance. It is not the power
+of an item, which only compares items with each other.
 
-### XP & leveling
-- Experience comes only from kills, in a wide-enough random range per
-  kill that grinding doesn't feel metronomic.
-- Scaled by the character's passive rate (the prestige multiplier plus a
-  small Wisdom bonus) and any Haven XP bonus.
-- The level curve gets steeper than linear, so later levels take
-  meaningfully longer than early ones.
-- Each level grants a few attribute points, and the cap on total
-  attributes rises with prestige rank rather than staying fixed.
-- Offline time still earns XP, at a reduced rate and with a hard cap.
+### XP and levels
+- Nearly all XP comes from kills. Fish, a dungeon's boss, and challenges won
+  before Stormglass is found add a little.
+- Each level costs more than the one before.
+- A level gives three attribute points at random. The highest value they can
+  reach rises with Prestige Rank, so reaching the limit is a nudge to prestige.
 
-### Character & prestige
-Six attributes each drive one distinct combat lever:
-
-- Strength and Intelligence add flat damage.
-- Constitution adds HP.
-- Dexterity adds defense and crit.
-- Wisdom adds XP gain.
-- Charisma sweetens the prestige multiplier a little further.
-
-Prestige wipes the character back to a fresh start — level, XP,
-attributes, and every equipped item — while leaving account-level
-progress alone: achievements, Haven, fishing rank, Ascension, Stormglass,
-the Deep, the Loom, and Soulforge enhancement all survive. It resets the
-*character*, not the *account*.
-
-The prestige multiplier follows the sub-linear curve described in Design
-Intent, applied to XP gain; separate, smaller bonuses tied to prestige
-rank layer flat damage, defense, crit, and HP directly into the combat
-pipeline on top of it. One quirk worth knowing: the cosmetic *tier names*
-attached to prestige rank (Bronze, Silver, ... Eternal) stop advancing
-well before the multiplier does — "Eternal" is the name for every rank
-from rank 20 onward, even though the game's own late-game content
-expects ranks in the tens of thousands.
+### Prestige
+- Each rank asks for a higher level than the last, without an end.
+- What stays: the Haven, the Soulforge, achievements, fishing rank, Ascension,
+  Stormglass and Storm Sigils, the Deep, the Loom and the Power Cores.
+- Ranks also come from challenges, Power Cores and the finished Loom. In the
+  late game these bring far more than prestige itself.
+- The rank names stop at 20. Every rank after that is called "Eternal",
+  although the last zones ask for 50,000.
 
 ### Zones
-Fifty authored zones fall into three bands with three different gating
-philosophies:
+Fifty zones in four parts, each with its own kind of gate:
 
-- **Zones 1-10, the core climb** — subzones, a boss every so many kills,
-  unlocked a couple at a time as prestige rank rises.
-- **Zone 11, the Expanse** — an infinite pressure-release valve that
-  cycles forever once unlocked, standing between the core climb and
-  everything after it.
-- **Fracture zones (12-30), dual-gated** — a Deep-Layer threshold and a
-  separate prestige-rank floor both have to clear before a band opens
-  (only the Deep-Layer half of that gate is documented elsewhere — a
-  known gap).
-- **Loom zones (31-50), triple-gated** — completed Woven Patterns, an
-  Ascension tier, and a prestige floor all have to clear together, across
-  five chapters.
+- **Zones 1–10**: Prestige Rank opens them two at a time, and the Stormbreaker
+  guards the last boss.
+- **Zone 11, the Expanse**: starts over each time it is finished, and is where
+  a hero waits for the next gate.
+- **Fracture zones, 12–30**: six regions. Each needs a Layer of the Deep and a
+  Prestige Rank.
+- **Loom zones, 31–50**: five chapters. Each needs finished patterns and a
+  Prestige Rank, and from the second chapter on an Ascension level.
 
-Enemies scale noticeably harder per zone in the Fracture band than in the
-Loom band (1.6x per zone against Loom's 1.25x) — the Fracture climb is
-the steeper of the two post-prestige frontiers.
+The Fracture is the steeper climb. Its enemies grow 1.6 times stronger with
+every zone, against 1.25 times in the Loom zones.
 
 ### Items
-- Item level tracks the zone it dropped in directly, so it's always
-  readable at a glance without doing math.
-- A separate quality roll (tier) is fully independent of rarity — a
-  Common item can roll the same top tier a Legendary can, and vice versa,
-  so a "lucky" common drop can genuinely rival an "unlucky" epic one.
-- Mob drop chance rises slowly with prestige rank and caps out well short
-  of a coin flip.
-- Only bosses guarantee a drop, and only bosses can roll the very rarest
-  tier at all.
-- Equipment fills 7 slots.
-- Auto-equip compares a computed power score — rarity, zone and tier, plus
-  up to 25% for good rolls — and only swaps gear on a strict improvement.
-- God items are protected from being swapped out by a rarity check, and
-  score above every possible drop.
+- An item's level follows the zone it came from. Its rarity and its tier
+  (T0–T9) are separate rolls, so a common item can have the best tier.
+- Ordinary enemies drop up to Epic. Legendary items come from bosses, from
+  Treasure rooms, and from Legendary fish.
+- There is no inventory. A better item goes on by itself, and every other item
+  is gone, or becomes Stormglass.
+- "Better" means a higher power number. Power counts every kind of bonus alike,
+  so a new item can lower the hero's damage. The Balance Evidence shows how
+  much that matters.
 
-### Enhancement (Soulforge)
-- Equipment enhances from +0 up to a hard cap, one slot at a time.
-- Success chance holds at 100% for the early levels, then drops in two
-  more steps as the level rises.
-- A failed roll at the higher levels can downgrade the enhancement
-  instead of just doing nothing.
-- A parallel "Soul Tithe" path buys a guaranteed success at the higher
-  levels instead of gambling — priced, by the design's own admission,
-  directly against the expected cost of gambling that step repeatedly,
-  not a round number picked by feel.
-- Discovery gates a little later than Haven's, on the same
-  discovery-chance shape.
+### Soulforge
+- Improves the seven equipment slots from +0 to +10, for Prestige Ranks.
+- The first four levels always succeed. After that the odds fall, and a failure
+  costs levels.
+- **Soul Tithe** pays more for a sure success from +5 on.
 
 ### Ascension
-- Ten tiers of permanent combat multiplier, paid for in Prestige Ranks.
-- The first six tiers gate on Deep-Layer progress and roughly double the
-  multiplier each time.
-- The last four re-gate on completed Woven Patterns instead and shift to
-  a shallower, slower-compounding curve — Ascension is the hinge where
-  Deep-driven power gives way to Loom-driven power.
-- The multiplier is recomputed fresh at three separate points in the
-  combat pipeline each tick (damage, defense, max HP) rather than cached
-  once — cheap, but worth knowing if only one of those three points is
-  ever touched in isolation.
+- Ten permanent levels that multiply damage, defense and HP.
+- The first six double the hero each time and need Layers of the Deep. The last
+  four grow by half and need finished Woven Patterns.
+- This is where power from the Deep hands over to power from the Loom.
 
 ### The Deep
-- The only discovery in the game with **no RNG roll at all** — it
-  unlocks deterministically the first time the player clears the
-  Expanse's cycling boss past a prestige floor.
-- Layers deepen through named tiers (Shallows through Void); guild rank
-  gates roster size and how many missions can run at once.
-- Missions run on the wall clock rather than the tick — the game only
-  checks for missions that have finished, the same way it resolves
-  offline time.
-- Deep state — roster, missions, marks, layer records — survives
-  prestige entirely; only a generation counter advances, despite a stale
-  doc elsewhere claiming otherwise.
-- The single longest mission, unlocked only at the deepest layer, runs
-  for several real days.
+- A company of mercenaries goes down numbered Layers. Each Layer falls to one
+  **Breakthrough**, and smaller missions earn **Warband Marks** and knowledge of
+  the Layer on the way.
+- Marks pay for missions, recruits, guild ranks and buildings. They stay in the
+  Deep, so it runs an economy of its own.
+- It is the only system that can take something for good: a mercenary can be
+  lost on a mission that goes wrong, even in part.
+- Breakthroughs on six Layers open a region of the Fracture and a Power Core
+  each.
+- Everything in the Deep survives prestige.
 
-### Loom
-- A production network with 28 completable "Woven Patterns" plus one
-  permanent, uncompletable "eternal" pattern — a deliberate design choice
-  to keep the network meaningful after the completable content runs out,
-  not a leftover.
-- Output converts into Prestige Ranks through a self-multiplying formula
-  (the more you're producing, the more each unit is worth), but only once
-  every completable pattern is done.
-- Loom zone unlocks share the same triple-gate described above under Zones.
+### The Loom
+- **Extractors** make raw materials, and **Shuttles** combine them into finer
+  ones.
+- A **Woven Pattern** is finished by keeping the right output up for long
+  enough. There are 28, plus the **Eternal Weave**, which is never finished so
+  that the network keeps a purpose.
+- Once all 28 are done, output turns into Prestige Ranks by a formula that
+  multiplies itself: the more the Loom makes, the more each unit is worth.
 
 ### Power Cores
-- Six passive Prestige Rank generators, unlocking one per Deep Layer
-  milestone.
-- Each pays out on its own fixed cycle rather than a continuous drip — a
-  freshly-unlocked core deliberately pays nothing until its first full
-  cycle completes, live or offline alike.
-- Their combined total is simply the sum of whichever cores are
-  unlocked, not an enforced cap, even though the normative spec's own
-  requirement title reads more like one.
+- Six cores under the Deep, each paying whole Prestige Ranks at its own pace:
+  48 a day with all of them.
+- A new core pays nothing until its first cycle is over.
 
-### God Items
-- Three fixed, top-rarity Norse-themed artifacts, each in a specific
-  equipment slot and built around one strong passive: armor that shrugs
-  off a flat share of damage, boots that double attack speed, a ring
-  that meaningfully boosts damage.
-- Deliberately no player-facing way to earn one; the only path is a
-  debug action.
-- A quirk worth knowing: the item that reads as a belt in its own lore
-  actually occupies the Ring slot, since the item system has no belt
-  slot at all.
-
-### Haven
-- An account-level (not per-character) home base with two branches — one
-  combat-flavored, one quality-of-life — plus a capstone that needs both
-  branches finished.
-- Discovery unlocks around mid-prestige, on a chance that climbs slowly
-  with rank.
-- Bonuses are computed once per tick and threaded explicitly through
-  function parameters rather than read from global state, deliberately
-  keeping unrelated systems from ever needing to reach into Haven directly.
-- Its rooms cover a wide spread — a chance at a second hit per swing,
-  better fishing odds and a higher rank cap, and a small number of
-  equipped items preserved across prestige.
-- Forging the Stormbreaker itself needs the capstone room built *and*
-  the Storm Leviathan caught *and* a second, independent prestige floor
-  — a triple-lock beyond whatever it cost to build the tree in the first
-  place.
+### The Haven
+- A home base for the whole account, with 14 rooms in two branches, one for
+  combat and one for comfort. Each room improves another system.
+- It is paid for in Prestige Ranks, so it competes with everything else that
+  costs ranks.
+- Its last room, the Storm Forge, makes the Stormbreaker.
 
 ### Stormglass
-- A per-character soft currency earned by salvaging drops instead of
-  equipping them, unlocked a little later than Haven.
-- Funds a small set of equippable "Sigils" that rotate daily on a fixed,
-  seeded schedule (keyed to the real calendar date, not local time).
-- A separate consumable temporarily accelerates the tick rate.
-- A separate item nudges the odds of a rare fishing encounter upward —
-  it is **not** a guarantee — and is no longer sold once all ten
-  encounters are done.
+Spare items turn into Stormglass, which belongs to one hero and survives
+prestige. It buys four things:
+
+- **Invoke Challenge**: a challenge now, out of three to choose from.
+- **Chrono Surge**: hours of play in seconds.
+- **Storm Lure**: better odds of meeting the Storm Leviathan. It is not a
+  guarantee, and it is no longer sold after the tenth encounter.
+- **Storm Sigils**: permanent bonuses in up to five slots. Five of the twelve
+  kinds are on sale each day, the same five for everybody.
 
 ### Fishing
-- Discovered on a flat per-kill chance with no prestige gate.
-- Forty ranks across eight named tiers, with a base cap that Haven's
-  Fishing Dock room raises further.
-- Catch rarity odds shift toward rarer fish as rank climbs.
-- At the maximum rank, legendary catches trigger the ten-encounter Storm
-  Leviathan hunt described in Player's Experience — landing it is what
-  unlocks Stormbreaker forging.
+- Fishing spots appear by chance after a kill, and the hero fishes until the
+  session is over.
+- Forty ranks. The last ten need the top level of the Haven's Fishing Dock.
+- At rank 40, Legendary catches can bring the Storm Leviathan. It has to be met
+  ten times before it can be caught. The odds of a meeting go up and down on
+  purpose, so that the hunt feels like a story and not like a countdown.
 
-### Dungeon
-- Discovered on its own flat per-kill chance, independent of prestige,
-  and mutually exclusive with that same kill's fishing-discovery roll.
-- Layouts are procedurally generated with the occasional extra loop for
-  variety; exactly one entrance, one elite, and one boss room each, plus
-  a scaling number of treasure rooms by dungeon size.
-- Beating the elite grants a boss key exactly once, and the explorer
-  routes around the boss room until it's held.
-- Elite and boss enemies both hit noticeably harder than a standard
-  encounter — a separate, unused helper still defines a different,
-  weaker pair of multipliers that no live code path actually calls.
+### Dungeons
+- A dungeon opens by chance after a kill. The hero explores it alone, finds the
+  key on the elite, and leaves the boss for last.
+- Treasure rooms can hold Legendary items.
 
-### Achievements, Challenges, Time Vault
-- Achievements span many categories and point tiers, with prestige-rank
-  and level milestones layered on top, plus a large set of unlockable
-  titles — a couple of stale figures survive in older docs for both the
-  title count and the milestone count.
-- Fourteen challenge minigames — from classic board games (Chess, Go,
-  Gomoku, Nine Men's Morris) to original puzzle and action games — each
-  with four difficulty tiers (Novice through Master) and the same
-  two-step-Esc forfeit pattern throughout.
-- Discovery weights favor the more accessible games heavily; Chess and
-  Go are the rarest by design.
-- Each game uses whatever AI approach actually fits it — minimax-family
-  search for the classic board games, Monte Carlo tree search for Go
-  specifically, since its branching factor defeats a simple evaluation
-  function.
-- The git-backed Time Vault snapshots the save at every major milestone
-  (never on the routine autosave), never auto-prunes, and even a
-  restored-over snapshot is still recoverable underneath the game's own UI.
+### Challenges, achievements, Time Vault
+- Fourteen minigames, each in four difficulties. Quick ones turn up more often
+  than long ones, and giving up always takes two presses of Esc.
+- Achievements and titles belong to the account. A player picks one title to
+  show.
+- The Time Vault keeps every snapshot in a git repository and can sync with one
+  on GitHub, which is private unless the player makes it public.
 
-### Persistence
-- Saves are plain JSON, resolved through an overridable directory.
-- Character files fail loudly on a parse error, surfacing as a visibly
-  "corrupted" entry rather than silently vanishing.
-- **Account-level files do the opposite** — Haven, achievements, the
-  Deep, the Loom, and enhancement state each fall back to an empty
-  default on any parse error, with nothing surfaced to the player.
-- This is called out explicitly as a load-bearing hazard by the
-  regression test that guards it — the only thing standing between a
-  save-format change and a silent, invisible account wipe.
+### God Items
+Three artifacts from Norse myth, each with one strong passive. No player can
+get one: the way to forge them was designed and is on hold (#235).
 
-### Discovery cadence, compared
-| System | How it unlocks |
-|---|---|
-| Haven | rank-gated, per-tick chance |
-| Soulforge | same shape as Haven, unlocks a bit later |
-| Challenges | flat per-tick chance, boosted by Haven |
-| Fishing | flat chance per kill, no prestige gate |
-| Dungeon | flat chance per kill, no prestige gate |
-| The Deep | no roll — a deterministic trigger |
+### How each system is found
 
-Interestingly, Haven's, Soulforge's, and Challenges' base rates are the
-exact same literal value, independently declared in three unrelated
-places rather than one shared constant — a future balance pass touching
-"the" discovery rate would need to know to find all three by hand.
+| System | Found by | From |
+|---|---|---|
+| Dungeons, fishing | a chance on every ordinary kill | the start |
+| Challenges | a small chance at every moment | Prestige Rank 1 |
+| The Haven | the same, growing with the rank | Prestige Rank 10 |
+| The Soulforge | the same, growing with the rank | Prestige Rank 15 |
+| Stormglass | the first item that is not worn | Prestige Rank 15 |
+| The Deep | beating the last boss of the Expanse | Prestige Rank 15 |
+| The Loom | the Gateway Expedition | Layer 30 of the Deep |
 
 ## Interrelations
 
 ```
-Combat (kills, tick loop) ──► XP/Level ──► Attribute points
-        │                                        │
-        ├─► Item drops ──► Equip/score ──► combat power
-        │                                        │
-        └─► Prestige (reset char, +multiplier, +flat combat bonuses)
-                    │
-        ┌───────────┼──────────────────────────────────────┐
-        ▼           ▼              ▼              ▼        ▼
-      Haven     Soulforge      Stormglass     Challenges  Fishing
-   (rank-gated) (rank-gated) (rank-gated, salvage) (rank-gated) (per kill)
-        │           │                                       │
-        │           │                              Storm Leviathan (max rank)
-        │           └── PR spend ◄── Ascension ◄── Deep patterns ──┐
-        │                              │  (Deep layer + pattern    │
-        │                              │   gates)                 │
-        └── Storm Forge (needs War Room+Vault) ───────────────► Stormbreaker
-                                                                    │
-                                                        Zone 10 boss gate
-                                                                    │
-       Zone 11 Expanse (infinite) ──► first cycle-boss kill ──► The Deep
-                                                                    │
-                              Deep Layers ──► Fracture zones (dual-gated)
-                              Deep Layers ──► Power Cores (passive PR)
-                                                                    │
-                              Loom patterns ──► Ascension VII-X
-                              Loom patterns ──► Loom zones (triple-gated)
-                              Loom WR ──► PR (self-multiplying conversion)
-                                                                    │
-        Zone 50 clear + 28 patterns + Ascension X + 250k PR ──► Vessel launch (Act 2)
+ Combat ──► XP ──► level ──► PRESTIGE ──► Prestige Rank ──► stronger hero ──► Combat
+    │                                        ▲   │
+    ├─► items ──► equipment                  │   └─ spent on ─► Haven, Soulforge,
+    │      └─ spare ones ─► Stormglass       │                  Stormbreaker, Ascension
+    ├─► dungeons                             │
+    └─► fishing ─► Storm Leviathan ─┐        ├── challenges
+                                    ▼        ├── Power Cores ◄─┐
+             Haven ─► Storm Forge ─► Stormbreaker              │
+                                    │        └── the Loom,     │
+                                    ▼            once finished │
+                             Zone 10 ─► the Expanse            │
+                                          │                    │
+                                          ▼                    │
+                                       THE DEEP ─ Layers ──────┤
+                                          │                    ├─► Ascension I–VI
+                          Layer 30: the Gateway                └─► Fracture zones 12–30
+                                          │                        (and Prestige Rank)
+                                          ▼
+                                       THE LOOM ─ patterns ─┬─► Ascension VII–X
+                                                            └─► Loom zones 31–50
+                                                                (and Ascension, Prestige Rank)
+
+ Zone 50 + 28 patterns + Ascension X + 250,000 Prestige Ranks ─► the Vessel (Act 2)
 ```
 
-- **The tightest loop**: prestige is the hub every other system either feeds
-  (kills→XP→level→prestige) or spends from (PR funds Haven, Soulforge,
-  Ascension, and — via Loom's WR→PR conversion — indirectly funds itself).
-  No other system in the game has this many inbound and outbound edges.
-- **Stormbreaker is the strongest *authored* cross-system braid**: it's the
-  only place the game deliberately requires three unrelated systems
-  (fishing, Haven, prestige spend) to converge on one gate, rather than
-  letting the natural prestige hub handle it.
-- **The Deep sits at a genuine fork**: it's the only discovery with no RNG
-  roll at all, and its Layers feed *two* independent downstream systems
-  (Fracture zone unlocks and Power Core PR generation) that don't otherwise
-  interact with each other.
-- **God Items are a dead end by design**: they have combat effects but no
-  acquisition path, no power-formula integration, and no other system reads
-  their state — confirmed intentional (spec: "no procedural drop, discovery
-  roll, or player-facing unlock gate produces a God Item"), but worth
-  naming as the one system in this diagram with no outbound or inbound
-  edge to anything else.
-- **Out**: the Vessel launch gate is Act 1's single outbound edge to Act 2 —
-  see `act2-pilgrimage.md`'s Interrelations section for the other side of
-  that braid.
+- **Prestige Rank is the hub.** Almost every system earns it, spends it or asks
+  for it, and it is the hero's strength at the same time. No other part of the
+  game has as many connections.
+- **Stormbreaker is the best braid.** It is the one place where three separate
+  systems (fishing, the Haven and prestige) have to meet for a single goal.
+- **The Deep and the Loom are a relay.** The Deep opens Ascension and zones up
+  to a point, hands over at the Gateway, and the Loom opens the rest.
+- **The Deep keeps to itself.** Its mercenaries and Warband Marks help nothing
+  outside. What leaves it are Layers. In the other direction, only a Chrono
+  Surge reaches in.
+- **Stormglass is the player's say in timing.** It is made from things that
+  would be thrown away, and most of what it buys decides when something happens.
+- **God Items are a dead end for now.** They work in combat, but nothing in
+  the game leads to them.
+- **Out to Act 2**: the launch of the Vessel is the only way out. What happens
+  after it is in `openspec/specs/vessel-act2/spec.md`.
 
 ## Balance Evidence
 
-*2026-07-05, `cargo run --release --bin simulator -- --check-progression`
-(passes; three scenarios × multiple seeds each) plus three ad-hoc 100-real-
-hour sweeps (`--ticks 3600000 --prestige 300 --stormbreaker`, seed 1) across
-the three built-in strategy profiles, all at HEAD (2cf51d6):*
+Measured on 2026-12-24 at 7dacfb8. Two runs with the same seed are alike but
+not equal, so read these as sizes, not as exact values.
 
-| Scenario (from `--check-progression`) | Gate | Result |
+### The progression check
+
+It passes. Its limits are loose on purpose, about half of what a normal run
+reaches.
+
+| Check | Limits | Measured |
 |---|---|---|
-| early-game, 2h, casual, 5 seeds | Zone 2 by 45min, Level 20 by 1h, 300+ kills, 15+ boss kills, 50+ drops, ≤20 deaths, 5+ achievements | All pass with comfortable headroom (e.g. Level 20 actual ~13-15min against a 1h gate) |
-| prestige-economy, 6h, optimal, 3 seeds | 3+ prestiges, 15+ PR earned, PR income covers spend, 8+ challenges won, 6+ Haven rooms, 12+ achievements | All pass (14-15 prestiges, 28-31 PR, 15-17 challenges) |
-| endgame-systems, 30h, P200 baseline, speedrun, 2 seeds | Deep L25+, Fracture Z27+, 4+ patterns, Loom Z31+, Ascension I+, Level 100+ | All pass (Deep L30, Fracture Z30, 6 patterns, Loom Z34, Asc II, Level ~1050-1090) |
+| New hero, 2 hours, 5 seeds | Zone 2 within 45 min, Level 20 within 1 h, 300 kills, 15 bosses, 50 items, at most 20 deaths | Zone 2 after 11–22 min, Level 20 after 19–21 min, 697–748 kills, 41–53 bosses, 163–187 items, no deaths counted |
+| Prestige loop, 6 hours, 3 seeds | 3 prestiges, 15 ranks earned, 6 Haven rooms built or upgraded | 14–15 prestiges, 27–31 ranks, 15 rooms built or upgraded |
+| Endgame, 30 hours from rank 200, 2 seeds | Layer 25, 4 patterns, Ascension I, Zone 13, Level 100 | Layer 30, 6 patterns, Ascension II, Zone 17, Level 1,154–1,162 |
 
-| Strategy (100h, P300 baseline) | Level | Prestige count | Fracture cap | Patterns | Loom cap | Ascension | Challenges won |
-|---|---|---|---|---|---|---|---|
-| Casual | 1,526 | 113 | Z20 | 6/28 | Z34 | II | 99 |
-| Optimal | 347 | 28 | Z26 | 8/28 | Z38 | IV | 299 |
-| Speedrun | 3,509 | 298 | Z30 (cap) | 10/28 | Z38 | IV | 599 |
+The simulator does not count a death that makes the hero retreat, here or in the
+table below. In the last two checks a plan plays for the player and hands out challenge
+wins, Layers and patterns. They show that the systems open each other, not how
+long a player needs for them.
 
-Thresholds carry ~2x headroom by design (the tick loop isn't perfectly
-deterministic), so these are conservative floors, not tight tuning
-targets. The strategy spread is the more interesting signal: optimal
-(which spends heavily on Haven/enhancement) prestiges the *least* of the
-three and yet reaches the *highest* pattern count relative to its
-prestige spend, while speedrun's raw prestige-count advantage (298 vs. 28)
-doesn't translate into proportionally more Loom patterns (10 vs. 8) —
-consistent with patterns being Deep/Loom-infrastructure-gated rather than
-purely prestige-gated. None of the three built-in profiles reach Loom zone
-40+ or Ascension VII+ within 100 real hours from a P300 baseline, which
-matches the project's own framing of those as genuine late-game targets
-rather than 100-hour ones.
+### Pace of the first milestones
+
+| Milestone | Goal | Measured |
+|---|---|---|
+| First prestige | 30–60 min | Possible after about 5 min (Level 10). A casual player who prestiges when progress stops does it after 40–48 min |
+| Haven, Stormbreaker | 8–12 hours, 2–4 weeks | Not measured: the simulator starts with the Haven, and nobody has timed the quest |
+
+### A hundred hours from rank 300, seed 1
+
+| Plan | Level | Rank at the end | Layer | Patterns | Ascension | Highest zone | Kills | Deaths |
+|---|---|---|---|---|---|---|---|---|
+| Casual | 449 | 114 | 12 | 6 of 28 | II | 17 | 64,825 | 79 |
+| Optimal | 157 | 30 | 25 | 8 of 28 | IV | 19 | 81,120 | 45 |
+| Speedrun | 2,602 | 298 | 30 | 10 of 28 | IV | 26 | 106,926 | 18,600 |
+
+- **Spending costs zones.** The optimal plan spent 574 ranks and ended at rank
+  30, which is too low to enter the zones its Layers had opened. The speedrun
+  plan spent as much, but earned it back with twice as many challenge wins.
+- **Nobody reaches the Loom zones.** All three had the patterns for the first
+  chapter, but it also asks for rank 2,000. That fits its place as a goal for
+  the very end.
+- **Prestige fades out up here.** The three plans prestiged only 3 to 11 times
+  in 100 hours. At rank 298 the next prestige asks for Level 4,420.
+
+### Equipment that makes a hero weaker
+
+Twelve speedrun runs of 100 hours recorded every change of equipment:
+
+| | |
+|---|---|
+| Items put on in place of another one | 4,744 |
+| Lowered the damage of a hit | 36% |
+| Halved it or worse | 5% |
+| Worst single change | one fifteenth of the damage before |
+
+In eight of these runs kills were counted by the hour. Three heroes won no
+fight at all in the last 5, 17 and 18 hours. A fourth won fewer than a tenth of
+the usual number for 11 hours. They had reached Zones 25 and 26, lost most of
+their damage to "better" items, and then died in the first subzone again and
+again. Stepping back didn't help, because the last safe zone was the zone they
+were already in. That breaks the rule that progress never stops. See Open
+Questions.
 
 ## Fun Assessment
 
-*2026-07-05, scored against the same seven heuristics `act2-pilgrimage.md`
-uses (these originate from Act 1's own benchmarks, per
-`world-and-narrative.md`'s "Design guardrails" section) — scored honestly
-against Act 1 itself, not retrospectively through Act 2's lens:*
+Scored on 2026-12-24 against the seven heuristics that every dossier uses. No
+score has changed since the last time.
 
 | # | Heuristic | Score | Evidence |
 |---|---|---|---|
-| 1 | Visible next goal | 4/5 | Zone/subzone frontier, boss-kill countdown (10 kills), level bar, and Deep/Loom layer and pattern counters are all live, numeric, and always on screen. Docked one point because most *discovery* gates (Haven, Soulforge, Challenges, Fishing, Dungeon) are invisible per-tick RNG rolls with no meter — the player has no signal they're "close" to a Haven discovery the way Act 2 shows a fuel bar for its own gate. |
-| 2 | Wall → reset → power | 5/5 | This is the heuristic Act 1's own prestige design was built around (see Design Intent) — the sub-linear formula was chosen specifically to keep this loop honest at every scale, and the simulator evidence above shows it still holds 100+ hours in (casual reaches 113 prestiges without the loop going slack). |
-| 3 | Discovery cadence | 5/5 | Six largely-independent discovery axes (Haven, Soulforge, Challenges, Fishing, Dungeon, the Deep) each unlock a genuinely different kind of content, several running concurrently at different prestige floors — more simultaneous discovery axes than any other system in the game, including Act 2. |
-| 4 | Cross-system braiding | 5/5 | The strongest in the game by a wide margin (see Interrelations) — prestige is a hub with edges to nearly every other system, and Stormbreaker is a deliberately-authored three-system quest chain. This is the one heuristic Act 1 was explicitly built around and Act 2 was explicitly built to feel *different* from. |
-| 5 | Decision density | 2/5 | The core loop is idle-first by design (see Design Intent's guardrail) — combat, retreats, and most discoveries happen with zero player input. Real decisions cluster in three places: spending PR (Haven room, Ascension tier, Enhancement roll, or bank it), the 14 active challenge minigames, and equipment/Haven build order — meaningful, but sparse relative to the hours of pure auto-battle between them. |
-| 6 | Anticipation instruments | 2/5 | By Act 2's own design thesis, quoted in its dossier: "Act 2's fun is anticipation, choice, people, and consequence — the kinds of fun Act 1 never touched." Act 1 has countdown timers (boss-in-N-kills, mission-in-N-hours) but nothing like Act 2's fuel bar, watch forecasts, or named-arrival scenes. This is an intentional gap, not an oversight — Act 1 specializes elsewhere. |
-| 7 | Stakes and texture | 2/5 | Deaths cost almost nothing (a mob death just retries; a boss death retreats without XP/item loss) and prestige is a *chosen* reset, not an imposed one — there is no permanent-loss mechanic anywhere in Act 1 comparable to Act 2's "doors close, souls lost stay lost." Texture-wise the world is richly named (Storm Citadel, the Black Mouth, Threadbare Wastes) but that richness is almost entirely environmental flavor text, not consequence. |
+| 1 | Visible next goal | 4/5 | The next boss, the next zone and what it asks for, the next level, the next Layer and the next pattern are all on screen as numbers. One point off, because most systems are found by an unseen roll: a player can't tell that the Haven is close, or that there is one. |
+| 2 | Wall → reset → power | 5/5 | The whole prestige curve is built for this loop, and it holds: 14–15 prestiges in the first 6 hours of a planned run, with the first one well placed for a casual player. It thins out at high ranks, where challenges and Power Cores take over. The heroes that got stuck are a bug, not a wall. |
+| 3 | Discovery cadence | 5/5 | Eight systems are found in their own ways, at different ranks, and each plays differently. No other part of the game opens so much. |
+| 4 | Cross-system braiding | 5/5 | The strongest in the game. Prestige Rank connects nearly everything, and Stormbreaker, the Gateway and the gates of the late zones make systems open each other on purpose. |
+| 5 | Decision density | 2/5 | Idle by design. The hero fights, retreats, explores, fishes and changes equipment without a question. The real decisions are what to spend ranks on, what to send into the Deep, how to wire the Loom, and the minigames. |
+| 6 | Anticipation instruments | 2/5 | There are countdowns (missions, Power Cores, patterns) but little that builds up to a moment. The hunt for the Storm Leviathan, in ten steps, comes closest. Act 2 was designed to be strong here instead. |
+| 7 | Stakes and texture | 2/5 | A death costs nearly nothing, and a prestige is the player's choice. Only the Deep can take something for good, a mercenary. The world is rich in names and pictures, but they carry no consequences. |
 
-**Where Act 1 and Act 2 deliberately diverge** (confirm, don't "fix"): Act 1
-is explicitly "power in one place" — unlimited growth, engines, loot, zero
-failure states — while Act 2 is explicitly "passage" — bounded, consequence-
-bearing, anticipation-first. The low scores on heuristics 5-7 above are not
-gaps to close; they are the exact contrast the design thesis states Act 2
-exists to provide. Reading the two dossiers side by side is the intended
-comparison.
+Low scores on 5 to 7 are deliberate. Act 1 is about power: growth without end,
+engines and loot. Act 2 was designed as its opposite, a bounded journey with
+people, choices and losses.
 
 ## Open Questions & Decision History
 
-Surfaced during this dossier's research pass, not yet in `docs/decisions.md`:
+Questions for the whole game are in
+[`docs/open-questions.md`](../open-questions.md), and bugs are the "Known gap"
+paragraphs in the specs. The ones here come from looking across Act 1.
 
-1. **The 30s/60s mob-fight stalemate timeout has no spec coverage.**
-   `MOB_FIGHT_TIMEOUT_SECONDS`/`DUNGEON_FIGHT_TIMEOUT_SECONDS`
-   (`src/combat/orchestration.rs:49-62`) is a real, functioning mechanic
-   (auto-retreat from an unwinnable fight without counting as a death) that
-   appears in neither `openspec/specs/combat/spec.md` nor root `AGENTS.md`.
-   Worth a documentation pass; not a code bug.
-2. ~~**Storm Lure's "guarantee" error is duplicated, not singular.**~~
-   **Resolved (#834)**: both module docs and `openspec/specs/stormglass/
-   spec.md` now say the lure raises the odds, matching `fishing/spec.md`.
-3. **Challenge discovery weights for the 4 newest minigames (Sudoku/Sigil
-   Matrix, Shard Fusion, Runic Lights, Vault Warden) have no entry in
-   `docs/decisions.md`.** The doc carefully documents the 6→10-game
-   rebalance but stops there; the current 14-game table
-   (`src/challenges/menu.rs:431-484`) has four weights with no logged
-   rationale.
-4. **God Item power scoring** — resolved by #618: God items now score above
-   every possible drop, so the rarity check and the power score agree.
-5. **Prestige tier *names* are cosmetically decoupled from the multiplier
-   past rank 20** ("Eternal" repeating for thousands of ranks). Not a bug —
-   just worth a deliberate decision on whether that's intended forever or
-   a future title/flavor pass should add more rank-name texture at the very
-   high end the Loom-zone endgame now reaches.
+1. **Automatic equipping can stop progress.** Two rules that work alone fail
+   together: power ignores what a bonus does (`src/items/scoring.rs`), and the
+   last safe zone can be the zone that is too hard (`src/combat/orchestration.rs`).
+   Either one could change. Step back one zone further when the hero is
+   already in the safe zone, or compare damage as well as power. This is the
+   one finding in this dossier that a player would call broken.
+2. **Is the first prestige too early?** Level 10 takes about five minutes, and
+   the game shows at once that a prestige is possible. The goal was half an hour
+   or more. A player who waits until progress stops still lands in the goal, but
+   nothing says to wait.
+3. ~~**The time limit on a fight that nobody wins was in no spec.**~~
+   **Resolved (2026-12-24)**: `combat` has it under "End a stalemate".
+4. ~~**Two docs called the Storm Lure a guarantee.**~~ **Resolved (#834)**: it
+   raises the odds, and all docs say so.
+5. ~~**The four newest minigames have no recorded reason for how often they
+   turn up.**~~ **Resolved (2026-12-24)**: `docs/decisions.md` has the rule
+   ("Quick games turn up more often"), and the four sit in the middle of the list.
+6. ~~**God Items had a lower power number than good drops.**~~ **Resolved
+   (#618)**: they now score above every possible drop.
+7. **Rank names stop at 20.** Still open, and now in
+   [`docs/open-questions.md`](../open-questions.md).
 
-Carried forward from `openspec/README.md`'s existing discrepancy log
-(re-verified current during this pass, not re-litigated): the boss-death
-retreat description, the Fracture dual-gate omission in root `AGENTS.md`,
-the Loom "302 vs 303" PR/hr comment, the Deep's "24h" Gateway comment, the
-achievements "29 titles"/"18 milestones" stale figures, and the God Item
-belt-lore/Ring-slot naming mismatch. None of these need re-deciding here —
-see `openspec/README.md` for the full list and `docs/decisions.md` for
-anything with a resolved rationale.
+## Refresh History
+
+- **2026-12-24 @ 7dacfb8**: rewritten in plainer words after all Act 1 specs
+  were checked against the code. New balance numbers, including the finding
+  about equipment that makes a hero weaker. Corrected: a Prestige Rank is spent
+  and can fall, the Gateway opens the Loom, Legendary items have three sources,
+  and heroes around rank 300 prestige rarely (an earlier table showed the final
+  rank as a number of prestiges). Named what earlier versions
+  only described: Chrono Surge, Invoke Challenge, Soul Tithe, the Eternal Weave.
+- **2026-07-20**: checked in a docs audit. The commit it was refreshed at could
+  not be found any more.
+- **2026-07-08**: stale constants fixed in a docs audit.
+- **2026-07-05**: first version (#678), then rewritten to lead with concepts
+  instead of numbers (#679, #680).
 
 ## Sources
 
-- Core systems: `openspec/specs/{game-loop,combat,character-progression,
-  zones,items,enhancement,ascension,deep,loom,power-cores,fishing,dungeon,
-  haven,stormglass,achievements,god-items,time-vault,persistence}/spec.md`
-- Per-module implementation docs: `src/*/AGENTS.md`
-- Design rationale: `docs/decisions.md`
-- Cross-act framing: [`world-and-narrative.md`](world-and-narrative.md)
-- Known code-vs-docs drift: `openspec/README.md`
-- Balance evidence: `cargo run --release --bin simulator --
-  --check-progression`, ad-hoc strategy sweeps at this dossier's refresh sha
+- Specs in `openspec/specs/`: `game-loop`, `combat`, `character-progression`,
+  `zones`, `items`, `enhancement`, `ascension`, `deep`, `loom`, `power-cores`,
+  `fishing`, `dungeon`, `haven`, `stormglass`, `challenges`, `achievements`,
+  `god-items`, `time-vault`, `balance-verification`
+- `src/*/AGENTS.md`, and `docs/decisions.md`
+- `openspec/changes/archive/` for the designs behind the decisions
+- Balance: `cargo run --release --bin simulator -- --check-progression`; the
+  same program with `--ticks 3600000 --prestige 300 --stormbreaker` and each
+  `--strategy`; and a copy of it that prints every change of equipment with the
+  hero's damage before and after

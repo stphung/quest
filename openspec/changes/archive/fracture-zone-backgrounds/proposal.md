@@ -15,4 +15,4 @@ All 19 fracture zones (12-30) currently fall through to `config_fallback()` in `
 
 ## Impact
 
-Historical feature work. See `design.md` for the full design record and `tasks.md` for the implementation plan (where one was recorded).
+Historical feature work. See `design.md` for the full design record.

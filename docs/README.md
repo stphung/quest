@@ -1,51 +1,46 @@
 # docs/
 
-**What the game *does* is specified in [`openspec/specs/`](../openspec/README.md)**
-— a reverse-engineered, code-grounded baseline of 20 capabilities and the single
-source of truth. Start non-trivial work from a spec via `/opsx:propose`.
+What the game does now is written down in [`openspec/specs/`](../openspec/README.md). Start
+non-trivial work there, with `/opsx:propose`. This folder holds what those specs leave out:
+why things are the way they are, design that spans several systems, and what is still open.
 
-`docs/` holds the **design process** that OpenSpec's behavioral specs don't
-capture: exploration, evolving system/world design, and resolved decisions —
-plus assets.
-
-## Where does this doc go? (the boundary rule)
-
-The whole system hinges on one question — *is this design owned by a single
-shippable change?*
-
-| Kind of thing | Home | Lifecycle |
-|---|---|---|
-| What the game **does** now | `openspec/specs/` | Living source of truth |
-| Design + plan **for one change** (approach, alternatives, tone/UX) | that change's `design.md` / `tasks.md` | Preserved in `openspec/changes/archive/` on ship |
-| **Pre-commitment** exploration ("what should Act 3 be?") | [`explorations/`](explorations/) | Disposable; graduates to a change or dossier |
-| **Evolving** per-system / world design | [`dossiers/`](dossiers/) | Living, refreshed manually as systems change |
-| A **resolved decision** + rationale | [`decisions.md`](decisions.md) | Append-only log |
-| Editorial / QA reviews | [`reviews/`](reviews/) | As-written |
-| Storyboards, screenshots | `storyboards/`, `screenshots/` | Assets |
-| Player-facing prose (letters, scene text) | in code/data | Content, not docs |
-
-If it belongs to one shippable change → it lives in that change (and is archived
-with it). If it precedes or outlives any single change → it lives here.
-
-## The design-rationale trail lives in OpenSpec
-
-Historical per-feature design and plans were **backported into
-`openspec/changes/archive/`** — each shipped feature is an archived change with
-its `proposal.md` / `design.md` / `tasks.md`, mapped to the capability it
-touched. That is now the durable record of *how and why* things were built.
-**Never delete `openspec/changes/archive/`.** (The former top-level system docs
-and the `docs/design/` + `docs/plans/` + `docs/superpowers/` trees were removed
-in favor of that archive and `openspec/specs/`; full history remains in git.)
-
-## What's here now
+## What's here
 
 | Path | What it is |
-|------|-----------|
-| `decisions.md` | Design decisions log with rationale |
-| `dossiers/` | Living per-system dossiers, incl. the cross-act `world-and-narrative.md` bible |
-| `explorations/` | Pre-proposal scratch notes |
-| `reviews/` | Editorial and testing-strategy reviews |
-| `storyboards/`, `screenshots/` | Visual assets |
+|------|------------|
+| [`decisions.md`](decisions.md) | Decisions that were made, and why |
+| [`open-questions.md`](open-questions.md) | Questions nobody has decided yet, and gaps in the tests |
+| [`dossiers/`](dossiers/) | Design across systems, from the player's side: Act 1, and the world and story |
+| [`storyboards/`](storyboards/) | The Act 1 storyboard, published at <https://stphung.github.io/quest/docs/storyboards/> |
 
-When a design note and the code disagree, trust the code and reconcile the
-relevant `openspec/specs/` requirement.
+## Where does this doc go?
+
+| Kind of thing | Home | How long it lives |
+|---|---|---|
+| What the game does now | `openspec/specs/` | Kept true with every change |
+| Design for one change | that change's `design.md` | Moves to `openspec/changes/archive/` when it ships, and stays there |
+| Build plan for one change | that change's `tasks.md` | Can be deleted once the change has shipped |
+| Design across several systems, or the world and story | `dossiers/` | Refreshed when those systems change |
+| A decision and the reason for it | `decisions.md` | Stays |
+| An open question, or a gap in the tests | `open-questions.md` | Until it is decided or closed |
+| A bug that makes the game fall short of a spec | A "Known gap" paragraph in that spec, with the number of its issue if there is one | Until the bug is fixed |
+| Screenshots for a pull request | Nowhere: link them by commit, then remove them (see the `drive-game` skill) | Until the next commit |
+| Letters, scenes and other text players read | The code | It is content, not documentation |
+
+Keep documents only for work in progress and for what has shipped. When work goes on hold,
+note where it stands on its GitHub issue, delete its design documents, and add a row below.
+
+When a design note and a spec disagree, the spec is right: it is kept true, and the note is not.
+When a spec and the code disagree, one of them has a bug. "Keeping the specs true" in
+[`openspec/README.md`](../openspec/README.md) says what to do.
+
+## On hold
+
+Nobody is working on these, so their documents were removed on 2026-12-24. The last
+versions are in commit [`4f2134f`](https://github.com/stphung/quest/tree/4f2134f).
+
+| Work | Where it stands | Documents in that commit |
+|---|---|---|
+| Act 2, the Vessel and the Voyage | Built and tested, but switched off. What it does is in [`vessel-act2`](../openspec/specs/vessel-act2/spec.md) | [Dossier](https://github.com/stphung/quest/blob/4f2134f/docs/dossiers/act2-pilgrimage.md), [storyboard](https://github.com/stphung/quest/blob/4f2134f/docs/storyboards/act2-the-crossing.html), [ideas for more depth](https://github.com/stphung/quest/blob/4f2134f/docs/explorations/2026-07-05-act2-systems-braiding.md) |
+| Acts 3 and 4 | An early concept, nothing built | [Story concept](https://github.com/stphung/quest/blob/4f2134f/docs/explorations/2026-07-05-act-3-4-story-arc.md) |
+| Forging god items ([#235](https://github.com/stphung/quest/issues/235)) | Designed, not merged | [Change folder](https://github.com/stphung/quest/tree/4f2134f/openspec/changes/god-item-forging) |
