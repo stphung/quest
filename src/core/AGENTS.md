@@ -23,7 +23,8 @@ src/core/
 ├── tick_context.rs  # TickContext struct — bundles all mutable references (state, haven, deep, loom, etc.) for game_tick_with_context()
 ├── game_state_serde.rs # FlatGameState intermediate for backward-compatible JSON serialization during sub-struct migration; the sole Serialize/Deserialize impl for GameState, used by bug reports (`utils/bug_report.rs`) and tests. Saves don't use it: that path is `character/manager.rs` + `character/persistence.rs`
 ├── discovery_facade.rs # DiscoveryInput/DiscoveryResult structs and roll_discoveries_facade() for decoupled discovery rolls; only tests use it
-└── paths.rs             # Save directory resolution: QUEST_DIR if it is set, otherwise ~/.quest/
+├── paths.rs             # Save directory resolution: QUEST_DIR if it is set, otherwise ~/.quest/
+└── save_file.rs         # write_save_file(): how every save file is written, through a temporary file (.quest-save-*) that then replaces the old one
 ```
 
 ## Key Types

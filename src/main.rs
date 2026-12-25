@@ -232,6 +232,7 @@ fn main() -> io::Result<()> {
 
     // Quest data directory
     let quest_dir = core::paths::get_quest_dir()?;
+    core::save_file::remove_leftovers(&quest_dir);
 
     // Initialize Time Vault (non-fatal — game works without it)
     let history_repo = if !debug_mode {

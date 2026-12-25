@@ -26,7 +26,7 @@ Git-based save versioning system. Every meaningful game event creates a git comm
 
 ### Local Git Operations (`git.rs`)
 
-`HistoryRepo::init(quest_dir)` initializes or opens a git repo at `~/.quest/`. On first run, it stages all files, creates an initial commit, and renames master to main. It also ensures `.cloud.json` is in `.gitignore`.
+`HistoryRepo::init(quest_dir)` initializes or opens a git repo at `~/.quest/`. On first run, it stages all files, creates an initial commit, and renames master to main. It also ensures `.cloud.json` is in `.gitignore`, and makes this repository handle ignore the temporary files of `core/save_file.rs`. That rule is only in memory: a change to `.gitignore` would count as progress in no snapshot and turn the next download into a conflict.
 
 **Commit flow**: `commit()` checks for working tree changes, stages everything with `index.add_all(["*"])`, writes the tree, and creates a commit with the formatted message. The message format is `"{event description} | Lv{N} P{N} Z{N}-{N} {N}h{NN}m @{name}"`. `commit_raw()` takes the message as it is. Its snapshots carry no level or playtime, so prefer `commit()`: a cloud conflict shows those details to the player.
 

@@ -110,7 +110,7 @@ pub fn save_loom_to_path(loom: &LoomState, path: &Path) -> io::Result<()> {
     }
     let json = serde_json::to_string_pretty(loom)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-    fs::write(path, json)
+    crate::core::save_file::write_save_file(path, &json)
 }
 
 #[cfg(test)]

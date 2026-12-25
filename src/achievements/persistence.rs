@@ -35,8 +35,7 @@ pub fn save_achievements(achievements: &Achievements) -> io::Result<()> {
     let json = serde_json::to_string_pretty(achievements)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
 
-    fs::write(path, json)?;
-    Ok(())
+    crate::core::save_file::write_save_file(&path, &json)
 }
 
 #[cfg(test)]

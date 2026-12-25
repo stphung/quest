@@ -226,11 +226,14 @@ A save SHALL write the character file plus the applicable account files together
 
 The system SHALL go on playing when a save file cannot be written, and shows no error for it. The next save tries again. Only creating and renaming a hero report a failed write (see character-roster).
 
-A save writes one file after the other: the hero, the achievements, the Haven, the Soulforge, the Deep, and the Loom. A save that is interrupted or fails SHALL leave the last good version of the file it was writing.
+A save writes one file after the other: the hero, the achievements, the Haven, the Soulforge, the Deep, and the Loom. A save that is interrupted or fails SHALL leave the last good version of the file it was writing. To do so, the system writes the new version to a temporary file in the same folder and then puts it in the place of the old one. A temporary file that a killed game leaves behind is never listed as a hero and never becomes part of the save history, and a later start of the game removes it.
 
 The game does not notice when it runs twice on the same save directory. Each copy then overwrites what the other one saved.
 
-Known gap: each file is overwritten in place today, without a temporary file or a copy of the old version. If the program is killed or the disk is full in the middle of a write, that file can be left incomplete, and the next start treats it as a damaged file. The save history is then the way back (see time-vault).
+#### Scenario: Killed during a save
+
+- **WHEN** the game is killed while it writes a hero's file
+- **THEN** the file holds either the version from before that save or the new one, and the hero can be opened
 
 #### Scenario: Disk is full
 

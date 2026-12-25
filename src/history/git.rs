@@ -111,6 +111,10 @@ impl HistoryRepo {
             Repository::open(quest_dir)?
         };
 
+        // Not in .gitignore: changing that file would count as progress that is
+        // in no snapshot, and the next download would become a conflict.
+        repo.add_ignore_rule(crate::core::save_file::TEMP_IGNORE_RULE)?;
+
         // Ensure .gitignore exists with .cloud.json excluded.
         Self::ensure_gitignore(quest_dir);
 
