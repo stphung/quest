@@ -227,7 +227,7 @@ impl SimStats {
                 TickEvent::DungeonDiscovered { .. } => {
                     self.dungeons_discovered += 1;
                 }
-                TickEvent::FishCaught { .. } => {
+                TickEvent::FishCaught { .. } | TickEvent::StormLeviathanCaught => {
                     self.fish_caught += 1;
                 }
                 TickEvent::FishingRankUp { .. } => {

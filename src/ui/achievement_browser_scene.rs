@@ -470,24 +470,66 @@ mod act_row_render_tests {
     use ratatui::{backend::TestBackend, Terminal};
 
     fn render_rows(ui: &mut AchievementBrowserState) -> Vec<String> {
-        let ach = Achievements::default();
+        render_rows_with(ui, &Achievements::default(), 120)
+    }
+
+    fn render_rows_with(
+        ui: &mut AchievementBrowserState,
+        ach: &Achievements,
+        width: u16,
+    ) -> Vec<String> {
         let enh = crate::enhancement::EnhancementProgress::default();
-        let mut t = Terminal::new(TestBackend::new(120, 20)).unwrap();
+        let mut t = Terminal::new(TestBackend::new(width, 20)).unwrap();
         t.draw(|f| {
             let area = f.area();
             let ctx = crate::ui::responsive::LayoutContext::from_size(area.width, area.height);
-            render_achievement_browser(f, area, &ach, ui, &enh, &ctx);
+            render_achievement_browser(f, area, ach, ui, &enh, &ctx);
         })
         .unwrap();
         let buf = t.backend().buffer();
         (0..20u16)
             .map(|y| {
-                (0..120u16)
+                (0..width)
                     .map(|x| buf[(x, y)].symbol().to_string())
                     .collect::<Vec<_>>()
                     .join("")
             })
             .collect()
+    }
+
+    /// Each act shows its count and its points at every size. Narrow windows
+    /// drop the points still to be had first, then the name of the act.
+    #[test]
+    fn act_selector_shows_the_points_of_each_act() {
+        use crate::achievements::AchievementId;
+        let mut ach = Achievements::default();
+        ach.unlock(AchievementId::SlayerI, None);
+        ach.unlock(AchievementId::Zone1Complete, None);
+        let score = ach.achievement_score();
+        assert!(score > 0);
+
+        for (width, act_one, act_two) in [
+            (
+                120,
+                format!("ACT I · The Ascent (2/240) {score}/31,860 pts"),
+                "ACT II · The Crossing (0/14) 0/1,100 pts",
+            ),
+            (
+                80,
+                format!("ACT I · The Ascent (2/240) {score} pts"),
+                "ACT II · The Crossing (0/14) 0 pts",
+            ),
+            (
+                60,
+                format!("ACT I (2/240) {score} pts"),
+                "ACT II (0/14) 0 pts",
+            ),
+        ] {
+            let rows = render_rows_with(&mut AchievementBrowserState::new(), &ach, width);
+            for text in [act_one.as_str(), act_two] {
+                assert!(rows[1].contains(text), "no {text:?} in {:?}", rows[1]);
+            }
+        }
     }
 
     /// The act row + act-scoped tabs render, and every content row keeps

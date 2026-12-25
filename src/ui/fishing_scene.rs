@@ -1374,7 +1374,8 @@ struct LeviathanEncounterData {
     lure_line: &'static str,
 }
 
-/// The 10 progressive encounters with the Storm Leviathan.
+/// The 10 progressive encounters with the Storm Leviathan. It gets away every
+/// time; the tenth only opens the chance to catch it.
 const LEVIATHAN_ENCOUNTERS: [LeviathanEncounterData; 10] = [
     LeviathanEncounterData {
         title: "RIPPLES",
@@ -1441,10 +1442,10 @@ const LEVIATHAN_ENCOUNTERS: [LeviathanEncounterData; 10] = [
     },
     LeviathanEncounterData {
         title: "LEGEND",
-        flavor: "With a final, defiant bellow, it succumbs. Your line holds. Your arms burn. But you've done the impossible.",
-        status: "DEFEATED",
+        flavor: "With a final, defiant bellow, it tears free. But its strength is spent. The next time it rises, your line can hold it.",
+        status: "WITHIN REACH",
         health_bar: "██░░░░░░░░░░░░░░░░░░",
-        lure_line: "\u{26A1} Lure spent \u{2014} the beast falls",
+        lure_line: "\u{26A1} Lure spent \u{2014} the beast is weary",
     },
 ];
 
@@ -1545,7 +1546,7 @@ pub fn render_leviathan_encounter_modal(
     let hint = if encounter_number < 10 {
         "\"The beast learns. Each escape makes it warier...\""
     } else {
-        "\"This is your moment. The hunt ends now.\""
+        "\"From now on, any Legendary bite could be the beast.\""
     };
     lines.push(Line::from(Span::styled(
         hint,
@@ -1638,4 +1639,42 @@ pub fn render_leviathan_catch_miss_modal(
         .alignment(Alignment::Center)
         .wrap(Wrap { trim: true });
     frame.render_widget(para, inner);
+}
+
+#[cfg(test)]
+mod leviathan_notice_tests {
+    use super::*;
+    use ratatui::{backend::TestBackend, Terminal};
+
+    fn notice(encounter: u8, lure_consumed: bool) -> String {
+        let mut t = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        t.draw(|f| {
+            let ctx = crate::ui::responsive::LayoutContext::from_frame(f);
+            render_leviathan_encounter_modal(f, f.area(), encounter, lure_consumed, &ctx);
+        })
+        .unwrap();
+        let cells = t.backend().buffer().content();
+        cells.iter().map(|c| c.symbol()).collect()
+    }
+
+    /// All ten encounters end with the beast getting away. The tenth only
+    /// makes it possible to catch it (#881).
+    #[test]
+    fn no_encounter_notice_says_the_leviathan_is_beaten() {
+        for encounter in 1..=10 {
+            for lure in [false, true] {
+                let text = notice(encounter, lure).to_lowercase();
+                assert!(text.contains(&format!("{encounter}/10")));
+                for claim in [
+                    "defeated",
+                    "succumbs",
+                    "falls",
+                    "you've done the impossible",
+                ] {
+                    assert!(!text.contains(claim), "encounter {encounter}: {claim:?}");
+                }
+            }
+        }
+        assert!(notice(10, false).contains("[Enter] to continue"));
+    }
 }

@@ -128,8 +128,6 @@ The choices a roll offers SHALL belong to the character that paid for them. When
 
 Invoke Challenge SHALL cost 3,000 Stormglass and, on purchase, present three distinct randomly selected challenge types drawn from all 14 challenge types, excluding any challenge already pending in the player's challenge menu. The choices SHALL be revealed over about 4 seconds, and any key SHALL show them at once. The player SHALL pick one of the three. The pick SHALL join the pending challenges without a discovery roll, and the challenge menu SHALL open so the player can choose a difficulty and start it. Pending challenges are not saved (see `challenges`), so closing the game before the pick is played loses it, and the Stormglass paid for it. The option SHALL be unavailable unless at least three challenge types are available (not already pending). Forfeiting the pick after purchase SHALL need a confirmation and SHALL forfeit the spent 3,000 Stormglass.
 
-Known gap: Runic Lights, the fourteenth challenge type, is not in the pool today, so it can only be discovered.
-
 #### Scenario: Invoke presents three choices
 
 - **WHEN** the player pays 3,000 Stormglass to Invoke Challenge and at least three non-pending challenge types exist
@@ -186,8 +184,6 @@ A Chrono Surge SHALL run the ordinary game for every tick bought, on the hero in
 | Announcements | Discoveries, Storm Leviathan encounters, and achievements still count, but nothing announces them. Only the pop-up of an achievement from the last half second, or from a fishing session that goes on, still opens afterwards |
 
 The surge SHALL play out on screen in about 7 seconds, whichever length was bought. Esc SHALL skip the rest of the show and run the remaining ticks without it, and other keys SHALL do nothing until the surge ends. A summary SHALL then list the kills, levels gained, items equipped, and any Deep missions completed. The result SHALL be saved to disk when the surge ends, with a snapshot (see `time-vault`).
-
-Known gaps: the ticks that run after Esc do not move Deep missions today, and a kill that gives several levels at once counts as one level in the summary.
 
 #### Scenario: No Stormglass from a surge
 
