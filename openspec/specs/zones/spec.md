@@ -112,8 +112,6 @@ The system SHALL advance the player to the next zone only when the current zone'
 
 A gate that opens later SHALL NOT move the hero by itself; the hero moves on the next time it defeats the zone boss. The prestige rank held at that moment counts, so a hero that has spent ranks and fallen below the requirement stays, even if it had entered the next zone before. Zones 12 and 31 are the exception: once unlocked, they stay open until the next prestige.
 
-Known gap: Zones 12 and 31 do not open today when the missing prestige ranks come from a challenge, a Power Core, or the Loom. The hero keeps starting Zone 11 or 30 again until the next prestige, ascension, opened Fracture region, or completed Woven Pattern.
-
 #### Scenario: Zone completes and advances when prestige allows
 
 - **WHEN** the player defeats a zone boss and holds at least the next zone's prestige requirement
@@ -130,6 +128,11 @@ Known gap: Zones 12 and 31 do not open today when the missing prestige ranks com
 - **WHEN** a hero at P5 enters Zone 3, spends 2 prestige ranks, retreats to Zone 2, and defeats the Zone 2 boss again
 - **THEN** the hero stays in Zone 2 and is told that the next zone needs P5
 
+#### Scenario: Ranks from elsewhere open Zone 12
+
+- **WHEN** a hero at P49 with the Red Fault open gains 1 prestige rank from a challenge, a Power Core, or the Loom, and then defeats the Zone 11 boss
+- **THEN** the hero moves on to Zone 12, Subzone 1
+
 ### Requirement: Per-Zone Prestige Requirements
 
 The system SHALL gate zone unlocking by prestige rank using these exact minimums: Zones 1-2 require P0; Zones 3-4 require P5; Zones 5-6 require P10; Zones 7-8 require P15; Zones 9-10 require P20; Zone 11 (The Expanse) requires P25; Zones 12-14 require P50; Zones 15-17 require P75; Zones 18-20 require P100; Zones 21-23 require P150; Zones 24-26 require P200; Zones 27-30 require P300; Zones 31-34 require P2,000; Zones 35-38 require P5,000; Zones 39-42 require P15,000; Zones 43-46 require P30,000; Zones 47-50 require P50,000. The P25 of Zone 11 SHALL NOT hold back a hero that completes Zone 10 (see "Zone 10 Completion And The Expanse Cycle").
@@ -142,7 +145,7 @@ The system SHALL gate zone unlocking by prestige rank using these exact minimums
 #### Scenario: Endgame band prestige minimums
 
 - **WHEN** evaluating the highest bands
-- **THEN** a Fracture zone in Zones 27-30 requires P300 and a Loom zone in Zones 47-50 requires P50,000, on top of their other gates (one of which has a known gap, see "Loom Zones Triple-Gated By Patterns, Ascension, And Prestige")
+- **THEN** a Fracture zone in Zones 27-30 requires P300 and a Loom zone in Zones 47-50 requires P50,000, on top of their other gates
 
 ### Requirement: Zone 10 Stormbreaker Weapon Gate
 
@@ -216,8 +219,6 @@ The system SHALL unlock Fracture zones 12-30 region by region as Deep Layer brea
 
 The system SHALL unlock Loom zones 31-50 only when all three gates (completed Woven Patterns, Ascension tier, and prestige rank) are satisfied, per chapter: Zones 31-34 require 4 patterns, no Ascension requirement, and P2,000; Zones 35-38 require 8 patterns, Ascension VII, and P5,000; Zones 39-42 require 16 patterns, Ascension VIII, and P15,000; Zones 43-46 require 22 patterns, Ascension IX, and P30,000; Zones 47-50 require 28 patterns, Ascension X, and P50,000. The Loom cap is the last zone whose pattern count is met. Defeating the boss of the current Loom cap zone SHALL cycle it back to Subzone 1. Zone 50 is the last zone and always cycles; the first time its boss falls, the game records the signal that leads to Act 2 (see the `vessel-act2` capability).
 
-Known gap: the Ascension gate does not hold today for a hero who walks from one chapter into the next. Defeating the zone boss of Zone 34, 38, 42, or 46 moves the hero on when the patterns and the prestige rank are enough, whatever the Ascension tier.
-
 #### Scenario: First Loom chapter unlocks
 
 - **WHEN** the player has completed 4 Woven Patterns and holds P2,000 (no Ascension requirement)
@@ -227,6 +228,11 @@ Known gap: the Ascension gate does not hold today for a hero who walks from one 
 
 - **WHEN** the player has 28 patterns and P50,000 but only Ascension VI
 - **THEN** Zones 31-34 unlock but Zone 35 remains locked until Ascension VII is reached
+
+#### Scenario: Ascension gate holds when walking on
+
+- **WHEN** a hero with 28 patterns, P50,000, and Ascension VI defeats the zone boss of Zone 34
+- **THEN** the hero starts Zone 34 again at Subzone 1, and moves on to Zone 35 only once it holds Ascension VII
 
 #### Scenario: Prestige gate within the pattern cap
 

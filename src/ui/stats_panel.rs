@@ -698,13 +698,7 @@ fn zone_gate_hint(zone_id: u32, prestige_rank: u32, ascension_level: u32) -> Opt
     }
 
     // Ascension gate for Loom zones
-    let required_ascension = match zone_id {
-        35..=38 => 7,
-        39..=42 => 8,
-        43..=46 => 9,
-        47..=50 => 10,
-        _ => 0,
-    };
+    let required_ascension = crate::zones::access::required_ascension(zone_id);
     if required_ascension > 0 && ascension_level < required_ascension {
         reasons.push(format!(
             "Asc {}",

@@ -133,6 +133,7 @@ impl ZoneProgression {
         achievements: &mut Achievements,
         fracture_zone_cap: u32,
         loom_zone_cap: u32,
+        ascension_level: u32,
     ) -> BossDefeatResult {
         let zone_id = self.current_zone_id;
         let subzone_id = self.current_subzone_id;
@@ -195,6 +196,19 @@ impl ZoneProgression {
             };
         }
 
+        // Zones 12 and 31 open through the unlocked set. Prestige ranks can also
+        // come from a challenge, a Power Core, or the Loom, which don't update it.
+        if zone_id == EXPANSE_ZONE_ID || next_zone_id == 31 {
+            super::access::sync_account_zone_unlocks(
+                self,
+                achievements.is_unlocked(AchievementId::StormsEnd),
+                fracture_zone_cap,
+                prestige_rank,
+                loom_zone_cap,
+                ascension_level,
+            );
+        }
+
         // Zone 11 (Expanse) with no fracture zones unlocked: classic cycle
         if zone_id == EXPANSE_ZONE_ID && fracture_zone_cap <= EXPANSE_ZONE_ID {
             self.current_subzone_id = 1;
@@ -248,7 +262,9 @@ impl ZoneProgression {
         }
 
         // Try to advance to next zone (works for both pre-game and fracture zones)
-        if self.advance_to_next_zone(prestige_rank) {
+        if ascension_level >= super::access::required_ascension(next_zone_id)
+            && self.advance_to_next_zone(prestige_rank)
+        {
             return BossDefeatResult::ZoneComplete {
                 old_zone: zone.name,
                 old_zone_id: zone_id,
@@ -605,7 +621,7 @@ mod tests {
         prog.fighting_boss = true;
 
         // Call with loom_zone_cap = 34
-        let result = prog.on_boss_defeated_with_cap(2000, &mut achievements, 30, 34);
+        let result = prog.on_boss_defeated_with_cap(2000, &mut achievements, 30, 34, 0);
         assert_eq!(result, BossDefeatResult::LoomZoneCycle { zone_id: 34 });
         assert_eq!(prog.current_zone_id, 34);
         assert_eq!(prog.current_subzone_id, 1);
@@ -626,7 +642,7 @@ mod tests {
         prog.fighting_boss = true;
 
         // Call with loom_zone_cap = 34 — zone 33 is NOT the cap, so should advance
-        let result = prog.on_boss_defeated_with_cap(2000, &mut achievements, 30, 34);
+        let result = prog.on_boss_defeated_with_cap(2000, &mut achievements, 30, 34, 0);
         assert!(
             matches!(
                 result,
@@ -655,7 +671,7 @@ mod tests {
 
         // loom_zone_cap=30 means no loom zones unlocked
         // fracture_zone_cap=30 means fracture cycling at 30
-        let result = prog.on_boss_defeated_with_cap(300, &mut achievements, 30, 30);
+        let result = prog.on_boss_defeated_with_cap(300, &mut achievements, 30, 30, 0);
         assert_eq!(result, BossDefeatResult::FractureCycle { zone_id: 30 });
     }
 
@@ -672,7 +688,7 @@ mod tests {
         prog.fighting_boss = true;
 
         // fracture_zone_cap=30, loom_zone_cap=34
-        let result = prog.on_boss_defeated_with_cap(2000, &mut achievements, 30, 34);
+        let result = prog.on_boss_defeated_with_cap(2000, &mut achievements, 30, 34, 0);
         assert!(
             matches!(
                 result,
@@ -716,7 +732,7 @@ mod tests {
 
         // Defeat zone 1's boss — should cycle zone 1, not advance into zone 2
         setup_zone_1_boss_fight(&mut prog);
-        let result = prog.on_boss_defeated_with_cap(0, &mut achievements, 11, 30);
+        let result = prog.on_boss_defeated_with_cap(0, &mut achievements, 11, 30, 0);
         assert_eq!(
             result,
             BossDefeatResult::FrontierBackoff {
@@ -730,13 +746,13 @@ mod tests {
 
         // Second cycle consumes the last cooldown
         setup_zone_1_boss_fight(&mut prog);
-        let result = prog.on_boss_defeated_with_cap(0, &mut achievements, 11, 30);
+        let result = prog.on_boss_defeated_with_cap(0, &mut achievements, 11, 30, 0);
         assert!(matches!(result, BossDefeatResult::FrontierBackoff { .. }));
         assert_eq!(prog.frontier_cooldown_cycles, 0);
 
         // Cooldown exhausted — now advances into zone 2 again
         setup_zone_1_boss_fight(&mut prog);
-        let result = prog.on_boss_defeated_with_cap(0, &mut achievements, 11, 30);
+        let result = prog.on_boss_defeated_with_cap(0, &mut achievements, 11, 30, 0);
         assert!(
             matches!(
                 result,
@@ -760,7 +776,7 @@ mod tests {
 
         prog.current_subzone_id = 1;
         prog.fighting_boss = true;
-        let result = prog.on_boss_defeated_with_cap(0, &mut achievements, 11, 30);
+        let result = prog.on_boss_defeated_with_cap(0, &mut achievements, 11, 30, 0);
         assert!(matches!(
             result,
             BossDefeatResult::SubzoneComplete { new_subzone_id: 2 }
@@ -779,7 +795,7 @@ mod tests {
         prog.record_death_retreat();
 
         setup_zone_1_boss_fight(&mut prog);
-        let result = prog.on_boss_defeated_with_cap(0, &mut achievements, 11, 30);
+        let result = prog.on_boss_defeated_with_cap(0, &mut achievements, 11, 30, 0);
         assert!(matches!(
             result,
             BossDefeatResult::ZoneComplete { new_zone_id: 2, .. }
@@ -859,7 +875,7 @@ mod tests {
         prog.current_subzone_id = 7;
         prog.fighting_boss = true;
 
-        let result = prog.on_boss_defeated_with_cap(0, &mut achievements, 30, 50);
+        let result = prog.on_boss_defeated_with_cap(0, &mut achievements, 30, 50, 0);
         assert_eq!(
             result,
             BossDefeatResult::SubzoneComplete { new_subzone_id: 7 }
@@ -880,7 +896,7 @@ mod tests {
         prog.unlock_zone(10);
         prog.fighting_boss = true;
 
-        let result = prog.on_boss_defeated_with_cap(20, &mut achievements, 11, 30);
+        let result = prog.on_boss_defeated_with_cap(20, &mut achievements, 11, 30, 0);
         match result {
             BossDefeatResult::WeaponRequired { weapon_name } => {
                 assert_eq!(weapon_name, "Stormbreaker");
@@ -906,7 +922,7 @@ mod tests {
         prog.defeat_boss(10, 2);
         prog.defeat_boss(10, 3);
 
-        let result = prog.on_boss_defeated_with_cap(20, &mut achievements, 11, 30);
+        let result = prog.on_boss_defeated_with_cap(20, &mut achievements, 11, 30, 0);
         assert_eq!(result, BossDefeatResult::StormsEnd);
         assert!(achievements.is_unlocked(AchievementId::StormsEnd));
         assert!(prog.is_zone_unlocked(EXPANSE_ZONE_ID));
@@ -934,7 +950,7 @@ mod tests {
         prog.current_subzone_id = 3;
         prog.fighting_boss = true;
 
-        let result = prog.on_boss_defeated_with_cap(0, &mut achievements, 11, 30);
+        let result = prog.on_boss_defeated_with_cap(0, &mut achievements, 11, 30, 0);
         assert!(matches!(
             result,
             BossDefeatResult::ZoneComplete { new_zone_id: 2, .. }
@@ -960,7 +976,7 @@ mod tests {
         prog.unlock_zone(EXPANSE_ZONE_ID);
         prog.fighting_boss = true;
 
-        let result = prog.on_boss_defeated_with_cap(20, &mut achievements, 11, 30);
+        let result = prog.on_boss_defeated_with_cap(20, &mut achievements, 11, 30, 0);
         assert_eq!(result, BossDefeatResult::ExpanseCycle);
         assert_eq!(prog.current_zone_id, EXPANSE_ZONE_ID);
         assert_eq!(prog.current_subzone_id, 1);
@@ -979,7 +995,7 @@ mod tests {
         prog.fighting_boss = true;
 
         // fracture_zone_cap > EXPANSE_ZONE_ID, and zone 12 is unlocked
-        let result = prog.on_boss_defeated_with_cap(50, &mut achievements, 14, 30);
+        let result = prog.on_boss_defeated_with_cap(50, &mut achievements, 14, 30, 0);
         assert!(
             matches!(
                 result,
@@ -1001,15 +1017,14 @@ mod tests {
         let mut prog = ZoneProgression::new();
         let mut achievements = Achievements::default();
 
-        // fracture_zone_cap says fracture zones exist, but zone 12 itself
-        // hasn't been unlocked yet (e.g. sync hasn't run) -- must not panic
-        // or advance into a locked zone.
+        // fracture_zone_cap says fracture zones exist, but the hero is one rank
+        // short of zone 12 -- must not advance into a locked zone.
         prog.current_zone_id = EXPANSE_ZONE_ID;
         prog.current_subzone_id = 4;
         prog.unlock_zone(EXPANSE_ZONE_ID);
         prog.fighting_boss = true;
 
-        let result = prog.on_boss_defeated_with_cap(50, &mut achievements, 14, 30);
+        let result = prog.on_boss_defeated_with_cap(49, &mut achievements, 14, 30, 0);
         assert_eq!(result, BossDefeatResult::ExpanseCycle);
         assert_eq!(prog.current_zone_id, EXPANSE_ZONE_ID);
         assert_eq!(prog.current_subzone_id, 1);
@@ -1040,7 +1055,7 @@ mod tests {
 
         setup_zone_boss_fight(&mut prog, 14);
         // fracture_zone_cap = 14 (Deep Layer 3 breakthrough, RedFault only)
-        let result = prog.on_boss_defeated_with_cap(50, &mut achievements, 14, 30);
+        let result = prog.on_boss_defeated_with_cap(50, &mut achievements, 14, 30, 0);
         assert_eq!(result, BossDefeatResult::FractureCycle { zone_id: 14 });
         assert_eq!(prog.current_subzone_id, 1);
     }
@@ -1051,7 +1066,7 @@ mod tests {
         let mut achievements = Achievements::default();
 
         setup_zone_boss_fight(&mut prog, 17);
-        let result = prog.on_boss_defeated_with_cap(75, &mut achievements, 17, 30);
+        let result = prog.on_boss_defeated_with_cap(75, &mut achievements, 17, 30, 0);
         assert_eq!(result, BossDefeatResult::FractureCycle { zone_id: 17 });
     }
 
@@ -1061,7 +1076,7 @@ mod tests {
         let mut achievements = Achievements::default();
 
         setup_zone_boss_fight(&mut prog, 20);
-        let result = prog.on_boss_defeated_with_cap(100, &mut achievements, 20, 30);
+        let result = prog.on_boss_defeated_with_cap(100, &mut achievements, 20, 30, 0);
         assert_eq!(result, BossDefeatResult::FractureCycle { zone_id: 20 });
     }
 
@@ -1071,7 +1086,7 @@ mod tests {
         let mut achievements = Achievements::default();
 
         setup_zone_boss_fight(&mut prog, 23);
-        let result = prog.on_boss_defeated_with_cap(150, &mut achievements, 23, 30);
+        let result = prog.on_boss_defeated_with_cap(150, &mut achievements, 23, 30, 0);
         assert_eq!(result, BossDefeatResult::FractureCycle { zone_id: 23 });
     }
 
@@ -1081,7 +1096,7 @@ mod tests {
         let mut achievements = Achievements::default();
 
         setup_zone_boss_fight(&mut prog, 26);
-        let result = prog.on_boss_defeated_with_cap(200, &mut achievements, 26, 30);
+        let result = prog.on_boss_defeated_with_cap(200, &mut achievements, 26, 30, 0);
         assert_eq!(result, BossDefeatResult::FractureCycle { zone_id: 26 });
     }
 
@@ -1091,7 +1106,7 @@ mod tests {
         let mut achievements = Achievements::default();
 
         setup_zone_boss_fight(&mut prog, 30);
-        let result = prog.on_boss_defeated_with_cap(300, &mut achievements, 30, 30);
+        let result = prog.on_boss_defeated_with_cap(300, &mut achievements, 30, 30, 0);
         assert_eq!(result, BossDefeatResult::FractureCycle { zone_id: 30 });
     }
 
@@ -1104,7 +1119,7 @@ mod tests {
         // not cycle, since it isn't the cap zone yet.
         setup_zone_boss_fight(&mut prog, 13);
         prog.unlock_zone(14);
-        let result = prog.on_boss_defeated_with_cap(50, &mut achievements, 14, 30);
+        let result = prog.on_boss_defeated_with_cap(50, &mut achievements, 14, 30, 0);
         assert!(
             matches!(
                 result,
@@ -1130,7 +1145,7 @@ mod tests {
         // still fails on the prestige gate, so we fall back to cycling zone
         // 14 in place (fracture zones never emit ZoneCompleteButGated).
         setup_zone_boss_fight(&mut prog, 14);
-        let result = prog.on_boss_defeated_with_cap(50, &mut achievements, 17, 30);
+        let result = prog.on_boss_defeated_with_cap(50, &mut achievements, 17, 30, 0);
         assert_eq!(result, BossDefeatResult::FractureCycle { zone_id: 14 });
         assert_eq!(prog.current_zone_id, 14);
         assert_eq!(prog.current_subzone_id, 1);
@@ -1149,7 +1164,7 @@ mod tests {
         // the player's prestige (2000) satisfies zone 34 but not zone 35's
         // P5000 requirement -- advance fails, falls back to cycling zone 34.
         setup_zone_boss_fight(&mut prog, 34);
-        let result = prog.on_boss_defeated_with_cap(2000, &mut achievements, 30, 38);
+        let result = prog.on_boss_defeated_with_cap(2000, &mut achievements, 30, 38, 0);
         assert_eq!(result, BossDefeatResult::LoomZoneCycle { zone_id: 34 });
         assert_eq!(prog.current_zone_id, 34);
         assert_eq!(prog.current_subzone_id, 1);
@@ -1170,17 +1185,17 @@ mod tests {
             for _ in 0..KILLS_FOR_BOSS {
                 prog.record_kill();
             }
-            prog.on_boss_defeated_with_cap(0, &mut achievements, 11, 30);
+            prog.on_boss_defeated_with_cap(0, &mut achievements, 11, 30, 0);
         }
         for _subzone in 1..=3 {
             for _ in 0..KILLS_FOR_BOSS {
                 prog.record_kill();
             }
-            prog.on_boss_defeated_with_cap(0, &mut achievements, 11, 30);
+            prog.on_boss_defeated_with_cap(0, &mut achievements, 11, 30, 0);
         }
         assert_eq!(prog.current_zone_id, 2);
 
-        match prog.on_boss_defeated_with_cap(0, &mut achievements, 11, 30) {
+        match prog.on_boss_defeated_with_cap(0, &mut achievements, 11, 30, 0) {
             BossDefeatResult::ZoneCompleteButGated {
                 zone_name,
                 required_prestige,
@@ -1209,7 +1224,7 @@ mod tests {
         for _ in 0..KILLS_FOR_BOSS {
             prog.record_kill();
         }
-        let result = prog.on_boss_defeated_with_cap(0, &mut achievements, 11, 30);
+        let result = prog.on_boss_defeated_with_cap(0, &mut achievements, 11, 30, 0);
         assert!(matches!(
             result,
             BossDefeatResult::SubzoneComplete { new_subzone_id: 2 }
@@ -1232,7 +1247,104 @@ mod tests {
         // requirement), zone 13 has no additional prestige requirement beyond
         // zone 12's own, and advance_to_next_zone's prestige check is against
         // the *next* zone (also P50) -- so at P0 it is gated, cycling in place.
-        let result = prog.on_boss_defeated_with_cap(0, &mut achievements, 14, 30);
+        let result = prog.on_boss_defeated_with_cap(0, &mut achievements, 14, 30, 0);
         assert_eq!(result, BossDefeatResult::FractureCycle { zone_id: 12 });
+    }
+
+    // =========================================================================
+    // GATES AS THE GAME CHECKS THEM: through the overworld boss kill
+    // =========================================================================
+
+    /// Kills the zone boss of `zone_id` the way combat does and returns the outcome.
+    fn kill_zone_boss(
+        state: &mut crate::core::game_state::GameState,
+        zone_id: u32,
+        fracture_zone_cap: u32,
+        loom_zone_cap: u32,
+    ) -> BossDefeatResult {
+        use crate::combat::events::CombatEvent;
+
+        setup_zone_boss_fight(&mut state.zone_progression, zone_id);
+        let mut achievements = Achievements::default();
+        achievements.unlock(AchievementId::TheStormbreaker, None);
+        let (events, _) = crate::combat::damage::handle_enemy_death(
+            &mut rand::rng(),
+            state,
+            &mut achievements,
+            0.0,
+            fracture_zone_cap,
+            loom_zone_cap,
+        );
+        events
+            .into_iter()
+            .find_map(|e| match e {
+                CombatEvent::SubzoneBossDefeated { result, .. } => Some(result),
+                _ => None,
+            })
+            .expect("a zone boss was defeated")
+    }
+
+    fn hero(prestige_rank: u32, ascension_level: u32) -> crate::core::game_state::GameState {
+        let mut state = crate::core::game_state::GameState::new("Hero".to_string(), 0);
+        state.prestige_rank = prestige_rank;
+        state.ascension_level = ascension_level;
+        state
+    }
+
+    #[test]
+    fn test_ascension_gate_holds_when_walking_into_the_next_loom_chapter() {
+        for (last_zone, required) in [(34, 7), (38, 8), (42, 9), (46, 10)] {
+            let mut state = hero(50_000, required - 1);
+            assert_eq!(
+                kill_zone_boss(&mut state, last_zone, 30, 50),
+                BossDefeatResult::LoomZoneCycle { zone_id: last_zone }
+            );
+            assert_eq!(state.zone_progression.current_zone_id, last_zone);
+            assert_eq!(state.zone_progression.current_subzone_id, 1);
+
+            state.ascension_level = required;
+            kill_zone_boss(&mut state, last_zone, 30, 50);
+            assert_eq!(state.zone_progression.current_zone_id, last_zone + 1);
+        }
+    }
+
+    #[test]
+    fn test_hero_already_past_an_ascension_gate_stays_in_its_zone() {
+        // Older versions let heroes walk into Zones 35-38 without Ascension VII.
+        let mut state = hero(50_000, 6);
+        state.zone_progression.unlock_zone(36);
+        assert_eq!(
+            kill_zone_boss(&mut state, 36, 30, 50),
+            BossDefeatResult::LoomZoneCycle { zone_id: 36 }
+        );
+        assert_eq!(state.zone_progression.current_zone_id, 36);
+        assert!(state.zone_progression.is_zone_unlocked(36));
+
+        state.ascension_level = 7;
+        kill_zone_boss(&mut state, 36, 30, 50);
+        assert_eq!(state.zone_progression.current_zone_id, 37);
+    }
+
+    #[test]
+    fn test_zones_12_and_31_open_for_ranks_gained_without_a_prestige() {
+        // Challenges, Power Cores, and the Loom only raise `prestige_rank`.
+        for (zone, required) in [(11, 50), (30, 2_000)] {
+            let mut state = hero(required - 1, 6);
+            kill_zone_boss(&mut state, zone, 30, 34);
+            assert_eq!(state.zone_progression.current_zone_id, zone);
+
+            state.prestige_rank += 1;
+            kill_zone_boss(&mut state, zone, 30, 34);
+            assert_eq!(state.zone_progression.current_zone_id, zone + 1);
+        }
+    }
+
+    #[test]
+    fn test_zones_12_and_31_still_need_their_layer_and_patterns() {
+        let mut state = hero(50_000, 10);
+        kill_zone_boss(&mut state, 11, 11, 30);
+        assert_eq!(state.zone_progression.current_zone_id, 11);
+        kill_zone_boss(&mut state, 30, 30, 30);
+        assert_eq!(state.zone_progression.current_zone_id, 30);
     }
 }

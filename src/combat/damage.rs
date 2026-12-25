@@ -63,6 +63,7 @@ pub(crate) fn handle_enemy_death<R: Rng>(
                     achievements,
                     fracture_zone_cap,
                     loom_zone_cap,
+                    state.ascension_level,
                 );
                 events.push(CombatEvent::SubzoneBossDefeated { xp_gained, result });
             } else {
