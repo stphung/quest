@@ -175,8 +175,6 @@ Known gap: a win raises the fishing rank past the hero's maximum today, up to 40
 
 When a minigame ends, the system SHALL show the result, with what a win pays, until the player closes it. The first key press on the result screen SHALL only start a wait of 2 seconds. Key presses during the wait SHALL be ignored, and the next one after it SHALL close the screen. The reward SHALL be paid at that moment, and a win SHALL be saved to disk right away, with a snapshot (see `time-vault`). If the game closes while the result is still on screen, the reward SHALL be lost.
 
-Known gaps: two result screens name the wrong reward today. A win in Minesweeper is announced as 1, 2, 3, or 5 Prestige Ranks, although it pays Stormglass, plus 1 Prestige Rank only at Master. A draw in Chess is announced as +5,000 XP and pays nothing.
-
 #### Scenario: Stray keys do not skip the result
 
 - **WHEN** a run of Serpent's Path ends while the player is still pressing keys

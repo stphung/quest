@@ -1299,7 +1299,14 @@ fn draw_right_content(
             rune_scene::render_rune(frame, area, game, ctx, show_dismiss_hint, sg_discovered);
         }
         Some(ActiveMinigame::Minesweeper(game)) => {
-            minesweeper_scene::render_minesweeper(frame, area, game, ctx, show_dismiss_hint);
+            minesweeper_scene::render_minesweeper(
+                frame,
+                area,
+                game,
+                ctx,
+                show_dismiss_hint,
+                sg_discovered,
+            );
         }
         Some(ActiveMinigame::Gomoku(game)) => {
             gomoku_scene::render_gomoku_scene(

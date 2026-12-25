@@ -463,6 +463,37 @@ mod tests {
         assert!(h.state.last_minigame_win.is_none());
     }
 
+    #[test]
+    fn a_minesweeper_win_names_what_it_pays() {
+        for (difficulty, discovered, reward) in [
+            (MinesweeperDifficulty::Novice, true, "+500 Stormglass"),
+            (MinesweeperDifficulty::Novice, false, "Win: +50% level XP"),
+            (MinesweeperDifficulty::Master, true, "+6,000 Stormglass"),
+            (
+                MinesweeperDifficulty::Master,
+                true,
+                "Win: +1 Prestige Rank,",
+            ),
+        ] {
+            let mut h = harness("minesweeper");
+            h.state.stormglass_discovered = discovered;
+            game!(h, Minesweeper).difficulty = difficulty;
+            finish(&mut h, true);
+            let screen = h.render(160, 45);
+            assert!(screen.contains(reward), "{difficulty:?}: {reward}");
+            assert!(!screen.contains("Prestige Ranks"), "{difficulty:?}");
+        }
+    }
+
+    #[test]
+    fn a_chess_draw_names_no_reward() {
+        let mut h = harness("chess");
+        game!(h, Chess).game_result = Some(ChessResult::Draw);
+        let screen = h.render(160, 45);
+        assert!(screen.contains("DRAW"));
+        assert!(!screen.contains("5000 XP"));
+    }
+
     // ── Forfeit ─────────────────────────────────────────────────────
 
     fn forfeit_pending(h: &InputHarness) -> bool {

@@ -4,6 +4,7 @@ use super::game_common::{
     create_game_layout, render_forfeit_status_bar, render_game_over_overlay,
     render_info_panel_frame, render_minigame_too_small, render_status_bar, GameResultType,
 };
+use crate::challenges::menu::DifficultyInfo;
 use crate::challenges::minesweeper::{Cell, MinesweeperGame, MinesweeperResult};
 use ratatui::{
     layout::Rect,
@@ -20,10 +21,11 @@ pub fn render_minesweeper(
     game: &MinesweeperGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
+    stormglass_discovered: bool,
 ) {
     // Game over overlay
     if game.game_result.is_some() {
-        render_minesweeper_game_over(frame, area, game, show_dismiss_hint);
+        render_minesweeper_game_over(frame, area, game, show_dismiss_hint, stormglass_discovered);
         return;
     }
 
@@ -220,24 +222,17 @@ fn render_minesweeper_game_over(
     area: Rect,
     game: &MinesweeperGame,
     show_dismiss_hint: bool,
+    stormglass_discovered: bool,
 ) {
     let result = game.game_result.as_ref().unwrap();
 
     let (result_type, title, message, reward) = match result {
-        MinesweeperResult::Win => {
-            let prestige = match game.difficulty {
-                crate::challenges::minesweeper::MinesweeperDifficulty::Novice => 1,
-                crate::challenges::minesweeper::MinesweeperDifficulty::Apprentice => 2,
-                crate::challenges::minesweeper::MinesweeperDifficulty::Journeyman => 3,
-                crate::challenges::minesweeper::MinesweeperDifficulty::Master => 5,
-            };
-            (
-                GameResultType::Win,
-                ":: AREA SECURED! ::",
-                "You detected all the traps!",
-                format!("+{} Prestige Ranks", prestige),
-            )
-        }
+        MinesweeperResult::Win => (
+            GameResultType::Win,
+            ":: AREA SECURED! ::",
+            "You detected all the traps!",
+            game.difficulty.reward().description(stormglass_discovered),
+        ),
         MinesweeperResult::Loss => (
             GameResultType::Loss,
             "TRAP TRIGGERED!",
