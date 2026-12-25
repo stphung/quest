@@ -18,6 +18,7 @@ use super::{
     clock, deep_scene, haven_scene, loom_scene, soulforge_scene, stormglass_scene, time_vault_scene,
 };
 use crate::achievements::Achievements;
+use crate::challenges::menu::ChallengeType;
 use crate::core::clock::UtcTime;
 use crate::deep::{DeepUiState, DeepView};
 use crate::enhancement::{
@@ -28,7 +29,9 @@ use crate::history::cloud::{BranchDivergence, HeroSummary};
 use crate::history::types::{CommitInfo, TimelineInfo};
 use crate::loom::types::LoomUiState;
 use crate::stormglass::sigils::{Sigil, SigilEffectType, SigilGrade, StormSigils, MAX_SIGIL_SLOTS};
-use crate::stormglass::types::{ChronoSurgeState, ExchangePhase, ExchangeUiState};
+use crate::stormglass::types::{
+    ChronoSurgeState, ChronoSurgeSummary, ExchangePhase, ExchangeUiState, TrialOption,
+};
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 use ratatui::{backend::TestBackend, Frame, Terminal};
@@ -414,6 +417,110 @@ fn snapshot_stormglass_overlay_etched_sigils() {
             stormglass_scene::render_stormglass_exchange(f, area, &ui, &state, &ctx);
         })
     });
+}
+
+/// Every screen of the Exchange behind its main menu, one snapshot each.
+#[test]
+fn snapshot_stormglass_exchange_screens() {
+    let trial = |challenge_type, name: &str| TrialOption {
+        challenge_type,
+        display_name: name.to_string(),
+    };
+    for (name, phase) in [
+        ("trial_confirm", ExchangePhase::InvokeTrialConfirm),
+        ("trial_rolling", ExchangePhase::InvokeTrialRolling),
+        ("trial_pick", ExchangePhase::InvokeTrial),
+        ("trial_forfeit", ExchangePhase::InvokeTrialForfeitConfirm),
+        ("chrono_surge", ExchangePhase::ChronoSurge),
+        ("sigil_unlock", ExchangePhase::SigilUnlockConfirm),
+        ("sigil_etch", ExchangePhase::SigilEtchConfirm),
+        ("sigil_reroll", ExchangePhase::SigilRerollConfirm),
+        ("sigil_rolling", ExchangePhase::SigilRolling),
+        ("sigil_pick", ExchangePhase::SigilPick),
+        ("sigil_forfeit", ExchangePhase::SigilForfeitConfirm),
+        ("sigil_result", ExchangePhase::SigilResult),
+        ("lure_confirm", ExchangePhase::StormLureConfirm),
+    ] {
+        let name = format!("overlay_stormglass_{name}_60x20");
+        assert_overlay_snapshot(&name, || {
+            let sigil = best_sigil(SigilEffectType::AttackSpeedPercent);
+            let mut state =
+                fixtures::midgame("Stormglass", CREATED_AT, &mut ChaCha8Rng::seed_from_u64(42));
+            state.stormglass = 123_456;
+            state.storm_sigils.slots_unlocked = 1;
+            state.storm_sigils.sigils[0] = Some(sigil.clone());
+            let mut ui = ExchangeUiState::new();
+            ui.open = true;
+            ui.phase = phase;
+            ui.trial_options = vec![
+                trial(ChallengeType::Chess, "Chess"),
+                trial(ChallengeType::Go, "Go"),
+                trial(ChallengeType::Rune, "Rune Deciphering"),
+            ];
+            ui.invoke_animation_start_ms = Some((FROZEN_MILLIS - 2_000) as u128);
+            ui.sigil_choices = [
+                SigilEffectType::AttackSpeedPercent,
+                SigilEffectType::DoubleStrikePercent,
+                SigilEffectType::RegenDelayPercent,
+            ]
+            .map(|effect| Some(best_sigil(effect)));
+            ui.sigil_animation_start_ms = Some((FROZEN_MILLIS - 2_000) as u128);
+            ui.sigil_result = Some(sigil);
+            render_overlay_sized(60, 20, |f| {
+                let area = f.area();
+                let ctx = LayoutContext::from_frame(f);
+                stormglass_scene::render_stormglass_exchange(f, area, &ui, &state, &ctx);
+            })
+        });
+    }
+}
+
+#[test]
+fn snapshot_chrono_surge_summary() {
+    assert_overlay_snapshot("overlay_chrono_surge_summary_60x20", || {
+        let summary = ChronoSurgeSummary {
+            kills: 12_345,
+            levels_gained: 6,
+            items_equipped: 7,
+            missions_completed: 2,
+            ticks_completed: 36_000,
+            ticks_total: 36_000,
+            overcharged: true,
+        };
+        render_overlay_sized(60, 20, |f| {
+            let area = f.area();
+            let ctx = LayoutContext::from_frame(f);
+            stormglass_scene::render_chrono_surge_summary(f, area, &summary, &ctx);
+        })
+    });
+}
+
+/// The message that announces each new system.
+#[test]
+fn snapshot_discovery_modals() {
+    type Modal = fn(&mut Frame, ratatui::layout::Rect, &LayoutContext);
+    let modals: [(&str, Modal); 5] = [
+        ("haven", haven_scene::render_haven_discovery_modal),
+        (
+            "soulforge",
+            soulforge_scene::render_soulforge_discovery_modal,
+        ),
+        (
+            "stormglass",
+            stormglass_scene::render_stormglass_discovery_modal,
+        ),
+        ("deep", deep_scene::render_deep_discovery_modal),
+        ("loom", loom_scene::render_loom_discovery_modal),
+    ];
+    for (name, render) in modals {
+        assert_overlay_snapshot(&format!("discovery_{name}_60x20"), || {
+            render_overlay_sized(60, 20, |f| {
+                let area = f.area();
+                let ctx = LayoutContext::from_frame(f);
+                render(f, area, &ctx);
+            })
+        });
+    }
 }
 
 /// After 10 Leviathan encounters the Storm Lure is dimmed and says why.

@@ -350,6 +350,35 @@ fn snapshot_fishing_active() {
     assert_frame_snapshot("fishing_active_l_80x30", &state, 80, 30);
 }
 
+/// After 10 seconds of play the XP rate and the time to the next level show, in
+/// the hero panel and in the XP bar of the smaller layouts.
+#[test]
+fn xp_rate_is_shown_with_the_time_to_the_next_level() {
+    let mut state = fixtures::fresh("Fresh", CREATED_AT);
+    let shown = |state: &GameState| {
+        [(160, 45), (60, 24)].map(|(width, height)| {
+            let rows = render_rows(&Scene::new(state), width, height);
+            let start = rows
+                .iter()
+                .find_map(|row| row.find("/hr").map(|at| (row, at)));
+            start.map(|(row, at)| {
+                let from = row[..at].rfind('|').unwrap();
+                let end = row[at..].find(')').map_or(at + 3, |end| at + end + 1);
+                row[from..end].to_string()
+            })
+        })
+    };
+    assert_eq!(shown(&state), [None, None]);
+
+    state.xp_rate_samples = std::iter::repeat_n(1, 10).collect();
+    let rate = Some("| 3600/hr (~1m)".to_string());
+    assert_eq!(shown(&state), [rate.clone(), rate]);
+
+    state.xp_rate_samples = std::iter::repeat_n(0, 10).collect();
+    let rate = Some("| 0/hr".to_string());
+    assert_eq!(shown(&state), [rate.clone(), rate]);
+}
+
 /// Two renders of the same state must be byte-identical. If this fails, a
 /// nondeterministic input (wall clock, thread RNG, iteration order) leaked
 /// into the render path — fix that before touching any snapshot.
