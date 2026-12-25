@@ -216,6 +216,7 @@ fn main() -> io::Result<()> {
 
     // Check for updates in background and feed startup splash when ready.
     let mut update_available = Some(std::thread::spawn(utils::updater::check_update_info));
+    let mut update_status = None;
 
     // Initialize CharacterManager
     let character_manager = CharacterManager::new()?;
@@ -272,44 +273,12 @@ fn main() -> io::Result<()> {
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
 
-    // If no characters exist, go straight to creation first. With a cloud, the
-    // start screen may still download some.
-    let initial_characters = character_manager.list_characters()?;
-    let mut quit_early = false;
-    if initial_characters.is_empty() && cloud.config.is_none() {
-        play_screen_transition(&mut terminal)?;
-        terminal.clear()?;
-        let mut creation_screen = CharacterCreationScreen::new();
-        loop {
-            let t = handle_creation_frame(&mut terminal, &mut creation_screen, &character_manager)?;
-            match t {
-                ScreenTransition::GoToSelect => {
-                    select_screen = CharacterSelectScreen::new();
-                    break;
-                }
-                ScreenTransition::Quit => {
-                    quit_early = true;
-                    break;
-                }
-                ScreenTransition::Stay => {}
-            }
-        }
-        play_screen_transition(&mut terminal)?;
-        terminal.clear()?;
-    }
-
-    if quit_early {
-        disable_raw_mode()?;
-        terminal.backend_mut().execute(LeaveAlternateScreen)?;
-        println!("Goodbye!");
-        return Ok(());
-    }
-
     // Main loop: splash screen → sub-screens → game → back to splash
     let note = 'main_loop: loop {
         let splash_result = show_startup_splash_screen(
             &mut terminal,
             &mut update_available,
+            &mut update_status,
             history_repo.as_ref(),
             &mut haven,
             &mut enhancement,
@@ -343,15 +312,9 @@ fn main() -> io::Result<()> {
                         &mut creation_screen,
                         &character_manager,
                     )?;
-                    match t {
-                        ScreenTransition::GoToSelect => {
-                            select_screen = CharacterSelectScreen::new();
-                            break;
-                        }
-                        ScreenTransition::Quit => {
-                            break;
-                        }
-                        ScreenTransition::Stay => {}
+                    if let ScreenTransition::GoToSelect = t {
+                        select_screen.selected_index = 0;
+                        break;
                     }
                 }
                 play_screen_transition(&mut terminal)?;

@@ -731,6 +731,7 @@ pub enum StartupSplashResult {
 pub fn show_startup_splash_screen(
     terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
     update_check_handle: &mut Option<JoinHandle<UpdateInfoStatus>>,
+    update_status: &mut Option<UpdateInfoStatus>,
     history_repo: Option<&HistoryRepo>,
     haven: &mut haven::Haven,
     enhancement: &mut enhancement::EnhancementProgress,
@@ -749,7 +750,6 @@ pub fn show_startup_splash_screen(
     deep_state: &mut crate::deep::DeepState,
     loom_state: &mut crate::loom::LoomState,
 ) -> io::Result<StartupSplashResult> {
-    let mut update_status: Option<UpdateInfoStatus> = None;
     let mut time_vault_browser: Option<TimeVaultState> = None;
     let mut browser_link_url: Option<String> = None;
 
@@ -765,7 +765,7 @@ pub fn show_startup_splash_screen(
                 .is_some_and(std::thread::JoinHandle::is_finished);
             if finished {
                 if let Some(handle) = update_check_handle.take() {
-                    update_status = Some(handle.join().unwrap_or_else(|_| {
+                    *update_status = Some(handle.join().unwrap_or_else(|_| {
                         UpdateInfoStatus::CheckFailed("update check thread panicked".to_string())
                     }));
                 }
@@ -862,14 +862,15 @@ pub fn show_startup_splash_screen(
             }
         }
 
-        // Auto-show cloud restore prompt on first launch (no characters, cloud offline, not dismissed)
-        if characters.is_empty()
-            && matches!(cloud_status, CloudStatus::Offline)
-            && !select_screen.cloud_restore_dismissed
-            && !select_screen.cloud_restore_showing
-            && time_vault_browser.is_none()
+        if time_vault_browser.is_none()
+            && lead_to_first_hero(
+                select_screen,
+                characters.is_empty(),
+                history_repo.is_some(),
+                cloud_status,
+            )
         {
-            select_screen.cloud_restore_showing = true;
+            break StartupSplashResult::GoToCreation;
         }
 
         // Draw
@@ -1003,15 +1004,7 @@ pub fn show_startup_splash_screen(
                 if select_screen.cloud_restore_showing {
                     if !select_screen.cloud_restore_in_flight {
                         match key_event.code {
-                            KeyCode::Esc => {
-                                select_screen.cloud_restore_showing = false;
-                                select_screen.cloud_restore_dismissed = true;
-                                select_screen.cloud_restore_input.clear();
-                                select_screen.cloud_restore_repo =
-                                    crate::history::cloud::DEFAULT_REPO_NAME.to_string();
-                                select_screen.cloud_restore_field = 0;
-                                select_screen.cloud_restore_error = None;
-                            }
+                            KeyCode::Esc => select_screen.skip_cloud_restore(),
                             KeyCode::Tab | KeyCode::BackTab => {
                                 select_screen.cloud_restore_field =
                                     1 - select_screen.cloud_restore_field;
@@ -1279,6 +1272,34 @@ pub fn show_startup_splash_screen(
     };
 
     Ok(action)
+}
+
+/// While there are no heroes, offer the cloud restore once per session. On first
+/// launch, hero creation follows, also once: returns whether to open it now.
+/// `can_restore` is false without a save history, which `--debug` turns off.
+fn lead_to_first_hero(
+    select_screen: &mut CharacterSelectScreen,
+    no_heroes: bool,
+    can_restore: bool,
+    cloud_status: &CloudStatus,
+) -> bool {
+    if !no_heroes {
+        select_screen.first_hero_pending = false;
+        return false;
+    }
+    let restore_done = select_screen.cloud_restore_dismissed;
+    let no_heroes_to_wait_for = match cloud_status {
+        CloudStatus::Offline if can_restore && !restore_done => {
+            select_screen.cloud_restore_showing = true;
+            false
+        }
+        CloudStatus::Offline => true,
+        // The cloud that was just restored has no heroes.
+        CloudStatus::Linked => restore_done,
+        // Heroes may be on their way, or there is a problem to look at.
+        _ => false,
+    };
+    no_heroes_to_wait_for && std::mem::take(&mut select_screen.first_hero_pending)
 }
 
 /// Apply a cloud operation once it has finished. Call this every frame of the
@@ -1883,9 +1904,8 @@ mod tests {
     }
 
     impl StartScreen {
-        /// `branch` is being played and has diverged: level 2 here, 9 in the
-        /// cloud. The hero's last autosave, level 7, is in no snapshot.
-        fn with_conflict_on(branch: &str) -> Self {
+        /// Nothing is saved, here or in the cloud.
+        fn empty() -> Self {
             let dir = crate::core::paths::test_support::QuestDirGuard::new();
             let remote = tempfile::tempdir().unwrap();
             git2::Repository::init_bare(remote.path()).unwrap();
@@ -1896,7 +1916,7 @@ mod tests {
             let url = remote.path().to_str().unwrap().to_string();
             git.remote(cloud::REMOTE_NAME, &url).unwrap();
             let (tx, rx) = std::sync::mpsc::channel();
-            let screen = Self {
+            Self {
                 manager: CharacterManager::with_dir(dir.path().to_path_buf()).unwrap(),
                 repo: HistoryRepo::init(dir.path()).unwrap(),
                 git,
@@ -1918,7 +1938,26 @@ mod tests {
                 rx,
                 dir,
                 remote,
-            };
+            }
+        }
+
+        /// The first launch on a new computer. `cloud` is the level of the hero
+        /// in a cloud that isn't linked yet.
+        fn first_launch(cloud: Option<u32>) -> (Self, CloudConfig) {
+            let mut screen = Self::empty();
+            screen.status = CloudStatus::Offline;
+            let config = screen.config.take().unwrap();
+            if let Some(level) = cloud {
+                screen.play_elsewhere(level);
+            }
+            screen.git.remote_delete(cloud::REMOTE_NAME).unwrap();
+            (screen, config)
+        }
+
+        /// `branch` is being played and has diverged: level 2 here, 9 in the
+        /// cloud. The hero's last autosave, level 7, is in no snapshot.
+        fn with_conflict_on(branch: &str) -> Self {
+            let screen = Self::empty();
             screen.save(1);
             screen.repo.commit_raw("snapshot").unwrap();
             if branch != "main" {
@@ -2034,6 +2073,136 @@ mod tests {
         fn asked_about(&self) -> Option<&cloud::BranchDivergence> {
             self.browser.cloud_divergence.as_ref()
         }
+
+        /// What the start screen shows next.
+        fn shows(&mut self) -> Shown {
+            let no_heroes = self.manager.list_characters().unwrap().is_empty();
+            if lead_to_first_hero(&mut self.select, no_heroes, true, &self.status) {
+                Shown::HeroCreation
+            } else if self.select.cloud_restore_showing {
+                Shown::RestorePrompt
+            } else {
+                Shown::StartScreen
+            }
+        }
+
+        /// Submit the restore prompt and wait for `result`.
+        fn restore(&mut self, result: Result<CloudConfig, String>) {
+            self.select.cloud_restore_in_flight = true;
+            self.status = CloudStatus::Syncing;
+            self.in_flight = true;
+            assert_eq!(self.shows(), Shown::RestorePrompt, "while linking");
+            let result = result.map_or_else(CloudOpResult::Failed, CloudOpResult::Linked);
+            self.tx.send(result).unwrap();
+            self.finish();
+            assert!(!self.select.cloud_restore_in_flight);
+        }
+    }
+
+    #[derive(Debug, PartialEq)]
+    enum Shown {
+        RestorePrompt,
+        HeroCreation,
+        StartScreen,
+    }
+
+    /// #863. Cancelling hero creation must lead to the start screen, where the
+    /// player can quit, not back to one of the two screens before it.
+    #[test]
+    fn first_launch_offers_the_restore_and_then_hero_creation_once() {
+        let (mut screen, _config) = StartScreen::first_launch(None);
+        assert_eq!(screen.shows(), Shown::RestorePrompt);
+        assert_eq!(screen.shows(), Shown::RestorePrompt, "until it is skipped");
+        screen.select.skip_cloud_restore();
+        assert_eq!(screen.shows(), Shown::HeroCreation);
+        assert_eq!(screen.shows(), Shown::StartScreen);
+
+        screen.save(1);
+        assert_eq!(screen.shows(), Shown::StartScreen);
+        screen.manager.delete_character("hero.json").unwrap();
+        assert_eq!(screen.shows(), Shown::StartScreen, "skipped before");
+    }
+
+    #[test]
+    fn a_restore_on_first_launch_shows_the_heroes_it_brought() {
+        let (mut screen, config) = StartScreen::first_launch(Some(9));
+        assert_eq!(screen.shows(), Shown::RestorePrompt);
+        cloud::link_and_fetch(screen.dir.path(), &config).unwrap();
+        screen.restore(Ok(config));
+        assert!(matches!(screen.status, CloudStatus::Linked));
+        assert_eq!(screen.shows(), Shown::StartScreen);
+        screen.assert_playing(9);
+    }
+
+    #[test]
+    fn a_restore_from_a_cloud_without_heroes_leads_to_hero_creation() {
+        let (mut screen, config) = StartScreen::first_launch(None);
+        assert_eq!(screen.shows(), Shown::RestorePrompt);
+        cloud::link_and_fetch(screen.dir.path(), &config).unwrap();
+        screen.restore(Ok(config));
+        assert!(matches!(screen.status, CloudStatus::Linked));
+        assert_eq!(screen.shows(), Shown::HeroCreation);
+        assert_eq!(screen.shows(), Shown::StartScreen);
+    }
+
+    #[test]
+    fn a_failed_restore_can_be_tried_again_or_skipped() {
+        let (mut screen, config) = StartScreen::first_launch(Some(9));
+        assert_eq!(screen.shows(), Shown::RestorePrompt);
+        for error in ["http status: 401", "Connection refused"] {
+            screen.restore(Err(error.to_string()));
+            assert_eq!(screen.select.cloud_restore_error.as_deref(), Some(error));
+            assert_eq!(screen.shows(), Shown::RestorePrompt, "{error}");
+        }
+
+        let mut skipped = CharacterSelectScreen::new();
+        skipped.cloud_restore_error = Some("http status: 401".to_string());
+        skipped.skip_cloud_restore();
+        assert!(!skipped.cloud_restore_showing && skipped.cloud_restore_error.is_none());
+        let offline = &CloudStatus::Offline;
+        assert!(lead_to_first_hero(&mut skipped, true, true, offline));
+
+        cloud::link_and_fetch(screen.dir.path(), &config).unwrap();
+        screen.restore(Ok(config));
+        assert_eq!(screen.shows(), Shown::StartScreen);
+        screen.assert_playing(9);
+    }
+
+    /// `--debug` turns the save history off.
+    #[test]
+    fn first_launch_without_a_save_history_goes_straight_to_hero_creation() {
+        let mut select = CharacterSelectScreen::new();
+        let offline = &CloudStatus::Offline;
+        assert!(lead_to_first_hero(&mut select, true, false, offline));
+        assert!(!lead_to_first_hero(&mut select, true, false, offline));
+        assert!(!select.cloud_restore_showing);
+    }
+
+    /// The player can create a hero or wait there for the download.
+    #[test]
+    fn a_linked_cloud_without_heroes_here_stays_on_the_start_screen() {
+        let (mut screen, _config) = StartScreen::first_launch(None);
+        for status in [
+            CloudStatus::Syncing,
+            CloudStatus::Linked,
+            CloudStatus::OutOfSync,
+            CloudStatus::TokenExpired,
+            CloudStatus::Error("no network".to_string()),
+        ] {
+            screen.status = status;
+            assert_eq!(screen.shows(), Shown::StartScreen, "{:?}", screen.status);
+        }
+    }
+
+    #[test]
+    fn deleting_the_last_hero_offers_the_restore_but_not_hero_creation() {
+        let (mut screen, _config) = StartScreen::first_launch(None);
+        screen.save(1);
+        assert_eq!(screen.shows(), Shown::StartScreen);
+        screen.manager.delete_character("hero.json").unwrap();
+        assert_eq!(screen.shows(), Shown::RestorePrompt);
+        screen.select.skip_cloud_restore();
+        assert_eq!(screen.shows(), Shown::StartScreen);
     }
 
     /// #840 and #856, on the start screen. The hero's last autosave is on disk
