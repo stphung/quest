@@ -81,59 +81,56 @@ pub fn process_dungeon_events<R: Rng>(
                 result
                     .events
                     .push(TickEvent::DungeonRoomEntered { room_type, message });
+            }
+            // Sent only on the first visit, so a room pays once
+            crate::dungeon::logic::DungeonEvent::TreasureFound => {
+                if let Some((item, equipped)) =
+                    on_treasure_room_entered(rng, state, haven_bonuses.item_rarity_percent)
+                {
+                    let power = item.power();
+                    let treasure_rarity = item.rarity;
+                    let treasure_name = item.display_name.clone();
+                    result.events.push(TickEvent::DungeonTreasureFound {
+                        item_name: item.display_name,
+                        rarity: item.rarity,
+                        tier: item.tier,
+                        ilvl: item.ilvl,
+                        power,
+                        equipped,
+                    });
 
-                // Handle treasure room
-                if room_type == RoomType::Treasure {
-                    if let Some((item, equipped)) =
-                        on_treasure_room_entered(rng, state, haven_bonuses.item_rarity_percent)
+                    // Stormglass: salvage non-equipped treasure items
+                    // Discovery requires P15+; once discovered, salvage always works
+                    if !equipped
+                        && (state.stormglass_discovered
+                            || state.prestige_rank >= STORMGLASS_MIN_PRESTIGE_RANK)
                     {
-                        let power = item.power();
-                        let treasure_rarity = item.rarity;
-                        let treasure_name = item.display_name.clone();
-                        result.events.push(TickEvent::DungeonTreasureFound {
-                            item_name: item.display_name,
-                            rarity: item.rarity,
-                            tier: item.tier,
-                            ilvl: item.ilvl,
-                            power,
-                            equipped,
+                        let sg_amount = crate::stormglass::earning::salvage_value(treasure_rarity);
+                        state.stormglass += sg_amount;
+
+                        if !state.stormglass_discovered {
+                            state.stormglass_discovered = true;
+                            result.events.push(TickEvent::StormglassDiscovered);
+                        }
+
+                        result.events.push(TickEvent::StormglassSalvaged {
+                            item_name: treasure_name,
+                            rarity: treasure_rarity,
+                            amount: sg_amount,
                         });
-
-                        // Stormglass: salvage non-equipped treasure items
-                        // Discovery requires P15+; once discovered, salvage always works
-                        if !equipped
-                            && (state.stormglass_discovered
-                                || state.prestige_rank >= STORMGLASS_MIN_PRESTIGE_RANK)
-                        {
-                            let sg_amount =
-                                crate::stormglass::earning::salvage_value(treasure_rarity);
-                            state.stormglass += sg_amount;
-
-                            if !state.stormglass_discovered {
-                                state.stormglass_discovered = true;
-                                result.events.push(TickEvent::StormglassDiscovered);
-                            }
-
-                            result.events.push(TickEvent::StormglassSalvaged {
-                                item_name: treasure_name,
-                                rarity: treasure_rarity,
-                                amount: sg_amount,
-                            });
-                        }
                     }
+                }
 
-                    // Stormglass: dungeon cache from treasure room
-                    if state.stormglass_discovered
-                        || state.prestige_rank >= STORMGLASS_MIN_PRESTIGE_RANK
-                    {
-                        if let Some(dungeon) = &state.active_dungeon {
-                            let cache_amount =
-                                crate::stormglass::earning::dungeon_cache(dungeon.size);
-                            state.stormglass += cache_amount;
-                            result.events.push(TickEvent::StormglassDungeonCache {
-                                amount: cache_amount,
-                            });
-                        }
+                // Stormglass: dungeon cache from treasure room
+                if state.stormglass_discovered
+                    || state.prestige_rank >= STORMGLASS_MIN_PRESTIGE_RANK
+                {
+                    if let Some(dungeon) = &state.active_dungeon {
+                        let cache_amount = crate::stormglass::earning::dungeon_cache(dungeon.size);
+                        state.stormglass += cache_amount;
+                        result.events.push(TickEvent::StormglassDungeonCache {
+                            amount: cache_amount,
+                        });
                     }
                 }
             }

@@ -6,6 +6,7 @@ use quest::core::tick::{game_tick_with_context, TickEvent, TickResult};
 use quest::core::tick_context::TickContext;
 use quest::deep::DeepState;
 use quest::dungeon::{Dungeon, DungeonSize, Room, RoomState, RoomType};
+use quest::dungeon::{DIR_DOWN, DIR_LEFT, DIR_RIGHT, DIR_UP};
 use quest::loom::LoomState;
 use quest::{Enemy, EnhancementProgress, GameState, Haven};
 use rand::SeedableRng;
@@ -65,15 +66,43 @@ fn enemy_drops(result: &TickResult) -> Vec<(bool, u32)> {
         .collect()
 }
 
+fn add_room(dungeon: &mut Dungeon, x: usize, y: usize, room_type: RoomType, open: &[usize]) {
+    let mut room = Room::new(room_type, (x, y));
+    for &direction in open {
+        room.connections[direction] = true;
+    }
+    dungeon.grid[y][x] = Some(room);
+}
+
 /// A dungeon with the hero in a room of the given type and an enemy to beat.
 fn dungeon_with_fight(zone_id: u32, room_type: RoomType) -> Dungeon {
     let mut dungeon = Dungeon::new(DungeonSize::Small);
-    let mut room = Room::new(room_type, (0, 0));
-    room.state = RoomState::Current;
-    dungeon.grid[0][0] = Some(room);
+    add_room(&mut dungeon, 0, 0, room_type, &[]);
+    dungeon.get_room_mut(0, 0).unwrap().state = RoomState::Current;
     dungeon.player_position = (0, 0);
     dungeon.current_room_cleared = false;
     dungeon.zone_id = zone_id;
+    dungeon
+}
+
+/// Entrance - Treasure - Combat, with a second Combat room below the Treasure
+/// room, so the hero has to walk back through it to see everything.
+fn dungeon_with_treasure_on_the_way() -> Dungeon {
+    let mut dungeon = Dungeon::new(DungeonSize::Small);
+    add_room(&mut dungeon, 0, 0, RoomType::Entrance, &[DIR_RIGHT]);
+    add_room(
+        &mut dungeon,
+        1,
+        0,
+        RoomType::Treasure,
+        &[DIR_LEFT, DIR_RIGHT, DIR_DOWN],
+    );
+    add_room(&mut dungeon, 2, 0, RoomType::Combat, &[DIR_LEFT]);
+    add_room(&mut dungeon, 1, 1, RoomType::Combat, &[DIR_UP]);
+    dungeon.get_room_mut(0, 0).unwrap().state = RoomState::Current;
+    dungeon.get_room_mut(1, 0).unwrap().state = RoomState::Revealed;
+    dungeon.player_position = (0, 0);
+    dungeon.current_room_cleared = true;
     dungeon
 }
 
@@ -200,4 +229,36 @@ fn weapon_gate_does_not_reach_into_a_dungeon() {
         .events
         .iter()
         .any(|event| matches!(event, TickEvent::PlayerAttackBlocked { .. })));
+}
+
+// ── Treasure rooms ──────────────────────────────────────────────────────────
+
+#[test]
+fn treasure_room_pays_only_on_the_first_visit() {
+    let mut rng = ChaCha8Rng::seed_from_u64(1);
+    let mut achievements = Achievements::default();
+    let mut state = hero_in(3, 1);
+    state.prestige_rank = 15;
+    state.active_dungeon = Some(dungeon_with_treasure_on_the_way());
+
+    let (mut visits, mut items, mut caches) = (0, 0, 0);
+    for _ in 0..200 {
+        if let Some(dungeon) = &mut state.active_dungeon {
+            dungeon.current_room_cleared = true; // no fights in this test
+        }
+        for event in tick(&mut state, &mut achievements, &mut rng).events {
+            match event {
+                TickEvent::DungeonRoomEntered {
+                    room_type: RoomType::Treasure,
+                    ..
+                } => visits += 1,
+                TickEvent::DungeonTreasureFound { .. } => items += 1,
+                TickEvent::StormglassDungeonCache { .. } => caches += 1,
+                _ => {}
+            }
+        }
+    }
+
+    assert_eq!(visits, 2, "the hero has to walk back through the room");
+    assert_eq!((items, caches), (1, 1));
 }

@@ -98,8 +98,6 @@ The Elite room SHALL therefore never be directly beside the entrance, but it is 
 
 The system SHALL treat each room type distinctly on first entry: an Entrance room has no enemy and starts cleared; a Treasure room has no combat, auto-clears on entry, and yields an item; a Combat room, an Elite room, and a Boss room each start combat that must be won before the player may leave. Entering a room SHALL mark the previously occupied room as cleared exactly once and reveal any hidden rooms connected to the newly entered room (a neighbor behind a wall stays hidden); re-entering an already-cleared room SHALL NOT start combat again, re-count it as cleared, or yield anything more.
 
-Known gap: a Treasure room gives another item and another Stormglass cache today each time the hero walks back through it.
-
 #### Scenario: Treasure room auto-clears
 
 - **WHEN** the player enters a Treasure room
