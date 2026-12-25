@@ -171,7 +171,7 @@ The player SHALL be able to change the repository, replace the token, and unlink
 
 While a cloud is linked and a hero is in play, the system SHALL upload the local timelines after each new snapshot, except those that conflict and those that are newer in the cloud. Linking a cloud in the game SHALL upload them at once, unless a timeline conflicts. What happens on the start screen is in "The Start Screen Syncs Both Ways". The player SHALL also be able to start an upload or a download from the Time Vault, after confirming it. Only one cloud operation SHALL run at a time. A request made while another one runs SHALL be skipped, and the next upload SHALL include every snapshot that is still missing in the cloud.
 
-The game SHALL go on during a cloud operation and after a failed one. The start screen and the Time Vault SHALL show whether the cloud is offline (none is linked), synced, syncing, out of sync (a timeline conflicts), has an expired token, or had an error.
+The game SHALL go on during a cloud operation and after a failed one. The start screen and the Time Vault SHALL show whether the cloud is offline (none is linked), synced, syncing, out of sync (a timeline conflicts), has an expired token, or had an error. The Time Vault SHALL show the whole message of an error in every supported window size, below the timelines and snapshots if it doesn't fit next to the title. If a message needs more rows than the window has, it SHALL be shortened at its end.
 
 Known gap: the upload that follows a snapshot during play does not show as syncing today.
 
@@ -184,6 +184,11 @@ Known gap: the upload that follows a snapshot during play does not show as synci
 
 - **WHEN** another computer has uploaded a newer version of a timeline that this one has not downloaded yet, and an upload runs
 - **THEN** the cloud keeps its version, and the status shows the error
+
+#### Scenario: GitHub is not available
+
+- **WHEN** GitHub answers a cloud operation with an error 503 and the Time Vault is open in a window of 120x40 or 40x16
+- **THEN** it shows "GitHub is temporarily unavailable — try again later" from the first word to the last
 
 ### Requirement: Cloud Pulls and Local Saves Do Not Overwrite Each Other
 
