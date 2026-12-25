@@ -26,7 +26,7 @@ A Chrono Surge earns none: any Stormglass gained during one is taken back.
 
 ### Stormglass Exchange
 Overlay with four spending options:
-1. **Invoke Challenge** (3,000 SG): Presents 3 random challenge types to choose from, bypassing normal discovery. Offers every type that is not already pending, except Runic Lights. The pick joins the pending challenges and the challenge menu opens
+1. **Invoke Challenge** (3,000 SG): Presents 3 random challenge types to choose from, bypassing normal discovery. Offers every type in `CHALLENGE_TABLE` that is not already pending. The pick joins the pending challenges and the challenge menu opens
 2. **Chrono Surge** (500-16,000 SG): Fast-forwards game ticks with animated summary (15 min to 8 hours of gameplay)
 3. **Storm Sigils**: Unlock slots, etch sigils, and reroll for persistent bonuses
 4. **Storm Lure** (50,000 SG): Consumable that raises the odds of a Storm Leviathan encounter on legendary fish catches at rank 40. Requires fishing rank 40, no active lure, fewer than 10 encounters, and that the hero has not caught the Leviathan. The menu says why when it is unavailable

@@ -212,8 +212,8 @@ Add 4 match arms in `on_minigame_won()`:
 
 #### 15. `src/stormglass/spending.rs`
 
-Add the type to `TRIAL_CHALLENGE_TYPES` and raise the array's length, so that Invoke Challenge can
-offer it. The compiler doesn't notice when this is forgotten.
+Invoke Challenge offers every type in `CHALLENGE_TABLE`, so only the name is needed here. Raise the
+count in the test `invoke_challenge_can_offer_all_14_types`.
 
 Add match arm in `challenge_type_name()`:
 ```rust
@@ -270,6 +270,6 @@ Common issues:
 | 12 | `src/achievements/types.rs` | Modify | 4 AchievementId variants + VARIANT_COUNT |
 | 13 | `src/achievements/data.rs` | Modify | 4 AchievementDef entries |
 | 14 | `src/achievements/handlers.rs` | Modify | 4 on_minigame_won arms |
-| 15 | `src/stormglass/spending.rs` | Modify | TRIAL_CHALLENGE_TYPES, challenge_type_name() |
+| 15 | `src/stormglass/spending.rs` | Modify | challenge_type_name() |
 | 16 | `src/ui/achievement_details.rs` | Modify | Challenges mastered display |
 | 17 | `src/utils/debug_menu.rs` | Modify | Debug trigger |
