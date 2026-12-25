@@ -1,3 +1,4 @@
+pub mod clock;
 pub mod discovery;
 pub mod graph;
 pub mod layout;
@@ -8,6 +9,8 @@ pub mod persistence;
 pub mod recipes;
 pub mod types;
 
+#[allow(unused_imports)]
+pub use clock::{advance_to, catch_up, restart_at};
 #[allow(unused_imports)]
 pub use discovery::{complete_discovery, pattern_chapter};
 #[allow(unused_imports)]
@@ -25,7 +28,7 @@ pub use milestones::PatternMilestone;
 #[allow(unused_imports)]
 pub use patterns::{
     active_pattern_requirement_status, active_pattern_requirements_met, all_patterns_complete,
-    tick_pattern_sustain,
+    rate_is_met, tick_pattern_sustain,
 };
 #[allow(unused_imports)]
 pub use persistence::{load_loom, loom_save_path, save_loom};

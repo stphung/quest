@@ -201,7 +201,7 @@ Known gap: that time is lost today when the welcome-back message or the Time Vau
 #### Scenario: Short nap
 
 - **WHEN** the computer sleeps for 20 seconds, right after an autosave
-- **THEN** nothing is credited and the hero fights on
+- **THEN** no offline experience is credited and the hero fights on
 
 ### Requirement: Welcome-back message
 

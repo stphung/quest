@@ -348,9 +348,10 @@ pub fn reload_account_state(
 ///
 /// - Marks derived stats dirty: the character was reloaded using the
 ///   Soulforge levels from before the reload.
-/// - Restarts the WR→PR and Power Core clocks at `now`. An older snapshot
-///   carries older grant times, which would otherwise pay out PR as offline
-///   progress. Zero means a clock has not started and is left alone.
+/// - Restarts the clocks of the Loom, the WR→PR conversion and the Power Cores
+///   at `now`. An older snapshot carries older times, which would otherwise pay
+///   out as offline progress. Zero means that the conversion or a core has not
+///   started, and is left alone.
 /// - Drops what the replaced hero bought with Stormglass, because the new hero
 ///   didn't pay for it (#864): closes the Exchange with any roll in it, stops a
 ///   Chrono Surge, and closes the summary of one that just ended.
@@ -370,9 +371,7 @@ pub fn finish_in_game_reload(
     *chrono_surge = None;
     *chrono_summary = None;
     state.derived_stats_dirty = true;
-    if loom.persistent.wr_pr_last_granted_at != 0 {
-        loom.persistent.wr_pr_last_granted_at = now;
-    }
+    crate::loom::restart_at(loom, now);
     for last_granted in deep.persistent.power_core_last_granted.values_mut() {
         if *last_granted != 0 {
             *last_granted = now;
@@ -2182,6 +2181,43 @@ mod tests {
         let now = Utc::now().timestamp();
         game.vault(InputResult::RestoreSave { commit_id: old }, now);
         assert_eq!(game.loom.persistent.wr_pr_last_granted_at, now);
+    }
+
+    /// A restore during play credits the Loom nothing for the time since the
+    /// snapshot. On the start screen the time counts, once, as time away.
+    #[test]
+    fn a_restore_credits_the_loom_once_or_not_at_all() {
+        let now = Utc::now().timestamp();
+        let two_days = 2 * 86_400;
+        let lived = |game: &Game| {
+            let eternal = &game.loom.persistent.patterns[28];
+            eternal.requirements[0].sustained_secs.round() as i64
+        };
+        let mut game = Game::new();
+        game.loom = fixtures::loom_finished(7);
+        game.loom.persistent.advanced_to_ms = (now - two_days) * 1000;
+        game.loom.persistent.wr_pr_last_granted_at = now - two_days;
+        let old = game.snapshot();
+        // Two days of play after the snapshot.
+        crate::loom::advance_to(&mut game.loom, now * 1000);
+        assert_eq!(lived(&game), two_days);
+
+        let commit_id = old.clone();
+        game.vault(InputResult::RestoreSave { commit_id }, now);
+        crate::loom::advance_to(&mut game.loom, now * 1000);
+        assert_eq!(lived(&game), 0, "restored during play");
+
+        game.repo.restore_to(&old).unwrap();
+        for hero in ["first", "second"] {
+            game.reload();
+            crate::loom::advance_to(&mut game.loom, now * 1000);
+            assert_eq!(
+                lived(&game),
+                two_days,
+                "{hero} hero opened after the restore"
+            );
+            game.save();
+        }
     }
 
     #[test]

@@ -404,7 +404,6 @@ pub fn tick_shuttle_pull(
         persistent,
         scratch_consumer_count: consumer_count,
         scratch_shuttle_rates: shuttle_output_rates,
-        time_warp,
         ..
     } = loom;
 
@@ -464,13 +463,10 @@ pub fn tick_shuttle_pull(
                 r.buffer = (r.buffer + output_this_tick).min(r.buffer_capacity);
                 r.stalled = false;
                 *produced.entry(r.output).or_insert(0.0) += output_this_tick;
-                // Push un-warped amount so rate_per_hour() reflects logical rate,
-                // consistent with extractor rate_trackers in tick_stages.rs.
-                let warp = time_warp.max(1.0);
-                r.output_rate_tracker.push(output_this_tick / warp);
-            } else {
-                persistent.shuttles[idx].output_rate_tracker.push(0.0);
             }
+            persistent.shuttles[idx]
+                .output_rate_tracker
+                .push(output_this_tick.max(0.0), delta_seconds);
         }
     }
 

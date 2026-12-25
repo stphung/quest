@@ -25,6 +25,14 @@ pub fn active_pattern_requirements_met(persistent: &LoomPersistent) -> bool {
     pattern.requirements.iter().all(|req| req.completed)
 }
 
+/// Whether a measured rate is high enough.
+///
+/// Patterns ask for exactly what an Extractor makes (25 Ember/hr at level 1),
+/// so a rounding error in the measured rate must not count as too little.
+pub fn rate_is_met(measured: f64, required: f64) -> bool {
+    measured.is_finite() && measured >= required * (1.0 - 1e-6)
+}
+
 // ── Sustain tick ─────────────────────────────────────────────────────────────
 
 /// Tick the sustain timer for the active pattern.
@@ -69,7 +77,7 @@ pub fn tick_pattern_sustain(
             return true; // Already done — doesn't block others.
         }
         let rate = rates.get(&req.resource).copied().unwrap_or(0.0);
-        rate.is_finite() && rate >= req.required_rate
+        rate_is_met(rate, req.required_rate)
     });
 
     // Eternal patterns never complete — they act as endgame sinks.

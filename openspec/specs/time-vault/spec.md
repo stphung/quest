@@ -127,7 +127,7 @@ The system SHALL let the player select an earlier snapshot on the active timelin
 - **WHEN** the save files are replaced by a restore, a fork, a timeline switch, or a cloud pull or conflict resolution
 - **THEN** the Haven, Soulforge, achievements, Deep, and Loom are all reloaded from those files along with the character
 - **AND** the next save writes the reloaded progress rather than the progress held before the reload
-- **AND** if a hero is in play, the clocks for the Prestige Ranks from Power Cores and from the Loom restart, so the time since the snapshot pays out nothing
+- **AND** if a hero is in play, the Loom's clock and the clocks for the Prestige Ranks from Power Cores and from the Loom restart, so the time since the snapshot brings nothing
 - **AND** Deep missions keep their original end times, so any that ended after the snapshot was taken complete at once
 
 #### Scenario: The hero is not in the restored files

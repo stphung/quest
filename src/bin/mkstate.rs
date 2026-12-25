@@ -86,6 +86,7 @@ struct Overrides {
     vessel_signal: bool,
     vessel_launched: bool,
     loom_patterns: Option<usize>,
+    loom_finished: Option<u32>,
     voyage: Option<u16>,
     voyage_day: Option<u64>,
     voyage_provisions: Option<f64>,
@@ -120,6 +121,8 @@ fn usage() -> ! {
          \x20 --vessel-signal      Vessel signal discovered (Z50 boss fallen)\n\
          \x20 --vessel-launched    Vessel already launched (250k PR burned)\n\
          \x20 --loom-patterns <n>  Write loom.json with n completed patterns\n\
+         \x20 --loom-finished <n>  Write loom.json with all patterns, the Shuttles that\n\
+         \x20                      make Woven Reality, and Extractors at level n (1-20)\n\
          \x20 --voyage <waypoint>  Write voyage.json holding at waypoint 0-37\n\
          \x20                      (implies --vessel-launched; needs QUEST_ACT2=1 to see)\n\
          \x20 --voyage-day <n>     Days since launch (default 2x path length)\n\
@@ -172,6 +175,7 @@ fn parse_overrides(args: &[String]) -> Overrides {
             "--vessel-signal" => o.vessel_signal = true,
             "--vessel-launched" => o.vessel_launched = true,
             "--loom-patterns" => o.loom_patterns = Some(num(args, &mut i, "--loom-patterns")),
+            "--loom-finished" => o.loom_finished = Some(num(args, &mut i, "--loom-finished")),
             "--voyage" => o.voyage = Some(num(args, &mut i, "--voyage")),
             "--voyage-arrived" => o.voyage_arrived = true,
             "--colony" => o.colony = true,
@@ -349,6 +353,11 @@ fn main() {
 
     if let Some(patterns) = overrides.loom_patterns {
         write_loom_state(patterns);
+    }
+    if let Some(level) = overrides.loom_finished {
+        let level = level.clamp(1, quest::loom::MAX_NODE_LEVEL);
+        quest::loom::save_loom(&fixtures::loom_finished(level)).expect("failed to write loom.json");
+        println!("Wrote loom.json (all patterns complete, Extractors at level {level})");
     }
 
     if overrides.colony {

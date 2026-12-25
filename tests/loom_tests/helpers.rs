@@ -126,11 +126,14 @@ pub fn run_ticks(loom: &mut LoomState, tick_count: usize) {
             loom.rate_trackers
                 .entry(*resource)
                 .or_default()
-                .push(amount);
+                .push(amount, dt);
         }
         for resource in &ALL_RESOURCES {
             if !produced.contains_key(resource) {
-                loom.rate_trackers.entry(*resource).or_default().push(0.0);
+                loom.rate_trackers
+                    .entry(*resource)
+                    .or_default()
+                    .push(0.0, dt);
             }
         }
     }

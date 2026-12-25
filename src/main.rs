@@ -383,50 +383,14 @@ fn main() -> io::Result<()> {
                     &state.character_name,
                 );
 
-                // Resolve Loom production that occurred while offline
-                if let Some(ref report) = offline_report {
-                    if let Some(loom_report) = main_helpers::offline::resolve_loom_offline(
-                        &mut loom_state,
-                        report.elapsed_seconds,
-                    ) {
-                        state.combat_state.add_log_entry(
-                            "\u{1f52e} Loom produced resources while offline".to_string(),
-                            false,
-                            true,
-                        );
-                        if loom_report.patterns_completed > 0 {
-                            state.combat_state.add_log_entry(
-                                format!(
-                                    "\u{1f9f5} {} Woven Pattern{} completed offline",
-                                    loom_report.patterns_completed,
-                                    if loom_report.patterns_completed == 1 {
-                                        ""
-                                    } else {
-                                        "s"
-                                    },
-                                ),
-                                false,
-                                true,
-                            );
-                            // Sync Loom zone unlocks for offline pattern completions
-                            let count = loom_state.persistent.completed_pattern_count();
-                            let loom_cap = crate::loom::loom_zone_cap_for_patterns(count);
-                            state.cached_loom_zone_cap = loom_cap;
-                            let fracture_cap = state.cached_fracture_zone_cap;
-                            let storms_end = state
-                                .zone_progression
-                                .is_zone_unlocked(crate::core::constants::EXPANSE_ZONE_ID);
-                            crate::zones::sync_account_zone_unlocks(
-                                &mut state.zone_progression,
-                                storms_end,
-                                fracture_cap,
-                                state.prestige_rank,
-                                loom_cap,
-                                state.ascension_level,
-                            );
-                        }
-                    }
-                }
+                // Bring the Loom up to now. It has its own clock, so the time this
+                // hero was away does not matter.
+                loom::catch_up(
+                    &mut loom_state,
+                    &mut state,
+                    &mut global_achievements,
+                    Utc::now().timestamp_millis(),
+                );
 
                 // Sync Deep achievements from persistent state
                 global_achievements.sync_from_deep(
