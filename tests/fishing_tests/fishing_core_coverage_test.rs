@@ -339,7 +339,7 @@ fn test_legendary_fish_frequently_produce_items() {
 
         // Check if this tick caught a fish and got an item
         for msg in &result.messages {
-            if msg.contains("Found item:") {
+            if msg.text.contains("Found item:") {
                 items_found_count += 1;
             }
         }
@@ -379,7 +379,12 @@ fn test_discover_fishing_blocked_when_already_fishing() {
 #[test]
 fn test_discover_fishing_blocked_when_dungeon_active() {
     let mut state = fresh_state();
-    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(
+        1,
+        0,
+        1,
+        &mut rand::rng(),
+    ));
 
     for seed in 0..20u64 {
         let mut r = rng(seed);
@@ -430,7 +435,12 @@ fn test_discover_fishing_creates_valid_session() {
 #[test]
 fn test_process_discoveries_skipped_in_dungeon() {
     let mut state = fresh_state();
-    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(
+        1,
+        0,
+        1,
+        &mut rand::rng(),
+    ));
     state.combat_state.current_enemy = Some(quest::Enemy::new("Mob".into(), 50, 5));
 
     for seed in 0..100u64 {
@@ -676,7 +686,6 @@ fn test_collect_achievement_events_via_game_tick() {
 #[test]
 fn test_process_item_drop_boss_always_drops() {
     let mut state = fresh_state();
-    state.zone_progression.fighting_boss = true;
     state.combat_state.current_enemy = Some(quest::Enemy::new("Boss".into(), 300, 20));
 
     // Boss drops are guaranteed — test multiple seeds to confirm
@@ -688,7 +697,10 @@ fn test_process_item_drop_boss_always_drops() {
         let bonuses = default_bonuses();
         let mut deep = DeepState::new();
 
-        let events = vec![CombatEvent::EnemyDied { xp_gained: 500 }];
+        let events = vec![CombatEvent::SubzoneBossDefeated {
+            xp_gained: 500,
+            result: BossDefeatResult::SubzoneComplete { new_subzone_id: 2 },
+        }];
         tick_stages::process_combat_events(
             &mut state,
             events,
@@ -771,7 +783,6 @@ fn test_item_drop_equipped_sets_dirty_flag() {
     // Ensure no equipment so any drop will be equipped
     assert!(state.equipment.weapon.is_none());
 
-    state.zone_progression.fighting_boss = true;
     state.combat_state.current_enemy = Some(quest::Enemy::new("Boss".into(), 300, 20));
 
     // Reset dirty flag
@@ -783,7 +794,10 @@ fn test_item_drop_equipped_sets_dirty_flag() {
     let bonuses = default_bonuses();
     let mut deep = DeepState::new();
 
-    let events = vec![CombatEvent::EnemyDied { xp_gained: 500 }];
+    let events = vec![CombatEvent::SubzoneBossDefeated {
+        xp_gained: 500,
+        result: BossDefeatResult::SubzoneComplete { new_subzone_id: 2 },
+    }];
     tick_stages::process_combat_events(
         &mut state,
         events,
@@ -815,7 +829,6 @@ fn test_item_drop_ilvl_matches_zone() {
     // Zone 1 = ilvl 10
     let mut state = fresh_state();
     state.zone_progression.current_zone_id = 1;
-    state.zone_progression.fighting_boss = true;
     state.combat_state.current_enemy = Some(quest::Enemy::new("Boss".into(), 300, 20));
 
     let mut r = rng(42);
@@ -824,7 +837,10 @@ fn test_item_drop_ilvl_matches_zone() {
     let bonuses = default_bonuses();
     let mut deep = DeepState::new();
 
-    let events = vec![CombatEvent::EnemyDied { xp_gained: 500 }];
+    let events = vec![CombatEvent::SubzoneBossDefeated {
+        xp_gained: 500,
+        result: BossDefeatResult::SubzoneComplete { new_subzone_id: 2 },
+    }];
     tick_stages::process_combat_events(
         &mut state,
         events,
@@ -853,7 +869,12 @@ fn test_item_drop_ilvl_matches_zone() {
 fn test_discover_dungeon_blocked_when_in_dungeon() {
     let mut rng = seeded_rng();
     let mut state = fresh_state();
-    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(
+        1,
+        0,
+        1,
+        &mut rand::rng(),
+    ));
 
     // Structural guard: active_dungeon check short-circuits before any RNG roll
     for _ in 0..5 {

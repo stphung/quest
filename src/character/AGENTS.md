@@ -45,7 +45,7 @@ Combat stats calculated from attributes, equipment, and enhancement levels. Reca
 - `calculate_derived_stats(attrs, equipment, enhancement_levels: &[u8; 7])` takes per-slot enhancement levels
 - Enhancement multipliers scale equipment attribute bonuses and affix values per slot
 - Max HP, damage (physical + magic), defense, crit chance, crit multiplier
-- `xp_multiplier` (WIS and XP affixes) is computed but nothing in the game reads it. Kill XP comes from `core::xp::xp_gain_per_tick()`, which uses the hero's own WIS and CHA, so WIS, CHA, and XP affixes on equipment have no effect on XP today
+- `xp_multiplier` (WIS and XP Gain affixes) and `charisma_modifier`, both with equipment. Kill and offline XP read them through `core::xp::xp_gain_per_tick()`
 
 ### `PrestigeTier` (`tiers.rs`)
 Named tiers from Bronze through Eternal with diminishing-returns XP multipliers.
@@ -58,16 +58,18 @@ Named tiers from Bronze through Eternal with diminishing-returns XP multipliers.
 Characters are saved as individual JSON files in `~/.quest/`:
 - File pattern: `~/.quest/{character_name}.json`, in lower case with `_` for spaces (`sanitize_name()`)
 - Auto-save every 30 seconds (driven by `main.rs` timer)
-- Name validation (`name_validation.rs`): trimmed, then 1-16 bytes (so fewer than 16 characters when some are not ASCII), alphanumeric + spaces/hyphens/underscores, reserved names blocked (every account file; a test finds them in the source). `create_character()` and `rename_character()` refuse a name whose file another hero already uses
+- Name validation (`name_validation.rs`): trimmed, then 1-16 characters of any alphabet (up to 32 columns wide on screen, so size name fields by width), alphanumeric + spaces/hyphens/underscores, reserved names blocked (every account file; a test finds them in the source). `create_character()` and `rename_character()` refuse a name whose file another hero already uses
 
 `manager.rs` defines the `CharacterManager` struct, `CharacterSaveData`, `CharacterInfo`, and `CharacterHeader` types. `list_characters()` first reads `CharacterHeader` to tell heroes from account files, then loads the whole save; the header is what it shows when the full load fails. `persistence.rs` implements the file I/O methods on `CharacterManager`.
+
+Write every save file, new ones included, with `core::save_file::write_save_file()`. It puts the whole new version in place or keeps the old one, so a crash or a full disk cannot damage the file.
 
 ### Character CRUD Operations
 - Character creation flows through `creation.rs::process_creation_input()` → `GameState::new()` → `persistence.rs::create_character()`, which refuses a file name that is taken and then calls `save_character()`
 - `load_character(filename)` — Loads from JSON file (`persistence.rs`)
-- `save_character(state)` — Serializes GameState to JSON and sets `last_save_time` to now; writes the file in place (`persistence.rs`)
-- `delete_character(filename)` — Removes JSON file (`persistence.rs`)
-- `rename_character(old_filename, new_name)` — Loads the hero, saves it under the new name, then removes the old file if the name differs (`persistence.rs`)
+- `save_character(state)` — Serializes GameState to JSON and sets `last_save_time` to now, from which time away counts (`persistence.rs`)
+- `delete_character(filename)` — Removes the JSON file, and the hero's Act 2 files unless another hero file has the same `character_id` (`persistence.rs`)
+- `rename_character(old_filename, new_name)` — Loads the hero, saves it under the new name with its old `last_save_time` (else its time away would be lost), then removes the old file if the name differs (`persistence.rs`)
 - `list_characters()` — Lists all `.json` files in `~/.quest/` (`persistence.rs`), skipping account-level files without a `character_name`; marks entries `is_corrupted: true` when full load fails, and sorts results by `last_save_time` descending
 
 ## Leveling System

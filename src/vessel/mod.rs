@@ -20,6 +20,7 @@ pub mod voyage;
 pub mod weather;
 
 use crate::core::game_state::GameState;
+use serde::{Deserialize, Serialize};
 
 /// Transient voyage UI state (not serialized) — which surface of the
 /// Crossing screen is open. Lives here (like `DeepUiState`) so input and
@@ -27,16 +28,38 @@ use crate::core::game_state::GameState;
 #[derive(Debug, Default)]
 pub struct VoyageUiState {
     pub view: VoyageView,
-    /// A multi-beat arrival scene being read (spec 4).
-    pub scene_play: Option<ScenePlay>,
+}
+
+/// The pages of the Crossing screen that wait for the player. They belong to
+/// `VoyageState` and are saved with it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pages {
+    /// A multi-beat scene being read (spec 4). The epilogue counts as played
+    /// once it opens, so it is the one scene a save leaves out.
+    #[serde(default, skip_serializing_if = "is_epilogue")]
+    pub scene: Option<ScenePlay>,
     /// A one-line moment being read (arc beats, boardings, recoveries).
-    pub scene_modal: Option<SceneModal>,
-    /// Queued log moments shown one at a time after the current one closes.
-    pub moments: std::collections::VecDeque<SceneModal>,
+    #[serde(default)]
+    pub message: Option<SceneModal>,
+    /// Moments shown one at a time after the current one closes.
+    #[serde(default)]
+    pub waiting: std::collections::VecDeque<SceneModal>,
+}
+
+impl Pages {
+    pub fn is_empty(&self) -> bool {
+        self.scene.is_none() && self.message.is_none() && self.waiting.is_empty()
+    }
+}
+
+fn is_epilogue(scene: &Option<ScenePlay>) -> bool {
+    scene
+        .as_ref()
+        .is_some_and(|play| play.playback.title == scenes::EPILOGUE_TITLE)
 }
 
 /// A scene playback in progress: which paragraph the reader is on.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScenePlay {
     pub playback: voyage::ScenePlayback,
     pub index: usize,
@@ -47,55 +70,37 @@ pub enum VoyageView {
     #[default]
     Chart,
     /// Choosing a road at a junction; `selected` indexes the card list.
-    Junction {
-        selected: usize,
-    },
+    Junction { selected: usize },
     /// The trim panel; `selected` indexes `voyage::Trim::ALL`.
-    Trim {
-        selected: usize,
-    },
-    Rumors,
+    Trim { selected: usize },
+    /// The log with the rumors held.
+    Rumors { scroll: u16 },
     /// The Souls panel; `selected` indexes the met-soul list.
-    Souls {
-        selected: usize,
-    },
+    Souls { selected: usize },
     /// The watch forecast; `selected` indexes the next three nights.
-    Watch {
-        selected: usize,
-    },
+    Watch { selected: usize },
     /// Choosing who steps ashore so a pending ask can be accepted;
     /// `selected` indexes the aboard list.
-    Farewell {
-        selected: usize,
-    },
+    Farewell { selected: usize },
     /// The manifest — the harbor's first room (spec 7, arrived only).
-    Manifest {
-        scroll: u16,
-    },
+    Manifest { scroll: u16 },
     /// The keepsake chart, pannable; `(x, y)` is the canvas point the
     /// viewport centers on (spec 7, arrived only).
-    Keepsake {
-        x: u16,
-        y: u16,
-    },
+    Keepsake { x: u16, y: u16 },
     /// The record — the complete Log with the letters bound in
     /// (spec 7, arrived only).
-    Record {
-        scroll: u16,
-    },
+    Record { scroll: u16 },
     /// The Reckoning — the colony's numbers pane (spec 9).
-    Reckoning,
+    Reckoning { scroll: u16 },
     /// The Dock — between crossings, waiting on a wormhole jump; shows the
     /// Riftglass charge. `confirm_pending` is the one-way commitment's
     /// second key press (spec 9 addendum) — a jump is never a single
     /// accidental keystroke.
-    Dock {
-        confirm_pending: bool,
-    },
+    Dock { confirm_pending: bool },
 }
 
 /// A scene being read: title line + body text.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SceneModal {
     pub title: String,
     pub body: String,
@@ -118,6 +123,11 @@ pub const ACT2_ENABLED: bool = false;
 pub fn act2_enabled() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ENABLED.get_or_init(|| ACT2_ENABLED || std::env::var("QUEST_ACT2").is_ok_and(|v| v == "1"))
+}
+
+/// True while `state`'s hero is on the Voyage, and Act 1 stands still for them.
+pub fn on_voyage(state: &GameState) -> bool {
+    state.vessel_launched && act2_enabled()
 }
 
 /// Prestige rank cost of launching the Vessel, burned in one action.

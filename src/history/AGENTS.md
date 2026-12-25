@@ -26,17 +26,22 @@ Git-based save versioning system. Every meaningful game event creates a git comm
 
 ### Local Git Operations (`git.rs`)
 
-`HistoryRepo::init(quest_dir)` initializes or opens a git repo at `~/.quest/`. On first run, it stages all files, creates an initial commit, and renames master to main. It also ensures `.cloud.json` is in `.gitignore`.
+`HistoryRepo::init(quest_dir)` initializes or opens a git repo at `~/.quest/`. On first run, it stages all files, creates an initial commit, and renames master to main. It also ensures `.cloud.json` is in `.gitignore`, and makes this repository handle ignore the temporary files of `core/save_file.rs`. That rule is only in memory: a change to `.gitignore` would count as progress in no snapshot and turn the next download into a conflict.
 
 **Commit flow**: `commit()` checks for working tree changes, stages everything with `index.add_all(["*"])`, writes the tree, and creates a commit with the formatted message. The message format is `"{event description} | Lv{N} P{N} Z{N}-{N} {N}h{NN}m @{name}"`. `commit_raw()` takes the message as it is. Its snapshots carry no level or playtime, so prefer `commit()`: a cloud conflict shows those details to the player.
 
 **Branch operations**:
+- `add_news()` / `take_news()` / `needs_attention()` -- something the player must be told about the history, which can come up while the Time Vault is closed. The start screen and the save indicator point to the vault, and whoever takes the news shows it
 - `list_branches()` -- lists all local branches sorted by active-first, then alphabetical
 - `list_commits(branch)` -- walks the commit graph newest-first using `revwalk`
 - **Replacing the save files**: use `replace_saves()`, or call `check_unlocked()` before the first change. Git replaces the files and only then fails on a leftover lock file (`index.lock`, `HEAD.lock`, or the one of the active branch); the game would keep its old progress in memory and save it over the new files
+- **Backups stay**: `replace_saves()`, `restore_to()`, `fork_timeline()`, and `switch_timeline()` write files through `write_saves()`, which keeps the folders in `backups/` that the target snapshot lacks. A plain hard reset or checkout would delete them
+- **A new backup alone is no change**: `has_changes()` leaves out new files in `backups/`, so an update makes no snapshot and no conflict with newer cloud saves. They join the next snapshot. Everything else counts, so the player is asked when in doubt
+- **Lock files**: the game never deletes one. It can't tell a leftover from the lock of a program that still runs. `HistoryError::explain()` and `locked_note()` turn git's error into the path of the file to delete; `sanitize_cloud_error()` does the same for cloud errors
+- `snapshot_error()` -- why the last `commit()` or `commit_raw()` failed; gone once one succeeds or finds nothing to do. It counts for `needs_attention()`
 - `restore_to(commit_id)` -- brings back a target commit's saves as a new "Restored: ..." commit on the current branch. Never moves the branch backwards: a cloud pull would then fast-forward over the restore
 - `fork_timeline(name, commit_id)` -- creates a new branch at a commit and checks it out
-- `switch_timeline(name)` -- switches HEAD to an existing branch with hard checkout
+- `switch_timeline(name)` -- loads the saves of an existing branch and switches HEAD to it
 - `delete_timeline(name)` -- deletes a branch (rejects "main" and active branch)
 
 **Branch name validation**: Lowercase letters, digits, hyphens, underscores only; max 16 chars; cannot be empty, "main", or start with a hyphen.
@@ -51,7 +56,7 @@ Uses `ureq` for GitHub API calls and `git2` for remote operations. Cloud operati
 - `github_get_username(token)` -- validates a GitHub PAT, returns the authenticated username
 - `github_list_repos(token)` -- lists the authenticated user's repos
 - `link_github()` -- validates PAT, ensures remote repo exists (creates if needed), adds git remote, fetches, saves config. Fails if the fetch fails: otherwise a conflict with saves already in the cloud goes unnoticed
-- `push_all_branches()` -- pushes all local branches to the cloud remote, except those that conflict or of which the cloud has a newer version. Fails if this computer has not downloaded that version yet; never force that. Afterwards, get the status from `cloud_ops::status_after_upload()`: a conflict may be left
+- `push_all_branches()` -- pushes all local branches to the cloud remote, except those that conflict or of which the cloud has a newer version. Fails if this computer has not downloaded that version yet; never force that. When GitHub refuses a branch, `replace_snapshots()` may replace its history with one commit, but only if GitHub's text names a secret (`names_a_secret()`; the status alone is the same for every rule) and an unsent commit holds `.cloud.json`. It uploads the new commit before it moves the local branch. **Any other refusal is an error and changes nothing.** `replaced` names the branches; the result arrives as `CloudOpResult::Replaced`, and `cloud_ops::report_replaced()` tells the player. Afterwards, get the status from `cloud_ops::status_after_upload()`: a conflict may be left
 - `has_unsent_snapshots()` -- whether `push_all_branches()` has anything to send, by what the cloud had when last contacted; `false` on an unplayed computer. It leaves conflicts out, so also use `check_divergence()` to find out if everything is in the cloud
 - `fetch_all()` -- downloads the remote's branches; safe on a background thread because no save file changes
 - `apply_fetched()` -- fast-forwards local branches to what was downloaded. One that has diverged is left alone and reported, and doesn't hold up the others. This can replace the save files, so call it only from the thread that saves, after `finish_background_save()`, and reload before the next save. **It compares snapshots only, so saves in no snapshot are lost** (#861): if `would_replace_saves()`, make a snapshot first, which turns the pull into a conflict. `main_helpers::cloud_ops::finish_pull()` does all of this; don't call `apply_fetched()` on its own
@@ -81,7 +86,7 @@ Uses `ureq` for GitHub API calls and `git2` for remote operations. Cloud operati
 
 ## Key Constants
 
-- Commit signature: `"Quest" <quest@localhost>` (normal saves, `git.rs`); the cloud-squash path in `cloud.rs` that scrubs `.cloud.json` out of history uses `"Quest" <quest@game>` instead
+- Commit signature: `"Quest" <quest@localhost>` (normal saves, `git.rs`); the commit in `cloud.rs` that takes a tracked `.cloud.json` out of the index uses `"Quest" <quest@game>` instead
 - Default cloud repo name: `"quest-saves"`
 - Git remote name: `"cloud"`
 - GitHub API timeout: 15 seconds for a whole request

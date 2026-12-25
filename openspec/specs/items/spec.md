@@ -22,7 +22,7 @@ The system SHALL generate every item through one generation routine driven by a 
 
 ### Requirement: Scale Item Level From Zone
 
-The system SHALL set an item's level (ilvl) to the number of the hero's current zone multiplied by 10, so Zone 1 yields ilvl 10, Zone 10 yields ilvl 100, and Zone 50 yields ilvl 500. The same rule SHALL apply to every source of items. Item level SHALL contribute an ilvl multiplier of `1.0 + (ilvl − 10) / 30.0`, giving 1.0× at ilvl 10, ~2.33× at ilvl 50, 4.0× at ilvl 100, and ~17.33× at ilvl 500. An item level below 10 SHALL count as 10. Items from saves older than item levels SHALL load as ilvl 10.
+The system SHALL set an item's level (ilvl) to the number of the hero's current zone multiplied by 10, so Zone 1 yields ilvl 10, Zone 10 yields ilvl 100, and Zone 50 yields ilvl 500. The same rule SHALL apply to every source of items. Item level SHALL contribute an ilvl multiplier of `1.0 + (ilvl − 10) / 30.0`, giving 1.0× at ilvl 10, ~2.33× at ilvl 50, 4.0× at ilvl 100, and ~17.33× at ilvl 500. An item level below 10 SHALL count as 10. Items from saves older than item levels SHALL load as ilvl 10. Those saves hold Crit Multiplier affixes in percent (5 to 50), and they SHALL load as the same bonus in today's numbers (0.05 to 0.50).
 
 #### Scenario: Zone determines item level
 
@@ -34,6 +34,11 @@ The system SHALL set an item's level (ilvl) to the number of the hero's current 
 
 - **WHEN** an item drops in Zone 50
 - **THEN** the item's ilvl is 500, the highest any drop can have
+
+#### Scenario: Crit Multiplier from a save without item levels
+
+- **WHEN** an old save holds a weapon without an item level and with a Crit Multiplier affix of 30
+- **THEN** it loads as ilvl 10 with a Crit Multiplier affix of 0.30, and the hero's critical hits deal 2.30× damage
 
 #### Scenario: Higher item level yields stronger items on average
 
@@ -172,7 +177,7 @@ The system SHALL give items only from the four sources below, and each source SH
 | Dungeon Treasure room | Mob rarity roll, then raised by the dungeon's size, at most Legendary |
 | Fish catch | The same step as the fish's rarity, from Common to Legendary |
 
-Dungeon Elites, dungeon bosses, challenges, the Deep, the Loom, and time spent away from the game SHALL NOT give items. `dungeon` names a case in which Combat rooms give items from the boss table today.
+Dungeon Elites, dungeon bosses, challenges, the Deep, the Loom, and time spent away from the game SHALL NOT give items.
 
 #### Scenario: Items inside a dungeon
 
@@ -231,8 +236,6 @@ The system SHALL roll mob drop rarity from a base distribution of 60% Common, 28
 
 The system SHALL always drop exactly one item when the boss of any subzone is defeated, independent of drop-chance rolls. Boss drops SHALL ignore Haven, sigil, and prestige bonuses and SHALL use fixed rarity tables. A normal boss SHALL roll 40% Magic, 35% Rare, 23% Epic, 2% Legendary. Every boss in Zone 10 SHALL roll 20% Magic, 40% Rare, 35% Epic, 5% Legendary. Bosses in Zones 11 to 50 SHALL use the normal table. Bosses SHALL never drop Common items.
 
-Known gap: the item comes one fight too early today. The tenth ordinary enemy in a subzone, whose defeat brings out the boss, always drops it, and the boss itself drops nothing. A hero who loses to the boss gets another one after 10 more kills.
-
 #### Scenario: Boss always drops
 
 - **WHEN** the boss of any subzone is defeated
@@ -276,15 +279,9 @@ Every equipped item SHALL add its attributes to the hero's own attributes before
 | Damage Reduction | Raises the defense the hero gets from Dexterity by its percentage, rounded down. It does not lower hits by a percentage, does not raise the flat prestige defense, and does nothing for a hero without a Dexterity bonus | Multiply |
 | HP Regen | Divides the recovery time after a kill by (1 + total ÷ 100) | Add up |
 | Damage Reflection | Deals its percentage of the damage the hero just took back to the attacker, rounded down; this can kill the attacker | Add up |
-| XP Gain | Raises the experience from kills and from time away by its percentage | Multiply |
+| XP Gain | Raises the experience from kills and from time away by its percentage | Add up |
 
 Wisdom and Charisma on items SHALL raise experience in the same way as the hero's own. Affix types that were removed from the game SHALL stay on items from old saves and do nothing.
-
-Known gaps: three of these rules do not hold today.
-
-- A Crit Multiplier affix adds only one hundredth of its value, so the best roll in Zone 10 raises the multiplier from 2.0× to 2.014×.
-- XP Gain affixes, and Wisdom and Charisma on items, change nothing. Experience depends only on the hero's own attributes.
-- An upgrade from a Treasure room is worn at once, but the hero fights with the old stats until the next level-up, equipped enemy drop, enhancement attempt, or change of Prestige Rank.
 
 #### Scenario: Item attributes count in combat
 
@@ -310,6 +307,11 @@ Known gaps: three of these rules do not hold today.
 
 - **WHEN** a hero equips an item with a 40% XP Gain affix and no attributes
 - **THEN** each kill gives 1.4× the experience it would give without the item
+
+#### Scenario: XP Gain affixes add up
+
+- **WHEN** a hero wears two items without attributes, one with a 40% and one with a 50% XP Gain affix
+- **THEN** each kill gives 1.9× the experience it would give without them
 
 ### Requirement: Score Item Power Intrinsically
 
@@ -363,7 +365,7 @@ Roll quality SHALL range from 0 to 1. It is the sum of the item's attribute tota
 
 ### Requirement: Auto-Equip Higher-Power Items
 
-The system SHALL automatically equip a newly acquired item into its slot when the item's intrinsic power is strictly greater than the currently equipped item's power (treating an empty slot as power 0); on equal power it SHALL keep the incumbent. Only power SHALL count, so an upgrade can still lower the hero's damage. An item found while fishing is the exception today (see "Keep no spare items"). A Mythic ("God") item SHALL never be auto-replaced by an item of any lower rarity.
+The system SHALL automatically equip a newly acquired item into its slot when the item's intrinsic power is strictly greater than the currently equipped item's power (treating an empty slot as power 0); on equal power it SHALL keep the incumbent. An item that would replace another one SHALL also not make the hero weaker: the hero's average damage over time multiplied by its maximum HP SHALL be at least as high with the new item as with the old one. Damage over time counts critical hits, attack speed, the slot's Soulforge level, and the hero's other bonuses. Defense, HP regeneration, reflection, and experience do not count. An empty slot SHALL take any item, and a God Item SHALL replace any ordinary one. A Mythic ("God") item SHALL never be auto-replaced by an item of any lower rarity.
 
 #### Scenario: Upgrade replaces incumbent
 
@@ -375,6 +377,16 @@ The system SHALL automatically equip a newly acquired item into its slot when th
 - **WHEN** a new item has power equal to or lower than the equipped item
 - **THEN** the equipped item is kept and the new item is not auto-equipped
 
+#### Scenario: An upgrade that weakens the hero is refused
+
+- **WHEN** a hero wears a Common weapon with +20 Strength and finds an Epic weapon with more power, no attributes, and only an XP Gain affix
+- **THEN** the Common weapon is kept, and the Epic one is treated like any other item that is not equipped
+
+#### Scenario: Damage can be traded for HP
+
+- **WHEN** an item with more power lowers the hero's damage over time by 10% and raises its maximum HP by 20%
+- **THEN** the item is equipped, because the product of the two rises by 8%
+
 #### Scenario: God items are protected
 
 - **WHEN** a Mythic (God) item is equipped and a higher-power Legendary item is offered for the same slot
@@ -383,8 +395,6 @@ The system SHALL automatically equip a newly acquired item into its slot when th
 ### Requirement: Keep no spare items
 
 The system SHALL have no inventory, and the player SHALL NOT be able to equip or remove an item by hand. An item that is not equipped, whether from an enemy, a Treasure room, or a fish, SHALL be gone at once, and SHALL be salvaged for Stormglass if the hero can earn it (see `stormglass`). An item that an upgrade replaces SHALL be gone as well, without any Stormglass.
-
-Known gap: an item found while fishing is only announced today. It is never equipped or salvaged, even when its slot is empty.
 
 #### Scenario: Weaker drop is salvaged
 

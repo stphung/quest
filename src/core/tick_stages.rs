@@ -20,9 +20,9 @@ use crate::dungeon::logic::{
     on_boss_defeated, on_elite_defeated, on_room_enemy_defeated, update_dungeon,
 };
 use crate::dungeon::rewards::{add_dungeon_xp, calculate_boss_xp_reward, on_treasure_room_entered};
-use crate::dungeon::types::RoomType;
 use crate::fishing::{
-    check_rank_up_with_max, get_max_fishing_rank, tick_fishing_with_haven_result,
+    check_rank_up_with_max, get_max_fishing_rank, is_storm_leviathan,
+    tick_fishing_with_haven_result, FishRarity, FishingMessage, FishingMessageKind,
     HavenFishingBonuses,
 };
 use crate::haven::{Haven, HavenBonuses};
@@ -81,59 +81,39 @@ pub fn process_dungeon_events<R: Rng>(
                 result
                     .events
                     .push(TickEvent::DungeonRoomEntered { room_type, message });
+            }
+            // Sent only on the first visit, so a room pays once
+            crate::dungeon::logic::DungeonEvent::TreasureFound => {
+                if let Some((item, equipped)) =
+                    on_treasure_room_entered(rng, state, haven_bonuses.item_rarity_percent)
+                {
+                    let power = item.power();
+                    let treasure_rarity = item.rarity;
+                    let treasure_name = item.display_name.clone();
+                    result.events.push(TickEvent::DungeonTreasureFound {
+                        item_name: item.display_name,
+                        rarity: item.rarity,
+                        tier: item.tier,
+                        ilvl: item.ilvl,
+                        power,
+                        equipped,
+                    });
 
-                // Handle treasure room
-                if room_type == RoomType::Treasure {
-                    if let Some((item, equipped)) =
-                        on_treasure_room_entered(rng, state, haven_bonuses.item_rarity_percent)
-                    {
-                        let power = item.power();
-                        let treasure_rarity = item.rarity;
-                        let treasure_name = item.display_name.clone();
-                        result.events.push(TickEvent::DungeonTreasureFound {
-                            item_name: item.display_name,
-                            rarity: item.rarity,
-                            tier: item.tier,
-                            ilvl: item.ilvl,
-                            power,
-                            equipped,
-                        });
-
-                        // Stormglass: salvage non-equipped treasure items
-                        // Discovery requires P15+; once discovered, salvage always works
-                        if !equipped
-                            && (state.stormglass_discovered
-                                || state.prestige_rank >= STORMGLASS_MIN_PRESTIGE_RANK)
-                        {
-                            let sg_amount =
-                                crate::stormglass::earning::salvage_value(treasure_rarity);
-                            state.stormglass += sg_amount;
-
-                            if !state.stormglass_discovered {
-                                state.stormglass_discovered = true;
-                                result.events.push(TickEvent::StormglassDiscovered);
-                            }
-
-                            result.events.push(TickEvent::StormglassSalvaged {
-                                item_name: treasure_name,
-                                rarity: treasure_rarity,
-                                amount: sg_amount,
-                            });
-                        }
+                    if !equipped {
+                        salvage_item(state, treasure_name, treasure_rarity, result);
                     }
+                }
 
-                    // Stormglass: dungeon cache from treasure room
-                    if state.stormglass_discovered
-                        || state.prestige_rank >= STORMGLASS_MIN_PRESTIGE_RANK
-                    {
-                        if let Some(dungeon) = &state.active_dungeon {
-                            let cache_amount =
-                                crate::stormglass::earning::dungeon_cache(dungeon.size);
-                            state.stormglass += cache_amount;
-                            result.events.push(TickEvent::StormglassDungeonCache {
-                                amount: cache_amount,
-                            });
-                        }
+                // Stormglass: dungeon cache from treasure room
+                if state.stormglass_discovered
+                    || state.prestige_rank >= STORMGLASS_MIN_PRESTIGE_RANK
+                {
+                    if let Some(dungeon) = &state.active_dungeon {
+                        let cache_amount = crate::stormglass::earning::dungeon_cache(dungeon.size);
+                        state.stormglass += cache_amount;
+                        result.events.push(TickEvent::StormglassDungeonCache {
+                            amount: cache_amount,
+                        });
                     }
                 }
             }
@@ -190,75 +170,69 @@ pub fn process_fishing_tick<R: Rng>(
         tick_fishing_with_haven_result(state, rng, &haven_fishing, god_item_fishing_reduction);
     let level_before = state.character_level;
 
-    // Storm Leviathan caught -> achievement
-    if fishing_result.caught_storm_leviathan {
-        state.fishing.leviathan_caught = true;
-        achievements.on_storm_leviathan_caught(Some(&state.character_name));
-        result.events.push(TickEvent::StormLeviathanCaught);
-        if !debug_mode {
-            result.achievements_changed = true;
-        }
-    }
+    for FishingMessage { text, kind } in fishing_result.messages {
+        let message = format!("\u{1f3a3} {}", text);
 
-    // Process fishing messages
-    for message in &fishing_result.messages {
-        let prefixed = format!("\u{1f3a3} {}", message);
-
-        if message.contains("Caught") {
-            let rarity = if message.contains("[Legendary]") {
-                Rarity::Legendary
-            } else if message.contains("[Epic]") {
-                Rarity::Epic
-            } else if message.contains("[Rare]") {
-                Rarity::Rare
-            } else if message.contains("[Uncommon]") {
-                Rarity::Magic
-            } else {
-                Rarity::Common
-            };
-            let fish_name = message
-                .split("Caught ")
-                .nth(1)
-                .and_then(|s| s.split(" [").next())
-                .unwrap_or("Fish")
-                .to_string();
-            state.add_recent_drop(
-                fish_name.clone(),
-                rarity,
-                false,
-                "\u{1f41f}",
-                String::new(),
-                String::new(),
-            );
-            achievements.on_fish_caught(Some(&state.character_name));
-            result.events.push(TickEvent::FishCaught {
-                fish_name,
-                rarity,
-                message: prefixed,
-            });
-        } else if message.contains("Found item:") {
-            let item_name = message
-                .split("Found item: ")
-                .nth(1)
-                .map(|s| s.trim_end_matches('!'))
-                .unwrap_or("Item")
-                .to_string();
-            state.add_recent_drop(
-                item_name.clone(),
-                Rarity::Rare,
-                false,
-                "\u{1f4e6}",
-                String::new(),
-                String::new(),
-            );
-            result.events.push(TickEvent::FishingItemFound {
-                item_name,
-                message: prefixed,
-            });
-        } else {
-            result
-                .events
-                .push(TickEvent::FishingMessage { message: prefixed });
+        match kind {
+            FishingMessageKind::Fish(fish) => {
+                achievements.on_fish_caught(Some(&state.character_name));
+                let rarity = match fish.rarity {
+                    FishRarity::Common => Rarity::Common,
+                    FishRarity::Uncommon => Rarity::Magic,
+                    FishRarity::Rare => Rarity::Rare,
+                    FishRarity::Epic => Rarity::Epic,
+                    FishRarity::Legendary => Rarity::Legendary,
+                };
+                state.add_recent_drop(
+                    fish.name.clone(),
+                    rarity,
+                    false,
+                    "\u{1f41f}",
+                    String::new(),
+                    String::new(),
+                );
+                if is_storm_leviathan(&fish) {
+                    state.fishing.leviathan_caught = true;
+                    achievements.on_storm_leviathan_caught(Some(&state.character_name));
+                    if !debug_mode {
+                        result.achievements_changed = true;
+                    }
+                    result.events.push(TickEvent::StormLeviathanCaught);
+                    result.events.push(TickEvent::FishingMessage { message });
+                } else {
+                    result.events.push(TickEvent::FishCaught {
+                        fish_name: fish.name,
+                        rarity,
+                        message,
+                    });
+                }
+            }
+            FishingMessageKind::Item(item) => {
+                let item_name = item.display_name.clone();
+                let rarity = item.rarity;
+                let slot = item.slot_name().to_string();
+                let stats = item.stat_summary();
+                let equipped = auto_equip_if_better(item, state);
+                state.add_recent_drop(
+                    item_name.clone(),
+                    rarity,
+                    equipped,
+                    "\u{1f4e6}",
+                    slot,
+                    stats,
+                );
+                result.events.push(TickEvent::FishingItemFound {
+                    item_name: item_name.clone(),
+                    equipped,
+                    message,
+                });
+                if !equipped {
+                    salvage_item(state, item_name, rarity, result);
+                }
+            }
+            FishingMessageKind::Info => {
+                result.events.push(TickEvent::FishingMessage { message });
+            }
         }
     }
 
@@ -295,14 +269,7 @@ pub fn process_fishing_tick<R: Rng>(
     *tick_counter += 1;
     if *tick_counter >= TICKS_PER_SECOND {
         state.play_time_seconds += 1;
-        if state.combat_seconds_this_tick {
-            state.xp_rate_samples.push_back(state.xp_this_second);
-            if state.xp_rate_samples.len() > crate::core::constants::XP_RATE_WINDOW_SECONDS {
-                state.xp_rate_samples.pop_front();
-            }
-        }
         state.xp_this_second = 0;
-        state.combat_seconds_this_tick = false;
         *tick_counter = 0;
     }
 
@@ -380,7 +347,7 @@ pub fn process_combat_events<R: Rng>(
                 }
 
                 // Item drops
-                process_item_drop(state, haven_bonuses, result, rng);
+                process_item_drop(state, None, haven_bonuses, result, rng);
 
                 // Discovery: dungeon, then fishing
                 process_discoveries(state, rng, result);
@@ -487,6 +454,14 @@ pub fn process_combat_events<R: Rng>(
                     continue;
                 }
 
+                // The defeat has already moved the hero on, but the item has the
+                // level of the zone the boss was in.
+                let boss_zone_id = match &defeat_result {
+                    BossDefeatResult::ZoneComplete { old_zone_id, .. } => *old_zone_id,
+                    BossDefeatResult::StormsEnd => FINAL_ZONE_ID,
+                    _ => state.zone_progression.current_zone_id,
+                };
+
                 // Deep discovery: first Endless kill at P15+
                 // Check before moving defeat_result into the event
                 let is_expanse_cycle = matches!(defeat_result, BossDefeatResult::ExpanseCycle);
@@ -500,6 +475,8 @@ pub fn process_combat_events<R: Rng>(
                     xp_gained,
                     result: defeat_result,
                 });
+
+                process_item_drop(state, Some(boss_zone_id), haven_bonuses, result, rng);
 
                 if is_expanse_cycle
                     && !deep.persistent.discovered
@@ -519,8 +496,10 @@ pub fn process_combat_events<R: Rng>(
                     result.events.push(TickEvent::VesselSignalDiscovered);
                 }
             }
-            CombatEvent::CombatRetreat { zone_name } => {
-                result.events.push(TickEvent::CombatRetreat { zone_name });
+            CombatEvent::CombatRetreat { zone_name, died } => {
+                result
+                    .events
+                    .push(TickEvent::CombatRetreat { zone_name, died });
             }
             CombatEvent::DungeonRetreat => {
                 result.events.push(TickEvent::DungeonFailed);
@@ -529,15 +508,21 @@ pub fn process_combat_events<R: Rng>(
     }
 }
 
-/// Process item drops after killing a mob/boss in overworld combat.
+/// Process the item drop of a defeated enemy.
+///
+/// `boss_zone_id` is the zone of the subzone boss that fell, or `None` for an
+/// ordinary enemy. `zone_progression` can't tell: the tenth ordinary kill has
+/// already marked the next boss as due, and a boss defeat has already moved the
+/// hero on.
 pub(super) fn process_item_drop<R: Rng>(
     state: &mut GameState,
+    boss_zone_id: Option<u32>,
     haven_bonuses: &HavenBonuses,
     result: &mut TickResult,
     rng: &mut R,
 ) {
-    let zone_id = state.zone_progression.current_zone_id as usize;
-    let was_boss = state.zone_progression.fighting_boss;
+    let was_boss = boss_zone_id.is_some();
+    let zone_id = boss_zone_id.unwrap_or(state.zone_progression.current_zone_id) as usize;
     let is_final_zone = zone_id == FINAL_ZONE_ID as usize;
 
     let dropped_item = if was_boss {
@@ -562,14 +547,7 @@ pub(super) fn process_item_drop<R: Rng>(
         let stats = item.stat_summary();
         let icon = if was_boss { "\u{1f451}" } else { "\u{1f381}" };
         let equipped = auto_equip_if_better(item, state);
-        if equipped {
-            state.invalidate_derived_stats();
-        }
-        // Check if stormglass salvage will occur (needs item_name later)
-        let will_salvage = !equipped
-            && (state.stormglass_discovered || state.prestige_rank >= STORMGLASS_MIN_PRESTIGE_RANK);
 
-        // Clone for add_recent_drop; move originals into events
         state.add_recent_drop(
             item_name.clone(),
             rarity,
@@ -579,48 +557,46 @@ pub(super) fn process_item_drop<R: Rng>(
             stats.clone(),
         );
 
-        // If stormglass salvage needs item_name too, clone for ItemDropped and move into salvage
-        if will_salvage {
-            result.events.push(TickEvent::ItemDropped {
-                item_name: item_name.clone(),
-                rarity,
-                tier,
-                ilvl,
-                power,
-                equipped,
-                slot,
-                stats,
-                from_boss: was_boss,
-            });
+        result.events.push(TickEvent::ItemDropped {
+            item_name: item_name.clone(),
+            rarity,
+            tier,
+            ilvl,
+            power,
+            equipped,
+            slot,
+            stats,
+            from_boss: was_boss,
+        });
 
-            let sg_amount = crate::stormglass::earning::salvage_value(rarity);
-            state.stormglass += sg_amount;
-
-            // First salvage triggers discovery
-            if !state.stormglass_discovered {
-                state.stormglass_discovered = true;
-                result.events.push(TickEvent::StormglassDiscovered);
-            }
-
-            result.events.push(TickEvent::StormglassSalvaged {
-                item_name,
-                rarity,
-                amount: sg_amount,
-            });
-        } else {
-            result.events.push(TickEvent::ItemDropped {
-                item_name,
-                rarity,
-                tier,
-                ilvl,
-                power,
-                equipped,
-                slot,
-                stats,
-                from_boss: was_boss,
-            });
+        if !equipped {
+            salvage_item(state, item_name, rarity, result);
         }
     }
+}
+
+/// Turns an item that wasn't equipped into Stormglass, if the hero can earn it.
+///
+/// The first salvage discovers Stormglass, which takes P15+. Once discovered,
+/// salvage works at any rank.
+fn salvage_item(state: &mut GameState, item_name: String, rarity: Rarity, result: &mut TickResult) {
+    if !state.stormglass_discovered && state.prestige_rank < STORMGLASS_MIN_PRESTIGE_RANK {
+        return;
+    }
+
+    let amount = crate::stormglass::earning::salvage_value(rarity);
+    state.stormglass += amount;
+
+    if !state.stormglass_discovered {
+        state.stormglass_discovered = true;
+        result.events.push(TickEvent::StormglassDiscovered);
+    }
+
+    result.events.push(TickEvent::StormglassSalvaged {
+        item_name,
+        rarity,
+        amount,
+    });
 }
 
 /// Try to discover dungeon or fishing spot after killing an enemy.
@@ -669,6 +645,10 @@ pub(super) fn process_zone_achievements(
         | BossDefeatResult::LoomZoneCycle { zone_id }
         | BossDefeatResult::FrontierBackoff { zone_id, .. } => {
             achievements.on_zone_fully_cleared(*zone_id, Some(character_name));
+            // The hero can beat the last boss of Zone 10 and still stay there.
+            if *zone_id == FINAL_ZONE_ID {
+                achievements.on_storms_end(Some(character_name));
+            }
         }
         _ => {}
     }
@@ -779,11 +759,24 @@ pub(super) fn sync_derived_stats(
     if state.derived_stats_dirty {
         state.recalculate_derived_stats(&enhancement.levels);
         state.recalculate_prestige_bonuses();
-        state.cached_god_item_bonuses =
-            crate::god_items::CachedGodItemBonuses::compute(&state.equipment);
     }
-    let derived = state.cached_derived_stats;
-    let mut max_hp = derived.max_hp;
+    let max_hp = boosted_max_hp(
+        state,
+        state.cached_derived_stats.max_hp,
+        sigil_bonuses,
+        ascension_mult,
+    );
+    state.combat_state.update_max_hp(max_hp);
+}
+
+/// Max HP with every bonus on top of the `base` from attributes and equipment.
+pub(crate) fn boosted_max_hp(
+    state: &GameState,
+    base: u64,
+    sigil_bonuses: &SigilBonuses,
+    ascension_mult: f64,
+) -> u64 {
+    let mut max_hp = base;
 
     // Apply flat HP bonus from prestige
     let prestige_combat = state.cached_prestige_bonuses;
@@ -801,7 +794,7 @@ pub(super) fn sync_derived_stats(
         max_hp = (max_hp as f64 * (1.0 + sigil_bonuses.max_hp_percent / 100.0)) as u64;
     }
 
-    state.combat_state.update_max_hp(max_hp);
+    max_hp
 }
 
 /// Compute merged Haven + Sigil bonuses for the current tick.
@@ -829,24 +822,15 @@ pub(super) fn compute_merged_bonuses(
     (haven_bonuses, sigil_bonuses)
 }
 
-/// Stage 6: Build CombatBonuses, run combat, and process events.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn run_combat<R: Rng>(
-    state: &mut GameState,
-    delta_time: f64,
+/// The hero's bonuses in a fight, merged from every source.
+pub(crate) fn combat_bonuses(
+    state: &GameState,
     haven_bonuses: &HavenBonuses,
     sigil_bonuses: &SigilBonuses,
     ascension_mult: f64,
-    achievements: &mut Achievements,
-    deep: &mut crate::deep::DeepState,
-    _loom: &crate::loom::LoomState,
-    debug_mode: bool,
-    result: &mut TickResult,
-    rng: &mut R,
-) {
+) -> CombatBonuses {
     let prestige_combat = state.cached_prestige_bonuses;
-    let derived = state.cached_derived_stats;
-    let combat_bonuses = CombatBonuses {
+    CombatBonuses {
         // Haven bonuses
         hp_regen_percent: haven_bonuses.hp_regen_percent,
         hp_regen_delay_reduction: haven_bonuses.hp_regen_delay_reduction,
@@ -871,7 +855,26 @@ pub(super) fn run_combat<R: Rng>(
         // Ascension multiplier from per-character Ascension level
         // (computed once per tick in `game_tick_with_context`)
         ascension_multiplier: ascension_mult,
-    };
+    }
+}
+
+/// Stage 6: Build CombatBonuses, run combat, and process events.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn run_combat<R: Rng>(
+    state: &mut GameState,
+    delta_time: f64,
+    haven_bonuses: &HavenBonuses,
+    sigil_bonuses: &SigilBonuses,
+    ascension_mult: f64,
+    achievements: &mut Achievements,
+    deep: &mut crate::deep::DeepState,
+    _loom: &crate::loom::LoomState,
+    debug_mode: bool,
+    result: &mut TickResult,
+    rng: &mut R,
+) {
+    let derived = state.cached_derived_stats;
+    let combat_bonuses = combat_bonuses(state, haven_bonuses, sigil_bonuses, ascension_mult);
     // NOTE: HP bonuses (flat_hp, ascension multiplier, sigil max HP%) are now
     // applied in sync_derived_stats (Stage 3) to prevent regen snap-back where
     // max HP is briefly reset to base between ticks.
@@ -912,14 +915,7 @@ pub(super) fn update_play_time(state: &mut GameState, tick_counter: &mut u32) {
     *tick_counter += 1;
     if *tick_counter >= TICKS_PER_SECOND {
         state.play_time_seconds += 1;
-        if state.combat_seconds_this_tick {
-            state.xp_rate_samples.push_back(state.xp_this_second);
-            if state.xp_rate_samples.len() > crate::core::constants::XP_RATE_WINDOW_SECONDS {
-                state.xp_rate_samples.pop_front();
-            }
-        }
-        state.xp_this_second = 0;
-        state.combat_seconds_this_tick = false;
+        state.record_xp_sample();
         *tick_counter = 0;
     }
 }
@@ -1092,125 +1088,9 @@ pub(super) fn tick_loom(
         return;
     }
 
-    // Loom uses wall-clock time. Compute real elapsed seconds since last tick.
+    // The time since the last tick, or since the computer went to sleep.
     let now = chrono::Utc::now();
-    let wall_delta = match loom.last_tick_at {
-        Some(prev) => {
-            let elapsed = (now - prev).num_milliseconds().max(0) as f64 / 1000.0;
-            // Cap at 1 second to avoid huge jumps on resume/load.
-            elapsed.min(1.0)
-        }
-        None => 0.1, // First tick after load — use nominal 100ms.
-    };
-    loom.last_tick_at = Some(now);
-
-    // Apply debug time warp to wall delta (for testing only).
-    let warp = if loom.time_warp > 1.0 {
-        loom.time_warp
-    } else {
-        1.0
-    };
-    let tick_seconds: f64 = wall_delta * warp;
-
-    // Tick shuttle construction (decrement timers, complete when done).
-    let completed_shuttles = crate::loom::tick_shuttle_construction(loom, tick_seconds);
-    if !completed_shuttles.is_empty() {
-        result.loom_changed = true;
-    }
-
-    // Tick direct-pull shuttle processing.
-    let shuttle_produced = crate::loom::tick_shuttle_pull(loom, tick_seconds);
-
-    // Update stall flags for UI display.
-    crate::loom::tick_stall_detection(loom);
-
-    // Update shuttle stall flags.
-    crate::loom::tick_shuttle_stall_detection(loom);
-
-    // Tick extractor upgrade timers (before base production so completed upgrades apply immediately).
-    crate::loom::tick_node_upgrades(loom, tick_seconds);
-
-    // Tick base production for all unlocked nodes.
-    let mut produced = crate::loom::tick_base_production(loom, tick_seconds);
-
-    // Merge shuttle production into base production map for pattern sustain.
-    for (resource, amount) in shuttle_produced {
-        *produced.entry(resource).or_insert(0.0) += amount;
-    }
-
-    // Tick neighbor unlocking.
-    let newly_unlocked = crate::loom::tick_neighbor_unlocking(loom, tick_seconds);
-    if !newly_unlocked.is_empty() {
-        result.loom_changed = true;
-        loom.graph_dirty = true;
-    }
-
-    // Push per-tick production amounts into rate trackers.
-    // Divide by time_warp so the rolling-window rate reflects the logical (un-warped)
-    // production rate. The actual buffers already received the full warped amount.
-    for (resource, &amount) in &produced {
-        loom.rate_trackers
-            .entry(*resource)
-            .or_default()
-            .push(amount / warp);
-    }
-    // Push 0.0 for resources not produced this tick (so their rate decays naturally).
-    let all_resources = [
-        crate::loom::Resource::Ember,
-        crate::loom::Resource::Reflection,
-        crate::loom::Resource::VoidEssence,
-        crate::loom::Resource::Memory,
-        crate::loom::Resource::Silence,
-        crate::loom::Resource::Resonance,
-        crate::loom::Resource::ForgedLight,
-        crate::loom::Resource::EchoGlass,
-        crate::loom::Resource::StillbornSong,
-        crate::loom::Resource::CondensedEmber,
-        crate::loom::Resource::EmberEcho,
-        crate::loom::Resource::PurifiedVoid,
-        crate::loom::Resource::WovenReality,
-    ];
-    for resource in &all_resources {
-        if !produced.contains_key(resource) {
-            loom.rate_trackers.entry(*resource).or_default().push(0.0);
-        }
-    }
-
-    // Read measured rates from trackers for pattern sustain, reusing the
-    // scratch map on LoomState (this runs every tick — avoid reallocating).
-    loom.scratch_rates.clear();
-    for (resource, tracker) in &loom.rate_trackers {
-        loom.scratch_rates
-            .insert(*resource, tracker.rate_per_hour());
-    }
-
-    let pattern_completed =
-        crate::loom::tick_pattern_sustain(&mut loom.persistent, &loom.scratch_rates, tick_seconds);
-    if pattern_completed {
-        result.loom_changed = true;
-        loom.graph_dirty = true;
-        let completed_count = loom.persistent.completed_pattern_count();
-        achievements.on_loom_pattern_completed(completed_count, Some(&state.character_name));
-        // Sync Loom zone unlocks on pattern completion
-        let loom_cap = crate::loom::loom_zone_cap_for_patterns(completed_count);
-        state.cached_loom_zone_cap = loom_cap;
-        let fracture_cap = state.cached_fracture_zone_cap;
-        let storms_end = state
-            .zone_progression
-            .is_zone_unlocked(crate::core::constants::EXPANSE_ZONE_ID);
-        crate::zones::sync_account_zone_unlocks(
-            &mut state.zone_progression,
-            storms_end,
-            fracture_cap,
-            state.prestige_rank,
-            loom_cap,
-            state.ascension_level,
-        );
-        // Set pending milestone for tick.rs consumption (mirrors Deep's pending_fracture_region_unlock)
-        if let Some(milestone) = crate::loom::PatternMilestone::from_count(completed_count) {
-            loom.persistent.pending_pattern_milestones.push(milestone);
-        }
-    }
+    result.loom_changed |= crate::loom::catch_up(loom, state, achievements, now.timestamp_millis());
 
     // Tick WR→PR conversion (active after all 28 patterns complete).
     if crate::loom::all_patterns_complete(&loom.persistent) {
@@ -1231,9 +1111,12 @@ pub(super) fn tick_loom(
             let pr_per_hour = crate::loom::wr_to_pr_per_hour(wr_rate);
             if pr_per_hour > 0 {
                 let fill_secs = (3600i64 / pr_per_hour as i64).max(1);
-                let last = loom.persistent.wr_pr_last_granted_at;
-                // Cap elapsed to 7 days to prevent exploits from bogus timestamps
-                let elapsed = (now - last).min(604800);
+                // Time beyond 7 days is forfeited here, not left for later ticks.
+                let last = loom
+                    .persistent
+                    .wr_pr_last_granted_at
+                    .max(now - crate::core::constants::MAX_OFFLINE_SECONDS);
+                let elapsed = now - last;
                 if elapsed >= fill_secs {
                     let completed_cycles = (elapsed / fill_secs) as u32;
                     state.prestige_rank = state.prestige_rank.saturating_add(completed_cycles);
@@ -1338,6 +1221,7 @@ mod tests {
                 CombatEvent::PlayerDied,
                 CombatEvent::CombatRetreat {
                     zone_name: "Meadow".to_string(),
+                    died: true,
                 },
                 CombatEvent::DungeonRetreat,
             ],
@@ -1384,7 +1268,7 @@ mod tests {
             result.events[7],
             TickEvent::CombatRetreat {
                 ref zone_name,
-                ..
+                died: true,
             } if zone_name == "Meadow"
         ));
         assert!(matches!(result.events[8], TickEvent::DungeonFailed));
@@ -1628,53 +1512,6 @@ mod tests {
     }
 
     #[test]
-    fn process_fishing_tick_records_xp_sample_and_evicts_oldest_when_window_full() {
-        let mut rng = ChaCha8Rng::seed_from_u64(4);
-        let mut state = GameState::new("Hero".to_string(), 0);
-        state.active_fishing = Some(crate::fishing::FishingSession {
-            spot_name: "Sample Cove".to_string(),
-            total_fish: 100,
-            fish_caught: Vec::new(),
-            items_found: Vec::new(),
-            ticks_remaining: 1,
-            phase: crate::fishing::FishingPhase::Reeling,
-        });
-        // Pre-fill the rolling XP/sec window to capacity so the next sample
-        // triggers the eviction branch (pop_front) in process_fishing_tick.
-        state.xp_rate_samples = (0..crate::core::constants::XP_RATE_WINDOW_SECONDS)
-            .map(|i| i as u64)
-            .collect();
-        state.combat_seconds_this_tick = true;
-        state.xp_this_second = 42;
-        let mut tick_counter = TICKS_PER_SECOND - 1;
-        let mut achievements = Achievements::default();
-        let mut result = TickResult::default();
-        let haven_bonuses = Haven::new().compute_bonuses();
-
-        process_fishing_tick(
-            &mut state,
-            &mut tick_counter,
-            0.1,
-            &haven_bonuses,
-            &mut achievements,
-            false,
-            &mut result,
-            &mut rng,
-        );
-
-        // Window stays capped at XP_RATE_WINDOW_SECONDS after the push+evict.
-        assert_eq!(
-            state.xp_rate_samples.len(),
-            crate::core::constants::XP_RATE_WINDOW_SECONDS
-        );
-        // The oldest sample (0) was evicted; the newest pushed sample (42) is last.
-        assert_eq!(state.xp_rate_samples.back(), Some(&42));
-        assert_eq!(state.xp_rate_samples.front(), Some(&1));
-        assert!(!state.combat_seconds_this_tick);
-        assert_eq!(state.xp_this_second, 0);
-    }
-
-    #[test]
     fn process_fishing_tick_casting_phase_emits_message_and_advances_to_waiting() {
         let mut rng = ChaCha8Rng::seed_from_u64(3);
         let mut state = GameState::new("Hero".to_string(), 0);
@@ -1877,6 +1714,123 @@ mod tests {
             .contains(&AchievementId::StormLeviathan));
     }
 
+    /// The account counts the same fish as the hero: one for each catch, and
+    /// none for the message that ends the session.
+    #[test]
+    fn process_fishing_tick_end_of_session_counts_no_extra_fish() {
+        for seed in 0..20 {
+            let mut rng = ChaCha8Rng::seed_from_u64(seed);
+            let mut state = GameState::new("Hero".to_string(), 0);
+            state.active_fishing = Some(crate::fishing::FishingSession {
+                spot_name: "Last Cove".to_string(),
+                total_fish: 1,
+                fish_caught: Vec::new(),
+                items_found: Vec::new(),
+                ticks_remaining: 1,
+                phase: crate::fishing::FishingPhase::Reeling,
+            });
+            let mut achievements = Achievements::default();
+            let mut result = TickResult::default();
+
+            process_fishing_tick(
+                &mut state,
+                &mut 0,
+                0.1,
+                &Haven::new().compute_bonuses(),
+                &mut achievements,
+                false,
+                &mut result,
+                &mut rng,
+            );
+
+            assert!(state.active_fishing.is_none(), "the session is over");
+            assert_eq!(state.fishing.total_fish_caught, 1);
+            assert_eq!(achievements.total_fish_caught, 1);
+            let fish_events = result
+                .events
+                .iter()
+                .filter(|e| matches!(e, TickEvent::FishCaught { .. }))
+                .count();
+            assert_eq!(fish_events, 1, "the end of a session is not a fish");
+        }
+    }
+
+    /// Every catch counts, the Storm Leviathan and both fish of a double catch
+    /// included.
+    #[test]
+    fn process_fishing_tick_counts_the_storm_leviathan() {
+        let mut rng = ChaCha8Rng::seed_from_u64(2024);
+        let mut state = GameState::new("Hero".to_string(), 0);
+        state.fishing.rank = 40;
+        state.fishing.leviathan_encounters = 10;
+        let mut achievements = Achievements::default();
+        let mut haven_bonuses = Haven::new().compute_bonuses();
+        haven_bonuses.double_fish_chance = 50.0;
+
+        let mut leviathans = 0;
+        for _ in 0..5000 {
+            state.active_fishing = Some(crate::fishing::FishingSession {
+                spot_name: "Storm Cove".to_string(),
+                total_fish: 1_000_000,
+                fish_caught: Vec::new(),
+                items_found: Vec::new(),
+                ticks_remaining: 1,
+                phase: crate::fishing::FishingPhase::Reeling,
+            });
+            let mut result = TickResult::default();
+            process_fishing_tick(
+                &mut state,
+                &mut 0,
+                0.1,
+                &haven_bonuses,
+                &mut achievements,
+                false,
+                &mut result,
+                &mut rng,
+            );
+            leviathans += result
+                .events
+                .iter()
+                .filter(|e| matches!(e, TickEvent::StormLeviathanCaught))
+                .count();
+        }
+
+        assert!(leviathans > 0, "5000 catches must land the Leviathan");
+        assert_eq!(
+            achievements.total_fish_caught,
+            state.fishing.total_fish_caught as u64
+        );
+    }
+
+    /// Storm's End carries the name of the hero who earned it, also when the
+    /// hero then stays in Zone 10 because the Expanse killed it before.
+    #[test]
+    fn storms_end_is_recorded_with_the_heros_name() {
+        for cooldown in [0, 2] {
+            let mut achievements = Achievements::default();
+            achievements.unlock(AchievementId::TheStormbreaker, None);
+            let mut state = GameState::new("Hero".to_string(), 0);
+            let zones = &mut state.zone_progression;
+            zones.current_zone_id = 10;
+            zones.current_subzone_id = crate::zones::get_zone(10).unwrap().subzones.len() as u32;
+            zones.fighting_boss = true;
+            if cooldown > 0 {
+                zones.death_retreat_zone = Some(11);
+                zones.frontier_cooldown_cycles = cooldown;
+            }
+
+            let result = zones.on_boss_defeated_with_cap(20, &mut achievements, 11, 30, 0);
+            assert_eq!(
+                matches!(result, BossDefeatResult::FrontierBackoff { .. }),
+                cooldown > 0
+            );
+            process_zone_achievements(&result, &mut achievements, "Hero");
+
+            let record = &achievements.unlocked[&AchievementId::StormsEnd];
+            assert_eq!(record.character_name.as_deref(), Some("Hero"));
+        }
+    }
+
     #[test]
     fn process_fishing_tick_can_find_item_while_catching() {
         let mut rng = ChaCha8Rng::seed_from_u64(55);
@@ -1964,7 +1918,7 @@ mod tests {
         let haven_bonuses = Haven::new().compute_bonuses();
 
         state.combat_state.current_enemy = Some(Enemy::new("Rat".to_string(), 10, 2));
-        let mut dungeon = crate::dungeon::generation::generate_dungeon(10, 0, 1);
+        let mut dungeon = crate::dungeon::generation::generate_dungeon(10, 0, 1, &mut rand::rng());
         dungeon.xp_earned = 0;
         dungeon.current_room_cleared = false;
         state.active_dungeon = Some(dungeon);
@@ -1995,7 +1949,12 @@ mod tests {
         let haven_bonuses = Haven::new().compute_bonuses();
 
         state.combat_state.current_enemy = Some(Enemy::new("Guardian".to_string(), 100, 20));
-        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(10, 0, 1));
+        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(
+            10,
+            0,
+            1,
+            &mut rand::rng(),
+        ));
 
         process_combat_events(
             &mut state,
@@ -2105,7 +2064,7 @@ mod tests {
         let haven_bonuses = Haven::new().compute_bonuses();
 
         state.combat_state.current_enemy = Some(Enemy::new("Dungeon Boss".to_string(), 500, 50));
-        let mut dungeon = crate::dungeon::generation::generate_dungeon(10, 0, 1);
+        let mut dungeon = crate::dungeon::generation::generate_dungeon(10, 0, 1, &mut rand::rng());
         dungeon.xp_earned = 1000;
         state.active_dungeon = Some(dungeon);
 
@@ -2194,6 +2153,13 @@ mod tests {
             .events
             .iter()
             .any(|e| matches!(e, TickEvent::SubzoneBossDefeated { .. })));
+        assert!(
+            !result
+                .events
+                .iter()
+                .any(|e| matches!(e, TickEvent::ItemDropped { .. })),
+            "a boss that doesn't count as defeated gives no item"
+        );
         assert_eq!(state.session_kills, 1);
     }
 
@@ -2281,7 +2247,6 @@ mod tests {
         let mut state = GameState::new("Hero".to_string(), 0);
         state.prestige_rank = 20;
         state.zone_progression.current_zone_id = 3;
-        state.zone_progression.fighting_boss = true;
 
         for slot in [
             EquipmentSlot::Weapon,
@@ -2299,7 +2264,7 @@ mod tests {
         let haven_bonuses = Haven::new().compute_bonuses();
         let mut result = TickResult::default();
 
-        process_item_drop(&mut state, &haven_bonuses, &mut result, &mut rng);
+        process_item_drop(&mut state, Some(3), &haven_bonuses, &mut result, &mut rng);
 
         assert!(result.events.iter().any(|e| matches!(
             e,
@@ -2327,12 +2292,11 @@ mod tests {
         let mut state = GameState::new("Hero".to_string(), 0);
         state.prestige_rank = 20;
         state.zone_progression.current_zone_id = 10;
-        state.zone_progression.fighting_boss = true;
 
         let haven_bonuses = Haven::new().compute_bonuses();
         let mut result = TickResult::default();
 
-        process_item_drop(&mut state, &haven_bonuses, &mut result, &mut rng);
+        process_item_drop(&mut state, Some(10), &haven_bonuses, &mut result, &mut rng);
 
         assert!(result
             .events
@@ -2352,7 +2316,6 @@ mod tests {
         let mut rng = ChaCha8Rng::seed_from_u64(82);
         let mut state = GameState::new("Hero".to_string(), 0);
         state.zone_progression.current_zone_id = 10;
-        state.zone_progression.fighting_boss = true;
         // prestige_rank stays 0 (< STORMGLASS_MIN_PRESTIGE_RANK) and stormglass undiscovered.
 
         for slot in [
@@ -2371,7 +2334,7 @@ mod tests {
         let haven_bonuses = Haven::new().compute_bonuses();
         let mut result = TickResult::default();
 
-        process_item_drop(&mut state, &haven_bonuses, &mut result, &mut rng);
+        process_item_drop(&mut state, Some(10), &haven_bonuses, &mut result, &mut rng);
 
         assert!(result.events.iter().any(|e| matches!(
             e,
@@ -2401,7 +2364,7 @@ mod tests {
         let mut dropped = false;
         for _ in 0..100 {
             let mut result = TickResult::default();
-            process_item_drop(&mut state, &haven_bonuses, &mut result, &mut rng);
+            process_item_drop(&mut state, None, &haven_bonuses, &mut result, &mut rng);
             if result.events.iter().any(|e| {
                 matches!(
                     e,
@@ -2811,7 +2774,7 @@ mod tests {
             &SigilBonuses::default(),
             ascension_mult,
         );
-        crate::core::game_logic::spawn_enemy_if_needed(&mut state);
+        crate::core::game_logic::spawn_enemy_if_needed(&mut state, &mut rand::rng());
         state.combat_state.player_current_hp = state.combat_state.player_max_hp;
 
         let mut achievements = Achievements::default();
@@ -2843,7 +2806,6 @@ mod tests {
     #[test]
     fn update_play_time_increments_seconds_and_records_xp_sample() {
         let mut state = GameState::new("Hero".to_string(), 0);
-        state.combat_seconds_this_tick = true;
         state.xp_this_second = 500;
         let mut tick_counter = TICKS_PER_SECOND - 1;
         let play_before = state.play_time_seconds;
@@ -2853,8 +2815,24 @@ mod tests {
         assert_eq!(tick_counter, 0);
         assert_eq!(state.play_time_seconds, play_before + 1);
         assert_eq!(state.xp_rate_samples.back(), Some(&500));
-        assert!(!state.combat_seconds_this_tick);
         assert_eq!(state.xp_this_second, 0);
+    }
+
+    /// Only seconds with a kill used to count, which made the rate five times
+    /// too high at a kill every five seconds.
+    #[test]
+    fn xp_per_hour_counts_the_seconds_between_kills() {
+        let mut rng = ChaCha8Rng::seed_from_u64(1);
+        let mut state = GameState::new("Hero".to_string(), 0);
+        let mut tick_counter = 0;
+        for tick in 0..100 * TICKS_PER_SECOND {
+            if tick % (5 * TICKS_PER_SECOND) == 0 {
+                crate::core::xp::apply_tick_xp(&mut rng, &mut state, 300.0);
+            }
+            update_play_time(&mut state, &mut tick_counter);
+        }
+        assert_eq!(state.xp_rate_samples.len(), 100);
+        assert_eq!(state.xp_per_hour(), Some(300 / 5 * 3600));
     }
 
     #[test]
@@ -2875,7 +2853,6 @@ mod tests {
         for _ in 0..crate::core::constants::XP_RATE_WINDOW_SECONDS {
             state.xp_rate_samples.push_back(0);
         }
-        state.combat_seconds_this_tick = true;
         state.xp_this_second = 10;
         let mut tick_counter = TICKS_PER_SECOND - 1;
 
@@ -2947,7 +2924,12 @@ mod tests {
         let mut rng = ChaCha8Rng::seed_from_u64(153);
         let mut state = GameState::new("Hero".to_string(), 0);
         state.prestige_rank = 500_000;
-        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(1, 0, 1));
+        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(
+            1,
+            0,
+            1,
+            &mut rand::rng(),
+        ));
         let mut haven = Haven::new();
         let mut achievements = Achievements::default();
         let mut result = TickResult::default();
@@ -3062,6 +3044,101 @@ mod tests {
 
         assert!(result.deep_changed);
         assert!(!deep.session.available_missions.is_empty());
+    }
+
+    /// A discovered Deep whose frontier is Layer `frontier`, with an offer list
+    /// that a first tick has already drawn up.
+    fn deep_with_frontier(frontier: u32) -> crate::deep::DeepState {
+        let mut deep = crate::deep::DeepState::new();
+        deep.persistent.discovered = true;
+        deep.persistent.deepest_layer_reached = frontier;
+        for layer in 1..frontier {
+            deep.persistent.layer_record_mut(layer).cleared = true;
+        }
+        let _ = deep.persistent.layer_record_mut(frontier);
+        deep.session.warband_marks = 5_000;
+        deep_tick(&mut deep);
+        deep
+    }
+
+    fn deep_tick(deep: &mut crate::deep::DeepState) -> TickResult {
+        let mut result = TickResult::default();
+        tick_deep_missions(
+            &GameState::new("Hero".to_string(), 0),
+            deep,
+            &mut Achievements::default(),
+            false,
+            &mut result,
+            &mut ChaCha8Rng::seed_from_u64(173),
+        );
+        result
+    }
+
+    #[test]
+    fn running_construction_is_not_offered_again_and_does_not_save_every_tick() {
+        use crate::deep::{Infrastructure, Mission, MissionStatus, MissionType};
+        use chrono::{Duration, Utc};
+
+        let mut deep = deep_with_frontier(2);
+        let outpost = MissionType::Construction(Infrastructure::Outpost);
+        deep.session.active_missions.push(Mission {
+            id: 1,
+            mission_type: outpost,
+            layer: 1,
+            squad: vec![],
+            started_at: Utc::now(),
+            ends_at: Utc::now() + Duration::hours(2),
+            events: vec![],
+            pending_event_index: 0,
+            status: MissionStatus::Active,
+            result: None,
+            is_first_orders: false,
+        });
+
+        assert!(deep_tick(&mut deep).deep_changed, "the offer is withdrawn");
+        for _ in 0..10 {
+            assert!(
+                !deep_tick(&mut deep).deep_changed,
+                "nothing happened, so nothing may be saved"
+            );
+        }
+        let offers = &deep.session.available_missions;
+        assert!(!offers
+            .iter()
+            .any(|m| m.layer == 1 && m.mission_type == outpost));
+        assert_eq!(
+            offers
+                .iter()
+                .filter(|m| matches!(m.mission_type, MissionType::Construction(_)))
+                .count(),
+            3,
+            "the other three pieces stay on offer"
+        );
+    }
+
+    #[test]
+    fn old_gateway_offer_gives_way_to_the_breakthrough_once_the_gateway_is_open() {
+        use crate::deep::{MissionType, GATEWAY_LAYER};
+
+        let mut deep = deep_with_frontier(GATEWAY_LAYER);
+        let offered = |deep: &crate::deep::DeepState, mission_type| {
+            deep.session
+                .available_missions
+                .iter()
+                .any(|m| m.layer == GATEWAY_LAYER && m.mission_type == mission_type)
+        };
+        assert!(offered(&deep, MissionType::GatewayExpedition));
+        assert!(!offered(&deep, MissionType::Breakthrough));
+
+        // Also the state of a save made by a version that left the offer behind.
+        deep.persistent.gateway_opened = true;
+        let saved = serde_json::to_string(&deep).unwrap();
+        let mut deep: crate::deep::DeepState = serde_json::from_str(&saved).unwrap();
+        deep_tick(&mut deep);
+
+        assert!(!offered(&deep, MissionType::GatewayExpedition));
+        assert!(offered(&deep, MissionType::Breakthrough));
+        assert!(!deep_tick(&mut deep).deep_changed, "the list settles");
     }
 
     #[test]
@@ -3506,7 +3583,7 @@ mod tests {
 
         tick_loom(&deep, &mut loom, &mut state, &mut achievements, &mut result);
 
-        assert!(loom.last_tick_at.is_none());
+        assert_eq!(loom.persistent.advanced_to_ms, 0);
     }
 
     #[test]
@@ -3520,12 +3597,14 @@ mod tests {
         let mut achievements = Achievements::default();
         let mut result = TickResult::default();
 
+        // The first tick starts the clock, so there is nothing to credit yet.
         tick_loom(&deep, &mut loom, &mut state, &mut achievements, &mut result);
-        assert!(loom.last_tick_at.is_some());
+        assert!(loom.persistent.advanced_to_ms > 0);
+        assert_eq!(loom.persistent.nodes[0].buffer, 0.0);
 
-        // A second tick exercises the "previous tick exists" wall-clock delta branch.
+        loom.persistent.advanced_to_ms -= 100;
         tick_loom(&deep, &mut loom, &mut state, &mut achievements, &mut result);
-        assert!(loom.last_tick_at.is_some());
+        assert!(loom.persistent.nodes[0].buffer > 0.0);
     }
 
     #[test]
@@ -3555,7 +3634,7 @@ mod tests {
         }];
         // Force a real wall-clock delta so the sustain timer clearly exceeds the
         // tiny requirement duration on the very next tick.
-        loom.last_tick_at = Some(chrono::Utc::now() - chrono::Duration::seconds(1));
+        loom.persistent.advanced_to_ms = chrono::Utc::now().timestamp_millis() - 1000;
 
         let mut state = GameState::new("Hero".to_string(), 0);
         let mut achievements = Achievements::default();
@@ -3591,14 +3670,14 @@ mod tests {
         // tick_loom's "no production this tick" pass appends one 0.0 sample after
         // this, so the resulting rate is diluted but still well above zero.
         let mut tracker = crate::loom::RateTracker::new();
-        tracker.push(0.02);
+        tracker.push(0.02, 0.1);
         loom.rate_trackers
             .insert(crate::loom::Resource::WovenReality, tracker);
 
         // Last grant far enough in the past that `elapsed >= fill_secs` on this tick.
         let now_ts = chrono::Utc::now().timestamp();
         loom.persistent.wr_pr_last_granted_at = now_ts - 1000;
-        loom.last_tick_at = Some(chrono::Utc::now() - chrono::Duration::milliseconds(100));
+        loom.persistent.advanced_to_ms = chrono::Utc::now().timestamp_millis() - 100;
 
         let mut state = GameState::new("Hero".to_string(), 0);
         let prestige_before = state.prestige_rank;
@@ -3636,7 +3715,7 @@ mod tests {
         // resolves to 0 and the grant body (`if pr_per_hour > 0`) must be skipped.
         let now_ts = chrono::Utc::now().timestamp();
         loom.persistent.wr_pr_last_granted_at = now_ts - 1000;
-        loom.last_tick_at = Some(chrono::Utc::now() - chrono::Duration::milliseconds(100));
+        loom.persistent.advanced_to_ms = chrono::Utc::now().timestamp_millis() - 100;
 
         let mut state = GameState::new("Hero".to_string(), 0);
         let prestige_before = state.prestige_rank;
@@ -3670,6 +3749,7 @@ mod tests {
         // nominal 100ms tick into hours of wall-clock-equivalent progress, enough
         // to cross the 2.0-hour neighbor unlock threshold from a cold start.
         loom.time_warp = 100_000.0;
+        loom.persistent.advanced_to_ms = chrono::Utc::now().timestamp_millis() - 100;
 
         let mut state = GameState::new("Hero".to_string(), 0);
         let mut achievements = Achievements::default();
@@ -3735,6 +3815,7 @@ mod tests {
         loom.persistent.shuttles.push(building_shuttle);
 
         loom.time_warp = 1_000.0;
+        loom.persistent.advanced_to_ms = chrono::Utc::now().timestamp_millis() - 100;
 
         let mut state = GameState::new("Hero".to_string(), 0);
         let mut achievements = Achievements::default();
@@ -3804,7 +3885,7 @@ mod tests {
         loom.persistent.active_pattern = 3;
         // Force a real wall-clock delta so the sustain timer clearly exceeds the
         // tiny requirement duration on the very next tick.
-        loom.last_tick_at = Some(chrono::Utc::now() - chrono::Duration::seconds(1));
+        loom.persistent.advanced_to_ms = chrono::Utc::now().timestamp_millis() - 1000;
 
         let mut state = GameState::new("Hero".to_string(), 0);
         let mut achievements = Achievements::default();
@@ -3814,6 +3895,107 @@ mod tests {
 
         assert!(loom.persistent.patterns[3].completed);
         assert_eq!(loom.persistent.completed_pattern_count(), 4);
+        assert_eq!(
+            loom.persistent.pending_pattern_milestones,
+            vec![crate::loom::PatternMilestone::ThreadWilds]
+        );
+    }
+
+    // ── tick_loom after time away ────────────────────────────────────────────
+
+    const HOUR: i64 = 3600;
+
+    /// Tick once with a finished Loom after `away` seconds without a tick.
+    /// Returns the Prestige Ranks that this tick and the next ten pay.
+    fn ranks_after(loom: &mut crate::loom::LoomState, away: i64) -> u32 {
+        let now = chrono::Utc::now();
+        loom.persistent.advanced_to_ms = now.timestamp_millis() - away * 1000;
+        loom.persistent.wr_pr_last_granted_at = now.timestamp() - away;
+        ranks_from_ticks(loom)
+    }
+
+    fn ranks_from_ticks(loom: &mut crate::loom::LoomState) -> u32 {
+        let deep = crate::deep::DeepState::new();
+        let mut state = GameState::new("Hero".to_string(), 0);
+        for _ in 0..11 {
+            tick_loom(
+                &deep,
+                loom,
+                &mut state,
+                &mut Achievements::default(),
+                &mut TickResult::default(),
+            );
+        }
+        state.prestige_rank
+    }
+
+    #[test]
+    fn tick_loom_pays_the_prestige_ranks_of_at_most_7_days() {
+        // 50 units/hr make 75 PR/hr: one Prestige Rank every 48 seconds.
+        let mut loom = crate::fixtures::loom_finished(7);
+        assert_eq!(ranks_after(&mut loom, 8 * HOUR), 600);
+        assert_eq!(ranks_after(&mut loom, 7 * 24 * HOUR), 12_600);
+        assert_eq!(ranks_after(&mut loom, 10 * 24 * HOUR), 12_600);
+        assert_eq!(ranks_from_ticks(&mut loom), 0, "paid again");
+    }
+
+    /// The Extractors were being upgraded the whole time, so the first tick
+    /// back finds no Weave Rate, and later ones pay.
+    #[test]
+    fn tick_loom_forfeits_the_time_beyond_7_days_also_when_it_pays_late() {
+        let mut loom = crate::fixtures::loom_finished(7);
+        loom.persistent.nodes[0].upgrading = true;
+        loom.persistent.nodes[0].upgrade_remaining_secs = 1e9;
+        assert_eq!(ranks_after(&mut loom, 10 * 24 * HOUR), 0);
+        loom.persistent.nodes[0].upgrading = false;
+        loom.rate_trackers.clear();
+        loom.persistent.advanced_to_ms -= 1000;
+        assert_eq!(ranks_from_ticks(&mut loom), 12_600);
+    }
+
+    #[test]
+    fn tick_loom_pays_a_second_hero_only_for_the_time_since_the_first_one() {
+        let mut loom = crate::fixtures::loom_finished(7);
+        assert_eq!(ranks_after(&mut loom, 24 * HOUR), 1_800);
+        let lived = |loom: &crate::loom::LoomState| {
+            loom.persistent.patterns[28].requirements[0].sustained_secs
+        };
+        let before = lived(&loom);
+        // Whatever the second hero's own last save says.
+        assert_eq!(ranks_from_ticks(&mut loom), 0);
+        assert!(lived(&loom) - before < 5.0);
+    }
+
+    #[test]
+    fn tick_loom_survives_a_clock_that_was_set_backwards() {
+        let mut loom = crate::fixtures::loom_finished(7);
+        assert_eq!(ranks_after(&mut loom, -3 * 24 * HOUR), 0);
+        let now = chrono::Utc::now().timestamp();
+        assert!((now - loom.persistent.wr_pr_last_granted_at).abs() < 5);
+        assert!((now * 1000 - loom.persistent.advanced_to_ms).abs() < 5_000);
+    }
+
+    #[test]
+    fn tick_loom_reports_every_pattern_completed_during_time_away() {
+        let deep = crate::deep::DeepState::new();
+        let mut loom = crate::fixtures::loom_finished(7);
+        // Four patterns are missing, among them the milestone at 4.
+        for (i, pattern) in loom.persistent.patterns.iter_mut().enumerate() {
+            pattern.completed = i > 3 && !pattern.eternal;
+        }
+        for pattern in &mut loom.persistent.patterns[4..28] {
+            pattern.eternal = true; // out of the count
+        }
+        loom.persistent.active_pattern = 0;
+        loom.persistent.advanced_to_ms = chrono::Utc::now().timestamp_millis() - 13 * HOUR * 1000;
+        let mut state = GameState::new("Hero".to_string(), 0);
+        let mut achievements = Achievements::default();
+        let mut result = TickResult::default();
+        tick_loom(&deep, &mut loom, &mut state, &mut achievements, &mut result);
+
+        assert_eq!(loom.persistent.completed_pattern_count(), 4);
+        assert!(result.loom_changed);
+        assert_eq!(state.cached_loom_zone_cap, 34);
         assert_eq!(
             loom.persistent.pending_pattern_milestones,
             vec![crate::loom::PatternMilestone::ThreadWilds]

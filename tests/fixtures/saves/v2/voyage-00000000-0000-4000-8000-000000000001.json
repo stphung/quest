@@ -1,0 +1,174 @@
+{
+  "character_id": "00000000-0000-4000-8000-000000000001",
+  "voyage_seed": 42,
+  "launched_at": "2026-05-26T05:33:56.487Z",
+  "processed_minutes": 9959,
+  "phase": {
+    "Traveling": {
+      "road": 2,
+      "departed_at_min": 8639,
+      "progress_days": 0.7638888888889014
+    }
+  },
+  "trim": "Quiet",
+  "provisions": 93.58333333333292,
+  "provisions_cap": 100.0,
+  "visited": [
+    0,
+    1,
+    2
+  ],
+  "untaken": [
+    3
+  ],
+  "rumors": [
+    {
+      "rumor": 0,
+      "learned_at": 2
+    },
+    {
+      "rumor": 1,
+      "learned_at": 1
+    }
+  ],
+  "rumor_bought_this_visit": false,
+  "pending_recovery_scene": false,
+  "intro_pending": false,
+  "refits": [],
+  "refit_doors_seen": 0,
+  "pending_refit": null,
+  "keepsakes": [
+    "a spare wick from the last lightship"
+  ],
+  "log": [
+    {
+      "day": 0,
+      "text": "The Last Harbor"
+    },
+    {
+      "day": 0,
+      "text": "A hungry night, unstood. Something small and patient got into the hold and ate like something large and hurried."
+    },
+    {
+      "day": 1,
+      "text": "A letter from the Haven's new warden"
+    },
+    {
+      "day": 1,
+      "text": "The Lightship Vigil"
+    },
+    {
+      "day": 1,
+      "text": "A strange night, unstood. The night keeps whatever it was going to say."
+    },
+    {
+      "day": 2,
+      "text": "A letter from the Deep guild"
+    },
+    {
+      "day": 4,
+      "text": "The Shoal Markets"
+    }
+  ],
+  "drifted_this_leg": false,
+  "finale_shown": false,
+  "night_assignments": [],
+  "strange_seen_this_leg": false,
+  "heard_banks": [],
+  "hailed": [],
+  "letters_received": 2,
+  "gone_dark": false,
+  "letter_events": [
+    0,
+    1
+  ],
+  "souls": [
+    {
+      "soul": 0,
+      "status": "Aboard",
+      "station": null,
+      "arc_beat": 1,
+      "rest_minutes": 0,
+      "left_at": null,
+      "strain": 0,
+      "consecutive_watches": 0
+    },
+    {
+      "soul": 1,
+      "status": "Aboard",
+      "station": null,
+      "arc_beat": 1,
+      "rest_minutes": 0,
+      "left_at": null,
+      "strain": 0,
+      "consecutive_watches": 0
+    },
+    {
+      "soul": 2,
+      "status": "Aboard",
+      "station": null,
+      "arc_beat": 2,
+      "rest_minutes": 0,
+      "left_at": null,
+      "strain": 0,
+      "consecutive_watches": 0
+    },
+    {
+      "soul": 3,
+      "status": "Aboard",
+      "station": null,
+      "arc_beat": 2,
+      "rest_minutes": 0,
+      "left_at": null,
+      "strain": 0,
+      "consecutive_watches": 0
+    }
+  ],
+  "pending_ask": null,
+  "soul_events": [
+    {
+      "soul": 0,
+      "beat": 0
+    },
+    {
+      "soul": 1,
+      "beat": 0
+    },
+    {
+      "soul": 2,
+      "beat": 0
+    },
+    {
+      "soul": 3,
+      "beat": 0
+    },
+    {
+      "soul": 2,
+      "beat": 1
+    },
+    {
+      "soul": 3,
+      "beat": 1
+    }
+  ],
+  "hull_wear": 0,
+  "priced_squalls": [],
+  "strained_banks": [],
+  "passage_events": [],
+  "crossing_number": 1,
+  "passengers": 0,
+  "drive_time_mult": 1.0,
+  "unread_scenes": [],
+  "pages": {
+    "scene": null,
+    "message": null,
+    "waiting": [
+      {
+        "title": "Mail-hour",
+        "body": "Nothing comes."
+      }
+    ]
+  },
+  "threat_outcome": null,
+  "grueling_all_leg": false
+}

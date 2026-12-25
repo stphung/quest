@@ -8,9 +8,10 @@
 use super::drops::try_fishing_item_drop;
 use super::generation::{self as fishing_generation, is_storm_leviathan, LeviathanResult};
 use super::rank::get_max_fishing_rank;
-use super::types::{FishRarity, FishingPhase};
+use super::types::{CaughtFish, FishRarity, FishingPhase};
 use crate::character::prestige::get_prestige_tier;
 use crate::core::game_state::GameState;
+use crate::items::Item;
 use rand::{Rng, RngExt};
 
 /// Apply timer reduction from Garden bonus
@@ -32,11 +33,30 @@ pub struct HavenFishingBonuses {
     pub max_fishing_rank_bonus: u32,
 }
 
+/// Something that happened in a fishing tick, with the message for the player.
+#[derive(Debug, Clone)]
+pub struct FishingMessage {
+    pub text: String,
+    pub kind: FishingMessageKind,
+}
+
+/// What a [`FishingMessage`] is about. The caller goes by this, never by the
+/// words of the message.
+#[derive(Debug, Clone)]
+pub enum FishingMessageKind {
+    /// One fish was landed, the Storm Leviathan included.
+    Fish(CaughtFish),
+    /// An item came with the catch. The caller equips or salvages it.
+    Item(Item),
+    /// Only text: nothing was caught.
+    Info,
+}
+
 /// Result from fishing tick that may include special catches
 #[derive(Debug, Clone, Default)]
 pub struct FishingTickResult {
-    /// Messages to display to the player
-    pub messages: Vec<String>,
+    /// What happened, in order
+    pub messages: Vec<FishingMessage>,
     /// True if the Storm Leviathan was caught this tick
     pub caught_storm_leviathan: bool,
     /// If set, a Leviathan encounter occurred (it escaped). Value is encounter number (1-10).
@@ -45,6 +65,16 @@ pub struct FishingTickResult {
     pub leviathan_catch_miss: bool,
     /// True if the Storm Lure was consumed this tick
     pub lure_consumed: bool,
+}
+
+impl FishingTickResult {
+    fn push(&mut self, text: String, kind: FishingMessageKind) {
+        self.messages.push(FishingMessage { text, kind });
+    }
+
+    fn info(&mut self, text: impl Into<String>) {
+        self.push(text.into(), FishingMessageKind::Info);
+    }
 }
 
 /// Processes a fishing session tick with phase-based timing.
@@ -89,9 +119,7 @@ pub fn tick_fishing_with_haven_result(
                 let after_haven = apply_timer_reduction(base_ticks, haven.timer_reduction_percent);
                 session.ticks_remaining =
                     apply_timer_reduction(after_haven, god_item_fishing_reduction_percent);
-                result
-                    .messages
-                    .push("Line cast... waiting for a bite...".to_string());
+                result.info("Line cast... waiting for a bite...");
             }
             FishingPhase::Waiting => {
                 // Got a bite! Start reeling
@@ -101,9 +129,7 @@ pub fn tick_fishing_with_haven_result(
                 let after_haven = apply_timer_reduction(base_ticks, haven.timer_reduction_percent);
                 session.ticks_remaining =
                     apply_timer_reduction(after_haven, god_item_fishing_reduction_percent);
-                result
-                    .messages
-                    .push("🐟 Got a bite! Reeling in...".to_string());
+                result.info("🐟 Got a bite! Reeling in...");
             }
             FishingPhase::Reeling => {
                 // Catch the fish!
@@ -216,27 +242,34 @@ pub fn tick_fishing_with_haven_result(
 
                     // Special message for Storm Leviathan
                     if is_storm_leviathan(&fish) {
-                        result.messages.push(format!(
-                            "⚡🐉 YOU CAUGHT THE STORM LEVIATHAN! [{}] +{} XP{}",
-                            rarity_name, xp_gained, double_msg
-                        ));
-                        result.messages.push(
-                            "The legendary beast! You can now forge the Stormbreaker at the Storm Forge!".to_string()
+                        result.push(
+                            format!(
+                                "⚡🐉 YOU CAUGHT THE STORM LEVIATHAN! [{}] +{} XP{}",
+                                rarity_name, xp_gained, double_msg
+                            ),
+                            FishingMessageKind::Fish(fish.clone()),
+                        );
+                        result.info(
+                            "The legendary beast! You can now forge the Stormbreaker at the Storm Forge!",
                         );
                     } else {
-                        result.messages.push(format!(
-                            "🎣 Caught {} [{}]! +{} XP{}",
-                            fish.name, rarity_name, xp_gained, double_msg
-                        ));
+                        result.push(
+                            format!(
+                                "🎣 Caught {} [{}]! +{} XP{}",
+                                fish.name, rarity_name, xp_gained, double_msg
+                            ),
+                            FishingMessageKind::Fish(fish.clone()),
+                        );
                     }
 
                     // Check for item drop (use zone for ilvl)
                     let zone_id = state.zone_progression.current_zone_id as usize;
                     if let Some(item) = try_fishing_item_drop(rarity, zone_id, rng) {
-                        result
-                            .messages
-                            .push(format!("📦 Found item: {}!", item.display_name));
-                        session.items_found.push(item);
+                        session.items_found.push(item.clone());
+                        result.push(
+                            format!("📦 Found item: {}!", item.display_name),
+                            FishingMessageKind::Item(item),
+                        );
                     }
 
                     // Add fish to session
@@ -245,7 +278,7 @@ pub fn tick_fishing_with_haven_result(
 
                 // Check if session is complete
                 if session.fish_caught.len() >= session.total_fish as usize {
-                    result.messages.push(format!(
+                    result.info(format!(
                         "Fishing spot depleted! Caught {} fish at {}.",
                         session.fish_caught.len(),
                         session.spot_name
@@ -285,7 +318,11 @@ pub fn tick_fishing_with_haven(
     rng: &mut impl Rng,
     haven: &HavenFishingBonuses,
 ) -> Vec<String> {
-    tick_fishing_with_haven_result(state, rng, haven, 0.0).messages
+    tick_fishing_with_haven_result(state, rng, haven, 0.0)
+        .messages
+        .into_iter()
+        .map(|m| m.text)
+        .collect()
 }
 
 /// Legacy function without Haven bonuses (for backwards compatibility)
@@ -1013,7 +1050,7 @@ mod tests {
                     result
                         .messages
                         .iter()
-                        .any(|m| m.contains("STORM LEVIATHAN")),
+                        .any(|m| m.text.contains("STORM LEVIATHAN")),
                     "Catch message should mention Storm Leviathan"
                 );
                 caught = true;
@@ -1309,11 +1346,11 @@ mod tests {
             // With 100% double fish and 2 total needed, should complete in one catch
             if state.active_fishing.is_none() {
                 assert!(
-                    result.messages.iter().any(|m| m.contains("depleted")),
+                    result.messages.iter().any(|m| m.text.contains("depleted")),
                     "Should have completion message"
                 );
                 assert!(
-                    result.messages.iter().any(|m| m.contains("DOUBLE")),
+                    result.messages.iter().any(|m| m.text.contains("DOUBLE")),
                     "Should have double fish marker"
                 );
                 caught_double_on_last = true;
@@ -1349,7 +1386,8 @@ mod tests {
         let catch_msg = result
             .messages
             .iter()
-            .find(|m| m.contains("Caught"))
+            .map(|m| &m.text)
+            .find(|text| text.contains("Caught"))
             .expect("Should have a catch message");
         let has_rarity = catch_msg.contains("Common")
             || catch_msg.contains("Uncommon")

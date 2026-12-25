@@ -19,11 +19,12 @@ src/core/
 ├── tick_types.rs    # TickEvent enum (50 variants) and TickResult struct
 ├── ticker.rs        # Scrolling loot ticker (TickerEntry, Ticker, adaptive scroll speed)
 ├── xp.rs            # XP curves, leveling, combat kill XP, distribute_level_up_points
-├── power_rating.rs  # Character power rating (sqrt of DPS x eHP)
+├── power_rating.rs  # Character power rating (sqrt of DPS x eHP), and fight_strength() for auto-equip
 ├── tick_context.rs  # TickContext struct — bundles all mutable references (state, haven, deep, loom, etc.) for game_tick_with_context()
 ├── game_state_serde.rs # FlatGameState intermediate for backward-compatible JSON serialization during sub-struct migration; the sole Serialize/Deserialize impl for GameState, used by bug reports (`utils/bug_report.rs`) and tests. Saves don't use it: that path is `character/manager.rs` + `character/persistence.rs`
 ├── discovery_facade.rs # DiscoveryInput/DiscoveryResult structs and roll_discoveries_facade() for decoupled discovery rolls; only tests use it
-└── paths.rs             # Save directory resolution: QUEST_DIR if it is set, otherwise ~/.quest/
+├── paths.rs             # Save directory resolution: QUEST_DIR if it is set, otherwise ~/.quest/
+└── save_file.rs         # write_save_file(): how every save file is written, through a temporary file (.quest-save-*) that then replaces the old one
 ```
 
 ## Key Types
@@ -68,14 +69,14 @@ pub struct GameState {
     pub consecutive_deaths: u32,           // Death loop tracking; reset to 0 every load
     pub recent_drops: VecDeque<RecentDrop>,  // Capped at 10; no screen shows them
     pub last_minigame_win: Option<MinigameWinInfo>,
-    pub xp_rate_samples: VecDeque<u64>,    // XP/sec of the last 900 seconds with a kill
+    pub xp_rate_samples: VecDeque<u64>,    // XP/sec of the last 900 seconds, without fishing
     pub xp_this_second: u64,               // Accumulator for current second
     pub chrono_surge_active: bool,
     pub ticker: Ticker,                    // Scrolling loot ticker state
     pub cached_derived_stats: DerivedStats,
+    pub cached_enhancement_levels: [u8; 7],   // Soulforge levels behind cached_derived_stats; auto-equip compares items with them
     pub cached_prestige_bonuses: PrestigeCombatBonuses,
     pub derived_stats_dirty: bool,            // Stage 3 then refreshes the derived stats, prestige bonuses, and god item bonuses
-    pub combat_seconds_this_tick: bool,
     pub game_over_shown_at: Option<Instant>,
     pub cached_power_rating: f64,             // Cached power rating (sqrt DPS x eHP)
     pub cached_fracture_zone_cap: u32,        // Cached fracture zone cap from Deep
@@ -93,6 +94,7 @@ Key methods:
 - `new(name, time)` -- Creates fresh character with base stats (level 1, 50 HP, all attributes 10)
 - `get_attribute_cap()` -- Returns `20 + prestige_rank * 5`
 - `add_recent_drop(...)` -- Push to front of bounded deque (max 10, evicts oldest)
+- `is_fighting_subzone_boss()` -- True while the current fight is against a subzone boss. Use this instead of `zone_progression.fighting_boss` for the rules of a fight: that flag is also set during a dungeon run while a boss waits outside
 - `is_in_dungeon()` -- Checks `active_dungeon.is_some()` (only tests use it)
 - `xp_per_hour()` -- Returns XP/hr from the last 900 seconds with a kill (None if fewer than 10). Seconds without a kill are left out, so it reads higher than the real rate
 
@@ -190,7 +192,7 @@ pub fn game_tick_with_context<R: Rng>(ctx: &mut TickContext, rng: &mut R) -> Tic
 
 The old `game_tick()` function with individual parameters is `#[deprecated]` — use `game_tick_with_context()` instead.
 
-**Why generic `<R: Rng>`**: The `rand::Rng` trait is not dyn-compatible, so we use a generic parameter. Pass `&mut rand::rng()` in production, or a seeded `ChaCha8Rng` in tests. A seed makes two runs alike, not equal (see Known Issues).
+**Why generic `<R: Rng>`**: The `rand::Rng` trait is not dyn-compatible, so we use a generic parameter. Pass `&mut rand::rng()` in production, or a seeded `ChaCha8Rng` in tests. Every roll in a tick has to use this `rng`: `seed_test.rs` checks that two runs with one seed are equal. What follows the real clock can still differ (the Loom, Deep missions, Power Cores).
 
 ### Processing Stages
 
@@ -201,7 +203,7 @@ The old `game_tick()` function with individual parameters is `#[deprecated]` —
 | 2. Challenge discovery | Rolls for new challenge discovery (P1+ required, Haven bonus applied, skipped during Chrono Surge) |
 | 3. Sync player HP | When `derived_stats_dirty` is set, recalculates `DerivedStats` (with `enhancement.levels`), the prestige bonuses, and the god item bonuses. Then sets `combat_state.player_max_hp`: derived HP plus `flat_hp`, times the ascension multiplier, times the sigil max HP % |
 | 4. Dungeon exploration | Calls `update_dungeon()`, processes room entry and treasure. Keys, completion, and failure come from stage 6 |
-| 4b. Loom of Worlds | `tick_stages::tick_loom(...)` — checks Loom discovery (fires when Deep's Gateway at Layer 30 opens), then if discovered ticks shuttle construction/pull, Extractor upgrades, base production, neighbor unlocking, pattern sustain, and WR→PR conversion. Runs on wall-clock time, at most 1 second per tick, regardless of whether fishing or combat runs this tick. Stands still during a Chrono Surge |
+| 4b. Loom of Worlds | `tick_stages::tick_loom(...)` — checks Loom discovery (fires when Deep's Gateway at Layer 30 opens), then if discovered brings the Loom up to now with `loom::catch_up()` and pays the WR→PR conversion. Runs on wall-clock time, regardless of whether fishing or combat runs this tick. Stands still during a Chrono Surge; the next tick credits the real seconds the surge took |
 | 5. Fishing | If fishing active: ticks session, handles catches/items/rank-ups/Leviathan, updates play time, **returns early** (skips combat) |
 | 6. Combat | Calls `run_combat()`, which builds the unified `CombatBonuses` (prestige, Haven, god items, sigils, ascension multiplier) and updates the power rating, maps `CombatEvent` to `TickEvent`, applies XP, handles kills/deaths, processes item drops and discoveries. Also triggers Deep discovery (first Expanse cycle boss kill at P15+) and Vessel signal discovery (first Zone 50 final boss kill) inline in `process_combat_events` |
 | 6b. HUD decay | Decays combat HUD flash timers |
@@ -226,7 +228,8 @@ The old `game_tick()` function with individual parameters is `#[deprecated]` —
 - `process_dungeon_events(state, dt, haven, result, rng)` -- Stage 4: dungeon exploration events
 - `process_fishing_tick(state, tick_counter, dt, haven, achievements, debug, result, rng)` -- Stage 5: fishing tick processing
 - `process_combat_events(state, events, haven, achievements, deep, debug_mode, result, rng)` -- Stage 6: combat event mapping + Deep discovery trigger
-- `process_item_drop(state, haven, result, rng)` -- Runs after an ordinary enemy dies: rolls the drop (from the boss table while a boss is due), auto-equips, salvages the rest for Stormglass, adds to recent drops
+- `process_item_drop(state, boss_zone_id, haven, result, rng)` -- Runs after an ordinary enemy or a subzone boss dies: rolls the drop (from the boss table for `Some(zone of the boss)`), auto-equips, salvages the rest for Stormglass, adds to recent drops
+- `salvage_item(state, item_name, rarity, result)` -- Turns an item that wasn't equipped into Stormglass, if the hero can earn it. Enemy drops, Treasure rooms, and fishing finds all use it
 - `process_discoveries(state, rng, result)` -- Rolls dungeon and fishing spot discovery after kills
 - `process_zone_achievements(defeat_result, achievements, name)` -- Tracks zone completion achievements
 - `collect_achievement_events(achievements, result)` -- Drains unlock queue into TickResult events
@@ -239,7 +242,7 @@ The old `game_tick()` function with individual parameters is `#[deprecated]` —
 |----------|-----------|---------|
 | `xp_for_next_level` | `(level: u32) -> u64` | XP curve: `100 * level^1.5` |
 | `prestige_multiplier` | `(rank: u32, cha_modifier: i32) -> f64` | Base from prestige tier + CHA bonus (0.1 per modifier point) |
-| `xp_gain_per_tick` | `(prestige_rank, wis_mod, cha_mod) -> f64` | `1.0 * prestige_mult * (1 + wis_mod * 0.05)` |
+| `xp_gain_per_tick` | `(prestige_rank, xp_multiplier, cha_mod) -> f64` | `1.0 * prestige_mult * xp_multiplier`. Take the last two from `DerivedStats`, so that equipment counts |
 | `apply_tick_xp` | `(rng: &mut R, state, xp: f64) -> (levelups, attrs)` | Applies XP, processes level-ups in a loop, distributes +3 attribute points per level |
 | `distribute_level_up_points` | `(rng: &mut R, state) -> Vec<AttributeType>` | Randomly distributes 3 points among non-capped attributes |
 | `combat_kill_xp` | `(rng: &mut R, passive_rate, haven_bonus) -> u64` | Random 200-400 ticks of XP per kill, with the bonus of the Training Yard and Storm Sigils |
@@ -248,7 +251,7 @@ The old `game_tick()` function with individual parameters is `#[deprecated]` —
 
 | Function | Signature | Purpose |
 |----------|-----------|---------|
-| `calculate_offline_xp` | `(elapsed, rank, wis, cha, haven_bonus) -> f64` | Simulates kills at 25% rate, capped at 7 days |
+| `calculate_offline_xp` | `(elapsed, xp_per_tick, haven_bonus) -> f64` | Simulates kills at 25% rate, capped at 7 days |
 | `process_offline_progression` | `(rng: &mut R, state, haven_bonus) -> OfflineReport` | Full offline XP processing, updates `last_save_time` |
 
 Offline XP formula: `(elapsed_seconds / 5.0) * 0.25 * xp_per_kill * (1 + haven_bonus/100)`, where `haven_bonus` is the Hearthstone bonus plus the Storm Sigil bonus
@@ -257,14 +260,14 @@ Offline XP formula: `(elapsed_seconds / 5.0) * 0.25 * xp_per_kill * (1 + haven_b
 
 | Function | Signature | Purpose |
 |----------|-----------|---------|
-| `spawn_enemy_if_needed` | `(state)` | Spawns zone or dungeon enemy if no enemy and not regenerating; in a dungeon only in a Combat, Elite, or Boss room that is not cleared. Uses zone-based generators (`generate_enemy_for_current_zone`, `generate_boss_for_current_zone`) |
-| `spawn_dungeon_enemy` | `(state)` (private) | Spawns Combat/Elite/Boss enemy via `generate_dungeon_enemy(zone_id)`, `generate_dungeon_elite(zone_id)`, `generate_dungeon_boss(zone_id)` |
+| `spawn_enemy_if_needed` | `(state, rng)` | Spawns zone or dungeon enemy if no enemy and not regenerating; in a dungeon only in a Combat, Elite, or Boss room that is not cleared. Uses zone-based generators (`generate_enemy_for_current_zone`, `generate_boss_for_current_zone`) |
+| `spawn_dungeon_enemy` | `(state, rng)` (private) | Spawns Combat/Elite/Boss enemy via `generate_dungeon_enemy(zone_id, rng)`, `generate_dungeon_elite(zone_id, rng)`, `generate_dungeon_boss(zone_id, rng)` |
 
 ### Discovery (`discoveries.rs`)
 
 | Function | Signature | Purpose |
 |----------|-----------|---------|
-| `try_discover_dungeon` | `(rng: &mut R, state) -> bool` | 1% chance per call, generates dungeon via `generate_dungeon(level, prestige_rank, zone_id)` |
+| `try_discover_dungeon` | `(rng: &mut R, state) -> bool` | 1% chance per call, generates dungeon via `generate_dungeon(level, prestige_rank, zone_id, rng)` |
 
 ### Re-export Wrapper (`game_logic.rs`)
 
@@ -393,7 +396,7 @@ Zone 11 (The Expanse) is an endgame wall: `(5000, 400, 500, 80, 250, 30)` — ro
 - **dungeon** (`dungeon::types`): `RoomType`
 
 ### discoveries.rs depends on
-- **dungeon** (`dungeon::generation`): `generate_dungeon(level, prestige_rank, zone_id)`
+- **dungeon** (`dungeon::generation`): `generate_dungeon(level, prestige_rank, zone_id, rng)`
 
 ### game_state.rs depends on
 - **character**: `Attributes`, `DerivedStats`, `prestige::PrestigeCombatBonuses`
@@ -423,13 +426,3 @@ Re-exports the above (plus offline.rs) for backward compatibility; carries no di
 - **`achievements_changed` / `haven_changed` / `deep_changed` flags**: Signal that IO is needed. The presentation layer (main.rs) owns the actual file writes.
 - **The caller must not save in debug mode**: When `--debug` is active, `main.rs` skips every save during play. The tick helps only in part: some stages leave `achievements_changed` unset, and every other flag is still set.
 - **Fishing early return**: Stage 5 returns early when fishing is active, making fishing and combat mutually exclusive within a tick.
-
-## Known Issues
-
-**The same seed does not give the same run.** `combat_kill_xp`, `distribute_level_up_points`, `try_discover_dungeon`, and most other rolls take `rng: &mut R`, but these do not:
-
-- enemy names and stats (`combat/enemy_generation.rs`)
-- dungeon size, layout, and room types (`dungeon/generation.rs`, `dungeon/types.rs`)
-- items from treasure rooms (`dungeon/rewards.rs`, which calls `items::generation::generate_item()`)
-
-The Deep, the Loom, and the Power Cores also read the real clock. The progression check leaves room for this (`src/bin/simulator/scenarios.rs`).

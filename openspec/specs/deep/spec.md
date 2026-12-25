@@ -30,8 +30,6 @@ The system SHALL keep The Deep undiscovered and inaccessible until the player de
 
 The system SHALL keep all Deep state across prestige resets: mercenaries, active missions, uncollected results, mission offers, recruits, Warband Marks, guild rank, Layer clears, familiarity (how well each Layer is known), and infrastructure. None of it is wiped when the player prestiges. All of it SHALL belong to the account and be saved in one file, `deep.json`. Every hero therefore uses the same guild, and once The Deep is discovered any hero can open it, whatever their prestige rank. On each prestige the system SHALL only advance the generation counter and add a generation record to that file. A record holds the account's totals up to that moment, because the totals are never reset. Records are not shown in the game.
 
-Known gap: after a prestige, The Deep opens with a farewell window today that lists every mercenary as fallen or retired. They are all still there.
-
 #### Scenario: Prestige preserves operational state
 
 - **WHEN** the player prestiges after building up mercenaries, marks, and cleared Layers
@@ -268,8 +266,6 @@ An offer's cost, recommended Power, and duration SHALL be set when the offer app
 
 Each offer SHALL recommend one archetype, picked at random from those that suit the tier. Following the advice changes no result.
 
-Known gap: a Construction is offered again at once today. Launching it a second time costs the full price and adds nothing. While a Construction runs, the game also saves all its files on every tick, ten times a second.
-
 #### Scenario: Offers right after discovery
 
 - **WHEN** The Deep has just been discovered
@@ -279,6 +275,11 @@ Known gap: a Construction is offered again at once today. Launching it a second 
 
 - **WHEN** the frontier is Layer 5, and Layers 3 and 4 have no infrastructure
 - **THEN** there are 18 offers: a Supply Run, a Recon, and an Expedition on each of Layers 3, 4, and 5, four Constructions on each of Layers 3 and 4, and one Breakthrough on Layer 5
+
+#### Scenario: A Construction is running
+
+- **WHEN** the player launches the Construction of an Outpost on Layer 3
+- **THEN** no Outpost is offered on Layer 3 while it runs, and the other three pieces stay on offer
 
 #### Scenario: A Layer leaves the offer window
 
@@ -308,8 +309,6 @@ The system SHALL allow up to four distinct infrastructure types to be built, one
 
 The system SHALL let the player send a squad of 1 to 5 mercenaries, chosen from those who are Available. It SHALL reject the launch when the squad is empty, when the effective concurrent-mission limit is already reached, or when Warband Marks are insufficient for the launch cost. A squad below the recommended Power SHALL still be allowed to go: the screen shows the expected result, and the player decides. Launch costs SHALL be Supply Run 5+Layer, Recon 30+Layer, Expedition 80+3×Layer, Breakthrough/Gateway 300+25×Layer, and Construction equal to the infrastructure build cost. On launch the system SHALL deduct the cost, set each assigned mercenary to on-mission, and compute the mission's wall-clock end time from the duration on the offer. A launched mission cannot be called back.
 
-Known gap: the squad screen says today that a Breakthrough on Layer 8 or deeper requires a Medic, which is not true.
-
 #### Scenario: A weak squad can still be sent
 
 - **WHEN** the player picks a squad with 10 effective Power for a Layer 1 Breakthrough, which recommends 25
@@ -330,8 +329,6 @@ Known gap: the squad screen says today that a Breakthrough on Layer 8 or deeper 
 
 The system SHALL run missions on real wall-clock time using UTC timestamps, so missions advance even while the game is closed. The live tick SHALL NOT simulate mission progress; it SHALL only detect completed missions by comparing the current time to each mission's end time. When a hero is loaded, the system SHALL resolve every mission that finished while the game was closed, by the same rules as during play, and bring the mission offers and recruits up to date. Completed missions SHALL move into a pending-results queue for the player to review, and the warband log SHALL retain at most the 10 most recent mission outcomes.
 
-Known gap: the mission screen counts down to a check-in event today, and none ever comes. Such events, in which the player makes a choice part-way through a mission, are written but not connected.
-
 #### Scenario: Mission completes while game is closed
 
 - **WHEN** a mission's end time passed while the game was not running and the game is reopened
@@ -344,7 +341,7 @@ Known gap: the mission screen counts down to a check-in event today, and none ev
 
 ### Requirement: What pauses and speeds up missions
 
-The system SHALL process The Deep only while a hero is in play. Processing SHALL wait while the hero is fishing and while a Storm Leviathan window is open. Missions keep their end times, so everything that came due in the meantime is handled as soon as processing resumes. A Chrono Surge (see the `stormglass` capability) SHALL bring the end time of every running mission closer by the time the surge simulates. It SHALL NOT speed up injuries, mission offers, or the recruit pool. `stormglass` names what a skipped surge misses.
+The system SHALL process The Deep only while a hero is in play. Processing SHALL wait while the hero is fishing and while a Storm Leviathan window is open. Missions keep their end times, so everything that came due in the meantime is handled as soon as processing resumes. A Chrono Surge (see the `stormglass` capability) SHALL bring the end time of every running mission closer by the time the surge simulates. It SHALL NOT speed up injuries, mission offers, or the recruit pool.
 
 #### Scenario: Mission ends while the hero is fishing
 
@@ -535,8 +532,6 @@ The system SHALL, when a Breakthrough clears one of the milestone Layers 3, 7, 1
 
 The system SHALL make a Gateway Expedition available once the frontier reaches Layer 30 (the Gateway Layer) and the Gateway is not yet opened. It SHALL cost 1,050 Warband Marks, recommend 1,000 squad Power, and last a fixed 72 hours regardless of infrastructure or familiarity. While the Gateway is closed, the Gateway Expedition SHALL take the place of the Layer 30 Breakthrough, so Layer 30 can only be cleared after the Gateway is open. Only a Success SHALL open the Gateway, once and for the whole account. After a Partial Success or a Failure the Gateway stays closed and the player can try again at full price. An open Gateway leads to the Loom (see the `loom` capability). It does not clear Layer 30. Once it is open, the Layer 30 Breakthrough SHALL be offered in place of the Gateway Expedition.
 
-Known gap: a Gateway Expedition that is still on offer when the Gateway opens stays in the list today, until all offers are drawn up again. Until then the Layer 30 Breakthrough is missing, and launching the old offer costs 1,050 Warband Marks for nothing.
-
 #### Scenario: Gateway Expedition offered at Layer 30
 
 - **WHEN** the frontier reaches Layer 30 and the Gateway has not been opened
@@ -546,7 +541,7 @@ Known gap: a Gateway Expedition that is still on offer when the Gateway opens st
 
 - **WHEN** a Gateway Expedition resolves as a Success
 - **THEN** the Gateway is marked opened and remains open thereafter across prestiges
-- **AND** Layer 30 is still uncleared and needs its own Breakthrough
+- **AND** Layer 30 is still uncleared and needs its own Breakthrough, which is offered at once in place of the Gateway Expedition
 
 #### Scenario: Gateway stays closed after a partial success
 
@@ -556,8 +551,6 @@ Known gap: a Gateway Expedition that is still on offer when the Gateway opens st
 ### Requirement: The Deep screen
 
 Once discovered, The Deep SHALL open with D from the main screen and close with Esc. Left and Right SHALL switch between five tabs: Layers (each Layer's familiarity, infrastructure, and mission durations), Active (running missions and recent outcomes), Deploy (mission offers and squad choice), Roster (mercenaries), and Recruit. On the Roster tab, P SHALL promote the selected mercenary after a confirmation, and G SHALL raise the guild rank at once. `?` SHALL open and close a help page for the current tab. The main screen SHALL mark the D entry in its key list while missions are running, and with a different mark while results are waiting. The Deep panel, which the main screen has room for on larger terminals only, SHALL show guild rank, Warband Marks, missions running against the limit, the time until the next one ends, how many mercenaries are available, on a mission, or injured, and the frontier Layer.
-
-Known gap: the help pages describe an older plan for The Deep. They say that a prestige takes the mercenaries and Marks, that a Breakthrough earns Prestige Rank, that archetypes other than the Medic have effects, that injuries can be light or severe, and that level 20 is the maximum. Their numbers for familiarity, Supply Caches, leveling, and quality are out of date as well.
 
 #### Scenario: Results came in while the game was closed
 

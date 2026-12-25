@@ -10,7 +10,6 @@ use crate::character::prestige::{get_adventurer_rank, get_prestige_tier};
 use crate::core::game_logic::xp_for_next_level;
 use crate::core::game_state::GameState;
 use crate::deep::DeepState;
-use crate::utils::updater::UpdateInfo;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
@@ -32,7 +31,8 @@ fn prestige_unlock_names(rank: u32) -> &'static [&'static str] {
     static MAP: LazyLock<HashMap<u32, Vec<&'static str>>> = LazyLock::new(|| {
         let mut m: HashMap<u32, Vec<&'static str>> = HashMap::new();
         for zone in crate::zones::get_all_zones() {
-            if zone.prestige_requirement > 0 {
+            // Zone 11 opens at any rank, when the boss of Zone 10 falls.
+            if zone.prestige_requirement > 0 && zone.id != crate::core::constants::EXPANSE_ZONE_ID {
                 m.entry(zone.prestige_requirement)
                     .or_default()
                     .push(zone.name);
@@ -693,18 +693,14 @@ fn zone_gate_hint(zone_id: u32, prestige_rank: u32, ascension_level: u32) -> Opt
     let zone = crate::zones::get_zone(zone_id)?;
     let mut reasons: Vec<String> = Vec::new();
 
-    if prestige_rank < zone.prestige_requirement {
+    // Beating Zone 10 opens the Expanse at any rank.
+    let needs_rank = zone_id != crate::core::constants::EXPANSE_ZONE_ID;
+    if needs_rank && prestige_rank < zone.prestige_requirement {
         reasons.push(format!("P{}", zone.prestige_requirement));
     }
 
     // Ascension gate for Loom zones
-    let required_ascension = match zone_id {
-        35..=38 => 7,
-        39..=42 => 8,
-        43..=46 => 9,
-        47..=50 => 10,
-        _ => 0,
-    };
+    let required_ascension = crate::zones::access::required_ascension(zone_id);
     if required_ascension > 0 && ascension_level < required_ascension {
         reasons.push(format!(
             "Asc {}",
@@ -903,152 +899,6 @@ pub(super) fn draw_xp_bar_compact(frame: &mut Frame, area: Rect, game_state: &Ga
     frame.render_widget(xp_gauge, area);
 }
 
-/// Draws a compact footer for M tier.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn draw_footer_compact(
-    frame: &mut Frame,
-    area: Rect,
-    game_state: &GameState,
-    haven_discovered: bool,
-    soulforge_discovered: bool,
-    stormglass_discovered: bool,
-    deep_indicator: DeepIndicatorStatus,
-    loom_discovered: bool,
-    pending_achievements: usize,
-) {
-    use crate::character::prestige::can_prestige;
-
-    let can_prestige_now = can_prestige(game_state);
-    let prestige_span = if can_prestige_now {
-        Span::styled(
-            "[P]Prestige!",
-            Style::default()
-                .fg(Color::Green)
-                .add_modifier(Modifier::BOLD),
-        )
-    } else {
-        Span::styled("[P]Prestige", Style::default().fg(Color::DarkGray))
-    };
-
-    let haven_span = if haven_discovered {
-        Span::styled(" [H]Haven", Style::default().fg(Color::Cyan))
-    } else {
-        Span::raw("")
-    };
-
-    let soulforge_span = if soulforge_discovered {
-        Span::styled(" [S]oulforge", Style::default().fg(Color::Yellow))
-    } else {
-        Span::raw("")
-    };
-
-    let stormglass_span = if stormglass_discovered {
-        Span::styled(" [G]lass", Style::default().fg(Color::Rgb(100, 180, 255)))
-    } else {
-        Span::raw("")
-    };
-
-    let deep_span = match deep_indicator {
-        DeepIndicatorStatus::Hidden => Span::raw(""),
-        DeepIndicatorStatus::Idle => Span::styled(" [D]eep", Style::default().fg(Color::DarkGray)),
-        DeepIndicatorStatus::Running => Span::styled(
-            " [D]eep\u{25cf}",
-            Style::default().fg(Color::Rgb(80, 160, 220)),
-        ),
-        DeepIndicatorStatus::EventPending => Span::styled(
-            " [D]eep\u{26a1}",
-            Style::default()
-                .fg(Color::Yellow)
-                .add_modifier(Modifier::BOLD),
-        ),
-        DeepIndicatorStatus::Completed => {
-            Span::styled(" [D]eep\u{2713}", Style::default().fg(Color::Green))
-        }
-    };
-
-    let loom_span = if loom_discovered {
-        Span::styled(" [L]Loom", Style::default().fg(Color::Rgb(180, 120, 220)))
-    } else {
-        Span::raw("")
-    };
-
-    let ach_span = if pending_achievements > 0 {
-        Span::styled(
-            format!(" [A]Ach({})", pending_achievements),
-            Style::default()
-                .fg(Color::Yellow)
-                .add_modifier(Modifier::BOLD),
-        )
-    } else {
-        Span::styled(" [A]Ach", Style::default().fg(Color::Magenta))
-    };
-
-    let controls = Line::from(vec![
-        prestige_span,
-        haven_span,
-        soulforge_span,
-        stormglass_span,
-        deep_span,
-        loom_span,
-        ach_span,
-        Span::styled(" [T]Vault", Style::default().fg(Color::Cyan)),
-        Span::styled(" [W]Wiki", Style::default().fg(Color::DarkGray)),
-        Span::styled(" [!]Bug", Style::default().fg(Color::DarkGray)),
-    ]);
-
-    let chunks = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Length(9), Constraint::Min(0)])
-        .split(area);
-
-    let esc = Paragraph::new(Line::from(Span::styled(
-        "[Esc]Quit",
-        Style::default().fg(Color::Red),
-    )));
-    frame.render_widget(esc, chunks[0]);
-    frame.render_widget(
-        Paragraph::new(controls).alignment(Alignment::Center),
-        chunks[1],
-    );
-}
-
-/// Draws a minimal footer for S tier.
-pub(super) fn draw_footer_minimal(frame: &mut Frame, area: Rect, game_state: &GameState) {
-    use crate::character::prestige::can_prestige;
-
-    let can_prestige_now = can_prestige(game_state);
-    let prestige_span = if can_prestige_now {
-        Span::styled(
-            " P:Prestige!",
-            Style::default()
-                .fg(Color::Green)
-                .add_modifier(Modifier::BOLD),
-        )
-    } else {
-        Span::styled(" P:Prestige", Style::default().fg(Color::DarkGray))
-    };
-
-    let controls = Line::from(vec![
-        prestige_span,
-        Span::styled(" !:Bug", Style::default().fg(Color::DarkGray)),
-    ]);
-
-    let chunks = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Length(8), Constraint::Min(0)])
-        .split(area);
-
-    let esc = Paragraph::new(Line::from(Span::styled(
-        "Esc:Quit",
-        Style::default().fg(Color::Red),
-    )));
-    frame.render_widget(esc, chunks[0]);
-    frame.render_widget(
-        Paragraph::new(controls).alignment(Alignment::Center),
-        chunks[1],
-    );
-}
-
 /// Formats play time as "Xmo Xw Xd Xh Xm Xs"
 fn format_play_time(total_seconds: u64) -> String {
     const SECONDS_PER_MINUTE: u64 = 60;
@@ -1082,182 +932,27 @@ fn format_play_time(total_seconds: u64) -> String {
     }
 }
 
-/// Draws the footer with control instructions and version info
-#[allow(clippy::too_many_arguments)]
-pub fn draw_footer(
-    frame: &mut Frame,
-    area: Rect,
-    game_state: &GameState,
-    update_info: Option<&UpdateInfo>,
-    update_check_completed: bool,
-    update_check_failed: bool,
-    haven_discovered: bool,
-    soulforge_discovered: bool,
-    stormglass_discovered: bool,
-    deep_indicator: DeepIndicatorStatus,
-    loom_discovered: bool,
-    show_ascend: bool,
-    pending_achievements: usize,
-    _ctx: &LayoutContext,
-) {
-    use crate::character::prestige::can_prestige;
-    use crate::utils::build_info::BUILD_COMMIT;
+#[cfg(test)]
+mod tests {
+    use super::{prestige_unlock_names, zone_gate_hint};
 
-    let version_title = format!(" {} ", BUILD_COMMIT);
+    #[test]
+    fn zone_11_is_not_said_to_need_a_rank() {
+        assert_eq!(zone_gate_hint(11, 20, 0), None);
+        let zone_3 = zone_gate_hint(3, 4, 0).unwrap();
+        assert!(zone_3.contains("need P5"), "{zone_3}");
+        let zone_12 = zone_gate_hint(12, 49, 0).unwrap();
+        assert!(zone_12.contains("need P50"), "{zone_12}");
+    }
 
-    let can_prestige_now = can_prestige(game_state);
-    let prestige_text = if can_prestige_now {
-        Span::styled(
-            "[P] Prestige (Available!)",
-            Style::default()
-                .fg(Color::Green)
-                .add_modifier(Modifier::BOLD | Modifier::SLOW_BLINK),
-        )
-    } else {
-        let next_tier = get_prestige_tier(game_state.prestige_rank + 1);
-        Span::styled(
-            format!("[P] Prestige (Need Lv.{})", next_tier.required_level),
-            Style::default().fg(Color::DarkGray),
-        )
-    };
-
-    let update_status_text = if let Some(info) = update_info {
-        let millis = super::clock::now_millis();
-        // Sine-wave pulse between dim (60,50,0) and bright yellow (255,215,0)
-        // Full cycle ~3.2 seconds for a breathing fade in/out
-        let phase = (millis % 3200) as f64 / 3200.0 * std::f64::consts::TAU;
-        let t = (phase.sin() + 1.0) / 2.0; // 0.0 to 1.0
-        let r = (60.0 + t * 195.0) as u8;
-        let g = (50.0 + t * 165.0) as u8;
-        let b = 0;
-        let color = Color::Rgb(r, g, b);
-        Span::styled(
-            format!(
-                "    \u{2191} Update: {}",
-                &info.new_commit[..7.min(info.new_commit.len())]
-            ),
-            Style::default().fg(color).add_modifier(Modifier::BOLD),
-        )
-    } else if !update_check_completed {
-        let spinner = super::throbber::spinner_char();
-        Span::styled(
-            format!("    {} Checking...", spinner),
-            Style::default().fg(Color::DarkGray),
-        )
-    } else if update_check_failed {
-        Span::raw("")
-    } else {
-        Span::styled("    \u{2713} Latest", Style::default().fg(Color::Green))
-    };
-
-    let haven_text = if haven_discovered {
-        Span::styled("    [H] Haven", Style::default().fg(Color::Cyan))
-    } else {
-        Span::raw("")
-    };
-
-    let soulforge_text = if soulforge_discovered {
-        Span::styled("    [S] Soulforge", Style::default().fg(Color::Yellow))
-    } else {
-        Span::raw("")
-    };
-
-    let stormglass_text = if stormglass_discovered {
-        Span::styled(
-            "    [G] Stormglass Exchange",
-            Style::default().fg(Color::Rgb(100, 180, 255)),
-        )
-    } else {
-        Span::raw("")
-    };
-
-    let deep_text = match deep_indicator {
-        DeepIndicatorStatus::Hidden => Span::raw(""),
-        DeepIndicatorStatus::Idle => {
-            Span::styled("    [D] The Deep", Style::default().fg(Color::DarkGray))
-        }
-        DeepIndicatorStatus::Running => Span::styled(
-            "    [D] The Deep \u{25cf}",
-            Style::default().fg(Color::Rgb(80, 160, 220)),
-        ),
-        DeepIndicatorStatus::EventPending => Span::styled(
-            "    [D] The Deep \u{26a1}",
-            Style::default()
-                .fg(Color::Yellow)
-                .add_modifier(Modifier::BOLD),
-        ),
-        DeepIndicatorStatus::Completed => Span::styled(
-            "    [D] The Deep \u{2713}",
-            Style::default().fg(Color::Green),
-        ),
-    };
-
-    let loom_text = if loom_discovered {
-        Span::styled(
-            "    [L] Loom",
-            Style::default().fg(Color::Rgb(180, 120, 220)),
-        )
-    } else {
-        Span::raw("")
-    };
-
-    let achievements_text = if pending_achievements > 0 {
-        Span::styled(
-            format!("[A] Achievements (\u{1f3c6} {} new!)", pending_achievements),
-            Style::default()
-                .fg(Color::Yellow)
-                .add_modifier(Modifier::BOLD),
-        )
-    } else {
-        Span::styled("[A] Achievements", Style::default().fg(Color::Magenta))
-    };
-
-    let ascend_text = if show_ascend {
-        Span::styled(
-            "    [U] Ascend",
-            Style::default().fg(Color::Rgb(255, 215, 0)),
-        )
-    } else {
-        Span::raw("")
-    };
-
-    let footer_text = vec![
-        Line::from(vec![
-            prestige_text,
-            haven_text,
-            soulforge_text,
-            stormglass_text,
-            deep_text,
-            loom_text,
-            update_status_text,
-        ]),
-        Line::from(vec![
-            achievements_text,
-            Span::styled("    [T] Time Vault", Style::default().fg(Color::Cyan)),
-            ascend_text,
-            Span::styled("    [W] Wiki", Style::default().fg(Color::DarkGray)),
-            Span::styled("    [!] Bug", Style::default().fg(Color::DarkGray)),
-        ]),
-    ];
-
-    let footer_block =
-        super::themed_block(Block::default().borders(Borders::ALL).title(version_title));
-    let footer_inner = footer_block.inner(area);
-    frame.render_widget(footer_block, area);
-    super::apply_themed_border_fx(frame, area, Color::White, super::BorderFxContext);
-
-    // Split inner: [Esc] bottom-left, controls centered
-    let footer_chunks = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Length(10), Constraint::Min(0)])
-        .split(footer_inner);
-
-    let esc_text = Paragraph::new(Line::from(Span::styled(
-        "[Esc] Quit",
-        Style::default().fg(Color::Red),
-    )));
-    frame.render_widget(esc_text, footer_chunks[0]);
-
-    let controls = Paragraph::new(footer_text).alignment(Alignment::Center);
-    frame.render_widget(controls, footer_chunks[1]);
+    /// Beating the boss of Zone 10 opens Zone 11 at any rank.
+    #[test]
+    fn rank_25_is_not_said_to_unlock_zone_11() {
+        assert!(prestige_unlock_names(25).is_empty());
+        assert_eq!(
+            prestige_unlock_names(20),
+            ["Floating Isles", "Storm Citadel"]
+        );
+        assert_eq!(prestige_unlock_names(50).len(), 3);
+    }
 }

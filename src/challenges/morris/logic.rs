@@ -30,6 +30,12 @@ pub fn process_input(game: &mut MorrisGame, input: MorrisInput) -> bool {
         return false;
     }
 
+    // Any key but Esc only cancels a pending forfeit
+    if game.forfeit_pending && input != MorrisInput::Forfeit {
+        crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
+        return true;
+    }
+
     match input {
         MorrisInput::Up => game.move_cursor(CursorDirection::Up),
         MorrisInput::Down => game.move_cursor(CursorDirection::Down),
@@ -41,9 +47,7 @@ pub fn process_input(game: &mut MorrisGame, input: MorrisInput) -> bool {
         MorrisInput::Forfeit => {
             process_cancel(game);
         }
-        MorrisInput::Other => {
-            crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-        }
+        MorrisInput::Other => {}
     }
     true
 }
@@ -349,6 +353,7 @@ impl_apply_game_result! {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::constants::MAX_FISHING_RANK;
 
     // ============ Placing Moves Tests ============
 
@@ -710,7 +715,7 @@ mod tests {
 
         let old_xp = state.character_xp;
         let old_fishing_rank = state.fishing.rank;
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
 
         assert!(processed.is_some()); // Win returns Some(MinigameWinInfo)
                                       // Master: stormglass=10000, fallback XP% = 10000/10 = 1000%
@@ -732,7 +737,7 @@ mod tests {
         state.active_minigame = Some(ActiveMinigame::Morris(game));
 
         let old_fishing_rank = state.fishing.rank;
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
 
         assert!(processed.is_some()); // Win returns Some(MinigameWinInfo)
         assert_eq!(state.fishing.rank, old_fishing_rank); // Novice grants no fishing rank
@@ -742,16 +747,16 @@ mod tests {
     fn test_apply_win_master_fishing_rank_capped_at_max() {
         let mut state = GameState::new("Test".to_string(), 0);
         state.character_level = 10;
-        state.fishing.rank = crate::core::constants::MAX_FISHING_RANK; // Already at absolute max
+        state.fishing.rank = MAX_FISHING_RANK; // Already at absolute max
 
         let mut game = MorrisGame::new(MorrisDifficulty::Master);
         game.game_result = Some(MorrisResult::Win);
         state.active_minigame = Some(ActiveMinigame::Morris(game));
 
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
 
         assert!(processed.is_some()); // Win returns Some(MinigameWinInfo)
-        assert_eq!(state.fishing.rank, crate::core::constants::MAX_FISHING_RANK);
+        assert_eq!(state.fishing.rank, MAX_FISHING_RANK);
     }
 
     #[test]
@@ -763,7 +768,7 @@ mod tests {
         state.active_minigame = Some(ActiveMinigame::Morris(game));
 
         let old_xp = state.character_xp;
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
 
         assert!(processed.is_none()); // Loss returns None
         assert_eq!(state.character_xp, old_xp); // Unchanged
@@ -780,7 +785,7 @@ mod tests {
         state.active_minigame = Some(ActiveMinigame::Morris(game));
 
         let old_xp = state.character_xp;
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
 
         assert!(processed.is_none()); // Forfeit returns None
         assert_eq!(state.character_xp, old_xp); // Unchanged

@@ -29,7 +29,7 @@ mod tests {
         // XP system
         let _xp = xp_for_next_level(1);
         let _mult = prestige_multiplier(0, 0);
-        let _rate = xp_gain_per_tick(0, 0, 0);
+        let _rate = xp_gain_per_tick(0, 1.0, 0);
         let _kill_xp = combat_kill_xp(&mut rng, 0.0, 0.0);
 
         let mut state = GameState::new("ReexportTest".to_string(), 0);
@@ -38,7 +38,7 @@ mod tests {
         let _processed = process_level_ups_from_current_xp(&mut rng, &mut state);
 
         // Enemy spawning - actually invoke it via the re-exported path.
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
         assert!(state.combat_state.current_enemy.is_some());
 
         // Dungeon discovery - actually invoke it via the re-exported path.
@@ -46,7 +46,7 @@ mod tests {
 
         // Offline progression - actually invoke it and use the returned report.
         let report = process_offline_progression(&mut rng, &mut state, 0.0);
-        let _also_calculated = calculate_offline_xp(3600, 0, 0, 0, 0.0);
+        let _also_calculated = calculate_offline_xp(3600, xp_gain_per_tick(0, 1.0, 0), 0.0);
         fn accepts_report(_r: OfflineReport) {}
         accepts_report(report);
     }

@@ -98,8 +98,6 @@ The Elite room SHALL therefore never be directly beside the entrance, but it is 
 
 The system SHALL treat each room type distinctly on first entry: an Entrance room has no enemy and starts cleared; a Treasure room has no combat, auto-clears on entry, and yields an item; a Combat room, an Elite room, and a Boss room each start combat that must be won before the player may leave. Entering a room SHALL mark the previously occupied room as cleared exactly once and reveal any hidden rooms connected to the newly entered room (a neighbor behind a wall stays hidden); re-entering an already-cleared room SHALL NOT start combat again, re-count it as cleared, or yield anything more.
 
-Known gap: a Treasure room gives another item and another Stormglass cache today each time the hero walks back through it.
-
 #### Scenario: Treasure room auto-clears
 
 - **WHEN** the player enters a Treasure room
@@ -185,7 +183,7 @@ The system SHALL award experience for every enemy defeated inside the dungeon, t
 
 ### Requirement: Safe Exit On Death And Stalemate
 
-The system SHALL treat death inside a dungeon as a safe exit: the player leaves the dungeon, the active dungeon is discarded, player HP is restored, and no prestige rank is lost, in contrast to an overworld boss death which resets subzone progress. Experience and items already gained in the dungeon SHALL be kept; only the rest of the dungeon is lost. A dungeon fight that stalls for 60 seconds, elite and boss fights included, SHALL trigger a retreat that likewise abandons the dungeon with no prestige loss, preventing the uncleared room's enemy from respawning in an endless loop ("Zone progress stands still inside a dungeon" names a case in which this does not hold today). Unlike death, this retreat SHALL also take the player back to subzone 1 of the highest zone with a defeated boss (Zone 1 if there is none) and set the subzone kill count to zero.
+The system SHALL treat death inside a dungeon as a safe exit: the player leaves the dungeon, the active dungeon is discarded, player HP is restored, and no prestige rank is lost, in contrast to an overworld boss death which resets subzone progress. Experience and items already gained in the dungeon SHALL be kept; only the rest of the dungeon is lost. A dungeon fight that stalls for 60 seconds, elite and boss fights included, SHALL trigger a retreat that likewise abandons the dungeon with no prestige loss, preventing the uncleared room's enemy from respawning in an endless loop. Unlike death, this retreat SHALL also take the player back to subzone 1 of the highest zone with a defeated boss (Zone 1 if there is none) and set the subzone kill count to zero.
 
 #### Scenario: Death exits with no prestige loss
 
@@ -216,8 +214,6 @@ The system SHALL explore and fight through a dungeon by itself. In normal play t
 
 Enemies defeated inside a dungeon SHALL NOT count toward the kills that bring out a subzone boss (see `zones`). When a run ends with the boss defeated or the hero dead, the hero SHALL be back in the same zone and subzone, with the kill count from the moment the dungeon was found. A subzone boss that is due SHALL wait outside and change nothing in the dungeon.
 
-Known gap: a dungeon found with the kill that brings out the boss, about one in ten, takes the boss's rules along today. Every Combat room gives an item from the boss table. A fight that lasts 60 seconds moves the hero to subzone 1 of the zone while the dungeon goes on. In the last subzone of Zone 10, a hero without the Stormbreaker cannot hurt any enemy in the dungeon.
-
 #### Scenario: Kill count after a dungeon
 
 - **WHEN** a hero with 6 kills in the subzone finds a dungeon, defeats 12 enemies inside it, and then its boss
@@ -230,7 +226,7 @@ Known gap: a dungeon found with the kill that brings out the boss, about one in 
 
 ### Requirement: What the dungeon map shows
 
-While a dungeon is active the system SHALL show a map of it. The map SHALL show every room, every connection, and the place of the boss room from the start. Any other room SHALL show only as unexplored until the hero enters it, whether or not it has been revealed; from then on the map SHALL show what it was. On a terminal too small for the whole map, its bottom and right-hand parts SHALL be cut off, and it does not scroll to follow the hero. The system SHALL also show the dungeon's size, the number of rooms cleared out of the total, and whether the key is held. A room SHALL count as cleared when the hero first moves out of it, the Entrance included.
+While a dungeon is active the system SHALL show a map of it. The map SHALL show every room, every connection, and the place of the boss room from the start. Any other room SHALL show only as unexplored until the hero enters it, whether or not it has been revealed; from then on the map SHALL show what it was. On a terminal too small for the whole map, the map SHALL move with the hero, so that the hero's room is always in sight. The system SHALL also show the dungeon's size, the number of rooms cleared out of the total, and whether the key is held. A room SHALL count as cleared when the hero first moves out of it, the Entrance included.
 
 #### Scenario: Treasure is not given away
 
@@ -246,4 +242,4 @@ While a dungeon is active the system SHALL show a map of it. The map SHALL show 
 #### Scenario: Map larger than the terminal
 
 - **WHEN** the hero explores a Large dungeon on an 80x30 terminal
-- **THEN** the two bottom rows of the 9x9 grid are not drawn, and the hero is out of sight while in them
+- **THEN** two rows of the 9x9 grid are not drawn, and they are never the ones around the hero

@@ -48,8 +48,6 @@ The system SHALL, on each tick, advance the active systems in this order:
 
 In a dungeon, step 8 SHALL bring in an enemy only in a combat, elite, or boss room that is not cleared yet.
 
-Known gap: two changes to the hero count late today: an item put on in a Treasure room (see items), and the bonuses of God Items after a hero is loaded (see god-items).
-
 #### Scenario: Idle combat tick with no enemy present
 
 - **WHEN** a tick runs outside a dungeon while no fishing session is active and the hero has no current enemy and is not regenerating
@@ -179,7 +177,7 @@ The system SHALL, when a hero is opened more than 60 seconds after its last save
 
 ### Requirement: What moves on while the game is closed
 
-When a hero is opened, the system SHALL also bring the systems that follow the real clock up to date: Power Cores (see power-cores), Deep missions with the mercenaries and the mission pool (see deep), the Loom (see loom), and an Act 2 voyage (see vessel-act2). Nothing else SHALL move on while the game is closed: the hero finds no items, earns no Stormglass, clears no zones, and discovers nothing. A dungeon run waits where the hero left it.
+When a hero is opened, the system SHALL also bring the systems that follow the real clock up to date: Power Cores (see power-cores), Deep missions with the mercenaries and the mission pool (see deep), the Loom (see loom), and an Act 2 voyage (see vessel-act2). For a hero on an Act 2 voyage only the voyage moves on, without offline experience. Nothing else SHALL move on while the game is closed: the hero finds no items, earns no Stormglass, clears no zones, and discovers nothing. A dungeon run waits where the hero left it.
 
 #### Scenario: Back after a night
 
@@ -189,21 +187,24 @@ When a hero is opened, the system SHALL also bring the systems that follow the r
 
 ### Requirement: Time the computer spends asleep
 
-While a hero is in play, the system SHALL notice when the computer has slept or the operating system has suspended the program: more than 60 seconds have then passed since the last autosave. It SHALL credit that time as offline experience by the rules above, show the welcome-back message, and save at once. Power Cores and Deep missions follow the real clock and catch up with the next tick, and `loom` says what the Loom gains. An Act 2 voyage follows the real clock and needs none of this.
+While a hero is in play, the system SHALL notice when the computer has slept or the operating system has suspended the program: more than 60 seconds have then passed since the last autosave. It SHALL credit that time as offline experience by the rules above, show the welcome-back message (after the minigame if one runs in real time, see `terminal-interface`), and save at once. Power Cores and Deep missions follow the real clock and catch up with the next tick, and `loom` says what the Loom gains. An Act 2 voyage follows the real clock and needs none of this.
 
 Time asleep that is noticed while the welcome-back message or the Time Vault is open SHALL be credited when it closes.
-
-Known gap: that time is lost today when the welcome-back message or the Time Vault stays open until the next autosave.
 
 #### Scenario: Laptop closed for two hours
 
 - **WHEN** the player closes a laptop with a hero in play and opens it again after 2 hours
 - **THEN** 2 hours of offline experience are credited and the welcome-back message appears
 
+#### Scenario: Asleep with the Time Vault open
+
+- **WHEN** the computer sleeps for 2 hours while the Time Vault is open, and the player closes the Time Vault 5 minutes after waking it
+- **THEN** 2 hours of offline experience are credited and the welcome-back message appears
+
 #### Scenario: Short nap
 
 - **WHEN** the computer sleeps for 20 seconds, right after an autosave
-- **THEN** nothing is credited and the hero fights on
+- **THEN** no offline experience is credited and the hero fights on
 
 ### Requirement: Welcome-back message
 
@@ -228,8 +229,6 @@ The system SHALL save everything when the player leaves a running hero (see pers
 The system SHALL take every chance result of a tick from one source of random numbers that the caller supplies, so that two runs from the same starting state and the same seed give the same results. The running game SHALL supply a source that is seeded freshly every time. The headless simulators SHALL supply one with a fixed seed, and tests can do the same.
 
 What follows the real clock can still differ: the Loom, Deep missions, Power Cores, and the moment when the pop-up for new achievements appears.
-
-Known gap: some chance results do not follow the seed today. These are an enemy's name, its HP and damage (up to 10 percent up or down), the size and layout of a dungeon, and the quality and bonuses of the items in its treasure rooms. They also change how many random numbers a fight uses. Two runs with the same seed are therefore alike but not equal, and a check that plays the game has to leave room for the difference (see balance-verification).
 
 #### Scenario: Two runs with the same seed
 

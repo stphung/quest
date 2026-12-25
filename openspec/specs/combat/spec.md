@@ -217,8 +217,6 @@ The system SHALL handle player death without any prestige loss and by restoring 
 
 On death to an overworld mob the player SHALL retry the same encounter: the player and the enemy are both back at full HP, and both attack timers start again from zero. Only after 3 consecutive deaths SHALL the player retreat to the last safe zone in the same way as after a boss death. Defeating any enemy or retreating SHALL clear the count of consecutive deaths, and deaths in a dungeon SHALL NOT add to it. Both kinds of retreat SHALL be remembered for the frontier backoff in the `zones` capability.
 
-Known gap: a hero can still get stuck today. An item with more power can lower the hero's damage (see `items`), and once the hero has beaten a boss in a zone, that zone is the last safe zone. A hero who becomes too weak for its first enemies dies or retreats there again and again, until the player prestiges or buys enough strength elsewhere, such as an Ascension level.
-
 #### Scenario: Death inside a dungeon
 
 - **WHEN** the player's HP reaches zero while a dungeon is active
@@ -244,8 +242,6 @@ Known gap: a hero can still get stuck today. An item with more power can lower t
 ### Requirement: Boss Enrage Timeout
 
 The system SHALL enrage a boss after 60 seconds of continuous boss combat, instantly defeating the player. On enrage the player SHALL be restored to full HP and retreat to subzone 1 of the current zone with the subzone kill count reset, and the encounter SHALL indicate whether the boss was weapon-gated. An enrage SHALL NOT count as a death: it does not add to the count of consecutive deaths and is not remembered for the frontier backoff. The player SHALL see the seconds left while the boss is alive. The enrage applies to overworld bosses; dungeon elites and dungeon bosses have the limit in "End a stalemate" instead.
-
-Known gap: in a dungeon found with the kill that brings out a boss, the enrage, and in Zone 10 also the weapon gate below, reach into the dungeon today (see `dungeon`). A death there also uses up part of the 60 seconds against the boss that waits outside.
 
 #### Scenario: Boss fight exceeds the enrage timer
 

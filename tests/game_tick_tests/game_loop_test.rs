@@ -30,7 +30,7 @@ fn simulate_tick_with_rng<R: rand::Rng>(state: &mut GameState, rng: &mut R) -> V
     state.combat_state.update_max_hp(derived.max_hp);
 
     // Spawn enemy if needed (this is called in the main game loop)
-    spawn_enemy_if_needed(state);
+    spawn_enemy_if_needed(state, &mut rand::rng());
 
     // Update combat and return events
     update_combat(

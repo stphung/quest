@@ -52,7 +52,7 @@ Struct whose fields encode the combat flow:
 3. **Player damage pipeline**: base damage (from DerivedStats) -> Giant's Might % (god item) -> Haven Armory % + sigil damage % (added together) -> prestige flat damage -> ascension multiplier -> subtract enemy defense -> min 1 -> crit roll (base 2x, boosted by CritMultiplier item affixes)
 4. **Enemy damage pipeline**: enemy.damage -> subtract total defense (derived.defense + prestige flat_defense, then x ascension multiplier) -> min 1 -> damage reduction % (Divine Bulwark + sigils) -> min 1
 5. **Critical hits**: Chance from 5% base + DEX modifier + CritChance affixes + Haven Watchtower + sigils + prestige crit bonus (only the prestige part is capped, at 15%), deals `crit_multiplier` damage (`DerivedStats`, base 2.0x + CritMultiplier affix bonus)
-6. **Enemy death**: Awards XP, enters Regen state. Item drops and dungeon/fishing discovery are rolled in `core/tick_stages.rs`, and only after ordinary kills (`CombatEvent::EnemyDied`), not after a subzone boss, dungeon elite or dungeon boss
+6. **Enemy death**: Awards XP, enters Regen state. Item drops are rolled in `core/tick_stages.rs` after ordinary kills (`CombatEvent::EnemyDied`) and subzone bosses (`SubzoneBossDefeated`), not after a dungeon elite or dungeon boss. Dungeon/fishing discovery is rolled there too, but only after ordinary kills
 7. **Player death**:
    - In zone, to a **boss**: Retreats immediately to Subzone 1 of the highest zone with a defeated boss (Zone 1 if none), resets `kills_in_subzone = 0`, preserves prestige
    - In zone, to a **mob**: Resets the enemy's HP and continues the same fight in place; only retreats (same as a boss death) once `consecutive_deaths >= DEATH_LOOP_THRESHOLD` (3)
@@ -60,19 +60,19 @@ Struct whose fields encode the combat flow:
 
 ## Enemy Generation (Zone-Based Static Scaling)
 
-Enemies scale from a static `ZONE_ENEMY_STATS` table in `core/constants.rs`, **not** from player HP. Each zone has `(base_hp, hp_step, base_dmg, dmg_step, base_def, def_step)` tuples. Subzone depth adds incremental stats via `hp_step`/`dmg_step`/`def_step`. On spawn, HP and damage each get an additional random ±10% variance roll (`ENEMY_STAT_VARIANCE_MIN`/`MAX`, `enemy_generation.rs`); defense is not varied. These rolls and the enemy names come from the thread RNG, not from the tick loop's seeded one, so two runs with the same seed meet different enemies.
+Enemies scale from a static `ZONE_ENEMY_STATS` table in `core/constants.rs`, **not** from player HP. Each zone has `(base_hp, hp_step, base_dmg, dmg_step, base_def, def_step)` tuples. Subzone depth adds incremental stats via `hp_step`/`dmg_step`/`def_step`. On spawn, HP and damage each get an additional random ±10% variance roll (`ENEMY_STAT_VARIANCE_MIN`/`MAX`, `enemy_generation.rs`); defense is not varied. These rolls and the enemy names come from the tick loop's `rng`.
 
 ### Zone Enemy Generators (`enemy_generation.rs`)
 
 | Function | Purpose |
 |----------|---------|
-| `generate_zone_enemy(zone, subzone)` | Normal mob from zone/subzone stats |
-| `generate_subzone_boss(zone, subzone)` | Boss with multiplied stats (subzone or zone boss multipliers) |
-| `generate_enemy_for_current_zone(zone_id, subzone_id)` | Convenience wrapper for zone mob |
-| `generate_boss_for_current_zone(zone_id, subzone_id)` | Convenience wrapper for the subzone's boss |
-| `generate_dungeon_enemy(zone_id)` | Dungeon combat room enemy (base zone stats, depth 1) |
-| `generate_dungeon_elite(zone_id)` | Dungeon elite with `DUNGEON_ELITE_MULTIPLIERS` |
-| `generate_dungeon_boss(zone_id)` | Dungeon boss with `DUNGEON_BOSS_MULTIPLIERS` |
+| `generate_zone_enemy(zone, subzone, rng)` | Normal mob from zone/subzone stats |
+| `generate_subzone_boss(zone, subzone, rng)` | Boss with multiplied stats (subzone or zone boss multipliers) |
+| `generate_enemy_for_current_zone(zone_id, subzone_id, rng)` | Convenience wrapper for zone mob |
+| `generate_boss_for_current_zone(zone_id, subzone_id, rng)` | Convenience wrapper for the subzone's boss |
+| `generate_dungeon_enemy(zone_id, rng)` | Dungeon combat room enemy (base zone stats, depth 1) |
+| `generate_dungeon_elite(zone_id, rng)` | Dungeon elite with `DUNGEON_ELITE_MULTIPLIERS` |
+| `generate_dungeon_boss(zone_id, rng)` | Dungeon boss with `DUNGEON_BOSS_MULTIPLIERS` |
 
 ### Boss Stat Multipliers (from `core/constants.rs`)
 - **Subzone boss**: 3.0x HP, 1.5x DMG, 1.8x DEF
@@ -153,7 +153,7 @@ Called from `run_combat()` in `core/tick_stages.rs` each tick. Takes a generic `
 - **Items** (`items/drops.rs`): Mob drops via `try_drop_from_mob()`, boss drops via `try_drop_from_boss()`
 - **Zones** (`zones/data.rs`, `zones/progression.rs`, `zones/boss_defeat.rs`): Boss definitions, kill tracking, and what happens after a boss falls. The stat table itself is in `core/constants.rs`
 - **Dungeon** (`dungeon/logic.rs`): Dungeon room combat with zone-scaled enemies
-- **God Items** (`god_items/types.rs`): `CachedGodItemBonuses` supplies god item bonus values; `sync_derived_stats()` in `core/tick_stages.rs` recomputes it, only when the derived stats are marked dirty
+- **God Items** (`god_items/types.rs`): `CachedGodItemBonuses` supplies god item bonus values; `GameState::recalculate_derived_stats()` recomputes it, which `sync_derived_stats()` in `core/tick_stages.rs` calls only when the derived stats are marked dirty
 - **Stormglass** (`stormglass/sigils.rs`): `SigilBonuses` computed from etched sigils, injected into `CombatBonuses`
 - **UI** (`ui/combat_scene.rs`): HP bars, enemy sprites, visual effects
 

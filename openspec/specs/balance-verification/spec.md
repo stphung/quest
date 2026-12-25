@@ -21,7 +21,7 @@ The project SHALL run six checks on every pull request (a proposed change to the
 
 `make check` SHALL run the same checks on a developer's computer. It SHALL name every check that it skipped because a tool is missing; a skipped check has not passed.
 
-A promise MUST hold for every seed named with it, so one miss fails the check. The limits are loose on purpose, because two runs with the same seed are alike but not equal (see game-loop). A broken promise is therefore a sign of a real change, not of chance.
+A promise MUST hold for every seed named with it, so one miss fails the check. The limits are loose on purpose, because a change to the game that rolls one random number more or less gives every seed a different run. A broken promise is therefore a sign of a real change, not of chance.
 
 #### Scenario: One seed misses a limit
 
@@ -42,10 +42,8 @@ The system SHALL keep a new hero moving without any decision by the player. The 
 - defeat at least 300 ordinary enemies, counting those in dungeons
 - defeat at least 15 subzone bosses, zone bosses included
 - get at least 50 items from defeated enemies
-- die at most 20 times
+- die at most 40 times, counting every death, also one that makes the hero retreat (see combat)
 - unlock at least 5 achievements
-
-Known gap: the count leaves out every death that makes the hero retreat today: each death to a boss of a zone or subzone, and every third death in a row to ordinary enemies (see combat).
 
 #### Scenario: Enemies become too strong
 
@@ -57,19 +55,27 @@ Known gap: the count leaves out every death that makes the hero retreat today: e
 - **WHEN** a new hero enters Zone 2 after 40 minutes, reaches level 20 after 55 minutes, and meets the other limits
 - **THEN** the check passes for that seed
 
+#### Scenario: Bosses defeat a new hero too often
+
+- **WHEN** a change makes a new hero lose to bosses 41 times in 2 hours, retreating each time
+- **THEN** the check fails
+
 ### Requirement: The prestige loop works within six hours
 
 The system SHALL let a hero prestige again and again and put the Prestige Ranks to use. The check plays 6 hours of game time (216,000 ticks), once with each of the seeds 1, 5, and 9. The hero starts at Prestige Rank 0 with the Stormbreaker and follows the "optimal" plan (see "A plan stands in for the player" below). In every run the hero SHALL:
 
 - prestige at least 3 times
-- earn at least 15 Prestige Ranks, and at least as many as it spends
+- earn at least 15 Prestige Ranks, and at least as many as its purchases cost
 - win at least 8 challenges
 - build or upgrade at least 6 Haven rooms
 - unlock at least 12 achievements, counting the one for the Stormbreaker
 
 The plan hands out 17 challenge wins with one Prestige Rank each, so the limits for challenges and for earned ranks hold almost by themselves.
 
-Known gap: the comparison of earned and spent ranks cannot fail today, because the hero starts with none and cannot owe any.
+#### Scenario: A room is free by mistake
+
+- **WHEN** a change builds Haven rooms without taking their price from the hero
+- **THEN** the rooms cost more than the hero earned, and the check fails
 
 #### Scenario: Prestige stops working
 
@@ -97,15 +103,17 @@ The plan hands out Layers and patterns on a schedule. The first four limits ther
 
 ### Requirement: Every first voyage arrives
 
-The system SHALL bring the first Act 2 crossing (see vessel-act2) to the Tree for every way of playing it. The check sails it with five crews, five times each, with the seeds 1 to 5 and a simulated clock. On every crossing the ship SHALL find at least one road that it can take at every junction, and SHALL arrive after no fewer than 20 and no more than 200 full sea-days. More limits depend on the crew:
+The system SHALL bring the first Act 2 crossing (see vessel-act2) to the Tree for every way of playing it. The check sails it with five crews, forty times each, with the seeds 1 to 40 and a simulated clock. On every crossing the ship SHALL find at least one road that it can take at every junction, and SHALL arrive after no fewer than 20 and no more than 200 full sea-days. More limits depend on the crew:
 
-| Crew | Pace | Road at a junction | The player looks in | Times adrift | Also |
+| Crew | Pace | Road at a junction | The player looks in | Usually adrift | Also |
 |---|---|---|---|---|---|
-| Thrifty | Steady | the cheapest | every 6 hours | at most 1 | the player finds provisions below 10 at least once |
+| Thrifty | Steady | the cheapest | every 6 hours | at most 1 | the player usually finds provisions below 10 at least once |
 | Hasty | Grueling | the dearest | every 6 hours | no limit | hull wear is 2 or more at the end |
 | Random | Steady | any, by chance | every 6 hours | at most 1 | |
 | Careful | Restful | the cheapest | every 6 hours | none | |
 | Neglectful | Steady | the cheapest, with nobody at a station | every 48 hours | no limit | |
+
+Weather and nights are luck. At most 5% of a crew's crossings SHALL miss a limit marked "usually", and none SHALL be adrift more than once beyond it.
 
 Cheap and dear mean the price of a road in provisions. A ship is adrift when its provisions have run out. The crossings after the first one have their own limits (see "Ferry-Era Balance Envelope" in vessel-act2), which the tests check.
 
@@ -116,8 +124,13 @@ Cheap and dear mean the price of a road in provisions. A ship is adrift when its
 
 #### Scenario: Thrift becomes too easy
 
-- **WHEN** a change lets the thrifty crew keep 30 provisions or more on the whole crossing
+- **WHEN** a change lets the thrifty crew keep 30 provisions or more on every crossing
 - **THEN** the check fails
+
+#### Scenario: One unlucky crossing
+
+- **WHEN** one of the random crew's 40 crossings is adrift twice
+- **THEN** the check passes, and it fails when three of them are
 
 ### Requirement: A simulated hero follows the rules of the game
 
@@ -145,7 +158,7 @@ In the checks for the prestige loop and the endgame, a fixed plan SHALL decide f
 | | Optimal plan | Speedrun plan |
 |---|---|---|
 | Haven, known from the start | on each tick, the first room or upgrade in a fixed order that the hero can pay for; no Storm Forge | the same, with the Storm Forge last |
-| Prestige | after 15 minutes without a new highest zone | after 6 minutes without one |
+| Prestige, keeping the most powerful items that the Vault has room for | after 15 minutes without a new highest zone | after 6 minutes without one |
 | Ascension | as soon as the hero meets the conditions | the same |
 | Challenges | a win every 20 minutes, for 1 Prestige Rank and 3,000 Stormglass | a win every 10 minutes, for 1 Prestige Rank and 6,000 Stormglass |
 | Soulforge | +7 on all seven slots at Prestige Rank 15 | +10 on all seven slots at Prestige Rank 10 |
@@ -157,7 +170,10 @@ The hold time is how long a pattern's rate has to be kept up (see loom). A patte
 
 Haven rooms, prestiges, and Ascension SHALL follow the real conditions and prices. Storm Sigils cost the Stormglass in the table, not their real price. The other rows are gifts: the hero gets them whatever it could really earn, without Soulforge attempts, missions, or Loom production.
 
-Known gaps: three things differ from the running game today. A prestige keeps no items, even after the plan has built the Vault. After a prestige, a Soulforge gift, or a rank won or spent, the hero's stats change only at its next level-up or equipped item, while the running game changes them at once. The plan also raises the levels of Shuttles, which the running game does not allow (see loom), but that changes no result.
+#### Scenario: Items in the Vault
+
+- **WHEN** the plan has built the Vault up to tier 2, and the hero prestiges with items in all seven slots
+- **THEN** the hero keeps the three most powerful ones
 
 #### Scenario: Challenge wins are a gift
 
@@ -174,8 +190,6 @@ Known gaps: three things differ from the running game today. A prestige keeps no
 Every automatic check SHALL use fixed seeds, and two runs with the same seed SHALL give the same result, so that a failure can be looked into with the same numbers. The clock of the voyage check is simulated, and all its chance follows the seed.
 
 A hero made inside a test SHALL be the same every time, except for its identifier, when it is made with the same seed and the same creation time. The tool that writes a test hero to a folder (see below) rolls the hero's items anew every time.
-
-Known gaps: the checks that play a hero give results that are alike but not equal today, because some chance results do not follow the seed (see game-loop). The same holds for the simulation of the Deep (see below): when two mercenaries are equally strong, a different one can be sent each time.
 
 #### Scenario: Look into a failed voyage
 

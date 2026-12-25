@@ -26,7 +26,7 @@ Development and operational utilities: compile-time build metadata, self-update 
 
 Activated with the `--debug` CLI flag. Press backtick (`) to toggle the overlay.
 
-A debug run saves nothing from play, but the start screen still writes: creating, renaming, or deleting a hero, and choosing a title (which saves all achievements in memory). It has no Time Vault and no cloud sync.
+A debug run saves nothing from play, but the start screen still writes: creating, renaming, or deleting a hero, and choosing a title (`save_selected_title()`, which leaves out what the debug run unlocked). It has no Time Vault and no cloud sync.
 
 **10 categories with 155 options:**
 
@@ -57,7 +57,7 @@ Self-update from GitHub releases with a 15-minute check interval (+/-5 minute ji
 5. Stop if the release has no file for this platform, then ask the player to confirm
 6. Copy every top-level `.json` of the save folder (heroes, account files, `.cloud.json`) to `backups/{timestamp}/`; stop if that fails
 7. Download the platform-specific archive to the system's temporary folder (tar.gz for Linux/macOS, zip for Windows) and extract it. There is no checksum check
-8. Replace the current binary: rename it to `quest.old`, copy the new one in, remove the old one. If the copy fails, `quest.old` stays and nothing is rolled back
+8. Replace the current binary: rename it to `quest.old`, copy the new one in, remove the old one. If the copy fails, `quest.old` is renamed back; if that fails too, the error says where the old program is
 9. On macOS: ad-hoc codesign to prevent Gatekeeper blocking
 
 **Platform assets:** `quest-x86_64-unknown-linux-gnu.tar.gz`, `quest-x86_64-apple-darwin.tar.gz`, `quest-aarch64-apple-darwin.tar.gz`, `quest-x86_64-pc-windows-msvc.zip` (CI builds no Windows file, so `quest update` stops at step 5 there)
@@ -76,7 +76,7 @@ Unit tests are built without those two. They get the stand-ins in `bug_report::t
 
 ## Integration Points
 
-- **build_info.rs**: Referenced by `updater.rs`, `bug_report.rs`, `perf_log.rs`, `main.rs` (`--version`), `main_helpers/update.rs` (start screen), and `ui/stats_panel.rs` (footer)
+- **build_info.rs**: Referenced by `updater.rs`, `bug_report.rs`, `perf_log.rs`, `main.rs` (`--version`), `main_helpers/update.rs` (start screen), and `ui/key_hints.rs`
 - **updater.rs**: `check_update_info()` is spawned in a background thread directly from `main.rs` for update checks; `main_helpers/update.rs` supplies the jittered check interval and renders the result on the splash screen; `run_update_command()` handles the CLI `quest update`
 - **bug_report.rs**: Called from `input/mod.rs` (! hotkey) for overlay generation and browser launch; `open_browser()` also opens the wiki, from the game and the start screen
 - **debug_menu.rs**: State managed by `main.rs`; input handled in `input/mod.rs`; rendered by `ui/debug_menu_scene.rs`

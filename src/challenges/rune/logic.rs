@@ -179,6 +179,7 @@ impl_apply_game_result! {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::constants::MAX_FISHING_RANK;
     use rand::SeedableRng;
     use rand_chacha::ChaCha8Rng;
 
@@ -544,7 +545,7 @@ mod tests {
         game.game_result = Some(RuneResult::Win);
         state.active_minigame = Some(ActiveMinigame::Rune(game));
 
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(processed.is_some()); // Win returns Some(MinigameWinInfo)
         assert!(state.character_xp > initial_xp); // Journeyman gives 75% XP
         assert!(state.fishing.rank > initial_fishing); // Journeyman gives fishing ranks
@@ -564,7 +565,7 @@ mod tests {
         game.game_result = Some(RuneResult::Win);
         state.active_minigame = Some(ActiveMinigame::Rune(game));
 
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(processed.is_some()); // Win returns Some(MinigameWinInfo)
         assert!(state.prestige_rank > 5); // Master gives prestige
         assert!(state.fishing.rank > initial_fishing); // Master gives fishing ranks
@@ -583,7 +584,7 @@ mod tests {
         game.game_result = Some(RuneResult::Loss);
         state.active_minigame = Some(ActiveMinigame::Rune(game));
 
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(processed.is_none()); // Loss returns None
         assert_eq!(state.character_xp, initial_xp); // XP unchanged
         assert_eq!(state.prestige_rank, 5); // Prestige unchanged
@@ -597,7 +598,7 @@ mod tests {
         let mut state = GameState::new("Test".to_string(), 0);
         state.active_minigame = None;
 
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(processed.is_none());
     }
 
@@ -610,7 +611,7 @@ mod tests {
         // game.game_result is None
         state.active_minigame = Some(ActiveMinigame::Rune(game));
 
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(processed.is_none());
         // Game should still be active
         assert!(matches!(

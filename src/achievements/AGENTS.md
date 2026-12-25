@@ -138,6 +138,7 @@ Additionally, `newly_unlocked` is drained each tick by `collect_achievement_even
 Titles are display names earned by unlocking specific achievements. Players can select one title to display after their character name (e.g., "Hero, Godslayer"). Titles are account-wide and persist in `selected_title` on the `Achievements` struct.
 
 - `ALL_TITLES`: const slice of `TitleDef { achievement_id, title_text }` — 65 curated titles across level & prestige, ascension, combat, challenges, exploration (including enhancement/Soulforge titles), fracture zones, the Deep, and the Vessel (Wayfarer)
+- `save_selected_title(title)` (`persistence.rs`): saves the choice made on the start screen and nothing else, because a debug run may have unlocked achievements in memory
 - `get_title_text(id)`: returns the title text for an achievement, if it grants a title
 - `get_unlocked_titles(achievements)`: returns all titles the player has earned, in display order
 - `validate_selected_title(achievements)`: clears `selected_title` if the achievement isn't unlocked or doesn't grant a title (called on load)

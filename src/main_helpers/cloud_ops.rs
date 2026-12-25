@@ -19,14 +19,18 @@ pub fn spawn_cloud_push(
 ) {
     let dir = quest_dir.to_path_buf();
     let tok = token.to_string();
-    spawn_cloud_op(
-        cloud_op_in_flight,
-        tx,
-        move || match crate::history::cloud::push_all_branches(&dir, &tok) {
+    spawn_cloud_op(cloud_op_in_flight, tx, move || {
+        let mut branches = Vec::new();
+        let then = match cloud::push_all_branches(&dir, &tok, &mut branches) {
             Ok(()) => CloudOpResult::Pushed,
             Err(e) => CloudOpResult::Failed(e),
-        },
-    );
+        };
+        if branches.is_empty() {
+            return then;
+        }
+        let then = Box::new(then);
+        CloudOpResult::Replaced { branches, then }
+    });
 }
 
 /// Spawn a background thread that downloads the cloud's branches.
@@ -69,6 +73,26 @@ fn spawn_cloud_op(
             CloudOpResult::Failed("Cloud operation failed unexpectedly".to_string())
         }));
     });
+}
+
+/// Tell the player if an upload has replaced snapshots. Returns how the
+/// operation ended.
+pub fn report_replaced(
+    result: CloudOpResult,
+    repo: Option<&HistoryRepo>,
+    browser: Option<&mut TimeVaultState>,
+) -> CloudOpResult {
+    let CloudOpResult::Replaced { branches, then } = result else {
+        return result;
+    };
+    if let Some(repo) = repo {
+        repo.add_news(cloud::replaced_note(&branches));
+        if let Some(browser) = browser {
+            browser.news = repo.take_news();
+            refresh_after_sync(repo, browser);
+        }
+    }
+    *then
 }
 
 /// Bring what was downloaded into the local timelines and show the result: the
@@ -131,15 +155,10 @@ fn apply_pull(
     outcome.replaced
 }
 
-/// What the Time Vault says when a restore, a fork, or a switch failed.
+/// What the Time Vault says when a restore, a fork, a switch, or a deletion
+/// failed.
 pub fn vault_error(error: &HistoryError) -> String {
-    match error {
-        // Git's own text is too long for the Time Vault.
-        HistoryError::Git(e) if e.message().contains("lock") => {
-            "That failed: the saves are locked".to_string()
-        }
-        _ => format!("That failed: {error}"),
-    }
+    format!("That failed. {}", error.explain())
 }
 
 /// The status after an upload. It leaves out timelines that conflict, and those
@@ -167,6 +186,8 @@ pub fn open_vault(
         .and_then(|branch| repo.list_commits(&branch.name).ok())
         .unwrap_or_default();
     let mut browser = TimeVaultState::new(branches, commits);
+    browser.news = repo.take_news();
+    browser.snapshot_error = repo.snapshot_error();
     browser.cloud_status = status.clone();
     browser.cloud_username = username.cloned();
     browser.cloud_current_repo = config.map(|c| cloud::repo_name_from_url(&c.repo_url));
@@ -327,9 +348,10 @@ pub fn reload_account_state(
 ///
 /// - Marks derived stats dirty: the character was reloaded using the
 ///   Soulforge levels from before the reload.
-/// - Restarts the WR→PR and Power Core clocks at `now`. An older snapshot
-///   carries older grant times, which would otherwise pay out PR as offline
-///   progress. Zero means a clock has not started and is left alone.
+/// - Restarts the clocks of the Loom, the WR→PR conversion and the Power Cores
+///   at `now`. An older snapshot carries older times, which would otherwise pay
+///   out as offline progress. Zero means that the conversion or a core has not
+///   started, and is left alone.
 /// - Drops what the replaced hero bought with Stormglass, because the new hero
 ///   didn't pay for it (#864): closes the Exchange with any roll in it, stops a
 ///   Chrono Surge, and closes the summary of one that just ended.
@@ -349,9 +371,7 @@ pub fn finish_in_game_reload(
     *chrono_surge = None;
     *chrono_summary = None;
     state.derived_stats_dirty = true;
-    if loom.persistent.wr_pr_last_granted_at != 0 {
-        loom.persistent.wr_pr_last_granted_at = now;
-    }
+    crate::loom::restart_at(loom, now);
     for last_granted in deep.persistent.power_core_last_granted.values_mut() {
         if *last_granted != 0 {
             *last_granted = now;
@@ -465,7 +485,7 @@ mod tests {
         other.repo.fork_timeline("past", &id).unwrap();
         other.repo.switch_timeline("main").unwrap();
         cloud::link_and_fetch(other.dir.path(), &config).unwrap();
-        cloud::push_all_branches(other.dir.path(), "token").unwrap();
+        cloud::push_all_branches(other.dir.path(), "token", &mut vec![]).unwrap();
         (remote, config)
     }
 
@@ -999,8 +1019,9 @@ mod tests {
             let lock = game.dir.path().join(".git/index.lock");
             std::fs::write(&lock, "").unwrap();
             let error = change(&game).unwrap_err();
-            assert!(error.ends_with("locked by .git/index.lock"), "{error}");
-            assert!(cloud::sanitize_cloud_error(&error) == error, "{error}");
+            let shown = cloud::sanitize_cloud_error(&error);
+            assert!(shown.contains("/.git/index.lock"), "{shown}");
+            assert!(shown.contains("delete this file"), "{shown}");
             assert_eq!(game.everything_local(), before, "{what}");
 
             std::fs::remove_file(&lock).unwrap();
@@ -1012,6 +1033,41 @@ mod tests {
                 change(&game).unwrap();
             }
             assert_ne!(game.everything_local(), before, "{what}");
+        }
+    }
+
+    /// It used to happen without a word (#881).
+    #[test]
+    fn the_player_is_told_when_an_upload_replaced_the_snapshots() {
+        for vault_open in [false, true] {
+            for (then, linked) in [
+                (CloudOpResult::Pushed, true),
+                (CloudOpResult::Failed("no network".to_string()), false),
+            ] {
+                let mut game = Game::new();
+                game.snapshot();
+                let (_remote, mut cloud) = game.link_cloud();
+                if vault_open {
+                    game.open_vault();
+                }
+                cloud.op_in_flight = true;
+                let result = CloudOpResult::Replaced {
+                    branches: vec!["main".to_string(), "run_2".to_string()],
+                    then: Box::new(then),
+                };
+                cloud.tx.send(result).unwrap();
+                assert!(game.poll(&mut cloud, &mut None));
+                assert_eq!(matches!(cloud.status, CloudStatus::Linked), linked);
+
+                assert_eq!(game.repo.needs_attention(), !vault_open);
+                if !vault_open {
+                    game.open_vault();
+                }
+                let news = game.browser().news.clone().unwrap();
+                assert!(news.contains("access token"), "{news}");
+                assert!(news.ends_with("main, run_2"), "{news}");
+                assert!(!game.repo.needs_attention(), "it was shown");
+            }
         }
     }
 
@@ -1035,7 +1091,10 @@ mod tests {
         // Nothing is applied yet, so the cloud has a newer "alt".
         game.set_progress(5);
         game.snapshot();
-        assert_eq!(cloud::push_all_branches(game.dir.path(), "token"), Ok(()));
+        assert_eq!(
+            cloud::push_all_branches(game.dir.path(), "token", &mut vec![]),
+            Ok(())
+        );
         let in_cloud = |branch| level_in(remote.path(), branch);
         assert_eq!(["alt", "main", "side"].map(in_cloud), [4, 5, 3]);
 
@@ -1252,7 +1311,10 @@ mod tests {
     fn an_upload_leaves_out_a_known_conflict() {
         let (game, remote, _cloud) = side_conflict();
         let newest = level_in(remote.path(), "side");
-        assert_eq!(cloud::push_all_branches(game.dir.path(), "token"), Ok(()));
+        assert_eq!(
+            cloud::push_all_branches(game.dir.path(), "token", &mut vec![]),
+            Ok(())
+        );
         assert_eq!(level_in(remote.path(), "side"), newest);
     }
 
@@ -1266,7 +1328,7 @@ mod tests {
         game.play_elsewhere_unseen(9);
         game.set_progress(4);
         game.snapshot();
-        let error = cloud::push_all_branches(game.dir.path(), "token").unwrap_err();
+        let error = cloud::push_all_branches(game.dir.path(), "token", &mut vec![]).unwrap_err();
         assert!(error.contains("main"), "{error}");
         assert_eq!(level_in(remote.path(), "main"), 9);
     }
@@ -1357,6 +1419,58 @@ mod tests {
         game.switch(&backup);
         game.assert_progress_survives_save(7);
         assert_eq!(game.state.character_level, 42);
+    }
+
+    /// #888: "Use cloud" and "Keep both" swap the crossing of every hero.
+    #[test]
+    fn crossings_of_all_heroes_follow_the_answer_to_a_conflict() {
+        use crate::vessel::persistence::{load_voyage, save_voyage, save_voyage_to_path};
+        use crate::vessel::voyage::VoyageState;
+        let voyage = |id: &str, seed: u64| VoyageState::begin(id.into(), seed, Utc::now());
+        let sail = |seed: u64| {
+            for id in ["a", "b"] {
+                save_voyage(&voyage(id, seed)).unwrap();
+            }
+        };
+        let seeds = || ["a", "b"].map(|id| load_voyage(id).map(|voyage| voyage.voyage_seed));
+
+        let mut game = Game::new();
+        sail(1);
+        game.set_progress(1);
+        game.snapshot();
+        let (_remote, mut cloud) = game.link_cloud();
+        sail(5);
+        game.play_elsewhere(5);
+        assert_eq!(seeds(), [Some(1); 2]);
+        game.start_pull(&mut cloud);
+        assert!(game.poll(&mut cloud, &mut None));
+        assert!(game.resolve(ConflictChoice::UseCloud, "main", &mut cloud));
+        assert_eq!(seeds(), [Some(5); 2]);
+
+        // The other computer has an older version, with one file for all heroes.
+        let dir = game.dir.path().to_path_buf();
+        for id in ["a", "b"] {
+            std::fs::remove_file(dir.join(format!("voyage-{id}.json"))).unwrap();
+        }
+        save_voyage_to_path(&voyage("b", 9), &dir.join("voyage.json")).unwrap();
+        game.play_elsewhere(9);
+        assert_eq!(seeds(), [Some(5); 2]);
+        sail(6);
+        game.set_progress(6);
+        game.snapshot();
+        game.start_pull(&mut cloud);
+        assert!(game.poll(&mut cloud, &mut None));
+        assert!(matches!(cloud.status, CloudStatus::OutOfSync));
+        assert_eq!(seeds(), [Some(6); 2]);
+
+        sail(7);
+        game.open_vault();
+        game.resolve(ConflictChoice::KeepBoth, "main", &mut cloud);
+        assert_eq!(seeds(), [None, Some(9)]);
+        let backup = game.backup_of("main").expect("a backup timeline");
+        game.switch(&backup);
+        assert_eq!(seeds(), [Some(7); 2]);
+        assert!(!dir.join("voyage.json").exists());
     }
 
     #[test]
@@ -1982,14 +2096,14 @@ mod tests {
         assert!(cloud::load_config(game.dir.path()).is_some());
 
         // Pushing an unplayed vault and pulling it back is not news.
-        cloud::push_all_branches(game.dir.path(), "token").unwrap();
+        cloud::push_all_branches(game.dir.path(), "token", &mut vec![]).unwrap();
         cloud::fetch_all(game.dir.path(), "token").unwrap();
         let pulled = cloud::apply_fetched(game.dir.path()).unwrap();
         assert_eq!((pulled.replaced, pulled.conflict), (false, None));
 
         game.set_progress(3);
         game.snapshot();
-        cloud::push_all_branches(game.dir.path(), "token").unwrap();
+        cloud::push_all_branches(game.dir.path(), "token", &mut vec![]).unwrap();
         drop(game);
         let mut another = Game::new();
         assert!(!another.restore_from_cloud(&config));
@@ -2119,6 +2233,43 @@ mod tests {
         let now = Utc::now().timestamp();
         game.vault(InputResult::RestoreSave { commit_id: old }, now);
         assert_eq!(game.loom.persistent.wr_pr_last_granted_at, now);
+    }
+
+    /// A restore during play credits the Loom nothing for the time since the
+    /// snapshot. On the start screen the time counts, once, as time away.
+    #[test]
+    fn a_restore_credits_the_loom_once_or_not_at_all() {
+        let now = Utc::now().timestamp();
+        let two_days = 2 * 86_400;
+        let lived = |game: &Game| {
+            let eternal = &game.loom.persistent.patterns[28];
+            eternal.requirements[0].sustained_secs.round() as i64
+        };
+        let mut game = Game::new();
+        game.loom = fixtures::loom_finished(7);
+        game.loom.persistent.advanced_to_ms = (now - two_days) * 1000;
+        game.loom.persistent.wr_pr_last_granted_at = now - two_days;
+        let old = game.snapshot();
+        // Two days of play after the snapshot.
+        crate::loom::advance_to(&mut game.loom, now * 1000);
+        assert_eq!(lived(&game), two_days);
+
+        let commit_id = old.clone();
+        game.vault(InputResult::RestoreSave { commit_id }, now);
+        crate::loom::advance_to(&mut game.loom, now * 1000);
+        assert_eq!(lived(&game), 0, "restored during play");
+
+        game.repo.restore_to(&old).unwrap();
+        for hero in ["first", "second"] {
+            game.reload();
+            crate::loom::advance_to(&mut game.loom, now * 1000);
+            assert_eq!(
+                lived(&game),
+                two_days,
+                "{hero} hero opened after the restore"
+            );
+            game.save();
+        }
     }
 
     #[test]

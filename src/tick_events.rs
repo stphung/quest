@@ -380,6 +380,15 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     segments: None,
                 });
             }
+            TickEvent::StormLeviathanCaught => {
+                game_state.ticker.push(TickerEntry {
+                    icon: "\u{1F409}",
+                    text: "You caught the Storm Leviathan!".to_string(),
+                    color: Color::Yellow,
+                    bold: true,
+                    segments: None,
+                });
+            }
             TickEvent::ChallengeDiscovered { .. } => {
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{1F3B2}",
@@ -557,7 +566,7 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     segments: None,
                 });
             }
-            TickEvent::CombatRetreat { zone_name } => {
+            TickEvent::CombatRetreat { zone_name, .. } => {
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{1f3c3}",
                     text: format!("Overwhelmed! You retreat to {}...", zone_name),
@@ -593,7 +602,6 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
             | TickEvent::DungeonRoomEntered { .. }
             | TickEvent::DungeonBossUnlocked
             | TickEvent::FishingMessage { .. }
-            | TickEvent::StormLeviathanCaught
             | TickEvent::WovenRealityPRGranted { .. } => {}
         }
     }
@@ -620,6 +628,22 @@ mod tests {
                 message: crate::vessel::whisper_message(0),
             },
         ]
+    }
+
+    #[test]
+    fn storm_leviathan_catch_is_announced_in_the_ticker() {
+        let mut state = GameState::new("Hero".to_string(), 0);
+
+        apply_tick_events(&mut state, &[TickEvent::StormLeviathanCaught]);
+
+        assert_eq!(state.ticker.len(), 1);
+        for _ in 0..10 {
+            state.ticker.tick(); // it comes in from the right
+        }
+        let visible = state.ticker.visible_entries(80);
+        let (entry, _) = visible[0];
+        assert!(entry.text.contains("Storm Leviathan"), "{}", entry.text);
+        assert!(entry.bold);
     }
 
     /// While Act 2 is dark-shipped, the vessel events must map to NOTHING —

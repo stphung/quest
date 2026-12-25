@@ -8,6 +8,9 @@
 use crate::character::derived_stats::DerivedStats;
 use crate::combat::events::CombatBonuses;
 use crate::core::constants::ATTACK_INTERVAL_SECONDS;
+use crate::core::game_state::GameState;
+use crate::core::tick_stages::{boosted_max_hp, combat_bonuses};
+use crate::items::Equipment;
 
 /// Compute the character's power rating from current stats and bonuses.
 ///
@@ -48,6 +51,35 @@ pub fn compute_power_rating(
 
     // ── Power = geometric mean of DPS and eHP ──
     (effective_dps * effective_hp).sqrt().round()
+}
+
+/// How strong the hero fights with `equipment`: average damage over time × max HP.
+///
+/// Only for comparing equipment on the same hero, so it leaves out what no item
+/// changes. Unlike [`compute_power_rating`], the number shown to the player, it
+/// counts both kinds of damage and the attack speed of items, as a fight does.
+pub fn fight_strength(state: &GameState, equipment: &Equipment) -> f64 {
+    let derived = DerivedStats::calculate_derived_stats(
+        &state.attributes,
+        equipment,
+        &state.cached_enhancement_levels,
+    );
+    let sigils = &state.cached_sigil_bonuses;
+    let ascension_mult = crate::ascension::ascension_combat_multiplier(state.ascension_level);
+    let bonuses = combat_bonuses(state, &state.cached_haven_bonuses, sigils, ascension_mult);
+
+    // The order of player_attack.rs: percentages first, then the flat prestige bonus.
+    let hit = derived.total_damage() as f64
+        * (1.0 + bonuses.early_damage_percent / 100.0)
+        * (1.0 + bonuses.damage_percent / 100.0)
+        + bonuses.flat_damage as f64;
+    let crit_chance =
+        (derived.crit_chance_percent as f64 + bonuses.crit_chance_percent).min(100.0) / 100.0;
+    let crit_factor = 1.0 + crit_chance * (derived.crit_multiplier - 1.0);
+    let attack_speed = derived.attack_speed_multiplier + bonuses.attack_speed_percent / 100.0;
+    let max_hp = boosted_max_hp(state, derived.max_hp, sigils, ascension_mult);
+
+    hit * crit_factor * attack_speed * max_hp as f64
 }
 
 #[cfg(test)]

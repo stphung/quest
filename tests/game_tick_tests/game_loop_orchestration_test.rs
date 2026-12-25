@@ -916,7 +916,7 @@ fn test_fishing_active_prevents_combat_events() {
     state.active_fishing = Some(make_fishing_session(FishingPhase::Waiting, 50, 5));
 
     // Place a weak enemy that would normally die quickly
-    quest::core::game_logic::spawn_enemy_if_needed(&mut state);
+    quest::core::game_logic::spawn_enemy_if_needed(&mut state, &mut rand::rng());
     assert!(state.combat_state.current_enemy.is_some());
     let enemy_hp_before = state
         .combat_state
@@ -1452,7 +1452,7 @@ fn test_haven_discovery_via_game_tick_blocked_during_dungeon() {
     for seed in 0..5u64 {
         let mut state = fresh_state();
         state.prestige_rank = 15;
-        state.active_dungeon = Some(generate_dungeon(10, 0, 1));
+        state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
         let mut tc = 0u32;
         let mut haven = Haven::default();
         let mut ach = Achievements::default();

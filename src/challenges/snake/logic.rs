@@ -30,7 +30,7 @@ pub fn process_input(game: &mut SnakeGame, input: SnakeInput) {
     }
 
     // Waiting screen: Space starts the game
-    if game.waiting_to_start {
+    if game.waiting_to_start && !game.forfeit_pending && input != SnakeInput::Forfeit {
         if matches!(input, SnakeInput::Select) {
             game.waiting_to_start = false;
         }
@@ -229,6 +229,7 @@ impl_apply_game_result! {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::constants::MAX_FISHING_RANK;
     use rand::SeedableRng;
     use rand_chacha::ChaCha8Rng;
 
@@ -599,7 +600,7 @@ mod tests {
         game.score = 15;
         state.active_minigame = Some(ActiveMinigame::Snake(game));
 
-        let result = apply_game_result(&mut state);
+        let result = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(result.is_some());
         let info = result.unwrap();
         assert_eq!(info.game_type, crate::achievements::MinigameType::Snake);
@@ -621,7 +622,7 @@ mod tests {
         game.game_result = Some(SnakeResult::Loss);
         state.active_minigame = Some(ActiveMinigame::Snake(game));
 
-        let result = apply_game_result(&mut state);
+        let result = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(result.is_none());
         assert_eq!(state.character_xp, initial_xp);
         assert!(state.active_minigame.is_none());
@@ -632,7 +633,7 @@ mod tests {
         let mut state = GameState::new("Test".to_string(), 0);
         state.active_minigame = None;
 
-        let result = apply_game_result(&mut state);
+        let result = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(result.is_none());
     }
 

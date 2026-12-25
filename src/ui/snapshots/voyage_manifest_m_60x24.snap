@@ -26,8 +26,8 @@ Buffer {
         "│                                                          │",
         "│The hold                                                  │",
         "│  the Warden's token, white and warm                      │",
-        "│  a thorn spar, cut clean at the tip                      │",
-        "│  Letters kept: 13                                        │",
+        "│  a thorn spar, cut clean at the tip                      ▼",
+        "│↑↓ scroll  ·  [Esc] the harbor                            │",
         "└──────────────────────────────────────────────────────────┘",
     ],
     styles: [
@@ -93,9 +93,10 @@ Buffer {
         x: 59, y: 20, fg: Rgb(255, 215, 0), bg: Reset, underline: Reset, modifier: NONE,
         x: 1, y: 21, fg: White, bg: Reset, underline: Reset, modifier: NONE,
         x: 37, y: 21, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
-        x: 59, y: 21, fg: Rgb(255, 215, 0), bg: Reset, underline: Reset, modifier: NONE,
-        x: 1, y: 22, fg: White, bg: Reset, underline: Reset, modifier: NONE,
-        x: 19, y: 22, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 59, y: 21, fg: White, bg: Reset, underline: Reset, modifier: NONE,
+        x: 0, y: 22, fg: Rgb(255, 215, 0), bg: Reset, underline: Reset, modifier: NONE,
+        x: 1, y: 22, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
+        x: 31, y: 22, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 59, y: 22, fg: Rgb(255, 215, 0), bg: Reset, underline: Reset, modifier: NONE,
     ]
 }

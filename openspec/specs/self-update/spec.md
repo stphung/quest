@@ -93,7 +93,10 @@ It SHALL also show the version that is installed and, unless the check failed, u
 
 The result SHALL stay on the start screen until the game ends, also when the player comes back to it from a hero.
 
-Known gap: an update whose list of changes could not be loaded is shown with the line "You're already up to date." today.
+#### Scenario: Update without its list of changes
+
+- **WHEN** an update is available and its list of changes could not be loaded
+- **THEN** the start screen shows the date and commit of the update and that `quest update` installs it, and no list of changes
 
 #### Scenario: Update available
 
@@ -112,12 +115,12 @@ Known gap: an update whose list of changes could not be loaded is shown with the
 
 ### Requirement: Show the result during play
 
-The system SHALL also check during play; the game-loop capability owns when. At the two largest window sizes (see the terminal-interface capability), the bottom of the main view SHALL show the commit of the running build and, where the window has room for it (see the gap in terminal-interface), one of these: that a check is running, that the build is the latest, or the commit of the update that is available. After a failed check it SHALL show nothing about updates. A check SHALL NOT pause the game or open a window.
+The system SHALL also check during play; the game-loop capability owns when. At the two largest window sizes (see the terminal-interface capability), the bottom of the main view SHALL show, where the window has room for it, the commit of the running build and that a check is running or that the build is the latest. At every size it SHALL show that an update is available, with its commit where there is room. After a failed check it SHALL show nothing about updates. A check SHALL NOT pause the game or open a window.
 
 #### Scenario: Update appears during play
 
 - **WHEN** a new version is released while a hero is fighting and the next check finds it
-- **THEN** the bottom of the main view shows the commit of the new version, and the fight goes on
+- **THEN** the bottom of the main view says that there is an update, and the fight goes on
 
 #### Scenario: Check fails during play
 
@@ -142,9 +145,12 @@ The system SHALL NOT download or install anything until the player runs `quest u
 
 After the player accepts, and before anything is downloaded, the system SHALL copy every `.json` file directly in the save folder to `backups/YYYY-MM-DD_HHMMSS` in the save folder, named after the local date and time. This covers the heroes, the progress they share, and the cloud settings, which hold the GitHub token. Files in subfolders, such as the Time Vault's history, are not copied. With no such file, this step SHALL be skipped. If the copy fails, the update SHALL stop there.
 
-The system SHALL NOT remove old backups or load them by itself. To go back, the player copies the files back by hand.
+The system SHALL NOT remove old backups or load them by itself. Backups are part of the save history (see the time-vault capability), but loading other saves from it SHALL NOT remove a backup from the save folder either. To go back, the player copies the files back by hand.
 
-Known gap: backups become part of the save history (see the time-vault capability). Restoring a snapshot that is older than a backup therefore removes that backup from the save folder today. It can only be found again in the history.
+#### Scenario: Older snapshot restored
+
+- **WHEN** the player restores a snapshot that is older than a backup
+- **THEN** the backup is still in the save folder
 
 #### Scenario: Saves are backed up
 
@@ -199,11 +205,14 @@ A game that is already running continues with the old version. The player starts
 
 ### Requirement: Failure part way
 
-When a step before the replacement fails, the system SHALL stop, show the reason, exit with status 1, and leave the installed program and the saves unchanged. The backup and any temporary files stay, and the next attempt starts again from the check. When the replacement itself fails, the system SHALL put the old program back.
-
-Known gap: the old program is not put back today. If the new one cannot be copied, for example because the disk is full, `quest` is missing or incomplete, the old program is left as `quest.old`, and the player has to rename it by hand.
+When a step before the replacement fails, the system SHALL stop, show the reason, exit with status 1, and leave the installed program and the saves unchanged. The backup and any temporary files stay, and the next attempt starts again from the check. When the replacement itself fails, the system SHALL put the old program back, show the reason, and exit with status 1. When the old program cannot be put back either, the error SHALL say where it is and where it belongs.
 
 #### Scenario: Download is interrupted
 
 - **WHEN** the connection drops during the download
+- **THEN** the command shows the error and exits with status 1, and `quest` still starts the old version
+
+#### Scenario: Disk is full during the replacement
+
+- **WHEN** the new program cannot be copied because the disk is full
 - **THEN** the command shows the error and exits with status 1, and `quest` still starts the old version

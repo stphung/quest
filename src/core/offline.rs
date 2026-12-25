@@ -4,9 +4,9 @@
 //! at a reduced rate. Supports Haven bonuses for increased offline XP.
 
 use super::constants::*;
-use super::game_logic::{apply_tick_xp, xp_gain_per_tick};
+use super::game_logic::{process_level_ups_from_current_xp, xp_gain_per_tick};
 use super::game_state::GameState;
-use crate::character::attributes::AttributeType;
+use crate::character::derived_stats::DerivedStats;
 use chrono::Utc;
 use rand::Rng;
 
@@ -28,12 +28,11 @@ pub struct OfflineReport {
 /// Calculates the XP gained during offline time.
 ///
 /// Based on simulated monster kills instead of passive time.
+/// `xp_per_tick` is the hero's rate from `xp_gain_per_tick`.
 /// `haven_offline_xp_percent` is the Hearthstone bonus (0.0 if not built).
 pub fn calculate_offline_xp(
     elapsed_seconds: i64,
-    prestige_rank: u32,
-    wis_modifier: i32,
-    cha_modifier: i32,
+    xp_per_tick: f64,
     haven_offline_xp_percent: f64,
 ) -> f64 {
     let capped_seconds = elapsed_seconds.min(MAX_OFFLINE_SECONDS);
@@ -42,9 +41,8 @@ pub fn calculate_offline_xp(
     let estimated_kills = (capped_seconds as f64 / 5.0) * OFFLINE_MULTIPLIER;
 
     // Average XP per kill
-    let xp_per_tick_rate = xp_gain_per_tick(prestige_rank, wis_modifier, cha_modifier);
     let avg_xp_per_kill = (COMBAT_XP_MIN_TICKS + COMBAT_XP_MAX_TICKS) as f64 / 2.0;
-    let xp_per_kill = xp_per_tick_rate * avg_xp_per_kill;
+    let xp_per_kill = xp_per_tick * avg_xp_per_kill;
 
     let base_xp = estimated_kills * xp_per_kill;
     let haven_mult = 1.0 + haven_offline_xp_percent / 100.0;
@@ -66,18 +64,22 @@ pub fn process_offline_progression<R: Rng>(
         return OfflineReport::default();
     }
 
-    let wis_mod = state.attributes.modifier(AttributeType::Wisdom);
-    let cha_mod = state.attributes.modifier(AttributeType::Charisma);
-    let offline_xp = calculate_offline_xp(
-        elapsed_seconds,
-        state.prestige_rank,
-        wis_mod,
-        cha_mod,
-        haven_offline_xp_percent,
+    let derived = DerivedStats::calculate_derived_stats(
+        &state.attributes,
+        &state.equipment,
+        &state.cached_enhancement_levels,
     );
+    let xp_per_tick = xp_gain_per_tick(
+        state.prestige_rank,
+        derived.xp_multiplier,
+        derived.charisma_modifier,
+    );
+    let offline_xp = calculate_offline_xp(elapsed_seconds, xp_per_tick, haven_offline_xp_percent);
 
     let level_before = state.character_level;
-    apply_tick_xp(rng, state, offline_xp);
+    // Not through `apply_tick_xp()`, which would count it as earned in a second.
+    state.character_xp += offline_xp as u64;
+    process_level_ups_from_current_xp(rng, state);
     let level_after = state.character_level;
 
     state.last_save_time = current_time;
@@ -109,7 +111,7 @@ mod tests {
     #[test]
     fn test_calculate_offline_xp_basic() {
         // 1 hour offline, rank 0, no modifiers
-        let xp = calculate_offline_xp(3600, 0, 0, 0, 0.0);
+        let xp = calculate_offline_xp(3600, xp_gain_per_tick(0, 1.0, 0), 0.0);
 
         // 3600 seconds / 5 = 720 estimated kills * 0.25 offline multiplier = 180 kills
         // XP per kill at rank 0 = 1.0 * 300 (avg) = 300
@@ -123,8 +125,8 @@ mod tests {
         let one_week = 7 * 24 * 3600;
         let two_weeks = 14 * 24 * 3600;
 
-        let xp_one_week = calculate_offline_xp(one_week, 0, 0, 0, 0.0);
-        let xp_two_weeks = calculate_offline_xp(two_weeks, 0, 0, 0, 0.0);
+        let xp_one_week = calculate_offline_xp(one_week, xp_gain_per_tick(0, 1.0, 0), 0.0);
+        let xp_two_weeks = calculate_offline_xp(two_weeks, xp_gain_per_tick(0, 1.0, 0), 0.0);
 
         // Should be capped, so two weeks = one week
         assert!((xp_one_week - xp_two_weeks).abs() < 1.0);
@@ -132,8 +134,8 @@ mod tests {
 
     #[test]
     fn test_calculate_offline_xp_with_prestige() {
-        let base_xp = calculate_offline_xp(3600, 0, 0, 0, 0.0);
-        let prestige_xp = calculate_offline_xp(3600, 1, 0, 0, 0.0);
+        let base_xp = calculate_offline_xp(3600, xp_gain_per_tick(0, 1.0, 0), 0.0);
+        let prestige_xp = calculate_offline_xp(3600, xp_gain_per_tick(1, 1.0, 0), 0.0);
 
         // Prestige 1 has 1.5x multiplier (using 1 + 0.5*rank^0.7 formula)
         assert!(prestige_xp > base_xp);
@@ -143,8 +145,8 @@ mod tests {
 
     #[test]
     fn test_calculate_offline_xp_with_wisdom() {
-        let base_xp = calculate_offline_xp(3600, 0, 0, 0, 0.0);
-        let wis_xp = calculate_offline_xp(3600, 0, 5, 0, 0.0); // +5 WIS modifier
+        let base_xp = calculate_offline_xp(3600, xp_gain_per_tick(0, 1.0, 0), 0.0);
+        let wis_xp = calculate_offline_xp(3600, xp_gain_per_tick(0, 1.25, 0), 0.0); // +5 WIS modifier
 
         // WIS +5 gives 1.25x multiplier
         assert!(wis_xp > base_xp);
@@ -154,8 +156,8 @@ mod tests {
 
     #[test]
     fn test_calculate_offline_xp_with_haven_bonus() {
-        let base_xp = calculate_offline_xp(3600, 0, 0, 0, 0.0);
-        let haven_xp = calculate_offline_xp(3600, 0, 0, 0, 100.0); // +100% from Hearthstone T3
+        let base_xp = calculate_offline_xp(3600, xp_gain_per_tick(0, 1.0, 0), 0.0);
+        let haven_xp = calculate_offline_xp(3600, xp_gain_per_tick(0, 1.0, 0), 100.0); // +100% from Hearthstone T3
 
         // Haven +100% should double offline XP
         let ratio = haven_xp / base_xp;
@@ -169,7 +171,7 @@ mod tests {
     #[test]
     fn test_calculate_offline_xp_very_small_elapsed_produces_nonzero() {
         // Even 1 second of offline time should produce some XP
-        let xp = calculate_offline_xp(1, 0, 0, 0, 0.0);
+        let xp = calculate_offline_xp(1, xp_gain_per_tick(0, 1.0, 0), 0.0);
 
         assert!(
             xp > 0.0,
@@ -253,9 +255,9 @@ mod tests {
 
     #[test]
     fn test_offline_xp_scales_with_duration() {
-        let xp_1h = calculate_offline_xp(3600, 0, 0, 0, 0.0);
-        let xp_8h = calculate_offline_xp(8 * 3600, 0, 0, 0, 0.0);
-        let xp_24h = calculate_offline_xp(24 * 3600, 0, 0, 0, 0.0);
+        let xp_1h = calculate_offline_xp(3600, xp_gain_per_tick(0, 1.0, 0), 0.0);
+        let xp_8h = calculate_offline_xp(8 * 3600, xp_gain_per_tick(0, 1.0, 0), 0.0);
+        let xp_24h = calculate_offline_xp(24 * 3600, xp_gain_per_tick(0, 1.0, 0), 0.0);
 
         assert!(
             xp_8h > xp_1h,
@@ -274,9 +276,9 @@ mod tests {
     #[test]
     fn test_offline_xp_linear_scaling() {
         // Before hitting the 7-day cap, doubling time should approximately double XP
-        let xp_1h = calculate_offline_xp(3600, 0, 0, 0, 0.0);
-        let xp_2h = calculate_offline_xp(7200, 0, 0, 0, 0.0);
-        let xp_4h = calculate_offline_xp(14400, 0, 0, 0, 0.0);
+        let xp_1h = calculate_offline_xp(3600, xp_gain_per_tick(0, 1.0, 0), 0.0);
+        let xp_2h = calculate_offline_xp(7200, xp_gain_per_tick(0, 1.0, 0), 0.0);
+        let xp_4h = calculate_offline_xp(14400, xp_gain_per_tick(0, 1.0, 0), 0.0);
 
         let ratio_2h_1h = xp_2h / xp_1h;
         let ratio_4h_2h = xp_4h / xp_2h;
@@ -302,10 +304,10 @@ mod tests {
         // Verify the exact formula: estimated_kills = (seconds / 5.0) * OFFLINE_MULTIPLIER
         // XP = estimated_kills * xp_per_tick_rate * avg_ticks_per_kill
         let seconds: i64 = 3600;
-        let xp = calculate_offline_xp(seconds, 0, 0, 0, 0.0);
+        let xp = calculate_offline_xp(seconds, xp_gain_per_tick(0, 1.0, 0), 0.0);
 
         let estimated_kills = (seconds as f64 / 5.0) * OFFLINE_MULTIPLIER;
-        let xp_per_tick_rate = xp_gain_per_tick(0, 0, 0); // 1.0 at rank 0
+        let xp_per_tick_rate = xp_gain_per_tick(0, 1.0, 0); // 1.0 at rank 0
         let avg_ticks_per_kill = (COMBAT_XP_MIN_TICKS + COMBAT_XP_MAX_TICKS) as f64 / 2.0; // 300
         let expected = estimated_kills * xp_per_tick_rate * avg_ticks_per_kill;
 
@@ -336,9 +338,11 @@ mod tests {
         let seven_days_minus_one = seven_days - 1;
         let seven_days_plus_one = seven_days + 1;
 
-        let xp_just_under = calculate_offline_xp(seven_days_minus_one, 0, 0, 0, 0.0);
-        let xp_at_cap = calculate_offline_xp(seven_days, 0, 0, 0, 0.0);
-        let xp_over_cap = calculate_offline_xp(seven_days_plus_one, 0, 0, 0, 0.0);
+        let xp_just_under =
+            calculate_offline_xp(seven_days_minus_one, xp_gain_per_tick(0, 1.0, 0), 0.0);
+        let xp_at_cap = calculate_offline_xp(seven_days, xp_gain_per_tick(0, 1.0, 0), 0.0);
+        let xp_over_cap =
+            calculate_offline_xp(seven_days_plus_one, xp_gain_per_tick(0, 1.0, 0), 0.0);
 
         // Just under should be slightly less than at cap
         assert!(
@@ -372,10 +376,10 @@ mod tests {
 
     #[test]
     fn test_offline_xp_prestige_rank_scaling() {
-        let xp_p0 = calculate_offline_xp(3600, 0, 0, 0, 0.0);
-        let xp_p5 = calculate_offline_xp(3600, 5, 0, 0, 0.0);
-        let xp_p10 = calculate_offline_xp(3600, 10, 0, 0, 0.0);
-        let xp_p20 = calculate_offline_xp(3600, 20, 0, 0, 0.0);
+        let xp_p0 = calculate_offline_xp(3600, xp_gain_per_tick(0, 1.0, 0), 0.0);
+        let xp_p5 = calculate_offline_xp(3600, xp_gain_per_tick(5, 1.0, 0), 0.0);
+        let xp_p10 = calculate_offline_xp(3600, xp_gain_per_tick(10, 1.0, 0), 0.0);
+        let xp_p20 = calculate_offline_xp(3600, xp_gain_per_tick(20, 1.0, 0), 0.0);
 
         // Higher prestige should give more XP
         assert!(xp_p5 > xp_p0, "P5 ({}) > P0 ({})", xp_p5, xp_p0);
@@ -417,9 +421,9 @@ mod tests {
 
     #[test]
     fn test_offline_xp_haven_bonus_scaling() {
-        let base_xp = calculate_offline_xp(3600, 0, 0, 0, 0.0);
-        let xp_50 = calculate_offline_xp(3600, 0, 0, 0, 50.0);
-        let xp_100 = calculate_offline_xp(3600, 0, 0, 0, 100.0);
+        let base_xp = calculate_offline_xp(3600, xp_gain_per_tick(0, 1.0, 0), 0.0);
+        let xp_50 = calculate_offline_xp(3600, xp_gain_per_tick(0, 1.0, 0), 50.0);
+        let xp_100 = calculate_offline_xp(3600, xp_gain_per_tick(0, 1.0, 0), 100.0);
 
         // 50% bonus → 1.5x
         let ratio_50 = xp_50 / base_xp;
@@ -444,8 +448,8 @@ mod tests {
 
     #[test]
     fn test_offline_xp_cha_modifier_increases_xp() {
-        let base_xp = calculate_offline_xp(3600, 0, 0, 0, 0.0);
-        let cha_xp = calculate_offline_xp(3600, 0, 0, 3, 0.0); // CHA +3
+        let base_xp = calculate_offline_xp(3600, xp_gain_per_tick(0, 1.0, 0), 0.0);
+        let cha_xp = calculate_offline_xp(3600, xp_gain_per_tick(0, 1.0, 3), 0.0); // CHA +3
 
         // CHA +3 → prestige_multiplier adds 0.3 → 1.3x at rank 0
         let ratio = cha_xp / base_xp;
@@ -458,8 +462,8 @@ mod tests {
 
     #[test]
     fn test_offline_xp_wis_and_cha_combined() {
-        let base_xp = calculate_offline_xp(3600, 0, 0, 0, 0.0);
-        let combined_xp = calculate_offline_xp(3600, 0, 5, 3, 0.0); // WIS +5, CHA +3
+        let base_xp = calculate_offline_xp(3600, xp_gain_per_tick(0, 1.0, 0), 0.0);
+        let combined_xp = calculate_offline_xp(3600, xp_gain_per_tick(0, 1.25, 3), 0.0); // WIS +5, CHA +3
 
         // WIS +5 → wis_mult = 1.25, CHA +3 → prestige_mult = 1.3
         // Combined: 1.25 * 1.3 = 1.625
@@ -473,8 +477,8 @@ mod tests {
 
     #[test]
     fn test_offline_xp_negative_wis_reduces_xp() {
-        let base_xp = calculate_offline_xp(3600, 0, 0, 0, 0.0);
-        let neg_wis_xp = calculate_offline_xp(3600, 0, -2, 0, 0.0); // WIS -2
+        let base_xp = calculate_offline_xp(3600, xp_gain_per_tick(0, 1.0, 0), 0.0);
+        let neg_wis_xp = calculate_offline_xp(3600, xp_gain_per_tick(0, 0.9, 0), 0.0); // WIS -2
 
         // WIS -2 → wis_mult = 1.0 + (-2 * 0.05) = 0.9
         let ratio = neg_wis_xp / base_xp;
@@ -538,9 +542,9 @@ mod tests {
     #[test]
     fn test_offline_xp_all_modifiers_combined() {
         // Test that all modifiers compose multiplicatively
-        let base_xp = calculate_offline_xp(3600, 0, 0, 0, 0.0);
+        let base_xp = calculate_offline_xp(3600, xp_gain_per_tick(0, 1.0, 0), 0.0);
         // P5 + WIS +3 + CHA +2 + Haven 50%
-        let full_xp = calculate_offline_xp(3600, 5, 3, 2, 50.0);
+        let full_xp = calculate_offline_xp(3600, xp_gain_per_tick(5, 1.15, 2), 50.0);
 
         // Expected multipliers:
         // prestige_mult(5, cha=2) = (1 + 0.5 * 5^0.7) + (2 * 0.1) = ~2.585 + 0.2 = ~2.785
@@ -594,5 +598,14 @@ mod tests {
             report2.xp_gained,
             report1.xp_gained
         );
+    }
+
+    #[test]
+    fn offline_xp_does_not_count_towards_xp_per_hour() {
+        let mut state = GameState::new("Hero".to_string(), 0);
+        state.last_save_time = Utc::now().timestamp() - 8 * 3600;
+        let report = process_offline_progression(&mut seeded_rng(), &mut state, 0.0);
+        assert!(report.xp_gained > 0);
+        assert_eq!(state.xp_this_second, 0);
     }
 }

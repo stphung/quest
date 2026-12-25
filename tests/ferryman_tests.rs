@@ -5,22 +5,30 @@ use chrono::{DateTime, Duration, Utc};
 use quest::vessel::colony::{ColonyState, District};
 use quest::vessel::junction::current_junction_cards;
 use quest::vessel::souls::{SoulId, Station};
-use quest::vessel::voyage::{SoulStatus, VoyageState};
+use quest::vessel::voyage::VoyageState;
 
 fn t0() -> DateTime<Utc> {
     "2026-07-03T12:00:00Z".parse().unwrap()
 }
 
+fn can_buy_drive(c: &ColonyState) -> bool {
+    !c.drive_maxed() && c.salvage >= c.drive_cost()
+}
+fn can_buy_ward(c: &ColonyState) -> bool {
+    !c.ward_maxed() && c.salvage >= c.ward_cost()
+}
+
 /// The "balanced" line the campaign is tuned around: spend the Salvage in
 /// hand keeping the two yards in step — Drive when it's behind or level,
-/// otherwise the hold. Mirrors how a player steering the middle would spend.
+/// otherwise the hold. A Drive at its limit sells nothing, so then the rest
+/// goes to the hold. Mirrors how a player steering the middle would spend.
 fn balanced_spend(c: &mut ColonyState) {
     loop {
-        let bought = if c.drive_level <= c.cap_level && c.salvage >= c.drive_cost() {
+        let bought = if c.drive_level <= c.cap_level && can_buy_drive(c) {
             c.buy_drive()
         } else if c.salvage >= c.cap_cost() {
             c.buy_capacity()
-        } else if c.salvage >= c.drive_cost() {
+        } else if can_buy_drive(c) {
             c.buy_drive()
         } else {
             false
@@ -43,20 +51,19 @@ fn cap_only_spend(c: &mut ColonyState) {
 /// and the highest share of the world saved.
 fn ward_lean_spend(c: &mut ColonyState) {
     loop {
-        let bought =
-            if c.ward_level <= c.drive_level.min(c.cap_level) + 1 && c.salvage >= c.ward_cost() {
-                c.buy_ward()
-            } else if c.drive_level <= c.cap_level && c.salvage >= c.drive_cost() {
-                c.buy_drive()
-            } else if c.salvage >= c.cap_cost() {
-                c.buy_capacity()
-            } else if c.salvage >= c.drive_cost() {
-                c.buy_drive()
-            } else if c.salvage >= c.ward_cost() {
-                c.buy_ward()
-            } else {
-                false
-            };
+        let bought = if c.ward_level <= c.drive_level.min(c.cap_level) + 1 && can_buy_ward(c) {
+            c.buy_ward()
+        } else if c.drive_level <= c.cap_level && can_buy_drive(c) {
+            c.buy_drive()
+        } else if c.salvage >= c.cap_cost() {
+            c.buy_capacity()
+        } else if can_buy_drive(c) {
+            c.buy_drive()
+        } else if can_buy_ward(c) {
+            c.buy_ward()
+        } else {
+            false
+        };
         if !bought {
             break;
         }
@@ -70,7 +77,7 @@ fn cap_lean_spend(c: &mut ColonyState) {
     loop {
         let bought = if c.cap_level <= c.drive_level * 2 && c.salvage >= c.cap_cost() {
             c.buy_capacity()
-        } else if c.salvage >= c.drive_cost() {
+        } else if can_buy_drive(c) {
             c.buy_drive()
         } else if c.salvage >= c.cap_cost() {
             c.buy_capacity()
@@ -89,13 +96,12 @@ fn cap_lean_spend(c: &mut ColonyState) {
 /// the campaign's targets. Bands carry wide headroom in the spirit of
 /// `simulator --check-progression` — only structural regressions trip them.
 ///
-/// Measured 2026-07-12, post 3-month retune (CAP_GROWTH 1.46, dark 0.0007;
-/// deterministic — seeded sim, pure-function weather):
-///   drive-only:  99 crossings, 11.1 mo, 67.1% saved   (the reckless trap)
-///   cap-only:    10 crossings,  6.3 mo, 78.5% saved   (the other trap: half the souls-gap, twice the era)
-///   balanced:    22 crossings,  3.1 mo, 88.6% saved   (the tuned ~3-month campaign)
-///   cap-lean:    12 crossings,  2.2 mo, 90.1% saved   (souls-first optimal)
-///   ward-lean:   44 crossings,  7.2 mo, 93.2% saved   (deliberate slow branch)
+/// Measured 2026-12-25 (deterministic — seeded sim, pure-function weather):
+///   drive-only:  98 crossings, 11.2 mo, 66.7% saved   (the reckless trap)
+///   cap-only:    14 crossings,  7.9 mo, 74.3% saved   (the other trap: twice the era)
+///   balanced:    20 crossings,  3.1 mo, 87.0% saved   (the tuned ~3-month campaign)
+///   cap-lean:    18 crossings,  3.0 mo, 87.7% saved   (souls-first)
+///   ward-lean:   28 crossings,  4.8 mo, 92.9% saved   (deliberate slow branch)
 #[test]
 fn strategy_sweep_holds_the_campaign_envelope() {
     let scale = quest::vessel::voyage::time_scale();
@@ -257,8 +263,8 @@ fn the_collection_observers_read_a_real_crossing() {
 /// partial-charge penalty magnitudes (once flagged "not yet
 /// simulator-validated") against the era's targets.
 ///
-/// Measured 2026-07-12, post 3-month retune: full charge 22 crossings /
-/// 3.1 mo / 88.6% saved; always-0% jumps land lower — patience pays.
+/// Measured 2026-12-25: full charge 20 crossings / 3.1 mo / 87.0% saved;
+/// always-0% jumps save 84.8% — patience pays.
 #[test]
 fn dock_time_across_charge_policies() {
     let scale = quest::vessel::voyage::time_scale();
@@ -348,7 +354,7 @@ fn run_era_full(
     charge: f64,
 ) -> (u32, u64, u64, u64, u64, f64, ColonyState) {
     let mut colony = ColonyState::found("era".to_string());
-    let mut crew: Vec<quest::vessel::voyage::SoulState> = Vec::new();
+    let mut before: Option<VoyageState> = None;
     let mut first_days = 0;
     let mut last_days;
     let mut total_days = 0u64;
@@ -358,17 +364,11 @@ fn run_era_full(
         guard += 1;
         assert!(guard < 500, "era never ended");
         let n = colony.crossings_completed;
-        let mut v = if n == 0 {
-            VoyageState::begin("era".to_string(), 7, t0())
-        } else {
-            VoyageState::begin_ferry(
-                "era".to_string(),
-                colony.era_seed ^ n as u64,
-                t0(),
-                &colony,
-                crew.clone(),
-                charge,
-            )
+        let mut v = match &before {
+            None => VoyageState::begin("era".to_string(), 7, t0()),
+            Some(before) => {
+                VoyageState::begin_ferry(before, colony.era_seed ^ n as u64, t0(), &colony, charge)
+            }
         };
         v.intro_pending = false;
         let days = cross(&mut v);
@@ -377,12 +377,6 @@ fn run_era_full(
         }
         last_days = days;
         total_days += days;
-        crew = v
-            .souls
-            .iter()
-            .filter(|s| s.status == SoulStatus::Aboard)
-            .cloned()
-            .collect();
         let delivered = if v.crossing_number == 1 {
             v.aboard_count() as u32
         } else {
@@ -399,6 +393,7 @@ fn run_era_full(
             );
         }
         colony.deliver_crossing(delivered, days, days * 10, days);
+        before = Some(v);
         // On arrival, spend the crossing's Salvage in the yards.
         spend(&mut colony);
         if colony.era_over() {
@@ -439,6 +434,48 @@ fn the_first_crossing_founds_the_colony_and_delivers_its_crew() {
 }
 
 #[test]
+fn a_late_look_at_the_landfall_costs_nothing() {
+    let mut seen_at_once = VoyageState::begin("late".to_string(), 7, t0());
+    let days = cross(&mut seen_at_once);
+    let mut seen_late = seen_at_once.clone();
+    seen_late.tick(t0() + chrono::Duration::days(60));
+    assert_eq!(seen_late.day_index(), days);
+    seen_late.take_finale_playback().unwrap();
+    assert_eq!(seen_late.log.last().unwrap().day, days);
+}
+
+#[test]
+fn the_finale_puts_an_open_scene_back_and_the_epilogue_is_not_kept() {
+    use quest::vessel::persistence::{load_voyage_from_path, save_voyage_to_path};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("voyage.json");
+    let reload = |v: &VoyageState| {
+        save_voyage_to_path(v, &path).unwrap();
+        load_voyage_from_path(&path, "pages").unwrap()
+    };
+    let mut v = VoyageState::begin("pages".to_string(), 7, t0());
+    let port = v.play_arrival_scene().unwrap();
+    v.pages.scene = Some(quest::vessel::ScenePlay {
+        playback: port.clone(),
+        index: 1,
+    });
+    cross(&mut v);
+    v.unread_scenes.clear();
+    let finale = v.take_finale_playback().unwrap();
+    v.open_finale(finale.clone());
+    let mut v = reload(&v);
+    assert_eq!(v.pages.scene.take().unwrap().playback, finale);
+    assert_eq!(v.take_next_unread_scene(), Some(port));
+
+    // The epilogue counts as played from the moment it opens.
+    let mut colony = ColonyState::found("pages".to_string());
+    colony.souls_remaining = 0;
+    let playback = colony.take_era_end_playback().unwrap();
+    v.pages.scene = Some(quest::vessel::ScenePlay { playback, index: 0 });
+    assert!(reload(&v).pages.is_empty());
+}
+
+#[test]
 fn a_ferry_run_carries_passengers_and_the_rested_crew() {
     let mut colony = ColonyState::found("ferry".to_string());
     // 8,000 delivered founds the Quay (500) and Granary (3,500), not yet the
@@ -452,14 +489,10 @@ fn a_ferry_run_carries_passengers_and_the_rested_crew() {
     .round() as u32;
     let expected_capacity = widened + 110 + 140;
     // A crew with a strained soul (spec 8) — coming home is rest.
-    let mut crew: Vec<_> = {
-        let mut v = VoyageState::begin("ferry".to_string(), 1, t0());
-        v.intro_pending = false;
-        v.souls
-    };
-    crew[2].strain = 2;
+    let mut before = VoyageState::begin("ferry".to_string(), 1, t0());
+    before.souls[2].strain = 2;
 
-    let v = VoyageState::begin_ferry("ferry".to_string(), 5, t0(), &colony, crew, 1.0);
+    let v = VoyageState::begin_ferry(&before, 5, t0(), &colony, 1.0);
     assert_eq!(v.crossing_number, 2);
     assert_eq!(
         v.passengers, expected_capacity,
@@ -646,13 +679,13 @@ fn the_ferry_loop_is_offline_equivalent() {
         c.cap_level = 1;
         c
     };
-    let crew = {
+    let before = {
         let mut v = VoyageState::begin("eq".to_string(), 1, t0());
         v.intro_pending = false;
-        v.souls
+        v
     };
     let build = || {
-        let mut v = VoyageState::begin_ferry("eq".to_string(), 9, t0(), &colony, crew.clone(), 1.0);
+        let mut v = VoyageState::begin_ferry(&before, 9, t0(), &colony, 1.0);
         v.set_station(SoulId(0), Some(Station::Helm));
         v.play_arrival_scene();
         v.depart(
@@ -680,14 +713,13 @@ fn the_ferry_loop_is_offline_equivalent() {
 #[test]
 fn a_full_charge_jump_applies_no_penalty() {
     let colony = ColonyState::found("charge".to_string());
-    let crew = {
+    let before = {
         let mut v = VoyageState::begin("charge".to_string(), 1, t0());
         v.intro_pending = false;
-        v.souls
+        v
     };
-    let full = VoyageState::begin_ferry("charge".to_string(), 3, t0(), &colony, crew.clone(), 1.0);
-    let baseline =
-        VoyageState::begin_ferry("charge".to_string(), 3, t0(), &colony, crew.clone(), 1.0);
+    let full = VoyageState::begin_ferry(&before, 3, t0(), &colony, 1.0);
+    let baseline = VoyageState::begin_ferry(&before, 3, t0(), &colony, 1.0);
     assert_eq!(
         full.provisions, baseline.provisions,
         "full charge starts with a full hold, same as today"
@@ -698,12 +730,12 @@ fn a_full_charge_jump_applies_no_penalty() {
 #[test]
 fn a_partial_charge_jump_docks_provisions_and_pre_applies_hull_wear() {
     let colony = ColonyState::found("charge".to_string());
-    let crew = {
+    let before = {
         let mut v = VoyageState::begin("charge".to_string(), 1, t0());
         v.intro_pending = false;
-        v.souls
+        v
     };
-    let zero = VoyageState::begin_ferry("charge".to_string(), 3, t0(), &colony, crew.clone(), 0.0);
+    let zero = VoyageState::begin_ferry(&before, 3, t0(), &colony, 0.0);
     assert_eq!(
         zero.provisions,
         quest::vessel::voyage::LAUNCH_PROVISIONS
@@ -716,7 +748,7 @@ fn a_partial_charge_jump_docks_provisions_and_pre_applies_hull_wear() {
         "an immediate jump pre-applies the full hull-wear penalty"
     );
 
-    let half = VoyageState::begin_ferry("charge".to_string(), 3, t0(), &colony, crew.clone(), 0.5);
+    let half = VoyageState::begin_ferry(&before, 3, t0(), &colony, 0.5);
     assert!(
         half.provisions > zero.provisions
             && half.provisions < quest::vessel::voyage::LAUNCH_PROVISIONS,
@@ -731,17 +763,138 @@ fn a_partial_charge_jump_docks_provisions_and_pre_applies_hull_wear() {
 #[test]
 fn the_partial_charge_penalty_is_deterministic() {
     let colony = ColonyState::found("charge".to_string());
-    let crew = {
+    let before = {
         let mut v = VoyageState::begin("charge".to_string(), 1, t0());
         v.intro_pending = false;
-        v.souls
+        v
     };
-    let a = VoyageState::begin_ferry("charge".to_string(), 3, t0(), &colony, crew.clone(), 0.3);
-    let b = VoyageState::begin_ferry("charge".to_string(), 3, t0(), &colony, crew.clone(), 0.3);
+    let a = VoyageState::begin_ferry(&before, 3, t0(), &colony, 0.3);
+    let b = VoyageState::begin_ferry(&before, 3, t0(), &colony, 0.3);
     assert_eq!(
         a.provisions.to_bits(),
         b.provisions.to_bits(),
         "same charge in, same penalty out — no randomness"
     );
     assert_eq!(a.hull_wear, b.hull_wear);
+}
+
+#[test]
+fn a_jump_keeps_the_refits_the_carved_names_and_the_chart() {
+    use quest::vessel::refits::RefitId;
+    let mut colony = ColonyState::found("ship".to_string());
+    let mut maiden = VoyageState::begin("ship".to_string(), 7, t0());
+    cross(&mut maiden);
+    let refits = maiden.refits.clone();
+    assert!(refits.contains(&RefitId::StormSail));
+    maiden.set_station(SoulId(0), None);
+    assert!(maiden.mark_lost(SoulId(1)));
+    let carved = maiden.carved_names();
+    assert_eq!(carved.len(), 1);
+
+    let mut second = VoyageState::begin_ferry(&maiden, 5, t0(), &colony, 1.0);
+    assert_eq!(second.refits, refits);
+    assert_eq!(second.carved_names(), carved);
+    assert!(second.souls.iter().all(|s| s.soul != SoulId(1)));
+    assert!(maiden.visited.iter().all(|p| second.charted.contains(p)));
+    assert_eq!(second.visited.len(), 1, "a new crossing, a new wake");
+    let mut bare = second.clone();
+    bare.refits.clear();
+    assert!(
+        second.time_mult() < bare.time_mult(),
+        "the sail still pulls"
+    );
+
+    // No yard asks a ferry run, and the names stay for every later jump.
+    colony.crossings_completed = 1;
+    cross(&mut second);
+    assert_eq!(second.refits, refits);
+    let third = VoyageState::begin_ferry(&second, 6, t0(), &colony, 1.0);
+    assert_eq!(third.carved_names(), carved);
+    assert!(maiden
+        .visited
+        .iter()
+        .chain(&second.visited)
+        .all(|p| third.charted.contains(p)));
+}
+
+#[test]
+fn a_yard_makes_no_offer_to_a_ferry_run() {
+    let colony = ColonyState::found("yard".to_string());
+    // A maiden voyage that met only two yards leaves the third pair open.
+    let mut before = VoyageState::begin("yard".to_string(), 1, t0());
+    before.refit_doors_seen = 2;
+    let mut v = VoyageState::begin_ferry(&before, 5, t0(), &colony, 1.0);
+    let mut now = t0();
+    while !v.arrived() {
+        now += quest::vessel::voyage::real_duration_for_game_minutes(1);
+        v.tick(now);
+        assert!(v.pending_refit.is_none(), "offered at {:?}", v.phase);
+    }
+}
+
+#[test]
+fn the_long_hold_and_the_granary_add_up() {
+    use quest::vessel::refits::RefitId;
+    let mut colony = ColonyState::found("hold".to_string());
+    let mut before = VoyageState::begin("hold".to_string(), 1, t0());
+    before.refits.push(RefitId::LongHold);
+    let start = before.jump_start(&colony, 1.0);
+    assert_eq!((start.provisions, start.provisions_cap), (150.0, 150.0));
+    colony.souls_delivered = District::Granary.founded_at();
+    let start = before.jump_start(&colony, 0.0);
+    assert_eq!((start.provisions, start.provisions_cap), (135.0, 175.0));
+}
+
+#[test]
+fn the_shipyard_mends_what_an_early_jump_does_to_the_hull() {
+    let mut colony = ColonyState::found("slips".to_string());
+    let before = VoyageState::begin("slips".to_string(), 1, t0());
+    colony.souls_delivered = District::Shipyard.founded_at() - 1;
+    assert_eq!(before.jump_start(&colony, 0.0).hull_wear, 3);
+    colony.souls_delivered += 1;
+    let v = VoyageState::begin_ferry(&before, 5, t0(), &colony, 0.0);
+    assert_eq!(v.hull_wear, 0);
+    assert_eq!(v.provisions, 85.0, "the provisions are still short");
+}
+
+#[test]
+fn the_beacon_builds_one_drive_level_with_each_crossing() {
+    let mut colony = ColonyState::found("beacon".to_string());
+    colony.souls_delivered = District::Beacon.founded_at() - 1;
+    let founding = colony.deliver_crossing(10, 8, 80, 8);
+    assert_eq!(founding.new_districts, [District::Beacon]);
+    assert_eq!(colony.drive_level, 0, "from the next landfall on");
+    let salvage = colony.salvage;
+    assert!(colony.deliver_crossing(0, 8, 80, 8).beacon_built_drive);
+    assert_eq!(colony.drive_level, 1);
+    assert_eq!(colony.salvage, salvage + 3, "it costs no Salvage");
+    for _ in 0..20 {
+        colony.deliver_crossing(0, 8, 80, 8);
+    }
+    assert!(colony.drive_maxed());
+    assert_eq!(colony.drive_level, 9);
+    assert!(!colony.deliver_crossing(0, 8, 80, 8).beacon_built_drive);
+}
+
+#[test]
+fn a_ferry_run_takes_the_cheapest_road_when_the_first_costs_too_much() {
+    use quest::vessel::route::{WaypointId, ROADS};
+    use quest::vessel::voyage::{SceneState, Trim, VoyagePhase};
+    let colony = ColonyState::found("fair".to_string());
+    let before = VoyageState::begin("fair".to_string(), 1, t0());
+    let from_the_fair = |provisions: f64| {
+        let mut v = VoyageState::begin_ferry(&before, 5, t0(), &colony, 1.0);
+        v.set_trim(Trim::Run);
+        v.provisions = provisions;
+        v.phase = VoyagePhase::HoldingStation {
+            waypoint: WaypointId(12),
+            arrived_at_min: 0,
+            scene_state: SceneState::Played,
+            arrived_by: Some(ROADS.iter().find(|r| r.to == WaypointId(12)).unwrap().id),
+        };
+        v.tick(t0() + quest::vessel::voyage::real_duration_for_game_minutes(400));
+        v.current_road().map(|r| r.to)
+    };
+    assert_eq!(from_the_fair(90.0), Some(WaypointId(13)));
+    assert_eq!(from_the_fair(20.0), Some(WaypointId(15)));
 }

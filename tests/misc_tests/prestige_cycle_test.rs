@@ -274,7 +274,7 @@ fn test_combat_to_prestige_full_loop() {
         state.combat_state.update_max_hp(derived.max_hp);
 
         // Spawn enemy
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
 
         // Combat tick
         let events = update_combat(
@@ -360,7 +360,7 @@ fn test_combat_to_prestige_full_loop() {
         let derived =
             DerivedStats::calculate_derived_stats(&state.attributes, &state.equipment, &[0; 7]);
         state.combat_state.update_max_hp(derived.max_hp);
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
         let events = update_combat(
             &mut rng,
             &mut state,
@@ -418,9 +418,9 @@ fn test_prestige_xp_multiplier() {
 
     // Compare XP rates at different prestige levels
     // Formula: 1 + 0.5 * rank^0.7
-    let xp_rank_0 = xp_gain_per_tick(0, 0, 0);
-    let xp_rank_1 = xp_gain_per_tick(1, 0, 0);
-    let xp_rank_5 = xp_gain_per_tick(5, 0, 0);
+    let xp_rank_0 = xp_gain_per_tick(0, 1.0, 0);
+    let xp_rank_1 = xp_gain_per_tick(1, 1.0, 0);
+    let xp_rank_5 = xp_gain_per_tick(5, 1.0, 0);
 
     // Rank 1: 1 + 0.5 * 1^0.7 = 1.5
     assert!((xp_rank_1 / xp_rank_0 - 1.5).abs() < 0.001);

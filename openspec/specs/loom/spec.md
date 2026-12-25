@@ -283,7 +283,7 @@ The list, with its rates and hours, SHALL be written into the Loom's save file a
 
 ### Requirement: Simultaneous Sustain Progression
 
-The system SHALL advance a pattern's requirement timers only when ALL of that pattern's incomplete requirements simultaneously meet or exceed their rate thresholds, measured over a 20-second rolling window. Only the active pattern SHALL advance. The measured rate of a resource SHALL be its total production, including what Shuttles use, averaged over the last 200 ticks, or over the ticks so far when the game has run for fewer. If any required rate drops below its threshold, no timers SHALL advance, but sustained progress SHALL only pause and never decay. A requirement SHALL complete when its sustained time reaches its required duration; when all requirements complete, the pattern SHALL complete and the active pattern SHALL advance to the next uncompleted pattern.
+The system SHALL advance a pattern's requirement timers only when ALL of that pattern's incomplete requirements simultaneously meet or exceed their rate thresholds, measured over a 20-second rolling window. Only the active pattern SHALL advance. The measured rate of a resource SHALL be its total production, including what Shuttles use, averaged over the last 20 seconds, or over the time so far when the game has run for less. It SHALL NOT depend on how long a tick takes. If any required rate drops below its threshold, no timers SHALL advance, but sustained progress SHALL only pause and never decay. A requirement SHALL complete when its sustained time reaches its required duration; when all requirements complete, the pattern SHALL complete and the active pattern SHALL advance to the next uncompleted pattern.
 
 #### Scenario: All rates required at once
 
@@ -354,11 +354,9 @@ The system SHALL show a popup, and add an entry to the ticker, each time the com
 
 ### Requirement: Weave Rate To Prestige Rank Conversion
 
-The system SHALL, only after all 28 completable patterns are complete, convert the current Weave Rate (the measured Woven Reality production rate in units/hr) into Prestige Ranks per hour using the self-multiplying formula `PR/hr = round(WR × (1 + WR/100))`, yielding roughly 1:1 at low rates and about 2.3× near the maximum. The highest true rate is 131.25 units/hr, with every Extractor at level 20 and the five Shuttles that lead to Woven Reality; it yields 304 PR/hr. A Weave Rate that is zero, negative, or non-finite SHALL yield 0 PR/hr. Conversion SHALL grant whole Prestige Ranks over real elapsed wall-clock time based on that rate, with elapsed time capped at 7 days to bound offline accrual.
+The system SHALL, only after all 28 completable patterns are complete, convert the current Weave Rate (the measured Woven Reality production rate in units/hr) into Prestige Ranks per hour using the self-multiplying formula `PR/hr = round(WR × (1 + WR/100))`, yielding roughly 1:1 at low rates and about 2.3× near the maximum. The highest true rate is 131.25 units/hr, with every Extractor at level 20 and the five Shuttles that lead to Woven Reality; it yields 304 PR/hr. A Weave Rate that is zero, negative, or non-finite SHALL yield 0 PR/hr. Conversion SHALL grant whole Prestige Ranks over real elapsed wall-clock time based on that rate, with elapsed time capped at 7 days to bound offline accrual. The time beyond 7 days SHALL be lost, not paid later.
 
 One Prestige Rank SHALL be granted every `3600 ÷ PR/hr` seconds, rounded down to a whole second and never less than 1 second, so the hero can receive slightly more than the PR/hr shown. The clock SHALL start when the 28th pattern completes, or when a hero is loaded if that happened while the game was closed. The ranks SHALL go to the hero being played. The time since the last grant SHALL be paid at the rate measured when it is paid, including time when the game was closed.
-
-Known gaps: the measured rate comes out a few percent above the true one today, so the Weave Rate can pass that maximum. The limit of 7 days does not hold either. The first tick after a long absence pays 7 days, and the next ticks pay the rest: 10 days away at 75 PR/hr give 18,000 Prestige Ranks instead of 12,600.
 
 #### Scenario: Conversion inactive before all patterns complete
 
@@ -385,6 +383,11 @@ Known gaps: the measured rate comes out a few percent above the true one today, 
 - **WHEN** the conversion is active, the game is closed for 8 hours, and the Weave Rate is 50 units/hr when a hero is loaded again
 - **THEN** that hero gains 600 Prestige Ranks for those 8 hours
 
+#### Scenario: Ten days away
+
+- **WHEN** the conversion is active, the game is closed for 10 days, and the Weave Rate is 50 units/hr when a hero is loaded again
+- **THEN** that hero gains 12,600 Prestige Ranks for 7 days, and the other 3 days are never paid
+
 #### Scenario: Non-positive or invalid rate yields nothing
 
 - **WHEN** the Weave Rate is 0, negative, or non-finite
@@ -392,7 +395,11 @@ Known gaps: the measured rate comes out a few percent above the true one today, 
 
 ### Requirement: Wall-Clock Timing And Surge Exclusion
 
-The system SHALL run all Loom timers — Shuttle construction, Extractor upgrade lockouts, neighbor unlocking, pattern sustain durations, and Weave-Rate conversion accrual — on real wall-clock time rather than tick-accelerated time, and SHALL skip Loom processing entirely during a Chrono Surge so that surge acceleration does not advance Loom timers. Each tick SHALL credit the real time since the previous tick, at most 1 second, and the first tick after the game starts SHALL credit 0.1 seconds. The conversion counts from its last grant instead. Outside a Chrono Surge, the Loom SHALL run on every game tick, also while the hero fishes, explores a dungeon, or plays a minigame.
+The system SHALL run all Loom timers — Shuttle construction, Extractor upgrade lockouts, neighbor unlocking, pattern sustain durations, and Weave-Rate conversion accrual — on real wall-clock time rather than tick-accelerated time, and SHALL skip Loom processing entirely during a Chrono Surge so that surge acceleration does not advance Loom timers. The Loom SHALL have one clock for the whole account, saved in `loom.json`, that says up to which moment it has been credited. Every tick SHALL credit the real time since that moment, at most 7 days, and move the clock to the present, so that no time is credited twice or left out, whichever hero is in play. The real seconds that a Chrono Surge takes are credited after it. The conversion counts from its last grant instead.
+
+If the computer's clock shows an earlier time than the Loom's, nothing SHALL be credited and the Loom SHALL go on from the earlier time. Save files that are replaced during play SHALL restart the Loom's clock at the present (see time-vault). A `loom.json` from a version that did not save the clock SHALL be read as credited up to the latest save of any hero that has been played, because the Loom was saved together with that hero, or up to the moment the file was written if that is earlier.
+
+Outside a Chrono Surge, the Loom SHALL run on every game tick, also while the hero fishes, explores a dungeon, or plays a minigame.
 
 #### Scenario: Chrono Surge does not accelerate the Loom
 
@@ -402,7 +409,17 @@ The system SHALL run all Loom timers — Shuttle construction, Extractor upgrade
 #### Scenario: Timers measured in real time
 
 - **WHEN** wall-clock time elapses between ticks
-- **THEN** Loom timers advance by the real elapsed seconds (at most 1 second per tick)
+- **THEN** Loom timers advance by the real elapsed seconds
+
+#### Scenario: The computer's clock is set backwards
+
+- **WHEN** the computer's clock is set back by 3 days
+- **THEN** the Loom is credited nothing at that moment, and goes on as usual afterwards
+
+#### Scenario: First start after an update
+
+- **WHEN** a `loom.json` without a clock is loaded, one hero was last saved yesterday, and another one a week ago
+- **THEN** the Loom is credited with 1 day, whichever of them is opened
 
 #### Scenario: Fishing does not stop the Loom
 
@@ -411,9 +428,7 @@ The system SHALL run all Loom timers — Shuttle construction, Extractor upgrade
 
 ### Requirement: Loom progress while the game is closed
 
-When a hero is loaded and offline progress is credited (see game-loop), the system SHALL credit the Loom with the same time away, at most 7 days. Shuttle construction, Extractor upgrades, Extractor and Shuttle production, the unlocking of Extractors, and pattern progress SHALL advance by that time, simulated in steps of 10 seconds at the true production rates. Several patterns MAY complete one after another. Time that the computer spends asleep while a hero is in play (see game-loop) SHALL count in the same way.
-
-Known gaps: an Extractor upgrade stands still while the game is closed today, so the Extractor produces nothing until the rest of the upgrade has passed in play. The time away is also that of the loaded hero, not of the Loom, so a second hero who was last saved a week ago brings the shared Loom another 7 days. Time that the computer spends asleep adds at most 1 second to production, construction, and patterns.
+When a hero is loaded, the system SHALL credit the Loom with the time since the Loom's own clock, at most 7 days, whatever the hero's own time away is. Time on the start screen counts too. Shuttle construction, Extractor upgrades, Extractor and Shuttle production, the unlocking of Extractors, and pattern progress SHALL advance by that time, simulated in steps of 10 seconds at the true production rates. Several patterns MAY complete one after another. Time that the computer spends asleep while a hero is in play SHALL count in the same way, however short it is.
 
 #### Scenario: A pattern completes while away
 
@@ -424,3 +439,18 @@ Known gaps: an Extractor upgrade stands still while the game is closed today, so
 
 - **WHEN** the game is closed for 10 days
 - **THEN** the Loom advances by 7 days
+
+#### Scenario: An upgrade finishes overnight
+
+- **WHEN** an Extractor's upgrade from level 1 needs 2 more hours, and the game is closed for 8 hours
+- **THEN** the Extractor is at level 2 when a hero is loaded, and has produced 37.5 units/hr for 6 hours
+
+#### Scenario: A second hero does not bring more time
+
+- **WHEN** one hero was played until a minute ago, and the player opens a second hero who was last saved a week ago
+- **THEN** the Loom advances by 1 minute, not by a week
+
+#### Scenario: Laptop closed overnight
+
+- **WHEN** the computer sleeps for 8 hours with a hero in play
+- **THEN** the Loom advances by 8 hours

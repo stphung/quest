@@ -698,6 +698,139 @@ fn deep_hotkey_is_gated_on_discovery() {
     assert!(h.deep_ui.open, "[D] did not open The Deep");
 }
 
+/// The text of The Deep's overlay, which `InputHarness::render` doesn't draw.
+fn render_deep(h: &InputHarness, width: u16, height: u16) -> String {
+    use ratatui::{backend::TestBackend, Terminal};
+
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    terminal
+        .draw(|frame| {
+            let area = frame.area();
+            let ctx = crate::ui::responsive::LayoutContext::from_frame(frame);
+            crate::ui::deep_scene::render_deep_overlay(
+                frame,
+                area,
+                &h.deep_state,
+                &h.deep_ui,
+                None,
+                &ctx,
+            );
+        })
+        .unwrap();
+    terminal.backend().to_string()
+}
+
+#[test]
+fn prestige_shows_no_farewell_for_mercenaries_that_stay() {
+    // Without a Vault, and through the Vault screen.
+    for vault_tier in [0, 3] {
+        let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+        h.state.character_level = 999;
+        if vault_tier > 0 {
+            h.haven.rooms.insert(HavenRoomId::Vault, vault_tier);
+        }
+        crate::deep::complete_discovery(&mut h.deep_state, &mut ChaCha8Rng::seed_from_u64(1));
+        let mercs = h.deep_state.session.roster.len();
+        assert!(mercs > 0);
+
+        h.overlay = GameOverlay::PrestigeConfirm;
+        h.char('y');
+        if vault_tier > 0 {
+            h.press(KeyCode::Enter);
+            h.press(KeyCode::Enter);
+        }
+        assert_eq!(h.state.prestige_rank, 1);
+        assert_eq!(h.deep_state.session.roster.len(), mercs);
+
+        h.char('d');
+        let screen = render_deep(&h, 160, 45);
+        assert!(
+            !screen.contains("Claims Another Generation"),
+            "nobody left, so there is nobody to bid farewell:\n{screen}"
+        );
+        // The first key press reaches the screen instead of a window over it.
+        let view = h.deep_ui.view;
+        h.press(KeyCode::Right);
+        assert_ne!(h.deep_ui.view, view);
+    }
+}
+
+#[test]
+fn deep_breakthrough_does_not_ask_for_a_medic() {
+    use crate::deep::{DeepView, MercArchetype, MissionType};
+
+    let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+    crate::deep::complete_discovery(&mut h.deep_state, &mut ChaCha8Rng::seed_from_u64(1));
+    h.deep_state
+        .session
+        .roster
+        .retain(|_, m| m.archetype != MercArchetype::Medic);
+    h.deep_state.session.active_missions.clear();
+    for merc in h.deep_state.session.roster.values_mut() {
+        merc.status = crate::deep::MercStatus::Available;
+    }
+    for layer in 1..8 {
+        h.deep_state.persistent.layer_record_mut(layer).cleared = true;
+    }
+    h.deep_state.persistent.deepest_layer_reached = 8;
+    h.deep_state.session.warband_marks = 5_000;
+    h.deep_state.session.available_missions = crate::deep::missions::generate_mission_pool(
+        &h.deep_state.persistent,
+        &[],
+        &mut ChaCha8Rng::seed_from_u64(1),
+    );
+    let breakthrough = h
+        .deep_state
+        .session
+        .available_missions
+        .iter()
+        .position(|m| m.mission_type == MissionType::Breakthrough)
+        .expect("Layer 8 offers a Breakthrough");
+    h.deep_ui.open = true;
+    h.deep_ui.view = DeepView::NewMission;
+    h.deep_ui.selected_index = breakthrough;
+
+    let assert_no_demand = |h: &InputHarness| {
+        for (width, height) in [(160, 45), (100, 30), (80, 24), (60, 20)] {
+            let screen = render_deep(h, width, height);
+            assert!(screen.contains("Brea"), "wrong screen:\n{screen}");
+            for demand in ["Medic missing", "Medic req", "(required", "(not in roster"] {
+                assert!(!screen.contains(demand), "shows {demand:?}:\n{screen}");
+            }
+        }
+    };
+    assert_no_demand(&h);
+    h.press(KeyCode::Enter);
+    h.char(' ');
+    assert_eq!(h.deep_ui.staged_squad.len(), 1);
+    assert_no_demand(&h);
+
+    assert_eq!(h.press(KeyCode::Enter), InputResult::NeedsSave);
+    assert_eq!(h.deep_state.session.active_missions.len(), 1);
+}
+
+#[test]
+fn deep_mission_screen_does_not_announce_check_in_events() {
+    use crate::deep::DeepView;
+
+    let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+    // A running Expedition, launched the way the game does: without events.
+    h.deep_state = fixtures::deep_state_active(chrono::Utc::now());
+    h.deep_ui.open = true;
+    h.deep_ui.view = DeepView::Active;
+
+    let screen = render_deep(&h, 160, 45);
+    assert!(screen.contains("Expedition"), "wrong screen:\n{screen}");
+    assert!(
+        !screen.contains("Evt"),
+        "counts down to an event:\n{screen}"
+    );
+
+    h.press(KeyCode::Enter);
+    let message = h.deep_ui.flash_message.clone().expect("Enter answers");
+    assert!(!message.contains("event"), "{message}");
+}
+
 #[test]
 fn loom_hotkey_is_gated_on_discovery() {
     let mut h = InputHarness::new(fixtures::fresh("Hero", 0));

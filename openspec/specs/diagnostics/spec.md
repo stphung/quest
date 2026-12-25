@@ -133,18 +133,21 @@ The backtick key SHALL open and close the debug menu in the main view, in the ch
 
 ### Requirement: Give the terminal back on exit
 
-When the player quits, the system SHALL leave the full screen view, return the terminal to its normal input mode, and print a short goodbye. This SHALL happen when the player quits from the start screen, and also when a crash or an error ends the game. The game-loop capability owns what progress is lost then.
-
-Known gap: a crash, or an error that ends the game, does not do this today. The terminal stays in the state the game had set, until the player resets or closes it.
+When the player quits, the system SHALL leave the full screen view, return the terminal to its normal input mode, and print a short goodbye. This SHALL happen when the player quits from the start screen, and also when a crash or an error ends the game. The message of that crash or error SHALL then be printed to the terminal instead of the goodbye. The game-loop capability owns what progress is lost then.
 
 #### Scenario: Quit from the start screen
 
 - **WHEN** the player presses Esc on the start screen
 - **THEN** the terminal shows what it showed before the game, and typed keys work as usual
 
+#### Scenario: Game crashes
+
+- **WHEN** the game crashes while a hero is fighting
+- **THEN** the terminal shows what it showed before the game, followed by the message of the crash, and typed keys work as usual
+
 ### Requirement: Background failures do not end the game
 
-The system SHALL run update checks and cloud transfers in the background. A crash in one of them SHALL NOT end the game: a crashed update check SHALL count as a failed check (see the self-update capability), and a crashed cloud transfer SHALL be shown as a cloud error (see the time-vault capability).
+The system SHALL run update checks and cloud transfers in the background. A crash in one of them SHALL NOT end the game: a crashed update check SHALL count as a failed check (see the self-update capability), and a crashed cloud transfer SHALL be shown as a cloud error (see the time-vault capability). The message of such a crash SHALL NOT be printed over the game.
 
 #### Scenario: Cloud transfer crashes
 

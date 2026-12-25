@@ -155,22 +155,14 @@ fn frontier_is_uncleared(persistent: &DeepPersistent, frontier: u32) -> bool {
 
 fn construction_candidate_for_layer(
     persistent: &DeepPersistent,
+    active_missions: &[Mission],
     layer: u32,
     rng: &mut impl Rng,
 ) -> Option<AvailableMission> {
     if !layer_in_window(layer, persistent) {
         return None;
     }
-    let record = persistent.layer_record(layer)?;
-    if !record.cleared || record.infrastructure.len() >= Infrastructure::ALL.len() {
-        return None;
-    }
-
-    let available_infra: Vec<Infrastructure> = Infrastructure::ALL
-        .iter()
-        .filter(|&&i| !record.infrastructure.contains(&i))
-        .copied()
-        .collect();
+    let available_infra = unbuilt_infrastructure_for_layer(persistent, active_missions, layer);
     if available_infra.is_empty() {
         return None;
     }
@@ -186,28 +178,32 @@ fn construction_candidate_for_layer(
 
 fn construction_candidate(
     persistent: &DeepPersistent,
+    active_missions: &[Mission],
     rng: &mut impl Rng,
 ) -> Option<AvailableMission> {
     let (start, frontier) = layer_window(persistent);
     let candidate_layers: Vec<u32> = persistent
         .layers
         .iter()
-        .filter(|l| {
-            l.cleared
-                && l.infrastructure.len() < Infrastructure::ALL.len()
-                && (start..=frontier).contains(&l.index)
-        })
         .map(|l| l.index)
+        .filter(|&layer| {
+            (start..=frontier).contains(&layer)
+                && !unbuilt_infrastructure_for_layer(persistent, active_missions, layer).is_empty()
+        })
         .collect();
     if candidate_layers.is_empty() {
         return None;
     }
     let target_layer = candidate_layers[rng.random_range(0..candidate_layers.len())];
-    construction_candidate_for_layer(persistent, target_layer, rng)
+    construction_candidate_for_layer(persistent, active_missions, target_layer, rng)
 }
 
-fn safe_candidate(persistent: &DeepPersistent, rng: &mut impl Rng) -> AvailableMission {
-    if let Some(construction) = construction_candidate(persistent, rng) {
+fn safe_candidate(
+    persistent: &DeepPersistent,
+    active_missions: &[Mission],
+    rng: &mut impl Rng,
+) -> AvailableMission {
+    if let Some(construction) = construction_candidate(persistent, active_missions, rng) {
         return construction;
     }
     generate_available_mission(
@@ -328,8 +324,11 @@ fn ensure_specific_mission_present(
     true
 }
 
+/// Infrastructure that can be offered on a cleared layer: neither built there
+/// nor being built by a running Construction.
 fn unbuilt_infrastructure_for_layer(
     persistent: &DeepPersistent,
+    active_missions: &[Mission],
     layer: u32,
 ) -> Vec<Infrastructure> {
     let Some(record) = persistent.layer_record(layer) else {
@@ -340,9 +339,22 @@ fn unbuilt_infrastructure_for_layer(
     }
     Infrastructure::ALL
         .iter()
-        .filter(|&&infra| !record.has_infrastructure(infra))
+        .filter(|&&infra| {
+            !record.has_infrastructure(infra)
+                && !construction_in_progress(active_missions, layer, infra)
+        })
         .copied()
         .collect()
+}
+
+fn construction_in_progress(
+    active_missions: &[Mission],
+    layer: u32,
+    infra: Infrastructure,
+) -> bool {
+    active_missions
+        .iter()
+        .any(|m| m.layer == layer && m.mission_type == MissionType::Construction(infra))
 }
 
 fn is_valid_construction_mission(mission: &AvailableMission, persistent: &DeepPersistent) -> bool {
@@ -389,9 +401,9 @@ fn keep_pool_mission(
     kept: &[AvailableMission],
 ) -> bool {
     // Gateway Expedition is exempt from window pruning — it pins at Layer 30
-    // until completed, regardless of how far the frontier has advanced.
+    // until the Gateway is open, regardless of how far the frontier has advanced.
     if matches!(m.mission_type, MissionType::GatewayExpedition) {
-        return true;
+        return !persistent.gateway_opened;
     }
     let valid =
         layer_in_window(m.layer, persistent) && is_valid_construction_mission(m, persistent);
@@ -406,15 +418,9 @@ fn keep_pool_mission(
         }
     }
     // Construction missions are invalid if the same type is already in progress on the same layer.
-    if let MissionType::Construction(target_infra) = m.mission_type {
-        for active in active_missions {
-            if active.layer == m.layer {
-                if let MissionType::Construction(active_infra) = active.mission_type {
-                    if active_infra == target_infra {
-                        return false;
-                    }
-                }
-            }
+    if let MissionType::Construction(infra) = m.mission_type {
+        if construction_in_progress(active_missions, m.layer, infra) {
+            return false;
         }
     }
     // Duplicate (layer, type) of an already-kept mission?
@@ -426,6 +432,7 @@ fn keep_pool_mission(
 fn layer_filler_candidate(
     layer: u32,
     persistent: &DeepPersistent,
+    active_missions: &[Mission],
     rng: &mut impl Rng,
 ) -> AvailableMission {
     let frontier = persistent.frontier_layer();
@@ -433,7 +440,9 @@ fn layer_filler_candidate(
         return generate_available_mission(MissionType::Breakthrough, layer, persistent, rng);
     }
 
-    if let Some(construction) = construction_candidate_for_layer(persistent, layer, rng) {
+    if let Some(construction) =
+        construction_candidate_for_layer(persistent, active_missions, layer, rng)
+    {
         return construction;
     }
 
@@ -482,7 +491,7 @@ fn replenish_mission_pool(
     }
 
     if !pool_has_role(pool, MissionPoolRole::Safe) {
-        let candidate = safe_candidate(persistent, rng);
+        let candidate = safe_candidate(persistent, active_missions, rng);
         changed |= push_or_replace_for_role(pool, count, candidate, |m| {
             mission_pool_role(m.mission_type) == MissionPoolRole::Mid
         });
@@ -506,7 +515,7 @@ fn replenish_mission_pool(
             ensure_specific_mission_present(pool, MissionType::Recon, layer, persistent, rng);
         changed |=
             ensure_specific_mission_present(pool, MissionType::Expedition, layer, persistent, rng);
-        for infra in unbuilt_infrastructure_for_layer(persistent, layer) {
+        for infra in unbuilt_infrastructure_for_layer(persistent, active_missions, layer) {
             changed |= ensure_specific_mission_present(
                 pool,
                 MissionType::Construction(infra),
@@ -521,13 +530,13 @@ fn replenish_mission_pool(
         if pool.iter().any(|m| m.layer == layer) {
             continue;
         }
-        let candidate = layer_filler_candidate(layer, persistent, rng);
+        let candidate = layer_filler_candidate(layer, persistent, active_missions, rng);
         changed |= push_or_replace_for_layer(pool, count, candidate, layer);
     }
 
     while pool.len() < count {
         if !has_construction_mission(pool) {
-            if let Some(candidate) = construction_candidate(persistent, rng) {
+            if let Some(candidate) = construction_candidate(persistent, active_missions, rng) {
                 pool.push(candidate);
                 changed = true;
                 continue;
@@ -2473,7 +2482,7 @@ mod tests {
             make_merc(101, MercArchetype::Scout, 20),
         ];
         session.recruit_pool.recruit_costs = vec![20, 35];
-        session.roster = std::collections::HashMap::new(); // no deployable mercs
+        session.roster = std::collections::BTreeMap::new(); // no deployable mercs
 
         let changed = maybe_refresh_recruit_pool(&mut session, &mut persistent, now, &mut rng);
         assert!(
@@ -2631,7 +2640,7 @@ mod tests {
     #[test]
     fn test_ensure_emergency_recruit_noop_when_pool_lengths_mismatched() {
         let mut session = DeepSession::new();
-        session.roster = std::collections::HashMap::new();
+        session.roster = std::collections::BTreeMap::new();
         session.recruit_pool.candidates = vec![
             make_merc(100, MercArchetype::Vanguard, 20),
             make_merc(101, MercArchetype::Scout, 20),
@@ -2648,7 +2657,7 @@ mod tests {
     fn test_ensure_emergency_recruit_noop_when_a_candidate_is_already_affordable() {
         let mut session = DeepSession::new();
         session.warband_marks = 15;
-        session.roster = std::collections::HashMap::new();
+        session.roster = std::collections::BTreeMap::new();
         session.recruit_pool.candidates = vec![
             make_merc(100, MercArchetype::Vanguard, 20),
             make_merc(101, MercArchetype::Scout, 20),
@@ -4823,7 +4832,7 @@ mod tests {
             persistent.layer_record_mut(layer).cleared = layer < 5;
         }
         assert_eq!(
-            construction_candidate_for_layer(&persistent, 1, &mut rng),
+            construction_candidate_for_layer(&persistent, &[], 1, &mut rng),
             None
         );
     }
@@ -4833,7 +4842,7 @@ mod tests {
         let mut rng = seeded_rng();
         let persistent = DeepPersistent::new(); // layer 1 not cleared
         assert_eq!(
-            construction_candidate_for_layer(&persistent, 1, &mut rng),
+            construction_candidate_for_layer(&persistent, &[], 1, &mut rng),
             None
         );
     }
@@ -4848,7 +4857,7 @@ mod tests {
             record.infrastructure.push(infra);
         }
         assert_eq!(
-            construction_candidate_for_layer(&persistent, 1, &mut rng),
+            construction_candidate_for_layer(&persistent, &[], 1, &mut rng),
             None
         );
     }
@@ -4858,7 +4867,7 @@ mod tests {
         let mut rng = seeded_rng();
         let mut persistent = DeepPersistent::new();
         persistent.layer_record_mut(1).cleared = true;
-        let candidate = construction_candidate_for_layer(&persistent, 1, &mut rng);
+        let candidate = construction_candidate_for_layer(&persistent, &[], 1, &mut rng);
         assert!(candidate.is_some());
         assert!(matches!(
             candidate.unwrap().mission_type,
@@ -4870,7 +4879,7 @@ mod tests {
     fn test_construction_candidate_none_when_nothing_cleared() {
         let mut rng = seeded_rng();
         let persistent = DeepPersistent::new();
-        assert!(construction_candidate(&persistent, &mut rng).is_none());
+        assert!(construction_candidate(&persistent, &[], &mut rng).is_none());
     }
 
     #[test]
@@ -4878,14 +4887,14 @@ mod tests {
         let mut rng = seeded_rng();
         let mut persistent = DeepPersistent::new();
         persistent.layer_record_mut(1).cleared = true;
-        assert!(construction_candidate(&persistent, &mut rng).is_some());
+        assert!(construction_candidate(&persistent, &[], &mut rng).is_some());
     }
 
     #[test]
     fn test_safe_candidate_falls_back_to_supply_run() {
         let mut rng = seeded_rng();
         let persistent = DeepPersistent::new(); // nothing cleared
-        let candidate = safe_candidate(&persistent, &mut rng);
+        let candidate = safe_candidate(&persistent, &[], &mut rng);
         assert_eq!(candidate.mission_type, MissionType::SupplyRun);
     }
 
@@ -4894,7 +4903,7 @@ mod tests {
         let mut rng = seeded_rng();
         let mut persistent = DeepPersistent::new();
         persistent.layer_record_mut(1).cleared = true;
-        let candidate = safe_candidate(&persistent, &mut rng);
+        let candidate = safe_candidate(&persistent, &[], &mut rng);
         assert!(matches!(
             candidate.mission_type,
             MissionType::Construction(_)
@@ -5082,14 +5091,14 @@ mod tests {
     #[test]
     fn test_unbuilt_infrastructure_for_layer_no_record() {
         let persistent = DeepPersistent::new();
-        assert!(unbuilt_infrastructure_for_layer(&persistent, 1).is_empty());
+        assert!(unbuilt_infrastructure_for_layer(&persistent, &[], 1).is_empty());
     }
 
     #[test]
     fn test_unbuilt_infrastructure_for_layer_not_cleared() {
         let mut persistent = DeepPersistent::new();
         let _ = persistent.layer_record_mut(1);
-        assert!(unbuilt_infrastructure_for_layer(&persistent, 1).is_empty());
+        assert!(unbuilt_infrastructure_for_layer(&persistent, &[], 1).is_empty());
     }
 
     #[test]
@@ -5098,7 +5107,7 @@ mod tests {
         let record = persistent.layer_record_mut(1);
         record.cleared = true;
         record.infrastructure.push(Infrastructure::Outpost);
-        let unbuilt = unbuilt_infrastructure_for_layer(&persistent, 1);
+        let unbuilt = unbuilt_infrastructure_for_layer(&persistent, &[], 1);
         assert!(!unbuilt.contains(&Infrastructure::Outpost));
         assert_eq!(unbuilt.len(), Infrastructure::ALL.len() - 1);
     }
@@ -5253,7 +5262,7 @@ mod tests {
     fn test_layer_filler_candidate_breakthrough_at_uncleared_frontier() {
         let mut rng = seeded_rng();
         let persistent = DeepPersistent::new();
-        let candidate = layer_filler_candidate(1, &persistent, &mut rng);
+        let candidate = layer_filler_candidate(1, &persistent, &[], &mut rng);
         assert_eq!(candidate.mission_type, MissionType::Breakthrough);
     }
 
@@ -5264,7 +5273,7 @@ mod tests {
         // Layer 1 cleared but not the frontier (frontier is layer 2).
         persistent.layer_record_mut(1).cleared = true;
         persistent.deepest_layer_reached = 1;
-        let candidate = layer_filler_candidate(1, &persistent, &mut rng);
+        let candidate = layer_filler_candidate(1, &persistent, &[], &mut rng);
         assert!(matches!(
             candidate.mission_type,
             MissionType::Construction(_)
@@ -5285,7 +5294,7 @@ mod tests {
         let mut saw_mid = false;
         for seed in 0u64..30 {
             let mut rng = ChaCha8Rng::seed_from_u64(seed);
-            match layer_filler_candidate(1, &persistent, &mut rng).mission_type {
+            match layer_filler_candidate(1, &persistent, &[], &mut rng).mission_type {
                 MissionType::SupplyRun => saw_supply = true,
                 MissionType::Recon | MissionType::Expedition => saw_mid = true,
                 other => panic!("Unexpected filler mission type: {:?}", other),
@@ -5310,7 +5319,7 @@ mod tests {
             // when frontier has moved to 2 (layer 1 uncleared, no construction).
             let mut p2 = persistent.clone();
             p2.layer_record_mut(2); // create but don't clear -> frontier stays 1
-            match layer_filler_candidate(1, &p2, &mut rng).mission_type {
+            match layer_filler_candidate(1, &p2, &[], &mut rng).mission_type {
                 MissionType::Breakthrough => {} // layer 1 is still frontier+uncleared here
                 MissionType::Recon => saw_recon = true,
                 MissionType::Expedition => saw_expedition = true,

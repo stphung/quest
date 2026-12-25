@@ -144,8 +144,6 @@ A discovered challenge SHALL wait in the menu with no time limit. It SHALL stay 
 
 The system SHALL grant a reward only when the player wins the active minigame, applying the reward defined for that minigame's chosen difficulty. A reward SHALL be composed of Prestige Ranks, a Stormglass currency amount, and Fishing Ranks, any of which may be zero. Stormglass SHALL be paid as Stormglass currency when Stormglass has been discovered; when it has not, the Stormglass amount SHALL instead be converted to experience equal to (Stormglass / 10) percent of the experience required for the character's next level. Prestige Ranks SHALL be added to the hero's current rank without resetting anything. Fishing Rank rewards SHALL stop at the hero's maximum fishing rank (see `fishing`), and SHALL grant nothing to a hero already there. A loss, draw, or forfeit SHALL grant no reward of any kind, and SHALL cost nothing but the challenge itself.
 
-Known gap: a win raises the fishing rank past the hero's maximum today, up to 40, so a hero without the Fishing Dock can reach the Storm Leviathan.
-
 #### Scenario: Win grants the difficulty's reward
 
 - **WHEN** the player wins a minigame at a given difficulty
@@ -175,8 +173,6 @@ Known gap: a win raises the fishing rank past the hero's maximum today, up to 40
 
 When a minigame ends, the system SHALL show the result, with what a win pays, until the player closes it. The first key press on the result screen SHALL only start a wait of 2 seconds. Key presses during the wait SHALL be ignored, and the next one after it SHALL close the screen. The reward SHALL be paid at that moment, and a win SHALL be saved to disk right away, with a snapshot (see `time-vault`). If the game closes while the result is still on screen, the reward SHALL be lost.
 
-Known gaps: two result screens name the wrong reward today. A win in Minesweeper is announced as 1, 2, 3, or 5 Prestige Ranks, although it pays Stormglass, plus 1 Prestige Rank only at Master. A draw in Chess is announced as +5,000 XP and pays nothing.
-
 #### Scenario: Stray keys do not skip the result
 
 - **WHEN** a run of Serpent's Path ends while the player is still pressing keys
@@ -197,8 +193,6 @@ Known gaps: two result screens name the wrong reward today. A win in Minesweeper
 The system SHALL use a two-step forfeit confirmation shared by all minigames. The first forfeit input (Esc) SHALL set a pending-forfeit state without ending the game. A second consecutive forfeit input SHALL confirm the forfeit and resolve the game as a loss. Any other input while forfeit is pending SHALL cancel the pending-forfeit state and return to normal play. A confirmed forfeit SHALL be treated as a loss and therefore SHALL grant no reward.
 
 The key that cancels SHALL do nothing else. In Chess and Morris, Esc SHALL first put down a selected piece, and only the next Esc SHALL ask about giving up. While a computer opponent is thinking, all keys SHALL be ignored, Esc included.
-
-Known gaps: in Chess and Morris the arrow keys and Enter do not cancel a pending forfeit today. They do their normal job, and the next Esc ends the game. In the four real-time minigames Esc does nothing on the opening page, although the screen offers it, so the player has to start a run before giving up.
 
 #### Scenario: First forfeit input arms confirmation
 
@@ -276,8 +270,6 @@ The system SHALL offer Chess by the usual rules, with the player as White and mo
 
 The computer SHALL wait 1.5 to 3.9 seconds before each move, plus 0.1 seconds for every 5 legal moves it has.
 
-Known gaps: the computer cannot end a game today. When its move would give checkmate or a draw, the move is not played. At Novice it plays another move instead. On the other tiers the board stays as it is, no result appears, and the player can only give up. Also, a pawn that could capture on both sides is offered only the capture toward the a-file, and castling on the queen's side is offered only while castling on the king's side is not possible.
-
 #### Scenario: Checkmate at Master
 
 - **WHEN** the player checkmates the computer at Master
@@ -351,8 +343,6 @@ The system SHALL offer Minesweeper on the boards below. Opening a cell (Enter) S
 | Traps | 10 | 25 | 40 | 60 |
 | Prestige Ranks | 0 | 0 | 0 | 1 |
 | Stormglass | 500 | 1,200 | 2,500 | 6,000 |
-
-Known gap: pressing Enter on a flagged cell before any cell is open places the traps today without opening anything. The first cell opened after that can hold a trap.
 
 #### Scenario: First cell is always safe
 
@@ -437,8 +427,6 @@ The system SHALL offer a flight through a row of pipes on a field 50 columns wid
 
 The character SHALL move in steps of 16 milliseconds. In each step its falling speed SHALL grow by 0.005, 0.006, 0.007, or 0.008 rows per step (Novice to Master), up to 0.35. A flap SHALL replace that speed with a rise of 0.18, 0.19, 0.20, or 0.22 rows per step.
 
-Known gap: one more run starts today after the third life is lost, so a game can have four runs.
-
 #### Scenario: Crash with a life left
 
 - **WHEN** the player crashes after 9 of 10 pipes at Novice with 3 lives
@@ -483,8 +471,6 @@ Only one wall SHALL grow at a time, and the player SHALL NOT move or turn the cu
 | Orb speed (cells per second) | 6.0 | 6.8 | 7.6 | 8.4 |
 | Prestige Ranks | 0 | 0 | 1 | 2 |
 | Stormglass | 500 | 1,200 | 2,500 | 4,000 |
-
-Known gap: the game goes on today after the third life is lost, and only the fourth hit loses it.
 
 #### Scenario: Finished wall captures the empty side
 

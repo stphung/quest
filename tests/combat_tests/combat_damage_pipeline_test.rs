@@ -891,7 +891,7 @@ fn player_death_in_dungeon_exits_dungeon() {
     let mut state = state_with_enemy(100_000, 100_000, 0);
     state.combat_state.player_current_hp = 1;
     state.combat_state.player_max_hp = 100;
-    state.active_dungeon = Some(generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(generate_dungeon(1, 0, 1, &mut rand::rng()));
 
     let events = force_enemy_attack(&mut rng, &mut state, &bonuses);
 

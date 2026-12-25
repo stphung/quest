@@ -104,7 +104,7 @@ fn test_fishing_tick_catches_fish_awards_xp_and_tracks_count() {
     // Fish should be caught
     assert!(!result.messages.is_empty(), "Should produce catch messages");
     assert!(
-        result.messages.iter().any(|m| m.contains("Caught")),
+        result.messages.iter().any(|m| m.text.contains("Caught")),
         "Should have a catch message"
     );
 
@@ -136,7 +136,7 @@ fn test_fishing_tick_session_ends_when_all_fish_caught() {
         tick_fishing_with_haven_result(&mut state, &mut rng, &default_haven_fishing(), 0.0);
 
     assert!(
-        result.messages.iter().any(|m| m.contains("depleted")),
+        result.messages.iter().any(|m| m.text.contains("depleted")),
         "Should announce spot depleted"
     );
     assert!(
@@ -445,7 +445,7 @@ fn test_fishing_phase_state_machine_full_cycle() {
 fn test_dungeon_update_produces_entered_room_events() {
     // Behavior: update_dungeon produces EnteredRoom events (line 1063)
     let mut state = create_test_state();
-    state.active_dungeon = Some(generate_dungeon(10, 0, 1));
+    state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
 
     // Set room as cleared so we can move
     if let Some(dungeon) = &mut state.active_dungeon {
@@ -470,7 +470,7 @@ fn test_dungeon_update_produces_entered_room_events() {
 fn test_dungeon_blocks_movement_during_combat() {
     // Behavior: current_room_cleared must be true to move (dungeon/logic.rs line 56)
     let mut state = create_test_state();
-    state.active_dungeon = Some(generate_dungeon(10, 0, 1));
+    state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
 
     if let Some(dungeon) = &mut state.active_dungeon {
         dungeon.current_room_cleared = false;
@@ -494,7 +494,7 @@ fn test_dungeon_no_events_when_no_active_dungeon() {
 #[test]
 fn test_dungeon_elite_defeated_gives_key() {
     // Behavior: on_elite_defeated gives key and produces FoundKey event (line 1362-1374)
-    let mut dungeon = generate_dungeon(10, 0, 1);
+    let mut dungeon = generate_dungeon(10, 0, 1, &mut rand::rng());
     assert!(!dungeon.has_key);
 
     let events = on_elite_defeated(&mut dungeon);
@@ -515,7 +515,7 @@ fn test_dungeon_elite_defeated_gives_key() {
 #[test]
 fn test_dungeon_elite_defeated_key_only_once() {
     // Behavior: second elite kill doesn't give another key
-    let mut dungeon = generate_dungeon(10, 0, 1);
+    let mut dungeon = generate_dungeon(10, 0, 1, &mut rand::rng());
 
     let events1 = on_elite_defeated(&mut dungeon);
     assert!(events1.iter().any(|e| matches!(e, DungeonEvent::FoundKey)));
@@ -531,7 +531,7 @@ fn test_dungeon_elite_defeated_key_only_once() {
 fn test_dungeon_boss_defeated_clears_dungeon_and_reports() {
     // Behavior: on_boss_defeated produces DungeonComplete and clears dungeon (lines 1376-1413)
     let mut state = create_test_state();
-    state.active_dungeon = Some(generate_dungeon(10, 0, 1));
+    state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
 
     if let Some(dungeon) = &mut state.active_dungeon {
         dungeon.xp_earned = 5000;
@@ -567,7 +567,7 @@ fn test_dungeon_player_death_clears_dungeon_no_prestige_loss() {
     // Behavior: PlayerDiedInDungeon clears dungeon, emits DungeonFailed (lines 1414-1421)
     let mut state = create_test_state();
     state.prestige_rank = 5;
-    state.active_dungeon = Some(generate_dungeon(10, 0, 1));
+    state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
 
     let events = quest::dungeon::logic::on_player_died_in_dungeon(&mut state);
 
@@ -583,7 +583,7 @@ fn test_dungeon_treasure_room_gives_item() {
     let mut rng = seeded_rng();
     // Behavior: EnteredRoom with Treasure type triggers on_treasure_room_entered (line 1068-1078)
     let mut state = create_test_state();
-    state.active_dungeon = Some(generate_dungeon(10, 0, 1));
+    state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
 
     // on_treasure_room_entered generates an item and auto-equips if better
     let result = on_treasure_room_entered(&mut rng, &mut state, 0.0);
@@ -596,7 +596,7 @@ fn test_dungeon_treasure_room_gives_item() {
 #[test]
 fn test_dungeon_room_enemy_defeated_marks_cleared() {
     // Behavior: on_room_enemy_defeated sets current_room_cleared (line 1288-1290)
-    let mut dungeon = generate_dungeon(10, 0, 1);
+    let mut dungeon = generate_dungeon(10, 0, 1, &mut rand::rng());
     dungeon.current_room_cleared = false;
 
     on_room_enemy_defeated(&mut dungeon);
@@ -611,7 +611,7 @@ fn test_dungeon_room_enemy_defeated_marks_cleared() {
 fn test_dungeon_xp_tracked_during_combat() {
     // Behavior: XP from kills is tracked in dungeon.xp_earned (line 1287)
     let mut state = create_test_state();
-    state.active_dungeon = Some(generate_dungeon(10, 0, 1));
+    state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
 
     quest::dungeon::logic::add_dungeon_xp(&mut state, 500);
     quest::dungeon::logic::add_dungeon_xp(&mut state, 300);
@@ -624,7 +624,7 @@ fn test_dungeon_xp_tracked_during_combat() {
 fn test_dungeon_timer_accumulates_before_move() {
     // Behavior: move_timer accumulates delta_time until ROOM_MOVE_INTERVAL (line 61-82)
     let mut state = create_test_state();
-    state.active_dungeon = Some(generate_dungeon(10, 0, 1));
+    state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
 
     if let Some(dungeon) = &mut state.active_dungeon {
         dungeon.current_room_cleared = true;
@@ -670,7 +670,7 @@ fn test_challenge_discovery_blocked_during_dungeon() {
     let mut rng = create_seeded_rng(42);
     let mut state = create_test_state();
     state.prestige_rank = 1;
-    state.active_dungeon = Some(generate_dungeon(10, 0, 1));
+    state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
 
     for _ in 0..100 {
         assert!(
@@ -1011,7 +1011,10 @@ fn test_deterministic_fishing_same_seed_same_result() {
     let result2 = tick_fishing_with_haven_result(&mut state2, &mut rng2, &haven, 0.0);
 
     assert_eq!(result1.messages.len(), result2.messages.len());
-    assert_eq!(result1.messages, result2.messages);
+    let texts = |r: &quest::fishing::FishingTickResult| -> Vec<String> {
+        r.messages.iter().map(|m| m.text.clone()).collect()
+    };
+    assert_eq!(texts(&result1), texts(&result2));
     assert_eq!(state1.character_xp, state2.character_xp);
     assert_eq!(
         state1.fishing.total_fish_caught,

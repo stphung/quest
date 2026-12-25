@@ -20,7 +20,7 @@ pub fn validate_name(name: &str) -> Result<(), String> {
         return Err("Name cannot be empty".to_string());
     }
 
-    if trimmed.len() > CHARACTER_NAME_MAX_LENGTH {
+    if trimmed.chars().count() > CHARACTER_NAME_MAX_LENGTH {
         return Err(format!(
             "Name must be {} characters or less",
             CHARACTER_NAME_MAX_LENGTH
@@ -78,7 +78,8 @@ mod tests {
                 }
             }
         }
-        let mut found = Vec::new();
+        // The files that all heroes shared in older versions are still read.
+        let mut found = vec!["voyage".to_string(), "colony".to_string()];
         scan(
             &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
             &mut found,
@@ -187,6 +188,14 @@ mod tests {
         assert!(validate_name("日本語").is_ok()); // Japanese
         assert!(validate_name("Müller").is_ok()); // German umlaut
         assert!(validate_name("Ωmega").is_ok()); // Greek
+    }
+
+    #[test]
+    fn letters_of_every_alphabet_count_as_one_character() {
+        for letter in ["a", "é", "ж", "日", "𐐀"] {
+            assert!(validate_name(&letter.repeat(16)).is_ok(), "{letter}");
+            assert!(validate_name(&letter.repeat(17)).is_err(), "{letter}");
+        }
     }
 
     #[test]

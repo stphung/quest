@@ -30,6 +30,8 @@ pub const MINUTES_PER_DAY: u64 = 24 * 60;
 /// One bar. (150 with the Long Hold refit, a spec-4 shipyard scene.)
 pub const PROVISIONS_CAP: f64 = 100.0;
 pub const LONG_HOLD_PROVISIONS_CAP: f64 = 150.0;
+/// What the colony's Granary adds to the hold of every ferry run.
+pub const GRANARY_PROVISIONS: f64 = 25.0;
 /// The hold is full at launch.
 pub const LAUNCH_PROVISIONS: f64 = 100.0;
 /// Provisions restored when a drift ends — also the affordability floor:
@@ -283,7 +285,7 @@ pub enum WearCause {
 impl WearCause {
     pub fn text(&self) -> &'static str {
         match self {
-            WearCause::RunHard => "a whole leg driven at the Grueling pace, start to finish",
+            WearCause::RunHard => "most of a leg driven at the Grueling pace",
             WearCause::SquallAtRun => "a squall taken at the Grueling pace",
             WearCause::ThreatRoad => "the road took its price from her skin",
         }
@@ -319,6 +321,21 @@ pub struct ScenePlayback {
     pub payout_note: String,
 }
 
+/// How a road's named threat ends for the ship. Settled when she arrives,
+/// told and paid when the port's scene plays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ThreatOutcome {
+    WardenSung,
+    WardenRespected,
+    WardenHurried,
+    SilenceHeld,
+    SilenceSat,
+    ThornsRead,
+    ThornsOnTheKeel,
+    ThornsTake(SoulId),
+    ThornsOnTheHull,
+}
+
 fn default_roster() -> Vec<SoulState> {
     souls::launch_souls()
         .map(|def| SoulState {
@@ -339,7 +356,7 @@ fn default_true() -> bool {
 }
 
 /// The whole crossing: two gauges, a phase, a chart's worth of memory.
-/// Persisted to `voyage.json` (see `vessel::persistence`).
+/// Each hero has one, in its own file (see `vessel::persistence`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VoyageState {
     /// Which character this voyage belongs to.
@@ -462,6 +479,28 @@ pub struct VoyageState {
     /// oldest-first by the UI when the player returns.
     #[serde(default)]
     pub unread_scenes: Vec<ScenePlayback>,
+    /// The pages the player has not finished reading. They are saved with
+    /// the crossing, so closing the program does not lose them.
+    #[serde(default)]
+    pub pages: super::Pages,
+    /// How the threat of the road that led here ends, until the port's scene
+    /// tells it. Absent in saves from before it was settled on arrival.
+    #[serde(default)]
+    pub threat_outcome: Option<ThreatOutcome>,
+    /// How much of this road was sailed at the Grueling pace, in base days
+    /// like `progress_days`.
+    #[serde(default)]
+    pub grueling_days: f64,
+    /// Souls lost on earlier crossings: their names stay carved in the hull.
+    /// Those lost on this crossing are in `souls`.
+    #[serde(default)]
+    pub carved_before: Vec<SoulId>,
+    /// Ports visited on earlier crossings: the chart keeps their names.
+    #[serde(default)]
+    pub charted: Vec<WaypointId>,
+    /// The colony's Hearth stood at the launch: a rest stop heals fully.
+    #[serde(default)]
+    pub hearth: bool,
 }
 
 fn default_provisions_cap() -> f64 {
@@ -474,6 +513,14 @@ fn default_crossing_number() -> u32 {
 
 fn default_one() -> f64 {
     1.0
+}
+
+/// The hold and the hull a wormhole jump starts with.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct JumpStart {
+    pub provisions_cap: f64,
+    pub provisions: f64,
+    pub hull_wear: u8,
 }
 
 /// Why a departure was refused.
@@ -542,6 +589,12 @@ impl VoyageState {
             passengers: 0,
             drive_time_mult: 1.0,
             unread_scenes: Vec::new(),
+            pages: super::Pages::default(),
+            threat_outcome: None,
+            grueling_days: 0.0,
+            carved_before: Vec::new(),
+            charted: Vec::new(),
+            hearth: false,
         }
     }
 
@@ -555,17 +608,16 @@ impl VoyageState {
     /// committed at (Dock/Wormhole, spec 9 addendum): `1.0` (full charge)
     /// begins the crossing exactly as before; anything less pre-applies a
     /// deterministic provisions/hull-wear deficit via
-    /// `apply_partial_charge_penalty` (design.md Decision 4).
+    /// `jump_start` (design.md Decision 4).
     pub fn begin_ferry(
-        character_id: String,
+        before: &VoyageState,
         voyage_seed: u64,
         now: DateTime<Utc>,
         colony: &crate::vessel::colony::ColonyState,
-        crew: Vec<SoulState>,
         charge: f64,
     ) -> Self {
         use crate::vessel::colony::District;
-        let mut v = VoyageState::begin(character_id, voyage_seed, now);
+        let mut v = VoyageState::begin(before.character_id.clone(), voyage_seed, now);
         v.intro_pending = false;
         v.crossing_number = colony.crossings_completed + 2;
         v.passengers = colony.next_expedition();
@@ -573,9 +625,9 @@ impl VoyageState {
 
         // Coming home was rest: the crew sail sound, their stations kept
         // where they can be, arcs already told.
-        v.souls = crew
-            .into_iter()
-            .filter(|s| s.status == SoulStatus::Aboard)
+        v.souls = before
+            .aboard()
+            .copied()
             .map(|mut s| {
                 s.strain = 0;
                 s.consecutive_watches = 0;
@@ -584,31 +636,59 @@ impl VoyageState {
             })
             .collect();
 
+        // She is still the same ship: what the yards fitted, the names in
+        // her hull, and the names on her chart stay.
+        v.refits = before.refits.clone();
+        v.refit_doors_seen = before.refit_doors_seen;
+        v.carved_before = before.carved_souls().collect();
+        v.charted = before.charted.clone();
+        for port in &before.visited {
+            if !v.charted.contains(port) {
+                v.charted.push(*port);
+            }
+        }
+
         // The colony's standing bonuses (districts derive from population).
         // A ferry run does not manage rations — the crossing's length answers
         // to Drive, not to how full the hold is — so the passenger load never
         // deepens her burn (see `provisions_mult_with`), and the base hold
-        // (plus the Granary) always victuals her.
-        if colony.has_district(District::Granary) {
-            v.provisions_cap = PROVISIONS_CAP + 25.0;
-            v.provisions = v.provisions_cap;
-        }
-        v.apply_partial_charge_penalty(charge);
+        // (plus the Granary and the Long Hold) always victuals her.
+        v.hearth = colony.has_district(District::Hearth);
+        let start = before.jump_start(colony, charge);
+        v.provisions_cap = start.provisions_cap;
+        v.provisions = start.provisions;
+        v.hull_wear = start.hull_wear;
         v
     }
 
-    /// A wormhole jump committed at less than full Riftglass charge costs
-    /// the new crossing a deterministic provisions/hull-wear deficit,
-    /// scaled by how far short of full the charge was — no randomness, per
-    /// the "no dice anywhere" pillar. A no-op at `charge >= 1.0`.
-    fn apply_partial_charge_penalty(&mut self, charge: f64) {
-        let deficit = 1.0 - charge.clamp(0.0, 1.0);
-        if deficit <= 0.0 {
-            return;
+    /// What a wormhole jump at this Riftglass charge would start with. Short
+    /// of a full charge it costs a deterministic provisions/hull-wear
+    /// deficit, scaled by how far short — no randomness, per the "no dice
+    /// anywhere" pillar. The colony's Shipyard mends the scars at the Tree.
+    pub fn jump_start(
+        &self,
+        colony: &crate::vessel::colony::ColonyState,
+        charge: f64,
+    ) -> JumpStart {
+        use crate::vessel::colony::District;
+        let mut provisions_cap = if self.has_refit(RefitId::LongHold) {
+            LONG_HOLD_PROVISIONS_CAP
+        } else {
+            PROVISIONS_CAP
+        };
+        if colony.has_district(District::Granary) {
+            provisions_cap += GRANARY_PROVISIONS;
         }
-        self.provisions =
-            (self.provisions - MAX_PARTIAL_CHARGE_PROVISIONS_DEFICIT * deficit).max(0.0);
-        self.hull_wear = (f64::from(MAX_PARTIAL_CHARGE_HULL_WEAR) * deficit).round() as u8;
+        let deficit = 1.0 - charge.clamp(0.0, 1.0);
+        JumpStart {
+            provisions_cap,
+            provisions: provisions_cap - MAX_PARTIAL_CHARGE_PROVISIONS_DEFICIT * deficit,
+            hull_wear: if colony.has_district(District::Shipyard) {
+                0
+            } else {
+                (f64::from(MAX_PARTIAL_CHARGE_HULL_WEAR) * deficit).round() as u8
+            },
+        }
     }
 
     pub fn has_refit(&self, refit: RefitId) -> bool {
@@ -853,6 +933,9 @@ impl VoyageState {
 
                 self.provisions -= burn;
 
+                if self.trim == Trim::Run {
+                    self.grueling_days += dp;
+                }
                 let new_progress = progress_days + dp;
                 if new_progress >= f64::from(road.base_days) {
                     self.arrive_at(road.to, Some(road_id));
@@ -899,38 +982,46 @@ impl VoyageState {
                 // exactly one road out, no ask, no refit — gets a brief port
                 // call, then she sails herself; the scene is kept to read on
                 // return. On a *ferry run* (crossing 2+) she also navigates
-                // junctions herself, taking the first road on: the return
+                // junctions herself, taking the first road she can pay for,
+                // or else the cheapest: the return
                 // crossings are hands-off, and the crossing's length answers
                 // to Drive, not to when the ferryman next looks in. The maiden
                 // voyage (crossing 1) still holds at junctions for the choice.
                 // `arrived_by: None` marks the pier (launch / Sail again):
                 // those departures are always the ferryman's.
                 let ferry_run = self.crossing_number > 1;
-                // No hands work a ferry run's yard — skip the refit so she
-                // does not stall on a decision no one is there to make.
-                if ferry_run && self.pending_refit.is_some() {
-                    self.pending_refit = None;
-                }
                 let mut roads = route::roads_from(waypoint);
-                let auto_road = match (roads.next(), roads.next()) {
-                    (Some(road), None) => Some(road.id),
-                    (Some(road), Some(_)) if ferry_run => Some(road.id),
-                    _ => None,
+                let first = roads.next();
+                let auto_road = if ferry_run || roads.next().is_none() {
+                    first
+                } else {
+                    None
                 };
                 // A ferry run launches herself from the pier too (arrived_by
                 // None); the maiden voyage waits there for the ferryman.
                 let launch_ok = arrived_by.is_some() || ferry_run;
-                if let (Some(road_id), true) = (auto_road, launch_ok) {
+                if let (Some(road), true) = (auto_road, launch_ok) {
                     if self.processed_minutes - arrived_at_min >= PORT_CALL_GAME_MINUTES
                         && self.pending_ask.is_none()
                         && self.pending_refit.is_none()
+                        // A loss is never the clock's doing: she waits here
+                        // until the player goes ashore.
+                        && !matches!(self.waiting_threat(), Some(ThreatOutcome::ThornsTake(_)))
                     {
                         if let Some(playback) = self.play_arrival_scene() {
                             self.unread_scenes.push(playback);
                         }
-                        // Guards re-checked inside; a refused departure
-                        // simply keeps holding.
-                        let _ = self.depart(road_id);
+                        // The scene may have filled the hold, so the price
+                        // is checked only now. The cheapest road is open
+                        // whatever the hold has.
+                        let road = if self.road_selectable(road) {
+                            Some(road)
+                        } else {
+                            route::cheapest_road_from(waypoint)
+                        };
+                        if let Some(road) = road {
+                            let _ = self.depart(road.id);
+                        }
                     }
                 }
             }
@@ -939,21 +1030,28 @@ impl VoyageState {
     }
 
     fn arrive_at(&mut self, waypoint: WaypointId, arrived_by: Option<RoadId>) {
-        // A leg made good at Run leaves a mark (spec 8): driving her hard
-        // is the choice that wears her. Squalls and threat roads add more.
-        if arrived_by.is_some() && self.trim == Trim::Run {
+        // The threat meets the ship as she comes in, not as she is once the
+        // player has rearranged her in port.
+        self.threat_outcome = arrived_by.and_then(|road| self.settle_threat(road));
+        // More than half a leg at Run leaves a mark (spec 8): driving her
+        // hard is the choice that wears her, and slowing down for the last
+        // mile doesn't undo it. Squalls and threat roads add more.
+        if arrived_by
+            .is_some_and(|r| self.grueling_days * 2.0 > f64::from(route::road(r).base_days))
+        {
             self.scar_hull(WearCause::RunHard);
         }
         self.visited.push(waypoint);
         self.rumor_bought_this_visit = false;
 
-        // Rest stops mend the off-post by one level (spec 8) — posts are
-        // not rest; relieving someone is the decision.
+        // Rest stops mend the off-post by one level (spec 8), or fully once
+        // the Hearth stands — posts are not rest; relieving someone is the
+        // decision.
         if route::waypoint(waypoint).has_feature(Feature::RestStop) {
             let mut healed = Vec::new();
             for s in &mut self.souls {
                 if s.status == SoulStatus::Aboard && s.station.is_none() && s.strain > 0 {
-                    s.strain -= 1;
+                    s.strain = if self.hearth { 0 } else { s.strain - 1 };
                     healed.push(s.soul);
                 }
             }
@@ -1001,8 +1099,10 @@ impl VoyageState {
             }
         }
 
-        // The first three distinct shipyards each open one refit door.
-        if route::waypoint(waypoint).has_feature(Feature::Shipyard)
+        // The maiden voyage's first three shipyards each open one refit door.
+        // Ferry runs keep what was fitted there, and no yard asks again.
+        if self.crossing_number == 1
+            && route::waypoint(waypoint).has_feature(Feature::Shipyard)
             && (self.refit_doors_seen as usize) < REFIT_PAIRS.len()
             && self.pending_refit.is_none()
         {
@@ -1118,6 +1218,7 @@ impl VoyageState {
     /// exactly once. Returns the playback for the UI, `None` if nothing
     /// waits to play.
     pub fn play_arrival_scene(&mut self) -> Option<ScenePlayback> {
+        let threat = self.waiting_threat();
         let VoyagePhase::HoldingStation {
             waypoint,
             scene_state: scene_state @ SceneState::Waiting,
@@ -1148,13 +1249,12 @@ impl VoyageState {
         // The road's threat, if it carried one, speaks now — a ledger of
         // prior choices, never a roll.
         let mut payout_notes: Vec<String> = Vec::new();
-        if let Some(road_id) = arrived_by {
-            if route::road(road_id).threat.is_some() {
-                let (lines, notes) = self.threat_ledger(road_id);
-                paragraphs.extend(lines);
-                payout_notes.extend(notes);
-            }
+        if let Some(outcome) = threat {
+            let (line, notes) = self.apply_threat(outcome);
+            paragraphs.push(line);
+            payout_notes.extend(notes);
         }
+        self.threat_outcome = None;
 
         // The authored payout, applied once.
         let payout = def.payout;
@@ -1200,10 +1300,22 @@ impl VoyageState {
         }
     }
 
+    /// The threat of the port the ship lies at, while its scene still waits.
+    fn waiting_threat(&self) -> Option<ThreatOutcome> {
+        let VoyagePhase::HoldingStation {
+            scene_state: SceneState::Waiting,
+            arrived_by: Some(road),
+            ..
+        } = self.phase
+        else {
+            return None;
+        };
+        self.threat_outcome.or_else(|| self.settle_threat(road))
+    }
+
     /// The threat ledgers: outcome rows checked in order, every row a
-    /// consequence of choices the junction card priced. Returns the scene
-    /// lines and the payout notes.
-    fn threat_ledger(&mut self, road_id: RoadId) -> (Vec<String>, Vec<String>) {
+    /// consequence of choices the junction card priced.
+    fn settle_threat(&self, road_id: RoadId) -> Option<ThreatOutcome> {
         let quiet_keel = self.has_refit(RefitId::QuietKeel);
         match road_id.0 {
             // The Ossuary Warden, over the reef.
@@ -1211,121 +1323,138 @@ impl VoyageState {
                 let sefa_aboard = self
                     .soul_state(SoulId(4))
                     .is_some_and(|s| s.status == SoulStatus::Aboard);
-                if sefa_aboard {
-                    self.keepsakes
-                        .push("the Warden's token, white and warm".to_string());
-                    (
-                        vec!["The Warden rises to count you — and Sefa sings the office \
-                             for the unburied. The white water goes still, and \
-                             something like a tithe-mark is pressed into the rail."
-                            .to_string()],
-                        vec!["kept: the Warden's token".to_string()],
-                    )
-                } else if quiet_keel || self.trim == Trim::Quiet || self.trim == Trim::Mourn {
-                    self.provisions = (self.provisions - 15.0).max(0.0);
-                    (
-                        vec!["The Warden takes its toll from the hold, slowly, while \
-                             the crew stands silent and lets it. Slow and respectful \
-                             buys passage. It does not buy exemption."
-                            .to_string()],
-                        vec!["the Warden takes 15".to_string()],
-                    )
+                Some(if sefa_aboard {
+                    ThreatOutcome::WardenSung
+                } else if quiet_keel || matches!(self.trim, Trim::Quiet | Trim::Mourn) {
+                    ThreatOutcome::WardenRespected
                 } else {
-                    self.provisions = (self.provisions - 15.0).max(0.0);
-                    self.scar_hull(WearCause::ThreatRoad);
-                    (
-                        vec!["You hurry the reef, and the Warden hurries with you. It \
-                             takes its toll from the hold and something less \
-                             replaceable from the crew's sleep."
-                            .to_string()],
-                        vec!["the Warden takes 15 \u{00b7} the hull scars".to_string()],
-                    )
-                }
+                    ThreatOutcome::WardenHurried
+                })
             }
             // The Silence itself, on the silent road.
             29 => {
                 let anchored = self.aboard().any(|s| s.station.is_none());
-                if anchored || quiet_keel {
-                    (
-                        vec!["The Silence leans on the ship for three days. The souls \
-                             at rest hold the crew's voice for them — a hand on a \
-                             shoulder, a note passed, a meal made loudly. It passes."
-                            .to_string()],
-                        vec![],
-                    )
+                Some(if anchored || quiet_keel {
+                    ThreatOutcome::SilenceHeld
                 } else {
-                    self.provisions = (self.provisions - 10.0).max(0.0);
-                    (
-                        vec!["Every soul stood a post and nobody held the middle of \
-                             the ship. The Silence sat there instead, and the leg's \
-                             log is three blank pages."
-                            .to_string()],
-                        vec!["the Silence takes 10".to_string()],
-                    )
-                }
+                    ThreatOutcome::SilenceSat
+                })
             }
             // The Thorns — the game's only loss.
             42 => {
-                let cormac_at_helm = self
-                    .soul_state(SoulId(6))
-                    .is_some_and(|s| s.status == SoulStatus::Aboard)
-                    && self.station_soul(Station::Helm) == Some(SoulId(6));
-                if cormac_at_helm {
-                    self.keepsakes
-                        .push("a thorn spar, cut clean at the tip".to_string());
-                    (
-                        vec!["Cormac takes the run in one line, reading the thorns \
-                             like a sentence he wrote. The hull never touches. At \
-                             the far end he hands back the wheel and says, 'Now it's \
-                             a road.'"
-                            .to_string()],
-                        vec!["kept: a thorn spar".to_string()],
-                    )
-                } else if quiet_keel {
-                    self.provisions = (self.provisions - 10.0).max(0.0);
-                    self.scar_hull(WearCause::ThreatRoad);
-                    (
-                        vec!["The thorns close on the hull and the quiet keel holds — \
-                             barely, loudly, expensively. The crew spends the last \
-                             mile listening to the wood argue and win."
-                            .to_string()],
-                        vec!["the thorns take 10".to_string()],
-                    )
-                } else {
-                    // The exposure is the post, weakest first (spec 8):
-                    // the most strained stationed soul, ties broken helm,
-                    // tender, watch. Resting souls are below, and safe.
-                    let exposed = [Station::Watch, Station::Tender, Station::Helm]
-                        .into_iter()
-                        .filter_map(|post| self.station_soul(post))
-                        .max_by_key(|id| self.soul_state(*id).map(|s| s.strain).unwrap_or(0));
-                    if let Some(lost) = exposed {
-                        let name = souls::soul(lost).name;
-                        self.mark_lost(lost);
-                        (
-                            vec![format!(
-                                "The thorns take the ship the way weather takes \
-                                     a coastline. When the run opens out and the \
-                                     count is called, {name} does not answer it. The \
-                                     post stands empty. The hull carries a new name."
-                            )],
-                            vec![format!("{name} is lost")],
-                        )
-                    } else {
-                        self.provisions = (self.provisions - 20.0).max(0.0);
-                        self.scar_hull(WearCause::ThreatRoad);
-                        (
-                            vec!["With every soul below, the ship takes the thorns on \
-                                 her own skin. She holds. It costs the hold, and the \
-                                 scars stay."
-                                .to_string()],
-                            vec!["the thorns take 20 \u{00b7} the hull scars".to_string()],
-                        )
-                    }
+                if self.station_soul(Station::Helm) == Some(SoulId(6)) {
+                    return Some(ThreatOutcome::ThornsRead);
                 }
+                if quiet_keel {
+                    return Some(ThreatOutcome::ThornsOnTheKeel);
+                }
+                // The exposure is the post, weakest first (spec 8): the most
+                // strained stationed soul, ties broken helm, tender, watch.
+                // Resting souls are below, and safe.
+                let exposed = [Station::Watch, Station::Tender, Station::Helm]
+                    .into_iter()
+                    .filter_map(|post| self.station_soul(post))
+                    .max_by_key(|id| self.soul_state(*id).map(|s| s.strain).unwrap_or(0));
+                Some(exposed.map_or(ThreatOutcome::ThornsOnTheHull, ThreatOutcome::ThornsTake))
             }
-            _ => (Vec::new(), Vec::new()),
+            _ => None,
         }
+    }
+
+    /// Pay for a threat's outcome. Returns the scene line and payout notes.
+    fn apply_threat(&mut self, outcome: ThreatOutcome) -> (String, Vec<String>) {
+        let (line, note) = match outcome {
+            ThreatOutcome::WardenSung => {
+                self.keepsakes
+                    .push("the Warden's token, white and warm".to_string());
+                (
+                    "The Warden rises to count you — and Sefa sings the office \
+                     for the unburied. The white water goes still, and \
+                     something like a tithe-mark is pressed into the rail.",
+                    "kept: the Warden's token",
+                )
+            }
+            ThreatOutcome::WardenRespected => {
+                self.provisions = (self.provisions - 15.0).max(0.0);
+                (
+                    "The Warden takes its toll from the hold, slowly, while \
+                     the crew stands silent and lets it. Slow and respectful \
+                     buys passage. It does not buy exemption.",
+                    "the Warden takes 15",
+                )
+            }
+            ThreatOutcome::WardenHurried => {
+                self.provisions = (self.provisions - 15.0).max(0.0);
+                self.scar_hull(WearCause::ThreatRoad);
+                (
+                    "You hurry the reef, and the Warden hurries with you. It \
+                     takes its toll from the hold and something less \
+                     replaceable from the crew's sleep.",
+                    "the Warden takes 15 \u{00b7} the hull scars",
+                )
+            }
+            ThreatOutcome::SilenceHeld => (
+                "The Silence leans on the ship for three days. The souls \
+                 at rest hold the crew's voice for them — a hand on a \
+                 shoulder, a note passed, a meal made loudly. It passes.",
+                "",
+            ),
+            ThreatOutcome::SilenceSat => {
+                self.provisions = (self.provisions - 10.0).max(0.0);
+                (
+                    "Every soul stood a post and nobody held the middle of \
+                     the ship. The Silence sat there instead, and the leg's \
+                     log is three blank pages.",
+                    "the Silence takes 10",
+                )
+            }
+            ThreatOutcome::ThornsRead => {
+                self.keepsakes
+                    .push("a thorn spar, cut clean at the tip".to_string());
+                (
+                    "Cormac takes the run in one line, reading the thorns \
+                     like a sentence he wrote. The hull never touches. At \
+                     the far end he hands back the wheel and says, 'Now it's \
+                     a road.'",
+                    "kept: a thorn spar",
+                )
+            }
+            ThreatOutcome::ThornsOnTheKeel => {
+                self.provisions = (self.provisions - 10.0).max(0.0);
+                self.scar_hull(WearCause::ThreatRoad);
+                (
+                    "The thorns close on the hull and the quiet keel holds — \
+                     barely, loudly, expensively. The crew spends the last \
+                     mile listening to the wood argue and win.",
+                    "the thorns take 10",
+                )
+            }
+            ThreatOutcome::ThornsTake(lost) => {
+                let name = souls::soul(lost).name;
+                self.mark_lost(lost);
+                return (
+                    format!(
+                        "The thorns take the ship the way weather takes \
+                         a coastline. When the run opens out and the \
+                         count is called, {name} does not answer it. The \
+                         post stands empty. The hull carries a new name."
+                    ),
+                    vec![format!("{name} is lost")],
+                );
+            }
+            ThreatOutcome::ThornsOnTheHull => {
+                self.provisions = (self.provisions - 20.0).max(0.0);
+                self.scar_hull(WearCause::ThreatRoad);
+                (
+                    "With every soul below, the ship takes the thorns on \
+                     her own skin. She holds. It costs the hold, and the \
+                     scars stay.",
+                    "the thorns take 20 \u{00b7} the hull scars",
+                )
+            }
+        };
+        let notes = (!note.is_empty()).then(|| note.to_string());
+        (line.to_string(), notes.into_iter().collect())
     }
 
     /// The refit door being offered, if any.
@@ -1443,6 +1572,7 @@ impl VoyageState {
         // A new leg: the strange-night cap resets, and stale watch
         // overrides (nights already past) are pruned.
         self.strange_seen_this_leg = false;
+        self.grueling_days = 0.0;
         let today = self.processed_minutes / MINUTES_PER_DAY;
         self.night_assignments.retain(|(d, _)| *d >= today);
         self.phase = VoyagePhase::Traveling {
@@ -1494,6 +1624,18 @@ impl VoyageState {
             None
         } else {
             Some(self.unread_scenes.remove(0))
+        }
+    }
+
+    /// Open the finale over whatever is on screen. A port scene that
+    /// was still open goes back to the front of the unread ones.
+    pub fn open_finale(&mut self, playback: ScenePlayback) {
+        let interrupted = self
+            .pages
+            .scene
+            .replace(super::ScenePlay { playback, index: 0 });
+        if let Some(open) = interrupted {
+            self.unread_scenes.insert(0, open.playback);
         }
     }
 
@@ -1652,7 +1794,17 @@ impl VoyageState {
 
     /// Weather visible on the chart right now.
     pub fn weather_visible(&self) -> Vec<WeatherObj> {
-        weather::weather_at(self.voyage_seed, self.processed_minutes / 60)
+        let road = self.current_road();
+        let near = road
+            .map(|r| r.from)
+            .or_else(|| self.current_waypoint())
+            .unwrap_or(ROUTE_START);
+        weather::weather_on_chart(
+            self.voyage_seed,
+            self.processed_minutes / 60,
+            route::waypoint(near).chapter,
+            road.map(|r| r.id),
+        )
     }
 
     /// Weather on the road underway, if traveling.
@@ -1802,6 +1954,7 @@ impl VoyageState {
 
     /// A soul is lost. Reachable ONLY from authored scenes (spec 4) — no
     /// tick-driven path calls this, which is the covenant in one sentence.
+    /// Auto-sail plays scenes too, so it holds at a port whose scene would.
     /// The name is carved into the hull for the rest of the game.
     #[allow(dead_code)] // Spec 4's loss API; covenant-tested today.
     pub fn mark_lost(&mut self, id: SoulId) -> bool {
@@ -1817,13 +1970,17 @@ impl VoyageState {
         true
     }
 
-    /// Names carved into the hull, in the order they were lost.
+    /// Names carved into the hull, the oldest crossing's first.
     pub fn carved_names(&self) -> Vec<&'static str> {
-        self.souls
+        self.carved_souls().map(|id| souls::soul(id).name).collect()
+    }
+
+    fn carved_souls(&self) -> impl Iterator<Item = SoulId> + '_ {
+        let lost = self.souls.iter().filter(|s| s.status == SoulStatus::Lost);
+        self.carved_before
             .iter()
-            .filter(|s| s.status == SoulStatus::Lost)
-            .map(|s| souls::soul(s.soul).name)
-            .collect()
+            .copied()
+            .chain(lost.map(|s| s.soul))
     }
 
     /// Drain arc moments queued for the log (possibly fired offline).
@@ -1852,9 +2009,14 @@ impl VoyageState {
         }
     }
 
-    /// Days since launch (the seed input for Underway determinism).
+    /// Days since launch (the seed input for Underway determinism). The
+    /// crossing's days end at the Tree, however late the player looks.
     pub fn day_index(&self) -> u64 {
-        self.processed_minutes / MINUTES_PER_DAY
+        let minutes = match self.phase {
+            VoyagePhase::Arrived { at_min } => at_min,
+            _ => self.processed_minutes,
+        };
+        minutes / MINUTES_PER_DAY
     }
 
     /// Write a line into the ship's log, stamped with today.

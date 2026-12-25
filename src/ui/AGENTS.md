@@ -6,14 +6,14 @@ Terminal UI rendering using Ratatui + Crossterm. All rendering is separated from
 
 Full-frame snapshot tests render `draw_ui_with_update()` into a ratatui `TestBackend` and assert the buffer (characters + style runs, so color changes fail too) against committed [insta](https://insta.rs) snapshots in `snapshots/`. They run as part of `cargo test` — this is the primary way to verify UI changes without eyeballing screenshots.
 
-- **Determinism**: the UI clock is frozen via `clock::freeze_at_millis()`, fixtures come from `crate::fixtures` with a fixed timestamp and seeded RNG, and `BUILD_COMMIT` in the footer is masked by an insta filter. `snapshot_rendering_is_deterministic` guards against regressions — if it fails, a wall-clock read, thread RNG, or unordered iteration leaked into the render path; fix that, never re-bless around it.
+- **Determinism**: the UI clock is frozen via `clock::freeze_at_millis()`, fixtures come from `crate::fixtures` with a fixed timestamp and seeded RNG, and `BUILD_COMMIT` in the key hints is masked by an insta filter. `snapshot_rendering_is_deterministic` guards against regressions — if it fails, a wall-clock read, thread RNG, or unordered iteration leaked into the render path; fix that, never re-bless around it.
 - **After an intentional UI change**: run `cargo test snapshot`, review the diff insta prints, then re-bless with `INSTA_UPDATE=always cargo test snapshot` (or `cargo insta review`) and commit the updated `.snap` files. For visual changes, also screenshot the real game with the `drive-game` skill.
 - **Adding coverage**: build a state with `crate::fixtures` (or extend it), then call `assert_frame_snapshot("name", &state, w, h)`. One representative size per tier is enough.
-- **Full-screen overlays** (`overlay_snapshot_tests.rs`): scenes (Haven, Deep, Loom, Soulforge, Stormglass, Time Vault, Vessel launch transition, Voyage) are snapshotted by calling their render entry points directly. Most are dispatched from `main_helpers/overlay.rs`'s `draw_game_overlays()`, but `vessel_scene::render_launch_transition` and `voyage_scene::render_voyage` are instead called directly from `main.rs`. Each assertion renders twice from independently built state and requires byte-identical frames first — this catches hidden mutable animation state (e.g. the Loom scene advances `throbber_frame` during render). Known exclusions and why are documented in the file header (Deep roster HashMap ordering, character-select splash `Utc::now()`, Stormglass rolling phases).
+- **Full-screen overlays** (`overlay_snapshot_tests.rs`): scenes (Haven, Deep, Loom, Soulforge, Stormglass, Time Vault, Vessel launch transition, Voyage) are snapshotted by calling their render entry points directly. Most are dispatched from `main_helpers/overlay.rs`'s `draw_game_overlays()`, but `vessel_scene::render_launch_transition` and `voyage_scene::render_voyage` are instead called directly from `main.rs`. Each assertion renders twice from independently built state and requires byte-identical frames first — this catches hidden mutable animation state (e.g. the Loom scene advances `throbber_frame` during render).
 
 ### UI Clock (`clock.rs`)
 
-All wall-clock reads in rendering code go through `ui::clock` (`now_millis()`, `now_secs()`, `now_utc()`) so tests can freeze time. **Never call `SystemTime::now()`, `Utc::now()`, or `Instant::now()` directly from UI code** — it breaks snapshot determinism. Spinners/pulses should derive from `clock::now_millis()` (or `scene_fx::current_millis()`, which delegates to it).
+All wall-clock reads in rendering code go through `ui::clock` (`now_millis()`, `now_secs()`, `now_utc()`, and `now_instant()` / `elapsed(since)` for a stored `Instant`) so tests can freeze time. **Never call `SystemTime::now()`, `Utc::now()`, `Instant::now()`, or `Instant::elapsed()` directly from UI code** — it breaks snapshot determinism. Spinners/pulses should derive from `clock::now_millis()` (or `scene_fx::current_millis()`, which delegates to it).
 
 ## Module Structure
 
@@ -23,12 +23,15 @@ src/ui/
 ├── clock.rs                    # Freezable UI animation clock — sole source of wall-clock time for rendering
 ├── snapshot_tests.rs           # Full-frame insta snapshot tests of the main layout (committed snapshots/ dir)
 ├── overlay_snapshot_tests.rs   # Snapshot tests for full-screen overlays (Haven/Deep/Loom/Soulforge/Stormglass/Time Vault/Vessel/Voyage)
+├── small_window_tests.rs       # Draws list screens at many small sizes: selected row in sight, no text past a frame
+├── list_scroll.rs              # Shared list scrolling: scroll_offset() keeps the selected row in sight, arrows mark hidden rows
 ├── responsive.rs               # Responsive layout: SizeTier enum, LayoutContext, size thresholds
 ├── game_common.rs              # Shared minigame layout components (IMPORTANT)
 ├── stats_panel.rs              # Left panel: layout orchestration (delegates to helpers below)
 ├── stats_attributes.rs         # Attribute rendering helpers for stats panel
 ├── stats_equipment.rs          # Equipment rendering helpers for stats panel
 ├── stats_prestige.rs           # Prestige and fishing helpers, and the Deep panel with its Power Cores
+├── key_hints.rs                # Key hints and update status at the bottom of the main view: wording, order, and which go first when space is short
 ├── ticker.rs                   # Scrolling event ticker; each entry scrolls on its own
 ├── throbber.rs                 # Spinner animations and atmospheric messages
 │
@@ -56,6 +59,7 @@ src/ui/
 ├── deep_layers.rs              # Deep layer map and infrastructure sub-view
 ├── deep_events.rs              # Deep check-in event response sub-view
 ├── deep_results.rs             # Deep mission complete modal
+├── deep_help.rs                # Text of the Deep's [?] help pages; tables are built from the constants in deep/
 ├── deep_shared.rs              # Shared Deep UI helpers (draw_deep_card, format_hours, truncate_text, render_progress_bar)
 ├── debug_menu_scene.rs         # Debug menu overlay with tabbed categories (Challenges, World, Resources, Items, Deep, Zones, Character, Soulforge, Loom, Borders)
 ├── bug_report_scene.rs         # Bug report overlay with game-state preview and clipboard status
@@ -111,9 +115,9 @@ Terminal size is classified into 5 tiers, computed once per frame in a `LayoutCo
 `LayoutContext` tracks independent `width_tier` and `height_tier` plus an effective `tier = min(width, height)`. Raw `cols`/`rows` are also available for fine-grained decisions.
 
 Layout dispatch in `draw_ui_with_update()`:
-- **XL/L**: `draw_xl_l_layout()`, full 2-column with zone info, activity, status strip, ticker, footer. It needs 32 rows (33 with the challenge banner) to show the whole footer
-- **M**: `draw_m_layout()`, compact stats bar + attributes line (from 26 rows) + XP bar + full-width activity + ticker + footer
-- **S**: `draw_s_layout()`, minimal text: status line + XP + player HP + enemy HP + combat status + ticker + footer. Special activities (minigames, the challenge menu, fishing, dungeons) get every row between the status line and the footer.
+- **XL/L**: `draw_xl_l_layout()`, full 2-column with zone info, activity, status strip, ticker, two lines of key hints
+- **M**: `draw_m_layout()`, compact stats bar + attributes line (from 26 rows) + XP bar + full-width activity + ticker + two lines of key hints (one while a minigame is open)
+- **S**: `draw_s_layout()`, minimal text: status line + XP + player HP + enemy HP + combat status + ticker + one line of key hints. Special activities (minigames, the challenge menu, fishing, dungeons) get every row between the status line and the hints.
 
 ## Main Layout (XL/L tiers)
 
@@ -127,7 +131,7 @@ Layout dispatch in `draw_ui_with_update()`:
 ├───────────────────────┴──────────────────────┤
 │  Scrolling Ticker (1 line)                   │
 ├──────────────────────────────────────────────┤
-│  Footer (4 lines / 2 content rows)           │
+│  Key hints (2 lines, `key_hints.rs`)         │
 └──────────────────────────────────────────────┘
 ```
 
@@ -135,7 +139,7 @@ When a minigame is active, it fills the right panel below 3 rows of zone info.
 
 ## Combat HUD in Dungeons
 
-On L and XL, a dungeon uses the same right panel as combat: one block titled with the zone's name, with zone info on top, a dungeon status line and the map in the middle, and the status strip (HP bars, attack timers, rooms cleared, key) at the bottom. The map has a plain black background for clarity. On M and S, only the status line and the map are drawn, without HP bars.
+On L and XL, a dungeon uses the same right panel as combat: one block titled with the zone's name, with zone info on top, a dungeon status line and the map in the middle, and the status strip (HP bars, attack timers, rooms cleared, key) at the bottom. The map has a plain black background for clarity. On M and S, `draw_compact_dungeon()` draws the status line and the map, and below them the same HP bars as in a fight of that layout, and the attack times. A map that doesn't fit moves with the hero.
 
 ## Shared Game Components (`game_common.rs`)
 

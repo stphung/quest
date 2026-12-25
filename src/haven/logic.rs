@@ -89,8 +89,7 @@ pub fn save_haven(haven: &Haven) -> io::Result<()> {
     let path = haven_save_path()?;
     let json = serde_json::to_string_pretty(haven)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-    fs::write(path, json)?;
-    Ok(())
+    crate::core::save_file::write_save_file(&path, &json)
 }
 
 #[cfg(test)]

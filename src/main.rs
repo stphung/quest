@@ -31,31 +31,28 @@ mod zones;
 use character::manager::CharacterManager;
 use chrono::{Local, Utc};
 use core::constants::*;
-use core::game_state::*;
 use input::{GameOverlay, HavenUiState, SoulforgeUiState};
 use main_helpers::achievements::track_input_achievements;
 use main_helpers::character_screens::{
     handle_creation_frame, handle_delete_frame, handle_rename_frame, ScreenTransition,
 };
-use main_helpers::chrono_surge::run_chrono_surge_batch;
+use main_helpers::chrono_surge::{finish_chrono_surge, run_chrono_surge_batch};
+use main_helpers::game_screen::GameScreen;
 use main_helpers::input_routing::{
     dispatch_chrono_surge, dispatch_time_vault_action, route_game_input, InputAction,
     TimeVaultAction,
 };
-use main_helpers::offline::apply_offline_xp;
+use main_helpers::messages::open_next_message;
+use main_helpers::offline::{apply_offline_xp, TimeAsleep};
 use main_helpers::overlay::draw_game_overlays;
 use main_helpers::persistence::{
-    commit_save, finish_background_save, save_files, spawn_background_save,
+    commit_save, extract_save_event, finish_background_save, save_files, spawn_background_save,
 };
 use main_helpers::scene::{current_scene_kind, is_realtime_minigame, is_wide_scene};
 use main_helpers::update::{
     jittered_update_interval, show_startup_splash_screen, StartupSplashResult,
 };
 use ratatui::crossterm::event::{self, Event, KeyEventKind};
-use ratatui::crossterm::terminal::{
-    disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
-};
-use ratatui::crossterm::ExecutableCommand;
 use ratatui::{
     backend::CrosstermBackend,
     layout::Rect,
@@ -109,65 +106,6 @@ fn play_screen_transition(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>)
         std::thread::sleep(Duration::from_millis(14));
     }
     Ok(())
-}
-
-fn tally_chrono_surge_events(surge: &mut ChronoSurgeState, events: &[core::tick::TickEvent]) {
-    for event in events {
-        match event {
-            core::tick::TickEvent::EnemyDefeated { .. }
-            | core::tick::TickEvent::SubzoneBossDefeated { .. }
-            | core::tick::TickEvent::DungeonBossDefeated { .. }
-            | core::tick::TickEvent::DungeonEliteDefeated { .. } => {
-                surge.kills += 1;
-            }
-            core::tick::TickEvent::ItemDropped { equipped: true, .. }
-            | core::tick::TickEvent::DungeonTreasureFound { equipped: true, .. } => {
-                surge.items_equipped += 1;
-            }
-            core::tick::TickEvent::LeveledUp { .. } => {
-                surge.levels_gained += 1;
-            }
-            _ => {}
-        }
-    }
-}
-
-/// Extract a meaningful save event from tick events for git history commits.
-///
-/// Only milestone events trigger git commits — routine combat/XP events do not.
-/// Returns the first matching event found.
-fn extract_save_event(
-    events: &[core::tick::TickEvent],
-    _state: &GameState,
-) -> Option<history::SaveEvent> {
-    use core::tick::TickEvent;
-    use history::SaveEvent;
-    use zones::BossDefeatResult;
-
-    for event in events {
-        match event {
-            TickEvent::SubzoneBossDefeated { result, .. } => match result {
-                BossDefeatResult::ZoneComplete { old_zone, .. } => {
-                    return Some(SaveEvent::ZoneBossDefeated(old_zone.to_string()));
-                }
-                BossDefeatResult::StormsEnd => {
-                    return Some(SaveEvent::ZoneBossDefeated("Storm Citadel".to_string()));
-                }
-                _ => {}
-            },
-            TickEvent::DungeonCompleted { .. } => {
-                return Some(SaveEvent::DungeonCompleted("dungeon".to_string()));
-            }
-            TickEvent::StormLeviathanCaught => {
-                return Some(SaveEvent::StormLeviathanCaught);
-            }
-            TickEvent::AchievementUnlocked { ref name, .. } => {
-                return Some(SaveEvent::AchievementUnlocked(name.clone()));
-            }
-            _ => {}
-        }
-    }
-    None
 }
 
 fn main() -> io::Result<()> {
@@ -231,6 +169,7 @@ fn main() -> io::Result<()> {
 
     // Quest data directory
     let quest_dir = core::paths::get_quest_dir()?;
+    core::save_file::remove_leftovers(&quest_dir);
 
     // Initialize Time Vault (non-fatal — game works without it)
     let history_repo = if !debug_mode {
@@ -275,10 +214,8 @@ fn main() -> io::Result<()> {
     let mut title_browser = TitleBrowserState::new();
 
     // Setup terminal
-    enable_raw_mode()?;
-    let mut stdout = io::stdout();
-    stdout.execute(EnterAlternateScreen)?;
-    let backend = CrosstermBackend::new(stdout);
+    let screen = GameScreen::enter()?;
+    let backend = CrosstermBackend::new(io::stdout());
     let mut terminal = Terminal::new(backend)?;
 
     // Main loop: splash screen → sub-screens → game → back to splash
@@ -321,7 +258,7 @@ fn main() -> io::Result<()> {
                         &character_manager,
                     )?;
                     if let ScreenTransition::GoToSelect = t {
-                        select_screen.selected_index = 0;
+                        select_screen.select_first();
                         break;
                     }
                 }
@@ -341,7 +278,7 @@ fn main() -> io::Result<()> {
                         &character_manager,
                     )?;
                     if let ScreenTransition::GoToSelect = t {
-                        select_screen.selected_index = 0;
+                        select_screen.select_first();
                         break;
                     }
                 }
@@ -383,35 +320,17 @@ fn main() -> io::Result<()> {
                 main_helpers::offline::resolve_deep_offline(
                     &mut deep_state,
                     &mut global_achievements,
-                    &state.character_name,
+                    &state,
                 );
 
-                // Resolve Loom production that occurred while offline
-                if let Some(ref report) = offline_report {
-                    if let Some(loom_report) = main_helpers::offline::resolve_loom_offline(
-                        &mut loom_state,
-                        report.elapsed_seconds,
-                    ) {
-                        if loom_report.patterns_completed > 0 {
-                            // Sync Loom zone unlocks for offline pattern completions
-                            let count = loom_state.persistent.completed_pattern_count();
-                            let loom_cap = crate::loom::loom_zone_cap_for_patterns(count);
-                            state.cached_loom_zone_cap = loom_cap;
-                            let fracture_cap = state.cached_fracture_zone_cap;
-                            let storms_end = state
-                                .zone_progression
-                                .is_zone_unlocked(crate::core::constants::EXPANSE_ZONE_ID);
-                            crate::zones::sync_account_zone_unlocks(
-                                &mut state.zone_progression,
-                                storms_end,
-                                fracture_cap,
-                                state.prestige_rank,
-                                loom_cap,
-                                state.ascension_level,
-                            );
-                        }
-                    }
-                }
+                // Bring the Loom up to now. It has its own clock, so the time this
+                // hero was away does not matter.
+                loom::catch_up(
+                    &mut loom_state,
+                    &mut state,
+                    &mut global_achievements,
+                    Utc::now().timestamp_millis(),
+                );
 
                 // Sync Deep achievements from persistent state
                 global_achievements.sync_from_deep(
@@ -435,6 +354,7 @@ fn main() -> io::Result<()> {
                 {
                     let mut last_tick = Instant::now();
                     let mut last_autosave = Instant::now();
+                    let mut time_asleep = TimeAsleep::default();
                     let mut last_update_check = Instant::now();
                     let mut next_update_check_interval = jittered_update_interval();
                     let mut tick_counter: u32 = 0;
@@ -518,6 +438,7 @@ fn main() -> io::Result<()> {
                                 last_push_time = Some(Local::now());
                             }
                             if cloud_result.account_state_reloaded {
+                                time_asleep = TimeAsleep::default();
                                 // The voyage branch loads these again from disk.
                                 voyage = None;
                                 voyage_ui = vessel::VoyageUiState::default();
@@ -539,6 +460,32 @@ fn main() -> io::Result<()> {
                             }
                         }
 
+                        // Process deferred commit. This comes before the voyage
+                        // branch, which would otherwise keep the launch out of
+                        // the history.
+                        if pending_commit.is_some()
+                            && main_helpers::persistence::commit_is_due(
+                                last_save_instant,
+                                vessel::on_voyage(&state),
+                            )
+                        {
+                            if let Some(event) = pending_commit.take() {
+                                if let Some(ref repo) = history_repo {
+                                    // Save spinner done — show timestamp, start commit
+                                    last_save_instant = None;
+                                    if commit_save(&state, &event, repo) {
+                                        last_commit_instant = Some(Instant::now());
+                                        last_commit_time = Some(Local::now());
+                                    }
+                                    main_helpers::cloud_sync::start_upload(
+                                        &mut cloud,
+                                        &mut overlay,
+                                        &quest_dir,
+                                    );
+                                }
+                            }
+                        }
+
                         // ── Act 2: The Crossing ─────────────────────────────
                         // After the launch burn, the loop belongs to the
                         // voyage: chart, holds, junctions. This branch ends in
@@ -551,7 +498,7 @@ fn main() -> io::Result<()> {
                         // "Act 1 idles beneath" here — that phrasing has
                         // misled design docs into assuming Act 1 output keeps
                         // accumulating during the era. It does not.
-                        if state.vessel_launched && vessel::act2_enabled() {
+                        if vessel::on_voyage(&state) {
                             // The 5-beat launch transition (spec 4) plays once,
                             // between the burn and the first Voyage frame. It
                             // owns the screen and blocks all other input.
@@ -637,7 +584,7 @@ fn main() -> io::Result<()> {
                             for event in v.take_soul_events() {
                                 let def = vessel::souls::soul(event.soul);
                                 if let Some(beat) = def.arc.get(event.beat as usize) {
-                                    voyage_ui.moments.push_back(vessel::SceneModal {
+                                    v.pages.waiting.push_back(vessel::SceneModal {
                                         title: beat.title.to_string(),
                                         body: beat.text.to_string(),
                                     });
@@ -647,7 +594,7 @@ fn main() -> io::Result<()> {
                             // queue as readable moments.
                             for event in v.take_letter_events() {
                                 if event == vessel::letters::MAIL_FAILS_EVENT {
-                                    voyage_ui.moments.push_back(vessel::SceneModal {
+                                    v.pages.waiting.push_back(vessel::SceneModal {
                                         title: "Mail-hour".to_string(),
                                         body: "The crew gathers on deck out of habit.                                                Nothing comes. The world behind has gone                                                out; from here to the Tree, the only                                                lights are the ones aboard."
                                             .to_string(),
@@ -665,7 +612,7 @@ fn main() -> io::Result<()> {
                                             body.push_str(ps);
                                         }
                                     }
-                                    voyage_ui.moments.push_back(vessel::SceneModal {
+                                    v.pages.waiting.push_back(vessel::SceneModal {
                                         title: format!("A letter from {}", def.sender),
                                         body,
                                     });
@@ -709,8 +656,8 @@ fn main() -> io::Result<()> {
                                         format!("{}.", cause.text()),
                                     ),
                                 };
-                                voyage_ui
-                                    .moments
+                                v.pages
+                                    .waiting
                                     .push_back(vessel::SceneModal { title, body });
                             }
                             if v.take_pending_recovery_scene() {
@@ -721,7 +668,7 @@ fn main() -> io::Result<()> {
                                     .map(|w| vessel::route::waypoint(*w).chapter)
                                     .unwrap_or(vessel::route::Chapter::Shallows);
                                 let (title, body) = vessel::scenes::recovery_scene(chapter);
-                                voyage_ui.moments.push_back(vessel::SceneModal {
+                                v.pages.waiting.push_back(vessel::SceneModal {
                                     title: title.to_string(),
                                     body: body.to_string(),
                                 });
@@ -764,7 +711,7 @@ fn main() -> io::Result<()> {
                                     global_achievements
                                         .on_vessel_arrived(Some(&state.character_name));
                                 }
-                                voyage_ui.moments.push_back(vessel::SceneModal {
+                                v.pages.waiting.push_back(vessel::SceneModal {
                                     title: "Landfall".to_string(),
                                     body: format!(
                                         "{delivered} souls step onto the living branch. \
@@ -773,8 +720,18 @@ fn main() -> io::Result<()> {
                                         col.souls_delivered, col.souls_remaining
                                     ),
                                 });
+                                if delivery.beacon_built_drive {
+                                    v.pages.waiting.push_back(vessel::SceneModal {
+                                        title: "The Beacon burns".to_string(),
+                                        body: format!(
+                                            "She steered home by its light, and the yard \
+                                             learned from it. The Drive is at level {}.",
+                                            col.drive_level
+                                        ),
+                                    });
+                                }
                                 for d in delivery.new_districts {
-                                    voyage_ui.moments.push_back(vessel::SceneModal {
+                                    v.pages.waiting.push_back(vessel::SceneModal {
                                         title: format!("The colony raises {}", d.name()),
                                         body: format!("From here on, {}.", d.bonus()),
                                     });
@@ -784,7 +741,7 @@ fn main() -> io::Result<()> {
                                 // discovery beat, distinct from district
                                 // growth: the old world's own decline.
                                 for m in delivery.new_world_milestones {
-                                    voyage_ui.moments.push_back(vessel::SceneModal {
+                                    v.pages.waiting.push_back(vessel::SceneModal {
                                         title: m.title().to_string(),
                                         body: m.body().to_string(),
                                     });
@@ -805,8 +762,7 @@ fn main() -> io::Result<()> {
                                     // committed.
                                     col.dock(Utc::now());
                                 }
-                                voyage_ui.scene_play =
-                                    Some(vessel::ScenePlay { playback, index: 0 });
+                                v.open_finale(playback);
                                 if !debug_mode {
                                     let _ = vessel::persistence::save_voyage(v);
                                     let _ = vessel::persistence::save_colony(col);
@@ -849,24 +805,25 @@ fn main() -> io::Result<()> {
                                 for id in global_achievements.take_modal_queue() {
                                     if let Some(def) = crate::achievements::get_achievement_def(id)
                                     {
-                                        voyage_ui.moments.push_back(vessel::SceneModal {
+                                        v.pages.waiting.push_back(vessel::SceneModal {
                                             title: format!("Achievement: {}", def.name),
                                             body: def.description.to_string(),
                                         });
                                     }
+                                }
+                                // The unlock may be on disk already, so its
+                                // page has to be too.
+                                if !debug_mode {
+                                    let _ = vessel::persistence::save_voyage(v);
                                 }
                             }
                             // Ports the ship made on her own while the
                             // ferryman was away (auto-sail): read them one
                             // at a time, oldest first, whenever the screen
                             // is otherwise clear.
-                            if voyage_ui.scene_play.is_none()
-                                && voyage_ui.scene_modal.is_none()
-                                && voyage_ui.moments.is_empty()
-                            {
+                            if v.pages.is_empty() {
                                 if let Some(playback) = v.take_next_unread_scene() {
-                                    voyage_ui.scene_play =
-                                        Some(vessel::ScenePlay { playback, index: 0 });
+                                    v.pages.scene = Some(vessel::ScenePlay { playback, index: 0 });
                                 } else if v.arrived() {
                                     // The era-end epilogue: reads once the
                                     // screen is otherwise clear — whether in
@@ -876,7 +833,7 @@ fn main() -> io::Result<()> {
                                     if let Some(playback) =
                                         colony.as_mut().and_then(|c| c.take_era_end_playback())
                                     {
-                                        voyage_ui.scene_play =
+                                        v.pages.scene =
                                             Some(vessel::ScenePlay { playback, index: 0 });
                                         if !debug_mode {
                                             if let Some(c) = colony.as_ref() {
@@ -944,17 +901,11 @@ fn main() -> io::Result<()> {
                                                         let now = Utc::now();
                                                         let charge = col.riftglass_charge(now);
                                                         col.undock();
-                                                        let crew = v.souls.clone();
                                                         let seed = col.era_seed
                                                             ^ (col.crossings_completed as u64 + 1)
                                                                 .wrapping_mul(0x9E3779B9);
                                                         *v = vessel::voyage::VoyageState::begin_ferry(
-                                                            state.character_id.clone(),
-                                                            seed,
-                                                            now,
-                                                            col,
-                                                            crew,
-                                                            charge,
+                                                            v, seed, now, col, charge,
                                                         );
                                                         voyage_ui =
                                                             vessel::VoyageUiState::default();
@@ -1038,37 +989,6 @@ fn main() -> io::Result<()> {
                             } else {
                                 // Not finished yet, put it back
                                 update_check_handle = Some(handle);
-                            }
-                        }
-
-                        // Process deferred commit after save spinner has been
-                        // visible for at least 500ms. The handler runs before
-                        // render, so without this delay the save spinner would
-                        // be set and cleared between frames, never drawn.
-                        if pending_commit.is_some()
-                            && last_save_instant
-                                .map(|t| t.elapsed() >= Duration::from_millis(500))
-                                .unwrap_or(true)
-                        {
-                            if let Some(event) = pending_commit.take() {
-                                if let Some(ref repo) = history_repo {
-                                    // Save spinner done — show timestamp, start commit
-                                    last_save_instant = None;
-                                    if commit_save(&state, &event, repo) {
-                                        last_commit_instant = Some(Instant::now());
-                                        last_commit_time = Some(Local::now());
-                                    }
-                                    if !cloud.op_in_flight {
-                                        if let Some(ref config) = cloud.config {
-                                            main_helpers::cloud_ops::spawn_cloud_push(
-                                                &mut cloud.op_in_flight,
-                                                &cloud.tx,
-                                                &quest_dir,
-                                                &config.token,
-                                            );
-                                        }
-                                    }
-                                }
                             }
                         }
 
@@ -1156,6 +1076,9 @@ fn main() -> io::Result<()> {
                                     last_push_time,
                                     has_history_repo: history_repo.is_some(),
                                     has_cloud_config: cloud.config.is_some(),
+                                    vault_needs_attention: history_repo
+                                        .as_ref()
+                                        .is_some_and(|repo| repo.needs_attention()),
                                     chrono_surge: chrono_surge.as_ref(),
                                     chrono_summary: chrono_summary.as_ref(),
                                     layout_ctx: &ctx,
@@ -1213,46 +1136,21 @@ fn main() -> io::Result<()> {
                                 // ticks headlessly), all other keys ignored during surge.
                                 if chrono_surge.is_some() {
                                     if key_event.code == ratatui::crossterm::event::KeyCode::Esc {
-                                        // Run all remaining ticks headlessly
-                                        let mut rng = rand::rng();
-                                        let sg_before_skip = state.stormglass;
-                                        while chrono_surge.as_ref().unwrap().ticks_remaining > 0 {
-                                            let mut ctx = core::tick_context::TickContext {
-                                                state: &mut state,
-                                                tick_counter: &mut tick_counter,
-                                                haven: &mut haven,
-                                                enhancement: &mut enhancement,
-                                                deep: &mut deep_state,
-                                                achievements: &mut global_achievements,
-                                                loom: &mut loom_state,
-                                                debug_mode,
-                                            };
-                                            let tick_result = core::tick::game_tick_with_context(
-                                                &mut ctx, &mut rng,
-                                            );
-                                            let surge = chrono_surge.as_mut().unwrap();
-                                            tally_chrono_surge_events(surge, &tick_result.events);
-                                            surge.ticks_remaining -= 1;
-                                        }
-                                        // No SG during surge — restore to pre-skip value
-                                        state.stormglass = sg_before_skip;
+                                        let (summary, surge_event) = finish_chrono_surge(
+                                            chrono_surge.as_mut().unwrap(),
+                                            &mut state,
+                                            &mut tick_counter,
+                                            &mut haven,
+                                            &mut enhancement,
+                                            &mut deep_state,
+                                            &mut global_achievements,
+                                            &mut loom_state,
+                                            debug_mode,
+                                        );
                                         state.chrono_surge_active = false;
-                                        let surge = chrono_surge.take().unwrap();
-                                        chrono_summary = Some(ChronoSurgeSummary {
-                                            kills: surge.kills,
-                                            levels_gained: surge.levels_gained,
-                                            items_equipped: surge.items_equipped,
-                                            missions_completed: surge.missions_completed,
-                                            ticks_completed: surge.ticks_total,
-                                            ticks_total: surge.ticks_total,
-                                            overcharged: surge.overcharged,
-                                        });
+                                        chrono_surge = None;
+                                        chrono_summary = Some(summary);
                                         if !debug_mode {
-                                            let surge_event = history::SaveEvent::ChronoSurge {
-                                                levels_gained: surge.levels_gained,
-                                                kills: surge.kills,
-                                                ticks: surge.ticks_total,
-                                            };
                                             save_files(
                                                 &character_manager,
                                                 &state,
@@ -1349,6 +1247,7 @@ fn main() -> io::Result<()> {
                                             &mut loom_state,
                                         );
                                         state = *reloaded;
+                                        time_asleep = TimeAsleep::default();
                                         main_helpers::cloud_ops::finish_in_game_reload(
                                             &mut state,
                                             &mut deep_state,
@@ -1403,6 +1302,9 @@ fn main() -> io::Result<()> {
                                         history_repo.as_ref(),
                                     )
                                 {
+                                    if resolve_result.account_state_reloaded {
+                                        time_asleep = TimeAsleep::default();
+                                    }
                                     if !main_helpers::cloud_ops::apply_cloud_action(
                                         resolve_result,
                                         &mut state,
@@ -1507,22 +1409,23 @@ fn main() -> io::Result<()> {
                             }
                         }
 
-                        // Detect process suspension (laptop lid close/open).
-                        // Compare wall-clock time against last_save_time to detect
-                        // time gaps from OS-level process suspension (SIGTSTP/SIGSTOP).
-                        // Autosave runs every 30s and syncs last_save_time, so a gap
-                        // > 60s means the process was suspended.
+                        // The computer slept, or the program was suspended. While
+                        // the overlay can't change, that time waits for it to close.
                         {
-                            let elapsed_since_save = Utc::now().timestamp() - state.last_save_time;
-                            if elapsed_since_save > 60
-                                && !matches!(
-                                    overlay,
-                                    GameOverlay::OfflineWelcome { .. }
-                                        | GameOverlay::TimeVault { .. }
-                                )
-                            {
+                            let now = Utc::now().timestamp();
+                            time_asleep.notice(&mut state, now);
+                            let welcome_can_open = !matches!(
+                                overlay,
+                                GameOverlay::OfflineWelcome { .. } | GameOverlay::TimeVault { .. }
+                            );
+                            if welcome_can_open && time_asleep.hand_over(&mut state, now) {
                                 if let Some(report) = apply_offline_xp(&mut state, &haven) {
-                                    overlay = GameOverlay::OfflineWelcome { report };
+                                    let welcome = GameOverlay::OfflineWelcome { report };
+                                    if is_realtime_minigame(&state) {
+                                        pending_overlays.push_back(welcome);
+                                    } else {
+                                        overlay = welcome;
+                                    }
                                 }
                                 // Reset tick timers to prevent stale Instant from
                                 // causing a burst of catch-up ticks or immediate autosave
@@ -1635,7 +1538,7 @@ fn main() -> io::Result<()> {
                                     .retain_mut(|effect| effect.update(delta_time));
 
                                 // Extract milestone save event for git history
-                                let save_event = extract_save_event(&tick_result.events, &state);
+                                let save_event = extract_save_event(&tick_result.events);
 
                                 // Persist all state if anything changed
                                 if (tick_result.achievements_changed
@@ -1709,36 +1612,17 @@ fn main() -> io::Result<()> {
                                     });
                                 }
 
-                                // Show the next pending overlay when the screen
-                                // is clear (no active overlay, no open UI panel).
-                                if matches!(overlay, GameOverlay::None)
-                                    && !pending_overlays.is_empty()
-                                    && !deep_ui.open
-                                    && !haven_ui.showing
-                                    && !soulforge_ui.open
-                                    && !exchange_ui.open
-                                    && !loom_ui.open
-                                {
-                                    let mut next = pending_overlays.pop_front().unwrap();
-                                    // Coalesce consecutive achievement modals into one.
-                                    if let GameOverlay::AchievementUnlocked {
-                                        ref mut achievements,
-                                    } = next
-                                    {
-                                        while let Some(GameOverlay::AchievementUnlocked {
-                                            ..
-                                        }) = pending_overlays.front()
-                                        {
-                                            if let Some(GameOverlay::AchievementUnlocked {
-                                                achievements: more,
-                                            }) = pending_overlays.pop_front()
-                                            {
-                                                achievements.extend(more);
-                                            }
-                                        }
-                                    }
-                                    overlay = next;
-                                }
+                                let screen_open = deep_ui.open
+                                    || haven_ui.showing
+                                    || soulforge_ui.open
+                                    || exchange_ui.open
+                                    || loom_ui.open;
+                                open_next_message(
+                                    &mut overlay,
+                                    &mut pending_overlays,
+                                    screen_open,
+                                    &state,
+                                );
                             }
                             last_tick = Instant::now();
 
@@ -1853,8 +1737,7 @@ fn main() -> io::Result<()> {
     };
 
     // Cleanup terminal
-    disable_raw_mode()?;
-    terminal.backend_mut().execute(LeaveAlternateScreen)?;
+    drop(screen);
 
     if let Some(note) = note {
         println!("{note}");

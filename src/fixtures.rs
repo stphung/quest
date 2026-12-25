@@ -138,7 +138,7 @@ pub fn sync_hp(state: &mut GameState) {
 /// Puts a deterministic mid-fight enemy into the combat state: a Zone 8
 /// mob at partial HP, with the player also below full HP so both HP bars
 /// render partially filled. Stats are fixed (the real spawner rolls
-/// variance from a thread RNG).
+/// variance).
 pub fn engage_enemy(state: &mut GameState) {
     let mut enemy = Enemy::new_with_defense("Tidal Kraken".to_string(), 820, 96, 48);
     enemy.current_hp = 512;
@@ -148,9 +148,8 @@ pub fn engage_enemy(state: &mut GameState) {
 }
 
 /// A deterministic 3-room dungeon run: entrance cleared, player mid-fight in
-/// the middle room, treasure room revealed ahead. Hand-built rather than
-/// generated (`generate_dungeon` rolls its maze from a thread RNG), so it's
-/// reproducible in tests.
+/// the middle room, treasure room revealed ahead. Hand-built, so the rooms are
+/// where the tests expect them.
 pub fn dungeon_in_progress(zone_id: u32) -> crate::dungeon::Dungeon {
     use crate::dungeon::{Dungeon, DungeonSize, Room, RoomState, RoomType, DIR_LEFT, DIR_RIGHT};
 
@@ -398,6 +397,69 @@ pub fn loom_state_with_shuttle() -> LoomState {
     );
     shuttle.buffer = 42.0;
     loom.persistent.shuttles.push(shuttle);
+    loom
+}
+
+/// A Loom with all 28 patterns complete, every Extractor at `level`, and the
+/// five Shuttles that lead to Woven Reality. Its Weave Rate is half of what one
+/// Extractor makes: 50 units/hr at level 7, and the maximum of 131.25 at 20.
+pub fn loom_finished(level: u32) -> LoomState {
+    use Resource::*;
+    let mut loom = LoomState::new();
+    crate::loom::complete_discovery(&mut loom);
+    for node in &mut loom.persistent.nodes {
+        node.unlocked = true;
+        node.level = level;
+        node.buffer_capacity = node.base_rate * crate::loom::node_level_multiplier(level) * 10.0;
+    }
+    for pattern in loom.persistent.patterns.iter_mut().filter(|p| !p.eternal) {
+        pattern.completed = true;
+    }
+    loom.persistent.active_pattern = loom.persistent.patterns.len() - 1;
+    let extractor = LoomNodeRef::Extractor;
+    let network = [
+        (
+            ForgedLight,
+            extractor(NodeId::EmberSpindle),
+            extractor(NodeId::VoidCondenser),
+        ),
+        (
+            EchoGlass,
+            extractor(NodeId::MemoryArchive),
+            extractor(NodeId::SilenceWell),
+        ),
+        (
+            EmberEcho,
+            LoomNodeRef::Shuttle(0),
+            extractor(NodeId::MemoryArchive),
+        ),
+        (
+            PurifiedVoid,
+            LoomNodeRef::Shuttle(1),
+            extractor(NodeId::VoidCondenser),
+        ),
+        (
+            WovenReality,
+            LoomNodeRef::Shuttle(3),
+            LoomNodeRef::Shuttle(2),
+        ),
+    ];
+    for (output, source_a, source_b) in network {
+        let recipe = crate::loom::recipes::all_recipes()
+            .iter()
+            .find(|recipe| recipe.output == output)
+            .unwrap();
+        loom.persistent.shuttles.push(Shuttle::new(
+            recipe.input_a,
+            recipe.input_b,
+            recipe.node_nature,
+            output,
+            recipe.amount,
+            recipe.tier,
+            vec![source_a],
+            vec![source_b],
+        ));
+    }
     loom
 }
 

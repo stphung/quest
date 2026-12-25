@@ -120,16 +120,17 @@ pub struct GameState {
     pub last_minigame_win: Option<MinigameWinInfo>,
     /// Cached derived stats — recalculated when attributes, equipment, or enhancement change
     pub cached_derived_stats: DerivedStats,
+    /// Soulforge levels that `cached_derived_stats` were worked out with
+    pub cached_enhancement_levels: [u8; 7],
     /// Cached prestige combat bonuses — recalculated when prestige_rank changes
     pub cached_prestige_bonuses: PrestigeCombatBonuses,
     /// Dirty flag: set when attributes, equipment, or enhancement levels change
     pub derived_stats_dirty: bool,
-    /// Rolling XP rate: XP gained per second over the last 15 minutes of combat time
+    /// XP of each of the last 900 seconds played. Seconds spent fishing are left
+    /// out, so the rate and the time to the next level are still right afterwards.
     pub xp_rate_samples: VecDeque<u64>,
     /// XP accumulated during the current second (rotated into xp_rate_samples each second)
     pub xp_this_second: u64,
-    /// True if any combat XP was earned during the current second (controls rate sampling)
-    pub combat_seconds_this_tick: bool,
     /// When the game-over screen was first shown (for dismiss cooldown)
     pub game_over_shown_at: Option<std::time::Instant>,
     /// Cached power rating — computed each tick from DPS × eHP formula
@@ -193,11 +194,11 @@ impl GameState {
             ticker: Ticker::new(),
             last_minigame_win: None,
             cached_derived_stats: DerivedStats::default(),
+            cached_enhancement_levels: [0; 7],
             cached_prestige_bonuses: PrestigeCombatBonuses::default(),
             derived_stats_dirty: true,
             xp_rate_samples: VecDeque::new(),
             xp_this_second: 0,
-            combat_seconds_this_tick: false,
             game_over_shown_at: None,
             cached_power_rating: 0.0,
             cached_fracture_zone_cap: 0,
@@ -217,7 +218,16 @@ impl GameState {
         self.active_dungeon.is_some()
     }
 
-    /// Returns XP per hour based on rolling 15-minute combat-only window, or None if < 10s of data.
+    /// Add the second that just ended to the XP rate, whether or not it had a kill.
+    pub fn record_xp_sample(&mut self) {
+        self.xp_rate_samples
+            .push_back(std::mem::take(&mut self.xp_this_second));
+        if self.xp_rate_samples.len() > crate::core::constants::XP_RATE_WINDOW_SECONDS {
+            self.xp_rate_samples.pop_front();
+        }
+    }
+
+    /// XP per hour over the last 900 recorded seconds, or None with fewer than 10.
     pub fn xp_per_hour(&self) -> Option<u64> {
         if self.xp_rate_samples.len() < 10 {
             return None;
@@ -231,13 +241,22 @@ impl GameState {
             + (self.prestige_rank * crate::core::constants::ATTRIBUTE_CAP_PER_PRESTIGE)
     }
 
-    /// Recalculate and cache derived stats from current attributes, equipment, and enhancement levels.
+    /// True while the current fight is against a subzone boss. During a dungeon
+    /// run a boss that is due waits outside, so its rules don't apply there.
+    pub fn is_fighting_subzone_boss(&self) -> bool {
+        self.active_dungeon.is_none() && self.zone_progression.fighting_boss
+    }
+
+    /// Recalculate and cache derived stats from current attributes, equipment, and enhancement
+    /// levels, along with the god item bonuses, which depend on the equipment too.
     pub fn recalculate_derived_stats(&mut self, enhancement_levels: &[u8; 7]) {
         self.cached_derived_stats = DerivedStats::calculate_derived_stats(
             &self.attributes,
             &self.equipment,
             enhancement_levels,
         );
+        self.cached_enhancement_levels = *enhancement_levels;
+        self.cached_god_item_bonuses = CachedGodItemBonuses::compute(&self.equipment);
         self.derived_stats_dirty = false;
     }
 
@@ -383,7 +402,12 @@ mod tests {
         assert!(!game_state.is_in_dungeon());
 
         // Set an active dungeon
-        game_state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(1, 0, 1));
+        game_state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(
+            1,
+            0,
+            1,
+            &mut rand::rng(),
+        ));
 
         assert!(game_state.is_in_dungeon());
     }

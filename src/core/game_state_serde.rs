@@ -78,7 +78,7 @@ impl From<&crate::core::game_state::GameState> for FlatGameState {
 }
 
 impl FlatGameState {
-    pub(crate) fn into_game_state(self) -> crate::core::game_state::GameState {
+    pub(crate) fn into_game_state(mut self) -> crate::core::game_state::GameState {
         use crate::challenges::chess::ChessStats;
         use crate::challenges::menu::ChallengeMenu;
         use crate::character::derived_stats::DerivedStats;
@@ -86,6 +86,8 @@ impl FlatGameState {
         use crate::core::game_state::GameState;
         use crate::core::ticker::Ticker;
         use std::collections::VecDeque;
+
+        self.equipment.upgrade_old_items();
 
         GameState {
             // Persisted fields
@@ -126,11 +128,11 @@ impl FlatGameState {
             ticker: Ticker::new(),
             last_minigame_win: None,
             cached_derived_stats: DerivedStats::default(),
+            cached_enhancement_levels: [0; 7],
             cached_prestige_bonuses: PrestigeCombatBonuses::default(),
             derived_stats_dirty: true,
             xp_rate_samples: VecDeque::new(),
             xp_this_second: 0,
-            combat_seconds_this_tick: false,
             game_over_shown_at: None,
             cached_power_rating: 0.0,
             cached_fracture_zone_cap: 0,

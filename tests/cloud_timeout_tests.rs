@@ -99,7 +99,7 @@ fn a_server_that_never_answers_ends_every_operation() {
     let silent = server(|_| {});
     let operations: [Operation; 3] = [
         |dir| cloud::fetch_all(dir, "token"),
-        |dir| cloud::push_all_branches(dir, "token"),
+        |dir| cloud::push_all_branches(dir, "token", &mut vec![]),
         |dir| cloud::keep_local(dir, "main", "token").map(|_| ()),
     ];
     std::thread::scope(|scope| {
@@ -114,7 +114,7 @@ fn a_server_that_never_answers_ends_every_operation() {
                     let working = tempfile::tempdir().unwrap();
                     let working_repo = git2::Repository::init_bare(working.path()).unwrap();
                     set_remote(dir.path(), working.path().to_str().unwrap());
-                    let push = |dir: &Path| cloud::push_all_branches(dir, "token");
+                    let push = |dir: &Path| cloud::push_all_branches(dir, "token", &mut vec![]);
                     assert_eq!(run(dir.path(), push), Ok(()));
                     assert!(working_repo.refname_to_id("refs/heads/main").is_ok());
                 });

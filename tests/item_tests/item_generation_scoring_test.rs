@@ -12,7 +12,7 @@ use quest::items::drops::{
     drop_chance_for_prestige, ilvl_for_zone, roll_rarity_for_boss, roll_rarity_for_mob,
     try_drop_from_boss,
 };
-use quest::items::generation::{generate_item, generate_item_with_rng, tier_multiplier};
+use quest::items::generation::{generate_item_with_rng, tier_multiplier};
 use quest::items::scoring::auto_equip_if_better;
 use quest::items::types::{Affix, AffixType, AttributeBonuses, EquipmentSlot, Item, Rarity};
 use quest::GameState;
@@ -77,14 +77,14 @@ fn test_tier_multiplier_out_of_range_uses_fallback() {
 
 #[test]
 fn test_generate_mythic_item_correct_rarity() {
-    let item = generate_item(EquipmentSlot::Armor, Rarity::Mythic, 100);
+    let item = generate_item_with_rng(EquipmentSlot::Armor, Rarity::Mythic, 100, &mut rand::rng());
     assert_eq!(item.rarity, Rarity::Mythic);
 }
 
 #[test]
 fn test_generate_mythic_item_has_affixes() {
     // Mythic follows same rules as Legendary: 4-5 affixes
-    let item = generate_item(EquipmentSlot::Armor, Rarity::Mythic, 100);
+    let item = generate_item_with_rng(EquipmentSlot::Armor, Rarity::Mythic, 100, &mut rand::rng());
     assert!(
         (4..=5).contains(&item.affixes.len()),
         "Mythic items should have 4-5 affixes, got {}",
@@ -94,7 +94,7 @@ fn test_generate_mythic_item_has_affixes() {
 
 #[test]
 fn test_generate_mythic_item_has_display_name() {
-    let item = generate_item(EquipmentSlot::Boots, Rarity::Mythic, 100);
+    let item = generate_item_with_rng(EquipmentSlot::Boots, Rarity::Mythic, 100, &mut rand::rng());
     assert!(
         !item.display_name.is_empty(),
         "Mythic item should have display name"
@@ -728,7 +728,7 @@ fn test_generate_items_all_combinations_no_panic() {
     for &slot in &slots {
         for &rarity in &rarities {
             for &ilvl in &ilvls {
-                let item = generate_item(slot, rarity, ilvl);
+                let item = generate_item_with_rng(slot, rarity, ilvl, &mut rand::rng());
                 assert_eq!(item.slot, slot);
                 assert_eq!(item.rarity, rarity);
                 assert_eq!(item.ilvl, ilvl);

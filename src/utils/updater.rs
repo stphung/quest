@@ -355,54 +355,91 @@ pub fn extract_archive(archive_path: &Path, dest_dir: &Path) -> Result<PathBuf, 
 }
 
 /// Replace the current binary with a new one.
+///
+/// If that fails, the old binary is put back.
 pub fn replace_binary(new_binary: &Path) -> Result<(), Box<dyn Error>> {
     let current_exe = std::env::current_exe()?;
+    replace_program(&current_exe, new_binary)?;
 
-    #[cfg(not(target_os = "windows"))]
+    // On macOS, ad-hoc sign the binary to prevent Gatekeeper from killing it
+    #[cfg(target_os = "macos")]
     {
-        // On Linux, writing to a running executable fails with ETXTBSY (Text file busy).
-        // Rename the running binary out of the way first, then copy the new one in.
-        // The old inode stays alive until the process exits.
-        let old_exe = current_exe.with_extension("old");
-        if let Err(e) = fs::rename(&current_exe, &old_exe) {
-            // Fallback: try direct copy (works on macOS)
-            fs::copy(new_binary, &current_exe)
-                .map_err(|copy_err| format!("rename failed: {}, copy failed: {}", e, copy_err))?;
-        } else {
-            fs::copy(new_binary, &current_exe)?;
-            // Clean up old binary (ignore errors - may still be in use)
-            let _ = fs::remove_file(&old_exe);
-        }
-
-        // Make executable
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = fs::metadata(&current_exe)?.permissions();
-        perms.set_mode(0o755);
-        fs::set_permissions(&current_exe, perms)?;
-
-        // On macOS, ad-hoc sign the binary to prevent Gatekeeper from killing it
-        #[cfg(target_os = "macos")]
-        {
-            use std::process::Command;
-            let _ = Command::new("codesign")
-                .args(["-s", "-", "-f"])
-                .arg(&current_exe)
-                .output();
-            // Ignore errors - codesign may not be available, but binary might still work
-        }
-    }
-
-    #[cfg(target_os = "windows")]
-    {
-        // On Windows, rename current to .old, then move new into place
-        let old_exe = current_exe.with_extension("exe.old");
-        fs::rename(&current_exe, &old_exe)?;
-        fs::rename(new_binary, &current_exe)?;
-        // Try to delete old, ignore errors (may be locked)
-        let _ = fs::remove_file(&old_exe);
+        use std::process::Command;
+        let _ = Command::new("codesign")
+            .args(["-s", "-", "-f"])
+            .arg(&current_exe)
+            .output();
+        // Ignore errors - codesign may not be available, but binary might still work
     }
 
     Ok(())
+}
+
+fn replace_program(current: &Path, new: &Path) -> Result<(), Box<dyn Error>> {
+    // Writing to a running program fails on Linux with ETXTBSY (Text file busy).
+    // Rename it out of the way first. It keeps running under the new name.
+    let old = current.with_extension(if cfg!(windows) { "exe.old" } else { "old" });
+    match fs::rename(current, &old) {
+        Ok(()) => {
+            let result = install(current, new);
+            keep_or_restore(result, current, &old, || fs::rename(&old, current))?;
+            // Ignore errors: Windows cannot delete a program that is running.
+            let _ = fs::remove_file(&old);
+            Ok(())
+        }
+        Err(e) if cfg!(windows) => Err(e.into()),
+        // The folder may be read-only while the program itself can be written.
+        Err(rename_err) => overwrite_program(current, new)
+            .map_err(|e| format!("rename failed: {rename_err}, copy failed: {e}").into()),
+    }
+}
+
+/// Put the new program where no file is.
+fn install(current: &Path, new: &Path) -> io::Result<()> {
+    fs::copy(new, current)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(current, fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(())
+}
+
+/// Write the new program over the current one.
+fn overwrite_program(current: &Path, new: &Path) -> Result<(), Box<dyn Error>> {
+    // Fails without a change if the program cannot be written.
+    File::options().write(true).open(current)?;
+    // Its folder takes no other file, so keep a copy next to the download.
+    let old = new.with_extension("old");
+    fs::copy(current, &old)?;
+    let overwrite = |from: &Path| -> io::Result<()> {
+        io::copy(&mut File::open(from)?, &mut File::create(current)?)?;
+        Ok(())
+    };
+    keep_or_restore(overwrite(new), current, &old, || overwrite(&old))
+}
+
+/// After a failed replacement, put the old program back, and say where it is if
+/// that fails as well.
+fn keep_or_restore(
+    replaced: io::Result<()>,
+    current: &Path,
+    old: &Path,
+    restore: impl FnOnce() -> io::Result<()>,
+) -> Result<(), Box<dyn Error>> {
+    let Err(error) = replaced else {
+        return Ok(());
+    };
+    match restore() {
+        Ok(()) => Err(format!("{error}. The old version is still installed.").into()),
+        Err(restore_error) => Err(format!(
+            "{error}. The old version could not be put back either: {restore_error}. \
+             It is now at {}. Move it to {} to use it again.",
+            old.display(),
+            current.display()
+        )
+        .into()),
+    }
 }
 
 /// Full update information for in-game display
@@ -714,10 +751,109 @@ mod tests {
         assert_eq!(short_commit("abc"), "abc");
     }
 
+    /// #888: a hero's crossing has its own file, beside the hero's.
+    #[test]
+    fn a_backup_holds_the_crossing_and_colony_of_every_hero() {
+        use crate::vessel::{colony::ColonyState, persistence::*, voyage::VoyageState};
+        let dir = crate::core::paths::test_support::QuestDirGuard::new();
+        for id in ["a", "b"] {
+            save_voyage(&VoyageState::begin(id.into(), 1, chrono::Utc::now())).unwrap();
+            save_colony(&ColonyState::found(id.into())).unwrap();
+        }
+        let backup = backup_saves().unwrap().expect("a backup");
+        assert!(backup.starts_with(dir.path()));
+        for id in ["a", "b"] {
+            assert!(load_voyage_in(&backup, id).is_some(), "{id}");
+            assert!(load_colony_in(&backup, id).is_some(), "{id}");
+        }
+    }
+
     #[test]
     fn test_parse_release_date() {
         assert_eq!(parse_release_date("2026-02-02T18:30:13Z"), "2026-02-02");
         assert_eq!(parse_release_date("2025-12-31T00:00:00Z"), "2025-12-31");
+    }
+
+    /// An installed program and a downloaded one, in folders of their own.
+    #[cfg(unix)]
+    fn install_for_test() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("bin");
+        let download = dir.path().join("quest-update");
+        fs::create_dir(&bin).unwrap();
+        fs::create_dir(&download).unwrap();
+        let (current, new) = (bin.join("quest"), download.join("quest"));
+        fs::write(&current, "old program").unwrap();
+        fs::write(&new, "new program").unwrap();
+        (dir, current, new)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_update_replaces_the_program_and_removes_the_old_one() {
+        use std::os::unix::fs::PermissionsExt;
+        let (_dir, current, new) = install_for_test();
+        replace_program(&current, &new).unwrap();
+        assert!(fs::read(&current).unwrap().starts_with(b"new program"));
+        let mode = fs::metadata(&current).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o755);
+        assert!(!current.with_extension("old").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_old_program_comes_back_when_the_new_one_cannot_be_copied() {
+        let (_dir, current, new) = install_for_test();
+        fs::remove_file(&new).unwrap();
+        let error = replace_program(&current, &new).unwrap_err().to_string();
+        assert!(error.contains("still installed"), "{error}");
+        assert_eq!(fs::read_to_string(&current).unwrap(), "old program");
+        assert!(!current.with_extension("old").exists());
+    }
+
+    /// Then the new program is written over the old one.
+    #[cfg(unix)]
+    #[test]
+    fn the_old_program_comes_back_in_a_folder_that_is_read_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let (_dir, current, new) = install_for_test();
+        let folder = current.parent().unwrap();
+        let set_mode = |mode| fs::set_permissions(folder, fs::Permissions::from_mode(mode));
+
+        // A folder can be opened but not read, so the copy fails after the
+        // program has been emptied.
+        let unreadable = new.with_file_name("unreadable");
+        fs::create_dir(&unreadable).unwrap();
+        set_mode(0o555).unwrap();
+        let failed = replace_program(&current, &unreadable);
+        let after_failure = fs::read_to_string(&current).unwrap();
+        let updated = replace_program(&current, &new);
+        set_mode(0o755).unwrap();
+
+        let error = failed.unwrap_err().to_string();
+        assert!(error.contains("still installed"), "{error}");
+        assert_eq!(after_failure, "old program");
+        updated.unwrap();
+        assert_eq!(fs::read_to_string(&current).unwrap(), "new program");
+    }
+
+    #[test]
+    fn a_failed_restore_says_where_the_old_program_is() {
+        let error = keep_or_restore(
+            Err(io::ErrorKind::StorageFull.into()),
+            Path::new("/bin/quest"),
+            Path::new("/bin/quest.old"),
+            || Err(io::ErrorKind::PermissionDenied.into()),
+        )
+        .unwrap_err()
+        .to_string();
+        for part in [
+            io::ErrorKind::StorageFull.to_string(),
+            io::ErrorKind::PermissionDenied.to_string(),
+            "It is now at /bin/quest.old. Move it to /bin/quest".to_string(),
+        ] {
+            assert!(error.contains(&part), "{part} is not in: {error}");
+        }
     }
 
     #[test]

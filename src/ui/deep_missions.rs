@@ -1,16 +1,18 @@
 //! The Deep — Hub and New Mission sub-view rendering.
 
 use crate::deep::{
-    base_marks_earned, event_trigger_points, familiarity_gain, promotion_cost,
-    promotion_guild_rank_required, promotion_missions_required, AvailableMission, DeepState,
-    DeepUiState, LayerTier, MercArchetype, MercQuality, MercStatus, Mission, MissionStatus,
-    MissionType,
+    base_marks_earned, familiarity_gain, promotion_cost, promotion_guild_rank_required,
+    promotion_missions_required, AvailableMission, DeepState, DeepUiState, LayerTier,
+    MercArchetype, MercQuality, MercStatus, Mercenary, Mission, MissionStatus, MissionType,
 };
 use ratatui::style::Color;
 
 use super::deep_shared::{draw_deep_card, truncate_text};
+use super::list_scroll::{put_scroll_arrows, scroll_offset};
 use super::responsive::{LayoutContext, SizeTier};
-use super::scene_fx::{current_millis, put_cell, put_text, put_text_centered, SceneCell};
+use super::scene_fx::{
+    current_millis, put_cell, put_text, put_text_centered, put_text_until, SceneCell,
+};
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -217,10 +219,74 @@ fn format_hours(secs: u64) -> String {
     }
 }
 
-/// Render one available-mission row using fixed column positions for alignment.
-///
-/// Columns (relative to `left`):
-///   cursor(1)  icon(1+sp)  name(variable)  eta  risk  cost
+/// How the price of a mission is written, from the widest form to the tightest.
+#[derive(Clone, Copy)]
+enum CostStyle {
+    WarbandMarks,
+    Marks,
+    Sign,
+}
+
+impl CostStyle {
+    /// Columns for a price of up to four digits.
+    fn width(self) -> i32 {
+        match self {
+            CostStyle::WarbandMarks => 18,
+            CostStyle::Marks => 10,
+            CostStyle::Sign => 6,
+        }
+    }
+
+    fn text(self, cost: u32) -> String {
+        match self {
+            _ if cost == 0 => "Free".to_string(),
+            CostStyle::WarbandMarks => format!("{cost} Warband Marks"),
+            CostStyle::Marks => format!("{cost} Marks"),
+            CostStyle::Sign => format!("{cost} \u{25c6}"),
+        }
+    }
+}
+
+/// Columns for the risk label and for the mission time, with the gap behind.
+const RISK_WIDTH: i32 = 7;
+const ETA_WIDTH: i32 = 8;
+
+/// The columns of an offer that depend on the width of the list, and are the
+/// same in every row of it.
+struct OfferColumns {
+    name_width: i32,
+    cost: CostStyle,
+    /// A narrow list leaves the label out. The icon in front has the risk too.
+    risk_label: bool,
+}
+
+impl OfferColumns {
+    /// The widest form that leaves room for the name of the usual missions.
+    fn for_width(row_width: usize) -> Self {
+        const NAME_WIDTH: i32 = 12;
+        let columns = |cost: CostStyle, risk_label: bool| OfferColumns {
+            // Cursor and icon take 4 columns, and one stays free at the end.
+            name_width: row_width as i32
+                - 6
+                - cost.width()
+                - ETA_WIDTH
+                - if risk_label { RISK_WIDTH } else { 0 },
+            cost,
+            risk_label,
+        };
+        [
+            columns(CostStyle::WarbandMarks, true),
+            columns(CostStyle::Marks, true),
+            columns(CostStyle::Marks, false),
+        ]
+        .into_iter()
+        .find(|c| c.name_width >= NAME_WIDTH)
+        .unwrap_or_else(|| columns(CostStyle::Sign, false))
+    }
+}
+
+/// Render one available-mission row using fixed column positions for alignment:
+/// cursor, icon, name, time, risk, cost (see [`OfferColumns`]).
 fn render_mission_row(
     buffer: &mut [Vec<SceneCell>],
     row: i32,
@@ -231,44 +297,41 @@ fn render_mission_row(
 ) {
     let tc = mission_type_color(mission.mission_type);
     let rt = mission.mission_type.risk_tier();
-
-    // Fixed column positions (computed from right edge for alignment)
-    let col_cursor = left;
-    let col_icon = left + 2;
-    let col_name = left + 4;
-    // Cost column: "Free" (4) or "NNN Warband Marks" (max ~18). Allocate 18 chars from right edge.
-    let col_cost = (left + row_width as i32 - 19).max(col_name + 12);
-    // Risk column: "Safe"/"Low"/"Med"/"High" — 4 chars, just left of cost
-    let col_risk = (col_cost - 6).max(col_name + 8);
-    // ETA column: "2h"/"10h"/"2h 5m" — up to 6 chars, just left of risk
-    let col_eta = (col_risk - 7).max(col_name + 4);
-    let max_name_chars = (col_eta - col_name - 1).max(4) as usize;
+    let columns = OfferColumns::for_width(row_width);
 
     // Cursor
     if is_selected {
-        put_text(buffer, row, col_cursor, ">", Color::Cyan);
+        put_text(buffer, row, left, ">", Color::Cyan);
     }
     // Risk icon (colored independently)
-    put_text(buffer, row, col_icon, risk_icon(rt), risk_color(rt));
+    put_text(buffer, row, left + 2, risk_icon(rt), risk_color(rt));
     // Type name
+    let mut col = left + 4;
     let type_name = mission_type_label(mission.mission_type);
-    let name_display = truncate_text(&type_name, max_name_chars);
-    put_text(buffer, row, col_name, &name_display, tc);
-    // ETA (right-aligned in column)
-    let eta = format_hours(mission.duration_secs);
-    let eta_col = col_eta + (6 - eta.len() as i32).max(0);
-    put_text(buffer, row, eta_col, &eta, Color::DarkGray);
+    let name_display = truncate_text(&type_name, columns.name_width.max(4) as usize);
+    put_text(buffer, row, col, &name_display, tc);
+    col += columns.name_width + 1;
+    // Time (right-aligned in column)
+    let eta = format!("{:>7}", format_hours(mission.duration_secs));
+    put_text(buffer, row, col, &eta, Color::DarkGray);
+    col += ETA_WIDTH;
     // Risk label
-    let risk = risk_label(rt);
-    put_text(buffer, row, col_risk, risk, risk_color(rt));
-    // Cost
-    let cost_str = if mission.marks_cost > 0 {
-        format!("{} Warband Marks", mission.marks_cost)
-    } else {
-        "Free".to_string()
-    };
-    let cost_col = col_cost + (18 - cost_str.len() as i32).max(0);
-    put_text(buffer, row, cost_col, &cost_str, MARKS_COLOR);
+    if columns.risk_label {
+        put_text(buffer, row, col, risk_label(rt), risk_color(rt));
+        col += RISK_WIDTH;
+    }
+    // Cost (right-aligned in column)
+    let cost = columns.cost.text(mission.marks_cost);
+    let width = columns.cost.width() as usize;
+    let right = left + row_width as i32;
+    put_text_until(
+        buffer,
+        row,
+        col,
+        right,
+        &format!("{cost:>width$}"),
+        MARKS_COLOR,
+    );
 }
 
 /// Render a block-character progress bar.
@@ -403,13 +466,23 @@ fn render_hub_roster(
         put_text(buffer, row, col_status, "Status", Color::DarkGray);
         row += 1;
 
-        for (i, merc) in roster.values().enumerate() {
-            if row >= roster_bottom - 6 {
-                break;
-            }
-            if matches!(merc.status, MercStatus::Lost) {
-                continue;
-            }
+        // Lost mercenaries are left out here and by the cursor.
+        let mercs: Vec<_> = roster
+            .values()
+            .filter(|m| !matches!(m.status, MercStatus::Lost))
+            .collect();
+        // Leave room for the promotion below, unless no row would be left.
+        let list_top = row;
+        let list_bottom = if roster_bottom - 6 > list_top {
+            roster_bottom - 6
+        } else {
+            roster_bottom
+        };
+        let visible = (list_bottom - list_top).max(0) as usize;
+        let offset = scroll_offset(mercs.len(), visible, ui.selected_index);
+        let more_below = offset + visible < mercs.len();
+
+        for (i, merc) in mercs.iter().enumerate().skip(offset).take(visible) {
             let is_selected = ui.selected_index == i;
             let (q_glyph, q_color) = super::deep_roster::quality_glyph(merc);
             let class_name = merc.archetype.display_name();
@@ -467,6 +540,14 @@ fn render_hub_roster(
             put_text(buffer, row, col_status, &status_label, status_color);
             row += 1;
         }
+        put_scroll_arrows(
+            buffer,
+            width as i32 - 1,
+            list_top,
+            list_bottom,
+            offset > 0,
+            more_below,
+        );
     }
 
     // ── Promotion info for selected merc ──
@@ -807,6 +888,69 @@ pub(super) fn render_roster(
     render_hub_roster(buffer, width, height, deep, ui, ctx, 0);
 }
 
+const COMPLETED_CARD_ROWS: i32 = 2;
+const ACTIVE_CARD_ROWS: i32 = 4;
+
+/// Where the Active tab starts to show its two sections, each a rule and the
+/// cards below it.
+struct MissionCardsScroll {
+    show_completed_rule: bool,
+    /// How many cards of completed missions to leave out.
+    completed: usize,
+    show_active_rule: bool,
+    /// How many cards of active missions to leave out.
+    active: usize,
+}
+
+impl MissionCardsScroll {
+    fn is_scrolled(&self) -> bool {
+        !self.show_completed_rule || !self.show_active_rule || self.completed + self.active > 0
+    }
+}
+
+/// Leave out as few rules and cards as possible above the selected card, so
+/// that all of it fits into `visible` rows.
+fn mission_cards_scroll(
+    completed: usize,
+    active: usize,
+    selected: usize,
+    visible: i32,
+) -> MissionCardsScroll {
+    let mut scroll = MissionCardsScroll {
+        show_completed_rule: true,
+        completed: 0,
+        show_active_rule: true,
+        active: 0,
+    };
+    let selected = selected.min((completed + active).saturating_sub(1));
+    let last_completed = (selected + 1).min(completed);
+    let last_active = (selected + 1).saturating_sub(completed);
+    // Rows from the top up to the end of the selected card.
+    let mut rows = last_completed as i32 * COMPLETED_CARD_ROWS
+        + i32::from(completed > 0)
+        + last_active as i32 * ACTIVE_CARD_ROWS
+        + i32::from(last_active > 0);
+
+    if rows > visible && completed > 0 {
+        scroll.show_completed_rule = false;
+        rows -= 1;
+    }
+    let keep = usize::from(last_active == 0);
+    while rows > visible && scroll.completed + keep < last_completed {
+        scroll.completed += 1;
+        rows -= COMPLETED_CARD_ROWS;
+    }
+    if rows > visible && last_active > 0 {
+        scroll.show_active_rule = false;
+        rows -= 1;
+    }
+    while rows > visible && scroll.active + 1 < last_active {
+        scroll.active += 1;
+        rows -= ACTIVE_CARD_ROWS;
+    }
+    scroll
+}
+
 /// Render active missions content.
 fn render_active_missions_content(
     buffer: &mut [Vec<SceneCell>],
@@ -855,13 +999,25 @@ fn render_active_missions_content(
         return;
     }
 
+    // Leave out the first rules and cards until the selected card fits.
+    let scroll = mission_cards_scroll(
+        completed.len(),
+        active.len(),
+        ui.selected_index,
+        content_bottom - content_top,
+    );
+    let mut more_below = false;
+
     // ── Completed missions section ──
     if !completed.is_empty() {
-        render_section_rule(buffer, row, width, "COMPLETED", Some(completed.len()));
-        row += 1;
+        if scroll.show_completed_rule {
+            render_section_rule(buffer, row, width, "COMPLETED", Some(completed.len()));
+            row += 1;
+        }
 
-        for (completed_idx, mission) in completed.iter().enumerate() {
-            if row + 1 >= content_bottom {
+        for (completed_idx, mission) in completed.iter().enumerate().skip(scroll.completed) {
+            if row + COMPLETED_CARD_ROWS > content_bottom {
+                more_below = true;
                 break;
             }
             let tc = mission_type_color(mission.mission_type);
@@ -933,20 +1089,22 @@ fn render_active_missions_content(
                 ),
                 Color::Rgb(78, 108, 92),
             );
-            row += 2;
+            row += COMPLETED_CARD_ROWS;
         }
     }
 
     // ── Active missions section ──
-    if !active.is_empty() {
-        render_section_rule(
-            buffer,
-            row,
-            width,
-            "ACTIVE \u{00b7} URGENCY ORDER",
-            Some(active.len()),
-        );
-        row += 1;
+    if !active.is_empty() && !more_below {
+        if scroll.show_active_rule && row < content_bottom {
+            render_section_rule(
+                buffer,
+                row,
+                width,
+                "ACTIVE \u{00b7} URGENCY ORDER",
+                Some(active.len()),
+            );
+            row += 1;
+        }
 
         let mut display_order: Vec<(usize, bool, u64)> = active
             .iter()
@@ -959,9 +1117,11 @@ fn render_active_missions_content(
             .collect();
         display_order.sort_by(|a, b| b.1.cmp(&a.1).then(a.2.cmp(&b.2)));
 
-        for (display_idx, &(orig_idx, _has_event, _)) in display_order.iter().enumerate() {
-            let card_rows = 4i32;
+        let cards = display_order.iter().enumerate().skip(scroll.active);
+        for (display_idx, &(orig_idx, _has_event, _)) in cards {
+            let card_rows = ACTIVE_CARD_ROWS;
             if row + card_rows > content_bottom {
+                more_below = true;
                 break;
             }
             let mission = &active[orig_idx];
@@ -1056,17 +1216,11 @@ fn render_active_missions_content(
             );
 
             let content_row2 = card_top + 2;
-            let tier = LayerTier::from_layer(mission.layer);
-            let triggers = event_trigger_points(mission.mission_type, tier);
+            // Missions run without check-in events, so there is none to count down to.
             let event_hint = if mission.has_pending_event() {
-                "\u{26a1} Event now!".to_string()
-            } else if triggers.is_empty() {
-                String::new()
-            } else if let Some(&next_trigger) = triggers.iter().find(|&&t| t > progress) {
-                let secs_to_event = ((next_trigger - progress) * total_secs as f64).round() as u64;
-                format!("Evt ~{}", format_hours(secs_to_event))
+                "\u{26a1} Event now!"
             } else {
-                String::new()
+                ""
             };
 
             let time_str =
@@ -1116,7 +1270,7 @@ fn render_active_missions_content(
                         buffer,
                         content_row2,
                         line_col + bar_width as i32 + pos as i32,
-                        &event_hint,
+                        event_hint,
                         Color::Yellow,
                     );
                 }
@@ -1125,6 +1279,15 @@ fn render_active_missions_content(
             row += card_rows;
         }
     }
+
+    put_scroll_arrows(
+        buffer,
+        width as i32 - 1,
+        content_top,
+        content_bottom,
+        scroll.is_scrolled(),
+        more_below,
+    );
 }
 
 /// Compact (S-tier) single-panel new mission view.
@@ -1144,31 +1307,14 @@ fn render_new_mission_compact(
 
     if !squad_panel {
         // Phase 1: mission list with detail for selected
-        let mut row = content_top;
-        let mut last_layer: Option<u32> = None;
-        for (i, m) in available.iter().enumerate() {
-            if row >= content_bottom {
-                break;
-            }
-            if last_layer != Some(m.layer) {
-                let layer_line = mission_layer_header(m.layer);
-                put_text(
-                    buffer,
-                    row,
-                    1,
-                    &layer_line,
-                    mission_layer_header_color(m.layer),
-                );
-                row += 1;
-                last_layer = Some(m.layer);
-                if row >= content_bottom {
-                    break;
-                }
-            }
-            let is_sel = i == ui.selected_index;
-            render_mission_row(buffer, row, 1, width.saturating_sub(2), m, is_sel);
-            row += 1;
-        }
+        let mut row = render_mission_list(
+            buffer,
+            available,
+            ui.selected_index,
+            width,
+            content_top,
+            content_bottom,
+        );
         // Compact Phase 1 detail for selected mission
         if let Some(m) = available.get(ui.selected_index) {
             row += 1;
@@ -1187,14 +1333,6 @@ fn render_new_mission_compact(
             }
             if row < content_bottom {
                 let mut detail = format!("Pwr: {}  ", m.min_squad_power);
-                if let Some(req) = m.required_archetype {
-                    let in_roster = deep.session.roster.values().any(|r| r.archetype == req);
-                    if in_roster {
-                        detail.push_str(&format!("\u{2713} {} req  ", req.display_name()));
-                    } else {
-                        detail.push_str(&format!("\u{26a0} {} missing!  ", req.display_name()));
-                    }
-                }
                 if m.marks_cost > 0 {
                     let marks = deep.session.warband_marks;
                     let afford = if marks >= m.marks_cost { "" } else { " LOW" };
@@ -1204,21 +1342,6 @@ fn render_new_mission_compact(
                     ));
                 }
                 put_text(buffer, row, 1, &detail, Color::DarkGray);
-                // Color archetype warning
-                if let Some(req) = m.required_archetype {
-                    let in_roster = deep.session.roster.values().any(|r| r.archetype == req);
-                    if !in_roster {
-                        if let Some(pos) = detail.find('\u{26a0}') {
-                            put_text(
-                                buffer,
-                                row,
-                                1 + pos as i32,
-                                &format!("\u{26a0} {} missing!", req.display_name()),
-                                Color::Yellow,
-                            );
-                        }
-                    }
-                }
                 row += 1;
             }
             if row < content_bottom {
@@ -1254,17 +1377,12 @@ fn render_new_mission_compact(
                     tc,
                 );
                 let mut row = content_top + 1;
+                let list_bottom = content_bottom - 2;
+                let list = squad_list(deep, ui.selected_index, row, list_bottom);
 
                 // Available mercs (selectable)
-                let mut avail_idx = 0usize;
-                for merc in deep.session.roster.values() {
-                    if !merc.is_available() {
-                        continue;
-                    }
-                    if row >= content_bottom - 2 {
-                        break;
-                    }
-                    let is_sel = avail_idx == ui.selected_index;
+                for (i, merc) in &list.available {
+                    let is_sel = *i == ui.selected_index;
                     let is_assigned = ui.staged_squad.contains(&merc.id);
                     let cursor = if is_sel { "\u{25b6} " } else { "  " };
                     let check = if is_assigned { "[\u{2713}] " } else { "[ ] " };
@@ -1289,39 +1407,39 @@ fn render_new_mission_compact(
                         },
                     );
                     row += 1;
-                    avail_idx += 1;
                 }
 
                 // Unavailable mercs (dimmed, not selectable)
-                let has_unavailable = deep.session.roster.values().any(|m| !m.is_available());
-                if has_unavailable && row < content_bottom - 2 {
+                if list.separator {
                     let sep_str: String = "\u{2500} ".repeat((width / 2).max(4));
                     let sep_display = truncate_text(&sep_str, width.saturating_sub(2));
                     put_text(buffer, row, 1, &sep_display, Color::Rgb(40, 60, 80));
                     row += 1;
-                    for merc in deep.session.roster.values() {
-                        if merc.is_available() {
-                            continue;
-                        }
-                        if row >= content_bottom - 2 {
-                            break;
-                        }
-                        let avail_str = match &merc.status {
-                            MercStatus::OnMission(_) => "(on mission)",
-                            MercStatus::Injured { .. } => "(injured)",
-                            MercStatus::Lost => "(lost)",
-                            _ => "",
-                        };
-                        put_text(
-                            buffer,
-                            row,
-                            3,
-                            &format!("    {} {}", merc.name, avail_str),
-                            Color::Rgb(50, 60, 70),
-                        );
-                        row += 1;
-                    }
                 }
+                for merc in &list.unavailable {
+                    let avail_str = match &merc.status {
+                        MercStatus::OnMission(_) => "(on mission)",
+                        MercStatus::Injured { .. } => "(injured)",
+                        MercStatus::Lost => "(lost)",
+                        _ => "",
+                    };
+                    put_text(
+                        buffer,
+                        row,
+                        3,
+                        &format!("    {} {}", merc.name, avail_str),
+                        Color::Rgb(50, 60, 70),
+                    );
+                    row += 1;
+                }
+                put_scroll_arrows(
+                    buffer,
+                    width as i32 - 1,
+                    content_top + 1,
+                    list_bottom,
+                    list.more_above,
+                    list.more_below,
+                );
 
                 // Power summary + archetype check at bottom
                 let squad_power: u32 = ui
@@ -1360,46 +1478,20 @@ fn render_new_mission_compact(
                 };
                 let ratio_pct = (squad_power * 100).checked_div(min).unwrap_or(999);
 
-                // Archetype check line
-                let mut arch_info = String::new();
-                if let Some(req) = m.required_archetype {
-                    let squad_archs: Vec<MercArchetype> = ui
-                        .staged_squad
-                        .iter()
-                        .filter_map(|id| deep.session.find_merc(*id))
-                        .map(|merc| merc.archetype)
-                        .collect();
-                    if squad_archs.contains(&req) {
-                        arch_info = format!("  \u{2713}{}", req.display_name());
-                    } else {
-                        arch_info = format!("  (!) {} missing", req.display_name());
-                    }
-                }
-
                 let summary_row = content_bottom - 2;
                 put_text(
                     buffer,
                     summary_row,
                     1,
                     &format!(
-                        "Pwr: {}/{} ({}%)  {}{}",
-                        squad_power, min, ratio_pct, forecast, arch_info
+                        "Pwr: {}/{} ({}%)  {}",
+                        squad_power, min, ratio_pct, forecast
                     ),
                     power_color,
                 );
                 let forecast_col =
                     format!("Pwr: {}/{} ({}%)  ", squad_power, min, ratio_pct).len() as i32 + 1;
                 put_text(buffer, summary_row, forecast_col, forecast, fc);
-                // Color the archetype info
-                if !arch_info.is_empty() {
-                    let arch_col = forecast_col + forecast.len() as i32;
-                    let arch_color = if arch_info.contains("(!)") {
-                        Color::Yellow
-                    } else {
-                        Color::Green
-                    };
-                    put_text(buffer, summary_row, arch_col, &arch_info, arch_color);
-                }
             }
         }
     }
@@ -1437,7 +1529,7 @@ fn render_new_mission_split(
     let list_inner_top = content_top + 1;
 
     if !staging {
-        render_mission_list_left(
+        render_mission_list(
             buffer,
             available,
             ui.selected_index,
@@ -1562,40 +1654,90 @@ fn render_split_panel_chrome(
     // mission info is rendered by render_squad_summary_panel.
 }
 
-/// Phase 1 left panel: available missions grouped by layer.
-fn render_mission_list_left(
+/// The available missions grouped by layer, in the columns up to `list_width`.
+/// Returns the row after the last one it used.
+fn render_mission_list(
     buffer: &mut [Vec<SceneCell>],
     available: &[AvailableMission],
     selected_index: usize,
     list_width: usize,
-    list_inner_top: i32,
-    content_bottom: i32,
-) {
-    let mut row = list_inner_top;
-    let mut last_layer: Option<u32> = None;
+    top: i32,
+    bottom: i32,
+) -> i32 {
+    // The index of the mission in each row, and None for the header of a layer.
+    let mut rows: Vec<(Option<usize>, &AvailableMission)> = Vec::new();
     for (i, m) in available.iter().enumerate() {
-        if row >= content_bottom {
-            break;
+        if i == 0 || available[i - 1].layer != m.layer {
+            rows.push((None, m));
         }
-        if last_layer != Some(m.layer) {
-            let role_line =
-                truncate_text(&mission_layer_header(m.layer), list_width.saturating_sub(2));
-            put_text(
-                buffer,
-                row,
-                1,
-                &role_line,
-                mission_layer_header_color(m.layer),
-            );
-            row += 1;
-            last_layer = Some(m.layer);
-            if row >= content_bottom {
-                break;
-            }
+        rows.push((Some(i), m));
+    }
+    let selected_row = rows.iter().position(|(i, _)| *i == Some(selected_index));
+    let visible = (bottom - top).max(0) as usize;
+    let offset = scroll_offset(rows.len(), visible, selected_row.unwrap_or(0));
+    let more_below = offset + visible < rows.len();
+    // Only the header says which layer a mission is in, so the first row has
+    // one even if it has scrolled out. It never hides the selected mission.
+    if offset > 0 && Some(offset) != selected_row {
+        rows[offset].0 = None;
+    }
+
+    let mut row = top;
+    for (index, m) in rows.into_iter().skip(offset).take(visible) {
+        let row_width = list_width.saturating_sub(2);
+        if let Some(i) = index {
+            render_mission_row(buffer, row, 1, row_width, m, i == selected_index);
+        } else {
+            let header = truncate_text(&mission_layer_header(m.layer), row_width);
+            put_text(buffer, row, 1, &header, mission_layer_header_color(m.layer));
         }
-        let is_sel = i == selected_index;
-        render_mission_row(buffer, row, 1, list_width.saturating_sub(2), m, is_sel);
         row += 1;
+    }
+    let arrow_col = list_width as i32 - 1;
+    put_scroll_arrows(buffer, arrow_col, top, bottom, offset > 0, more_below);
+    row
+}
+
+/// The mercenaries in sight while the player chooses a squad.
+struct SquadList<'a> {
+    /// Those to choose from, with their position for the cursor.
+    available: Vec<(usize, &'a Mercenary)>,
+    /// Whether the line above the others is in sight.
+    separator: bool,
+    unavailable: Vec<&'a Mercenary>,
+    more_above: bool,
+    more_below: bool,
+}
+
+/// The part of the roster to show in the rows from `top` up to `bottom`.
+fn squad_list(deep: &DeepState, selected: usize, top: i32, bottom: i32) -> SquadList<'_> {
+    let roster = &deep.session.roster;
+    let (available, unavailable): (Vec<_>, Vec<_>) =
+        roster.values().partition(|m| m.is_available());
+    let separator_row = available.len();
+    let total = match unavailable.len() {
+        0 => available.len(),
+        others => available.len() + 1 + others,
+    };
+    let visible = (bottom - top).max(0) as usize;
+    let offset = scroll_offset(total, visible, selected);
+    let end = offset + visible;
+    let in_sight = |row: usize| (offset..end).contains(&row);
+    SquadList {
+        available: available
+            .into_iter()
+            .enumerate()
+            .filter(|(i, _)| in_sight(*i))
+            .collect(),
+        separator: !unavailable.is_empty() && in_sight(separator_row),
+        unavailable: unavailable
+            .into_iter()
+            .enumerate()
+            .filter(|(i, _)| in_sight(separator_row + 1 + i))
+            .map(|(_, merc)| merc)
+            .collect(),
+        more_above: offset > 0,
+        more_below: end < total,
     }
 }
 
@@ -1610,17 +1752,15 @@ fn render_squad_assembly_left(
     content_bottom: i32,
 ) {
     let mut row = list_inner_top;
+    let list_bottom = content_bottom - 1; // The panel's outline is below.
+    let list = squad_list(deep, ui.selected_index, row, list_bottom);
+    // The arrows of a list that scrolls take the last column.
+    let scrolls = list.more_above || list.more_below;
+    let right = list_width as i32 - 1 - i32::from(scrolls);
 
     // Available mercs (selectable)
-    let mut avail_idx = 0usize;
-    for merc in deep.session.roster.values() {
-        if !merc.is_available() {
-            continue;
-        }
-        if row >= content_bottom - 1 {
-            break;
-        }
-        let is_sel = avail_idx == ui.selected_index;
+    for (i, merc) in &list.available {
+        let is_sel = *i == ui.selected_index;
         let is_assigned = ui.staged_squad.contains(&merc.id);
         let cursor = if is_sel { "\u{25b6} " } else { "  " };
         let check = if is_assigned { "[\u{2713}] " } else { "[ ] " };
@@ -1628,7 +1768,7 @@ fn render_squad_assembly_left(
         let merc_color = Color::White;
         let arch_color = archetype_color(merc.archetype);
         let name_line = format!("{}{}{}", cursor, check, merc.name);
-        put_text(buffer, row, 1, &name_line, merc_color);
+        put_text_until(buffer, row, 1, right, &name_line, merc_color);
         put_text(
             buffer,
             row,
@@ -1647,59 +1787,57 @@ fn render_squad_assembly_left(
                 Color::DarkGray
             },
         );
-        put_text(
+        put_text_until(
             buffer,
             row,
             3 + check.len() as i32 + merc.name.len() as i32,
+            right,
             &arch_str,
             arch_color,
         );
         row += 1;
-        avail_idx += 1;
     }
 
     // Separator and unavailable mercs
-    let has_unavailable = deep.session.roster.values().any(|m| !m.is_available());
-    if has_unavailable && row < content_bottom - 1 {
+    if list.separator {
         let sep_str: String = "\u{2500} ".repeat((list_width / 2).max(4));
-        let sep_display = truncate_text(&sep_str, list_width);
-        put_text(buffer, row, 1, &sep_display, Color::Rgb(40, 60, 80));
+        put_text_until(buffer, row, 1, right, &sep_str, Color::Rgb(40, 60, 80));
         row += 1;
-
-        for merc in deep.session.roster.values() {
-            if merc.is_available() {
-                continue;
-            }
-            if row >= content_bottom {
-                break;
-            }
-            let avail_str = match &merc.status {
-                MercStatus::OnMission(_) => "(on mission)".to_string(),
-                MercStatus::Injured { recover_at } => {
-                    let (label, _) = super::deep_roster::injury_status_display(
-                        *recover_at,
-                        super::clock::now_utc(),
-                    );
-                    format!("({})", label.to_lowercase())
-                }
-                MercStatus::Lost => "(lost)".to_string(),
-                _ => String::new(),
-            };
-            put_text(
-                buffer,
-                row,
-                3,
-                &format!(
-                    "    {:14} {:8} {}",
-                    truncate_text(&merc.name, 14),
-                    merc.archetype.display_name(),
-                    avail_str
-                ),
-                Color::Rgb(50, 60, 70),
-            );
-            row += 1;
-        }
     }
+    for merc in &list.unavailable {
+        let avail_str = match &merc.status {
+            MercStatus::OnMission(_) => "(on mission)".to_string(),
+            MercStatus::Injured { recover_at } => {
+                let (label, _) =
+                    super::deep_roster::injury_status_display(*recover_at, super::clock::now_utc());
+                format!("({})", label.to_lowercase())
+            }
+            MercStatus::Lost => "(lost)".to_string(),
+            _ => String::new(),
+        };
+        put_text_until(
+            buffer,
+            row,
+            3,
+            right,
+            &format!(
+                "    {:14} {:8} {}",
+                truncate_text(&merc.name, 14),
+                merc.archetype.display_name(),
+                avail_str
+            ),
+            Color::Rgb(50, 60, 70),
+        );
+        row += 1;
+    }
+    put_scroll_arrows(
+        buffer,
+        list_width as i32 - 2,
+        list_inner_top,
+        list_bottom,
+        list.more_above,
+        list.more_below,
+    );
 }
 
 /// One-line mission type description shown during first visits.
@@ -1707,9 +1845,7 @@ fn mission_type_hint(mt: MissionType) -> &'static str {
     match mt {
         MissionType::SupplyRun => "Baseline run: best Warband Marks per hour on cleared ground",
         MissionType::Recon => "Quick scout: raises Familiarity efficiently to cut future times",
-        MissionType::Expedition => {
-            "Deep push: best Familiarity per mission, with more risk and events"
-        }
+        MissionType::Expedition => "Deep push: best Familiarity per mission, with more risk",
         MissionType::Breakthrough => "Progression run: clears the frontier to open next layer",
         MissionType::GatewayExpedition => "The final expedition \u{2014} breach the sealed gateway",
         MissionType::Construction(_) => {
@@ -1870,35 +2006,6 @@ fn render_mission_detail_phase1(
             Color::White,
         );
         row += 1;
-    }
-
-    // Required archetype
-    if let Some(req_arch) = mission.required_archetype {
-        if row < content_bottom {
-            let in_roster = deep
-                .session
-                .roster
-                .values()
-                .any(|m| m.archetype == req_arch);
-            let (prefix, label_color) = if in_roster {
-                ("\u{2713} ", Color::Green)
-            } else {
-                ("\u{26a0} ", Color::Yellow)
-            };
-            let suffix = if !in_roster {
-                " (not in roster!)"
-            } else {
-                " (required)"
-            };
-            put_text(
-                buffer,
-                row,
-                detail_inner_left,
-                &format!("  {}{}{}", prefix, req_arch.display_name(), suffix),
-                label_color,
-            );
-            row += 1;
-        }
     }
 
     // Recommended archetype
@@ -2246,32 +2353,6 @@ fn render_squad_summary_panel(
         forecast_color,
     );
     row += 1;
-
-    // Required archetype check
-    if let Some(req_arch) = mission.required_archetype {
-        let squad_archetypes: Vec<crate::deep::MercArchetype> = ui
-            .staged_squad
-            .iter()
-            .filter_map(|id| deep.session.find_merc(*id))
-            .map(|m| m.archetype)
-            .collect();
-        let req_present = squad_archetypes.contains(&req_arch);
-        if row < content_bottom - 3 {
-            let (prefix, color, suffix) = if req_present {
-                ("\u{2713} ", Color::Green, " (required)")
-            } else {
-                ("(!) ", Color::Yellow, " (required \u{2014} missing!)")
-            };
-            put_text(
-                buffer,
-                row,
-                detail_inner_left,
-                &format!("  {}{}{}", prefix, req_arch.display_name(), suffix),
-                color,
-            );
-            row += 1;
-        }
-    }
 
     // Recommended archetype check
     if let Some(rec_arch) = mission.recommended_archetype {

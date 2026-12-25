@@ -70,7 +70,7 @@ pub struct HavenFishingBonuses {
 Result of Storm Leviathan roll: `None`, `Escaped { encounter_number }`, `CatchMiss` (a failed catch roll with a lure bonus; without one, a failed roll is `None`), or `Caught`.
 
 ### `FishingTickResult` (`logic.rs`)
-Return value from tick processing with messages, `caught_storm_leviathan` flag, optional `leviathan_encounter` number, `leviathan_catch_miss` flag, and `lure_consumed` flag.
+Return value from tick processing with `messages` (each a text and a `FishingMessageKind`: the fish, the item, or `Info`; go by the kind, never by the words), `caught_storm_leviathan` flag, optional `leviathan_encounter` number, `leviathan_catch_miss` flag, and `lure_consumed` flag.
 
 ## Rank System
 
@@ -106,7 +106,7 @@ Drop chance by fish rarity (checked per catch):
 
 Fish rarity maps to item rarity: Common->Common, Uncommon->Magic, Rare->Rare, Epic->Epic, Legendary->Legendary. Item level based on current zone (`ilvl_for_zone(zone_id)`).
 
-A found item is only announced. It goes into `session.items_found`, and nothing equips or salvages it.
+`tick_fishing_with_haven_result()` returns a found item in `FishingTickResult::items_found`, and `process_fishing_tick()` equips or salvages it like any other drop. `session.items_found` is only a record that nothing in the game reads.
 
 ## Fishing Tick Flow
 
@@ -171,7 +171,7 @@ Progressive 10-encounter hunt, only available at rank 40 on legendary fish catch
 - **Items** (`items/generation.rs`, `items/drops.rs`): Item generation for fishing item drops
 - **Haven** (`haven/bonus.rs`, `haven/room_defs.rs`): Garden (timer reduction), Fishing Dock (double fish, max rank bonus), Storm Forge (Stormbreaker)
 - **Stormglass** (`stormglass/sigils.rs`, `input/stormglass_input.rs`): Fishing-speed sigils, buying a Storm Lure
-- **Challenges** (`challenges/mod.rs`): Some wins add fishing ranks, up to `MAX_FISHING_RANK`, without checking the Fishing Dock
+- **Challenges** (`challenges/mod.rs`): Some wins add fishing ranks, up to the hero's own maximum. The input handler passes it in from `get_max_fishing_rank()`
 - **Achievements**: Tracks fishing rank milestones, fish caught, Leviathan catch
 - **UI** (`ui/fishing_scene.rs`): Fishing session display with phase indicator
 - **Debug** (`utils/debug_menu.rs`): Can trigger fishing sessions for testing

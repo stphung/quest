@@ -30,7 +30,6 @@ Returned by `ascend()`:
 - `ascension_deep_gate(level) -> Option<u32>` -- Deep layer requirement (None for levels 7+)
 - `ascension_pattern_gate(level) -> Option<usize>` -- Woven Pattern requirement for levels 7-10 (None for levels 1-6)
 - `ascension_combat_multiplier(level) -> f64` -- Combat stat multiplier at given level
-- `max_shuttle_level(ascension_level) -> u32` -- Max Loom Shuttle level in the simulator (1 for 0-VI, 3/5/7/10 for VII-X). The game never calls it: Shuttles cannot be upgraded there
 
 ### `logic.rs`
 
@@ -60,7 +59,6 @@ Total PR for I-VI: 1,245 PR. Total for all ten: 29,745 PR. The Deep layer and th
 - **Deep gate**: Levels 1-6 from lookup table `[3, 7, 12, 18, 25, 30]`; levels 7+ = no Deep gate
 - **Pattern gate**: Levels 7-10 require `[8, 16, 22, 28]` completed Woven Patterns; levels 1-6 = no pattern gate
 - **Multiplier**: Levels 1-6 = `2^level`; levels 7+ = `64 * 1.5^(level - 6)`
-- **Shuttle level cap** (simulator only): Asc 0-VI = 1, VII = 3, VIII = 5, IX = 7, X = 10
 
 ## Persistence
 

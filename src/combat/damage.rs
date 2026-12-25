@@ -1,3 +1,4 @@
+use crate::character::derived_stats::DerivedStats;
 use crate::core::game_state::GameState;
 use crate::dungeon::types::RoomType;
 use rand::Rng;
@@ -14,21 +15,20 @@ pub(crate) fn handle_enemy_death<R: Rng>(
     rng: &mut R,
     state: &mut GameState,
     achievements: &mut crate::achievements::Achievements,
+    derived: &DerivedStats,
     haven_xp_gain_percent: f64,
     fracture_zone_cap: u32,
     loom_zone_cap: u32,
 ) -> (Vec<CombatEvent>, bool) {
     let mut events = Vec::new();
 
-    let wis_mod = state
-        .attributes
-        .modifier(crate::character::attributes::AttributeType::Wisdom);
-    let cha_mod = state
-        .attributes
-        .modifier(crate::character::attributes::AttributeType::Charisma);
     let xp_gained = crate::core::game_logic::combat_kill_xp(
         rng,
-        crate::core::game_logic::xp_gain_per_tick(state.prestige_rank, wis_mod, cha_mod),
+        crate::core::game_logic::xp_gain_per_tick(
+            state.prestige_rank,
+            derived.xp_multiplier,
+            derived.charisma_modifier,
+        ),
         haven_xp_gain_percent,
     );
 
@@ -43,8 +43,7 @@ pub(crate) fn handle_enemy_death<R: Rng>(
     let is_boss_kill = matches!(
         dungeon_room_type,
         Some(RoomType::Elite) | Some(RoomType::Boss)
-    ) || (state.active_dungeon.is_none()
-        && state.zone_progression.fighting_boss);
+    ) || state.is_fighting_subzone_boss();
 
     match dungeon_room_type {
         Some(RoomType::Elite) => {
@@ -64,6 +63,7 @@ pub(crate) fn handle_enemy_death<R: Rng>(
                     achievements,
                     fracture_zone_cap,
                     loom_zone_cap,
+                    state.ascension_level,
                 );
                 events.push(CombatEvent::SubzoneBossDefeated { xp_gained, result });
             } else {

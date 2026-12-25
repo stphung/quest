@@ -262,7 +262,11 @@ fn run_simulation(config: &SimConfig, seed: u64) -> (SimStats, GameState, Option
             }
         };
 
+        // A tick only ever gains ranks (Power Cores, the Weave Rate)
+        injection_state.pr_earned += u64::from(state.prestige_rank.saturating_sub(pr_before));
+
         // Detect zone changes
+        let zone_before = prev_zone;
         let curr_zone = (
             state.zone_progression.current_zone_id,
             state.zone_progression.current_subzone_id,
@@ -279,8 +283,10 @@ fn run_simulation(config: &SimConfig, seed: u64) -> (SimStats, GameState, Option
                     auto_build_haven(&mut haven, &mut state.prestige_rank, strat.haven_priority())
                 {
                     state.invalidate_bonuses();
+                    state.invalidate_derived_stats();
                     stats.haven_rooms_built += 1;
                     stats.haven_prestige_spent += cost;
+                    injection_state.pr_spent += u64::from(cost);
                     if config.verbose {
                         println!(
                             "[t={tick:>6}] Haven: {} upgraded to T{new_tier} (cost {cost} PR)",
@@ -295,6 +301,7 @@ fn run_simulation(config: &SimConfig, seed: u64) -> (SimStats, GameState, Option
             strategy::inject_outcomes(
                 strat,
                 &mut state,
+                &haven,
                 &mut enhancement,
                 &mut deep_state,
                 &mut achievements,
@@ -308,15 +315,9 @@ fn run_simulation(config: &SimConfig, seed: u64) -> (SimStats, GameState, Option
             }
         }
 
-        // PR delta tracking
-        let pr_after = state.prestige_rank;
-        if pr_after > pr_before {
-            stats.pr_earned += (pr_after - pr_before) as u64;
-        } else if pr_before > pr_after {
-            stats.pr_spent += (pr_before - pr_after) as u64;
-        }
-
-        stats.process_tick(tick, &result, &state, curr_zone);
+        stats.pr_earned = injection_state.pr_earned;
+        stats.pr_spent = injection_state.pr_spent;
+        stats.process_tick(tick, &result, zone_before, curr_zone);
 
         if config.verbose {
             print_tick_events(tick, &result);

@@ -12,7 +12,7 @@ src/items/
 ├── generation.rs  # Rarity-based item generation (attributes + affixes)
 ├── drops.rs       # Drop rate calculation and item rolling
 ├── names.rs       # Procedural name generation with prefixes/suffixes
-└── scoring.rs     # Item power formula and power-based auto-equip
+└── scoring.rs     # Item power formula and auto-equip
 ```
 
 ## Key Types
@@ -57,9 +57,9 @@ Also used for dungeon Combat rooms. Dungeon Elites and dungeon bosses drop nothi
 5. **No Common drops** from bosses
 
 ### Shared Steps
-- **Item generation** (`generation.rs`): `generate_item_with_rng()` creates Item with ilvl-scaled and tier-scaled attributes and affixes. Tier is rolled via `roll_tier()` on an exponential drop curve (T0 38% to T9 0.1%). `generate_item()` is the same with an unseeded RNG; Treasure rooms still use it, so their items don't follow the tick's seed
+- **Item generation** (`generation.rs`): `generate_item_with_rng()` creates Item with ilvl-scaled and tier-scaled attributes and affixes. Tier is rolled via `roll_tier()` on an exponential drop curve (T0 38% to T9 0.1%).
 - **Name generation** (`names.rs`): Procedural name from the slot, the rarity, and the first affix
-- **Auto-equip** (`scoring.rs`): `auto_equip_if_better()` compares intrinsic `power()` against current equipment
+- **Auto-equip** (`scoring.rs`): `auto_equip_if_better()` compares intrinsic `power()` against current equipment, and refuses an upgrade that weakens the hero
 
 ## Item Level (ilvl) and Tier Scaling
 
@@ -103,8 +103,8 @@ Base attribute ranges at ilvl 10 (scaled by `ilvl_multiplier × tier_multiplier`
 
 `character/calculation.rs` turns affixes into `DerivedStats`. "Apply the stats of equipped items" in `openspec/specs/items/spec.md` has the full table. Three of them don't do what their names suggest:
 
-- **`XPGain`** has no effect. It only reaches `DerivedStats::xp_multiplier`, which nothing reads. Kill and offline XP use the hero's own WIS and CHA, so those two attributes do nothing on items either
-- **`CritMultiplier`** is divided by 100 like a percentage, although it rolls 0.05 to 0.35 before scaling. A roll of 1.40 adds 0.014x
+- **`XPGain`**, and WIS and CHA on items, raise the XP from kills and from time away, through `DerivedStats::xp_multiplier` and `charisma_modifier`. The XP Gain of all items adds up. None of the three raises fish, dungeon-boss-bonus, or challenge XP
+- **`CritMultiplier`** is not a percentage: a roll of 1.40 makes 2.0x into 3.40x. Saves from before items had levels hold it in percent, and `Equipment::upgrade_old_items()` converts those on load
 - **`DamageReduction`** raises the defense from DEX. It doesn't reduce the damage taken by a percentage
 
 ## Intrinsic Power Score (`types.rs` + `scoring.rs`)
@@ -130,7 +130,9 @@ Power score is shown in the equipment panel, the Vault screen and the scrolling 
 
 ## Auto-Equip (`scoring.rs`)
 
-Auto-equip uses the intrinsic `power()` score to decide whether a new item replaces the current one. If the new item has strictly higher power, it replaces the equipped item. Equal power keeps the incumbent.
+Auto-equip uses the intrinsic `power()` score to decide whether a new item replaces the current one. If the new item has strictly higher power and doesn't make the hero weaker, it replaces the equipped item and marks the hero's derived stats for a refresh on the next tick. Equal power keeps the incumbent.
+
+"Weaker" is `fight_strength()` (`core/power_rating.rs`): average damage over time × max HP, with the hero's bonuses and Soulforge levels. Power counts every roll alike, so without this check an upgrade could cost most of the damage and leave a hero stuck. Empty slots and God items skip it. An affix that should count here must be read in `fight_strength()` too.
 
 **God item protection**: God (Mythic) items are never auto-replaced by lower rarity items.
 
@@ -159,7 +161,7 @@ Fish catches can also drop items based on fish rarity:
 - Epic: 35% drop chance
 - Legendary: 75% drop chance
 
-Item rarity matches the fish rarity. Item ilvl is based on the current zone. The find is only announced: it goes into the session's `items_found`, which nothing reads, so it is never equipped or salvaged.
+Item rarity matches the fish rarity. Item ilvl is based on the current zone. `process_fishing_tick()` equips or salvages the find like any other drop, and announces it by name only.
 
 ## Adding a New Affix Type
 

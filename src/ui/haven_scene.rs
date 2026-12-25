@@ -178,6 +178,13 @@ fn render_summary_bar(buffer: &mut [Vec<SceneCell>], row: i32, haven: &Haven) {
     }
 }
 
+/// Columns of the list of rooms, with its frame: 40% of the screen, or up to
+/// half of it where the names need more.
+pub(super) fn tree_panel_width(width: usize) -> usize {
+    let for_names = super::haven_tree::width_for_names() + 2;
+    (width * 40 / 100).max(for_names.min(width / 2))
+}
+
 /// Render the Haven skill tree screen
 #[allow(clippy::too_many_arguments)]
 pub fn render_haven_tree(
@@ -227,8 +234,8 @@ pub fn render_haven_tree(
     // Summary bar
     render_summary_bar(&mut buffer, 0, haven);
 
-    // Main content: skill tree (40%) on left, room detail (60%) on right
-    let tree_width = (width * 40 / 100).max(10).min(width);
+    // Main content: skill tree on left, room detail on right
+    let tree_width = tree_panel_width(width);
     let detail_left = tree_width as i32;
     let detail_width = width.saturating_sub(tree_width);
 

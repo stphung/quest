@@ -31,16 +31,19 @@ The system SHALL maintain the save history as a versioned repository stored alon
 
 The system SHALL record a new snapshot of the full save state when a meaningful milestone occurs, including: defeating a zone boss that lets the hero move on to the next zone (the final boss of Zone 10 always does), completing a dungeon, catching the Storm Leviathan, unlocking an achievement, prestiging, gaining an Ascension level, winning a challenge minigame, building or upgrading a Haven room, a Soulforge enhancement succeeding or failing, and completing a Chrono Surge. The system SHALL also record a snapshot when the player leaves the game for the start screen, and again when the player closes the program from there while a hero exists. A snapshot SHALL be recorded only when the save contents actually changed since the previous snapshot; if nothing changed, no snapshot is added.
 
-Activating a Storm Sigil SHALL also record a snapshot, and so SHALL launching the Vessel, the first arrival at the end of a crossing, and finishing the Last Crossing (`vessel-act2` names a gap at the launch). When several milestones happen at the same moment, the system SHALL record one snapshot, labeled with the first of them.
+Activating a Storm Sigil SHALL also record a snapshot, and so SHALL launching the Vessel, the first arrival at the end of a crossing, and finishing the Last Crossing. When several milestones happen at the same moment, the system SHALL record one snapshot, labeled with the first of them.
 
-The full save state is every file in the save folder except the cloud-configuration file. It includes the backups that `quest update` makes (see self-update), without the copies of that file in them.
-
-Known gap: completing a dungeon records no snapshot today, unless an achievement is unlocked at the same moment.
+The full save state is every file in the save folder except the cloud-configuration file. It includes the backups that `quest update` makes (see self-update), without the copies of that file in them. Restoring a snapshot, forking, switching, and a download SHALL keep the backups that are in the save folder, also those that the loaded snapshot lacks. A new backup alone SHALL NOT count as a change or as progress: it records no snapshot and leads to no conflict, and it becomes part of the next snapshot. Every other change SHALL count, also one to an older backup.
 
 #### Scenario: Milestone records a snapshot
 
 - **WHEN** the hero defeats the zone boss of Zone 5 and moves on to Zone 6
 - **THEN** a new snapshot is added to the active timeline describing that milestone
+
+#### Scenario: Dungeon completed
+
+- **WHEN** the hero defeats the boss of a dungeon
+- **THEN** a new snapshot named "Completed a dungeon" is added to the active timeline
 
 #### Scenario: Leaving the game records a snapshot
 
@@ -127,7 +130,7 @@ The system SHALL let the player select an earlier snapshot on the active timelin
 - **WHEN** the save files are replaced by a restore, a fork, a timeline switch, or a cloud pull or conflict resolution
 - **THEN** the Haven, Soulforge, achievements, Deep, and Loom are all reloaded from those files along with the character
 - **AND** the next save writes the reloaded progress rather than the progress held before the reload
-- **AND** if a hero is in play, the clocks for the Prestige Ranks from Power Cores and from the Loom restart, so the time since the snapshot pays out nothing
+- **AND** if a hero is in play, the Loom's clock and the clocks for the Prestige Ranks from Power Cores and from the Loom restart, so the time since the snapshot brings nothing
 - **AND** Deep missions keep their original end times, so any that ended after the snapshot was taken complete at once
 
 #### Scenario: The hero is not in the restored files
@@ -146,7 +149,10 @@ The player SHALL be able to link the save history to one repository in their own
 
 The player SHALL be able to change the repository, replace the token, and unlink the cloud. Unlinking SHALL ask for confirmation. The system SHALL show only the last four characters of a token, and SHALL NOT include it in any snapshot.
 
-Known gap: typing a letter outside plain English, such as é, into a token field can crash the game today.
+#### Scenario: A letter that no token has
+
+- **WHEN** the player types or pastes a letter such as é into a token field
+- **THEN** the game goes on, and the field shows only the last four characters
 
 #### Scenario: Create a repository
 
@@ -168,9 +174,12 @@ Known gap: typing a letter outside plain English, such as é, into a token field
 
 While a cloud is linked and a hero is in play, the system SHALL upload the local timelines after each new snapshot, except those that conflict and those that are newer in the cloud. Linking a cloud in the game SHALL upload them at once, unless a timeline conflicts. What happens on the start screen is in "The Start Screen Syncs Both Ways". The player SHALL also be able to start an upload or a download from the Time Vault, after confirming it. Only one cloud operation SHALL run at a time. A request made while another one runs SHALL be skipped, and the next upload SHALL include every snapshot that is still missing in the cloud.
 
-The game SHALL go on during a cloud operation and after a failed one. The start screen and the Time Vault SHALL show whether the cloud is offline (none is linked), synced, syncing, out of sync (a timeline conflicts), has an expired token, or had an error.
+The game SHALL go on during a cloud operation and after a failed one. The start screen and the Time Vault SHALL show whether the cloud is offline (none is linked), synced, syncing, out of sync (a timeline conflicts), has an expired token, or had an error. The Time Vault SHALL show the whole message of an error in every supported window size, below the timelines and snapshots if it doesn't fit next to the title. If a message needs more rows than the window has, it SHALL be shortened at its end.
 
-Known gap: the upload that follows a snapshot during play does not show as syncing today.
+#### Scenario: Upload during play shows
+
+- **WHEN** a snapshot during play starts an upload
+- **THEN** the cloud state is "syncing" until the upload ends, also in a Time Vault that is open
 
 #### Scenario: A snapshot is uploaded
 
@@ -182,9 +191,14 @@ Known gap: the upload that follows a snapshot during play does not show as synci
 - **WHEN** another computer has uploaded a newer version of a timeline that this one has not downloaded yet, and an upload runs
 - **THEN** the cloud keeps its version, and the status shows the error
 
+#### Scenario: GitHub is not available
+
+- **WHEN** GitHub answers a cloud operation with an error 503 and the Time Vault is open in a window of 120x40 or 40x16
+- **THEN** it shows "GitHub is temporarily unavailable — try again later" from the first word to the last
+
 ### Requirement: Cloud Pulls and Local Saves Do Not Overwrite Each Other
 
-A cloud pull SHALL download in the background without changing any save file. The game SHALL then replace the save files and reload from them in one step, with no save in between, and SHALL first wait for any autosave still being written. If a pull would replace save files that hold progress in no snapshot, the system SHALL snapshot them first and treat the timeline as a conflict for the player to settle, whether the pull is applied on the start screen or in the game. Without a save history, as in debug mode, the system SHALL NOT sync with the cloud. Reloading without a save in between SHALL also hold for restores, forks, timeline switches, and conflict resolutions, and while a voyage is under way. Before backing up the local timeline for "Keep both", the system SHALL save and snapshot the current state so that the backup holds all progress. If the backup cannot be made, the system SHALL leave the local saves in place and show the error. If the save history is locked by another program or by a game that was killed, a pull, a conflict resolution, a restore, a fork, or a timeline switch SHALL change no save file and no timeline. A restore, a fork, or a timeline switch SHALL also change nothing if the snapshot of the current state before it fails for any other reason. If one of these three fails, the Time Vault SHALL show why until the next key.
+A cloud pull SHALL download in the background without changing any save file. The game SHALL then replace the save files and reload from them in one step, with no save in between, and SHALL first wait for any autosave still being written. If a pull would replace save files that hold progress in no snapshot, the system SHALL snapshot them first and treat the timeline as a conflict for the player to settle, whether the pull is applied on the start screen or in the game. Without a save history, as in debug mode, the system SHALL NOT sync with the cloud. Reloading without a save in between SHALL also hold for restores, forks, timeline switches, and conflict resolutions, and while a voyage is under way. Before backing up the local timeline for "Keep both", the system SHALL save and snapshot the current state so that the backup holds all progress. If the backup cannot be made, the system SHALL leave the local saves in place and show the error. If the save history is locked by another program or by a game that was killed, a pull, a conflict resolution, a restore, a fork, or a timeline switch SHALL change no save file and no timeline. A restore, a fork, or a timeline switch SHALL also change nothing if the snapshot of the current state before it fails for any other reason. If one of these three or a deletion fails, the Time Vault SHALL show why until the next key. "The History Can Be Locked" says what the player is told about a lock.
 
 #### Scenario: The snapshot before a restore fails
 
@@ -205,6 +219,11 @@ A cloud pull SHALL download in the background without changing any save file. Th
 
 - **WHEN** the save files match the last snapshot and the cloud has a newer version of the active timeline
 - **THEN** the newer version replaces them without a question, and no snapshot is added
+
+#### Scenario: Only updated since the last snapshot
+
+- **WHEN** the save folder holds nothing new but a backup that `quest update` made, and the cloud has a newer version of the active timeline
+- **THEN** the newer version replaces the save files without a question, and the backup stays in the save folder
 
 #### Scenario: The progress cannot be snapshotted
 
@@ -453,14 +472,17 @@ The system SHALL let the player branch a new timeline from any snapshot under a 
 
 ### Requirement: Delete Timelines With Guardrails
 
-The system SHALL let the player delete a timeline only after typing its exact name to confirm, and SHALL refuse to delete the "main" timeline or the currently active timeline. A deleted timeline SHALL NOT come back by itself.
-
-Known gap (#878): with a linked cloud, a deleted timeline comes back with the next download today, because the cloud still has it.
+The system SHALL let the player delete a timeline only after typing its exact name to confirm, and SHALL refuse to delete the "main" timeline or the currently active timeline. Deleting SHALL remove the timeline on this computer only. With a linked cloud, the cloud keeps its copy, and the next download SHALL bring the timeline back.
 
 #### Scenario: Delete a disposable timeline
 
 - **WHEN** the player selects a non-main, non-active timeline and types its exact name to confirm deletion
 - **THEN** that timeline is removed from the vault
+
+#### Scenario: Deleted timeline that is in the cloud
+
+- **WHEN** the player deletes a timeline that the linked cloud also has, and a download runs later
+- **THEN** the timeline is listed again
 
 #### Scenario: Protected timelines cannot be deleted
 
@@ -471,7 +493,9 @@ Known gap (#878): with a linked cloud, a deleted timeline comes back with the ne
 
 The system SHALL retain snapshots indefinitely and SHALL NOT automatically prune or cap the number of snapshots on a timeline. A restore SHALL NOT remove any snapshot. There is one exception: when GitHub refuses an upload because an old snapshot holds the access token, the system SHALL replace that timeline, here and in the cloud, with a single snapshot of its newest saves.
 
-Known gap: this happens without a word today, and also when GitHub refuses the upload because of any other rule of the repository.
+The system SHALL do this only if GitHub names a secret as the reason and a snapshot that the cloud lacks holds the cloud-configuration file. The cloud SHALL come first: the local snapshots SHALL stay until GitHub has accepted the single one. The system SHALL NOT replace a version that another computer has uploaded in the meantime, and SHALL keep the progress of a snapshot made during the upload. The label of the single snapshot SHALL say why the others are gone. The game and the start screen SHALL point the player to the Time Vault, which SHALL name the timelines and the reason. If the player closes the game first, it SHALL say so then.
+
+When GitHub refuses an upload for any other reason, or gives none, the system SHALL leave every timeline as it is and show what GitHub said.
 
 #### Scenario: History is not auto-trimmed
 
@@ -482,6 +506,44 @@ Known gap: this happens without a word today, and also when GitHub refuses the u
 
 - **WHEN** the player restores a snapshot that has later snapshots after it
 - **THEN** the later snapshots stay in the timeline's list, below the new "Restored" snapshot
+
+#### Scenario: An old snapshot holds the token
+
+- **WHEN** GitHub refuses an upload of "main" because it contains a secret, and an old snapshot holds the cloud-configuration file
+- **THEN** "main" has one snapshot with the newest saves, here and in the cloud, and other timelines keep theirs
+- **AND** the player is told that the older snapshots of "main" are gone, and why
+
+#### Scenario: Another rule refuses the upload
+
+- **WHEN** GitHub refuses an upload because the repository only takes changes through a pull request
+- **THEN** every timeline keeps its snapshots, and the status shows the error
+
+#### Scenario: Removing the old snapshots does not help
+
+- **WHEN** GitHub refuses the single snapshot too
+- **THEN** the timeline keeps all its snapshots, and the status shows the error
+
+### Requirement: The History Can Be Locked
+
+A program that writes to the save history locks it with a file, and leaves that file behind if it is killed. The system SHALL NOT delete such a lock file, however old it is, because it can't tell whether a program still holds it. When a lock stops a snapshot, a restore, a fork, a switch, a deletion, or a cloud operation, the system SHALL name the full path of the lock file and tell the player to delete it if no other program is using the saves.
+
+When a snapshot fails for any reason, the save files SHALL still be written. The save indicator and the start screen SHALL then point the player to the Time Vault, which SHALL say why, until a snapshot succeeds or none is needed. The next snapshot SHALL hold everything that the failed one would have.
+
+#### Scenario: A leftover lock stops the snapshots
+
+- **WHEN** a killed program left `index.lock` in the `.git` folder of the save folder, and the hero prestiges
+- **THEN** the save files hold the new progress, and the save indicator shows "see [T]"
+- **AND** the Time Vault names the full path of `index.lock` and says to delete it if no other program is using the saves
+
+#### Scenario: The lock is gone
+
+- **WHEN** the lock file is gone and the next snapshot is recorded
+- **THEN** it holds all progress since the last one that succeeded, and the notice disappears
+
+#### Scenario: A restore is stopped by a lock
+
+- **WHEN** the player confirms a restore, a fork, or a switch while `HEAD.lock` or the lock file of the active timeline exists
+- **THEN** no save file and no timeline changes, the lock file stays, and the Time Vault names it
 
 ### Requirement: Cloud Operations Always End
 

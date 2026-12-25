@@ -1713,4 +1713,35 @@ mod tests {
         assert_eq!(state.selected_branch, 1);
         assert_eq!(state.selected_commit, 0);
     }
+
+    /// The dialogs cut the token four bytes from its end, which can be in the
+    /// middle of a letter such as é. The game crashed.
+    #[test]
+    fn any_letter_can_be_typed_into_a_token_field() {
+        use crate::ui::{responsive::LayoutContext, time_vault_scene::draw_time_vault};
+        let backend = ratatui::backend::TestBackend::new(80, 24);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        for mode in [BrowserMode::LinkingCloud, BrowserMode::UpdatingToken] {
+            let mut state = browsing_state();
+            state.mode = mode;
+            // A pasted text arrives as keys too.
+            let typed = "aéöüab\u{430}cé".chars().map(KeyCode::Char);
+            for code in typed.chain([KeyCode::Backspace; 9]) {
+                handle_time_vault_input(key(code), &mut state);
+                terminal
+                    .draw(|f| {
+                        let ctx = LayoutContext::from_frame(f);
+                        draw_time_vault(f, f.area(), &state, &ctx);
+                    })
+                    .unwrap();
+                let token = &state.cloud_token_input;
+                let hidden = token.chars().count().saturating_sub(4);
+                let end: String = token.chars().skip(hidden).collect();
+                let expected = format!("Token: {}{end}_ ", "\u{2022}".repeat(hidden));
+                let screen = terminal.backend().to_string();
+                assert!(screen.contains(&expected), "{expected}: {screen}");
+            }
+            assert_eq!(state.cloud_token_input, "");
+        }
+    }
 }

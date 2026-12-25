@@ -14,10 +14,6 @@ Last checked against the code on 2026-12-24.
 
 ## Questions about the game
 
-- **Should automatic equipping look at damage?** It goes by power alone, and power counts every
-  bonus alike. In twelve simulator runs of 100 hours, 36% of the upgrades lowered the damage of a
-  hit, and 5% halved it or worse. Some heroes became so weak that they won no fight for the rest
-  of the run.
 - **What should drop bonuses do later on?** An ordinary enemy drops an item at most 25% of the
   time, and a hero reaches that limit at Prestige Rank 10. That is also the first rank at which
   the Haven can be found, so its Trophy Hall only helps a hero below rank 10, for example one who
@@ -45,15 +41,6 @@ Last checked against the code on 2026-12-24.
 - **Should a Layer be lost for building?** A Layer can only get buildings until the guild has
   cleared two more. What is missing then can never be built.
 
-## Questions about Act 2, which is switched off
-
-- **Should the ship keep its refits after a jump?** A jump forgets them today, along with the carved
-  names of lost souls and the names on the chart. The first design said the ship stays the same, but
-  the achievements were planned as if refits start over.
-- **How long should the ferry era last?** The balance test aims at about three months, but its player
-  stops buying halfway. One who keeps buying is done in 2.4 months, so correcting the test would make
-  it fail.
-
 ## Finish or remove?
 
 These parts are written, but nothing in the game uses them:
@@ -61,7 +48,7 @@ These parts are written, but nothing in the game uses them:
 - check-in events, where the player makes a choice part-way through a mission of the Deep
 - a free Supply Run each day, and a short first mission for a new guild called "First Orders"
 - light and severe injuries (every injury is moderate)
-- the rule that a deep Breakthrough needs a Medic (the screen says so, but nothing enforces it)
+- the rule that a deep Breakthrough needs a Medic (offers carry it, but no screen shows it)
 - travel back to an earlier zone
 
 ## Things players can't see

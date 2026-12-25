@@ -528,7 +528,12 @@ fn test_elite_defeated_produces_dungeon_elite_event_with_xp() {
     let mut state = fresh_state();
     state.combat_state.current_enemy = Some(quest::Enemy::new("Elite Guardian".into(), 500, 30));
     // Set up a dungeon so the key logic can execute
-    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(
+        1,
+        0,
+        1,
+        &mut rand::rng(),
+    ));
     let mut result = TickResult::default();
     let mut ach = Achievements::default();
     let mut rng = seeded_rng(1);
@@ -578,7 +583,12 @@ fn test_elite_defeated_produces_dungeon_elite_event_with_xp() {
 fn test_boss_defeated_produces_dungeon_boss_event() {
     let mut state = fresh_state();
     state.combat_state.current_enemy = Some(quest::Enemy::new("Dungeon Boss".into(), 1000, 50));
-    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(
+        1,
+        0,
+        1,
+        &mut rand::rng(),
+    ));
     let mut result = TickResult::default();
     let mut ach = Achievements::default();
     let mut rng = seeded_rng(1);
@@ -1048,9 +1058,7 @@ fn test_enemy_died_can_trigger_item_drop() {
 
 #[test]
 fn test_boss_kill_always_drops_item() {
-    // Boss kills (fighting_boss = true) always drop items
     let mut state = fresh_state();
-    state.zone_progression.fighting_boss = true;
     state.combat_state.current_enemy = Some(quest::Enemy::new("Boss".into(), 300, 20));
     let mut result = TickResult::default();
     let mut ach = Achievements::default();
@@ -1058,7 +1066,10 @@ fn test_boss_kill_always_drops_item() {
     let bonuses = default_haven_bonuses();
     let mut deep = DeepState::new();
 
-    let events = vec![CombatEvent::EnemyDied { xp_gained: 500 }];
+    let events = vec![CombatEvent::SubzoneBossDefeated {
+        xp_gained: 500,
+        result: BossDefeatResult::SubzoneComplete { new_subzone_id: 2 },
+    }];
 
     tick_stages::process_combat_events(
         &mut state,
@@ -1087,7 +1098,6 @@ fn test_boss_kill_always_drops_item() {
 fn test_item_drop_event_fields() {
     // Force a boss drop to guarantee an item, then check all fields are populated
     let mut state = fresh_state();
-    state.zone_progression.fighting_boss = true;
     state.combat_state.current_enemy = Some(quest::Enemy::new("Boss".into(), 300, 20));
     let mut result = TickResult::default();
     let mut ach = Achievements::default();
@@ -1095,7 +1105,10 @@ fn test_item_drop_event_fields() {
     let bonuses = default_haven_bonuses();
     let mut deep = DeepState::new();
 
-    let events = vec![CombatEvent::EnemyDied { xp_gained: 500 }];
+    let events = vec![CombatEvent::SubzoneBossDefeated {
+        xp_gained: 500,
+        result: BossDefeatResult::SubzoneComplete { new_subzone_id: 2 },
+    }];
 
     tick_stages::process_combat_events(
         &mut state,
@@ -1133,7 +1146,6 @@ fn test_item_drop_event_fields() {
 fn test_item_drop_adds_to_recent_drops() {
     // Force a boss drop
     let mut state = fresh_state();
-    state.zone_progression.fighting_boss = true;
     state.combat_state.current_enemy = Some(quest::Enemy::new("Boss".into(), 300, 20));
     let mut result = TickResult::default();
     let mut ach = Achievements::default();
@@ -1143,7 +1155,10 @@ fn test_item_drop_adds_to_recent_drops() {
 
     assert!(state.recent_drops.is_empty());
 
-    let events = vec![CombatEvent::EnemyDied { xp_gained: 500 }];
+    let events = vec![CombatEvent::SubzoneBossDefeated {
+        xp_gained: 500,
+        result: BossDefeatResult::SubzoneComplete { new_subzone_id: 2 },
+    }];
 
     tick_stages::process_combat_events(
         &mut state,
@@ -1216,7 +1231,12 @@ fn test_enemy_died_can_trigger_dungeon_discovery() {
 fn test_discoveries_skipped_when_dungeon_active() {
     // When already in a dungeon, no new dungeon or fishing should be discovered
     let mut state = fresh_state();
-    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(
+        1,
+        0,
+        1,
+        &mut rand::rng(),
+    ));
     state.combat_state.current_enemy = Some(quest::Enemy::new("Mob".into(), 50, 5));
     let mut result = TickResult::default();
     let mut ach = Achievements::default();
@@ -1459,7 +1479,12 @@ fn test_dungeon_events_noop_when_no_dungeon() {
 #[test]
 fn test_dungeon_events_with_active_dungeon() {
     let mut state = fresh_state();
-    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(
+        1,
+        0,
+        1,
+        &mut rand::rng(),
+    ));
     let mut result = TickResult::default();
     let mut rng = seeded_rng(42);
     let bonuses = default_haven_bonuses();
@@ -1951,7 +1976,12 @@ fn test_multiple_enemy_deaths_in_sequence() {
 #[test]
 fn test_dungeon_xp_tracked_on_enemy_died() {
     let mut state = fresh_state();
-    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(
+        1,
+        0,
+        1,
+        &mut rand::rng(),
+    ));
     state.combat_state.current_enemy = Some(quest::Enemy::new("Dungeon Mob".into(), 50, 5));
     let mut result = TickResult::default();
     let mut ach = Achievements::default();
@@ -1984,7 +2014,12 @@ fn test_dungeon_xp_tracked_on_enemy_died() {
 #[test]
 fn test_elite_defeated_xp_tracked_in_dungeon() {
     let mut state = fresh_state();
-    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(
+        1,
+        0,
+        1,
+        &mut rand::rng(),
+    ));
     state.combat_state.current_enemy = Some(quest::Enemy::new("Elite".into(), 200, 15));
     let mut result = TickResult::default();
     let mut ach = Achievements::default();
@@ -2016,7 +2051,12 @@ fn test_elite_defeated_xp_tracked_in_dungeon() {
 #[test]
 fn test_boss_defeated_dungeon_completion_achievement() {
     let mut state = fresh_state();
-    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(
+        1,
+        0,
+        1,
+        &mut rand::rng(),
+    ));
     state.combat_state.current_enemy = Some(quest::Enemy::new("Boss".into(), 500, 30));
     let mut result = TickResult::default();
     let mut ach = Achievements::default();
@@ -2216,7 +2256,7 @@ fn test_fishing_tick_counter_wraps_at_ticks_per_second() {
 // =============================================================================
 
 #[test]
-fn test_fishing_tick_pushes_xp_sample_at_second_boundary() {
+fn test_fishing_tick_drops_the_xp_of_its_second() {
     let mut state = fresh_state();
     state.active_fishing = Some(make_fishing_session(FishingPhase::Waiting, 500, 20));
     state.xp_this_second = 42;
@@ -2241,7 +2281,7 @@ fn test_fishing_tick_pushes_xp_sample_at_second_boundary() {
 
     assert!(
         state.xp_rate_samples.is_empty(),
-        "Fishing ticks should not push XP samples (combat_seconds_this_tick is false)"
+        "Fishing ticks should not push XP samples"
     );
     assert_eq!(
         state.xp_this_second, 0,
@@ -2285,129 +2325,6 @@ fn test_fishing_tick_does_not_push_samples() {
         "Fishing should not push samples — count should be unchanged"
     );
     assert_eq!(state.xp_this_second, 0, "xp_this_second should still reset");
-}
-
-#[test]
-fn test_xp_rate_stable_across_fishing_interruption() {
-    use quest::core::game_state::GameState;
-
-    let mut state = GameState::new("Rate Test".to_string(), 0);
-
-    // Simulate 30 seconds of combat earning ~500 XP/sec
-    for _ in 0..30 {
-        state.xp_this_second = 500;
-        state.combat_seconds_this_tick = true;
-        state.xp_rate_samples.push_back(state.xp_this_second);
-        if state.xp_rate_samples.len() > quest::core::constants::XP_RATE_WINDOW_SECONDS {
-            state.xp_rate_samples.pop_front();
-        }
-        state.xp_this_second = 0;
-        state.combat_seconds_this_tick = false;
-    }
-
-    let rate_before = state.xp_per_hour().unwrap();
-
-    // Simulate 60 seconds of fishing (no samples pushed)
-    for _ in 0..60 {
-        // combat_seconds_this_tick stays false, so no push
-        state.xp_this_second = 0;
-        state.combat_seconds_this_tick = false;
-        // No push — this is the key behavioral change
-    }
-
-    let rate_after = state.xp_per_hour().unwrap();
-
-    assert_eq!(
-        rate_before, rate_after,
-        "XP rate should be unchanged after fishing interruption (no zeros pushed)"
-    );
-    assert_eq!(
-        state.xp_rate_samples.len(),
-        30,
-        "Only combat seconds should be in samples"
-    );
-}
-
-#[test]
-fn test_combat_tick_pushes_xp_sample_when_flag_set() {
-    let mut state = fresh_state();
-    // Simulate a second where combat XP was earned
-    state.xp_this_second = 500;
-    state.combat_seconds_this_tick = true;
-
-    // Manually trigger second boundary in tick.rs logic
-    state.xp_rate_samples.clear();
-
-    // Push sample like tick.rs does
-    if state.combat_seconds_this_tick {
-        state.xp_rate_samples.push_back(state.xp_this_second);
-    }
-    state.xp_this_second = 0;
-    state.combat_seconds_this_tick = false;
-
-    assert_eq!(state.xp_rate_samples.len(), 1);
-    assert_eq!(state.xp_rate_samples[0], 500);
-    assert_eq!(state.xp_this_second, 0);
-    assert!(!state.combat_seconds_this_tick);
-}
-
-#[test]
-fn test_no_sample_pushed_when_combat_flag_false() {
-    let mut state = fresh_state();
-    state.xp_this_second = 0;
-    state.combat_seconds_this_tick = false;
-
-    let initial_len = state.xp_rate_samples.len();
-
-    // Simulate second boundary without combat
-    if state.combat_seconds_this_tick {
-        state.xp_rate_samples.push_back(state.xp_this_second);
-    }
-    state.xp_this_second = 0;
-    state.combat_seconds_this_tick = false;
-
-    assert_eq!(
-        state.xp_rate_samples.len(),
-        initial_len,
-        "No sample should be pushed without combat"
-    );
-}
-
-#[test]
-fn test_xp_rate_samples_capped_at_900() {
-    let mut state = fresh_state();
-    // Pre-fill to 900
-    for i in 0..900 {
-        state.xp_rate_samples.push_back(i);
-    }
-    assert_eq!(state.xp_rate_samples.len(), 900);
-
-    // Simulate combat second boundary
-    state.xp_this_second = 9999;
-    state.combat_seconds_this_tick = true;
-
-    if state.combat_seconds_this_tick {
-        state.xp_rate_samples.push_back(state.xp_this_second);
-        if state.xp_rate_samples.len() > quest::core::constants::XP_RATE_WINDOW_SECONDS {
-            state.xp_rate_samples.pop_front();
-        }
-    }
-
-    assert_eq!(
-        state.xp_rate_samples.len(),
-        900,
-        "Samples should stay capped at 900"
-    );
-    assert_eq!(
-        *state.xp_rate_samples.back().unwrap(),
-        9999,
-        "New sample at back"
-    );
-    assert_eq!(
-        *state.xp_rate_samples.front().unwrap(),
-        1,
-        "Oldest (0) popped"
-    );
 }
 
 // =============================================================================

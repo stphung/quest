@@ -16,20 +16,24 @@ use rand::{Rng, RngExt};
 
 /// Generates a complete dungeon with rooms and connections.
 /// `zone_id` is the zone where the dungeon was discovered, used for enemy scaling.
-pub fn generate_dungeon(level: u32, prestige_rank: u32, zone_id: u32) -> Dungeon {
-    let size = DungeonSize::roll_from_progression(level, prestige_rank);
+pub fn generate_dungeon(
+    level: u32,
+    prestige_rank: u32,
+    zone_id: u32,
+    rng: &mut impl Rng,
+) -> Dungeon {
+    let size = DungeonSize::roll_from_progression(level, prestige_rank, rng);
     let mut dungeon = Dungeon::new(size);
     dungeon.zone_id = zone_id;
-    let mut rng = rand::rng();
 
     // Generate maze structure (without extra connections yet)
-    generate_maze(&mut dungeon);
+    generate_maze(&mut dungeon, rng);
 
     // Place special rooms first (boss needs to be in a dead end)
-    place_special_rooms(&mut dungeon);
+    place_special_rooms(&mut dungeon, rng);
 
     // Add extra connections for variety, but skip boss room to keep it as dead end
-    add_extra_connections(&mut dungeon, &mut rng);
+    add_extra_connections(&mut dungeon, rng);
 
     // Set initial player position and reveal entrance
     let entrance_pos = dungeon.entrance_position;
@@ -45,10 +49,9 @@ pub fn generate_dungeon(level: u32, prestige_rank: u32, zone_id: u32) -> Dungeon
 }
 
 /// Generates maze using randomized depth-first search (recursive backtracker)
-fn generate_maze(dungeon: &mut Dungeon) {
+fn generate_maze(dungeon: &mut Dungeon, rng: &mut impl Rng) {
     let grid_size = dungeon.size.grid_size();
     let (min_rooms, max_rooms) = dungeon.size.room_count_range();
-    let mut rng = rand::rng();
 
     // Target room count
     let target_rooms = rng.random_range(min_rooms..=max_rooms);
@@ -94,7 +97,7 @@ fn generate_maze(dungeon: &mut Dungeon) {
             stack.pop();
         } else {
             // Choose random neighbor
-            let &(nx, ny, dir_idx) = neighbors.choose(&mut rng).unwrap();
+            let &(nx, ny, dir_idx) = neighbors.choose(rng).unwrap();
 
             // Create room at neighbor
             dungeon.grid[ny][nx] = Some(Room::new(RoomType::Combat, (nx, ny)));
@@ -208,9 +211,7 @@ fn find_dead_ends(dungeon: &Dungeon) -> Vec<(usize, usize)> {
 }
 
 /// Places special rooms (entrance, boss, elite, treasure)
-fn place_special_rooms(dungeon: &mut Dungeon) {
-    let mut rng = rand::rng();
-
+fn place_special_rooms(dungeon: &mut Dungeon, rng: &mut impl Rng) {
     // Collect all room positions
     let mut room_positions: Vec<(usize, usize)> = Vec::new();
     let grid_size = dungeon.size.grid_size();
@@ -342,7 +343,7 @@ fn place_special_rooms(dungeon: &mut Dungeon) {
     room_positions.retain(|&p| p != elite_pos);
 
     // Shuffle remaining rooms for random placement
-    room_positions.shuffle(&mut rng);
+    room_positions.shuffle(rng);
 
     // Place treasure rooms based on dungeon size
     let treasure_count = dungeon.size.treasure_room_count().min(room_positions.len());
@@ -384,7 +385,7 @@ mod tests {
     #[test]
     fn test_generate_dungeon_low_level() {
         // Low level can roll Small or Medium (±1 from expected Small)
-        let dungeon = generate_dungeon(10, 0, 1);
+        let dungeon = generate_dungeon(10, 0, 1, &mut rand::rng());
 
         // Should have rooms within valid range for rolled size
         let (min, max) = dungeon.size.room_count_range();
@@ -421,7 +422,7 @@ mod tests {
     #[test]
     fn test_generate_dungeon_mid_level() {
         // Mid level can roll Small, Medium, or Large (±1 from expected Medium)
-        let dungeon = generate_dungeon(50, 0, 1);
+        let dungeon = generate_dungeon(50, 0, 1, &mut rand::rng());
 
         let (min, max) = dungeon.size.room_count_range();
         let room_count = dungeon.room_count();
@@ -437,7 +438,7 @@ mod tests {
     #[test]
     fn test_generate_dungeon_high_level() {
         // High level can roll Medium, Large, or Epic (±1 from expected Large)
-        let dungeon = generate_dungeon(100, 0, 1);
+        let dungeon = generate_dungeon(100, 0, 1, &mut rand::rng());
 
         let (min, max) = dungeon.size.room_count_range();
         let room_count = dungeon.room_count();
@@ -452,20 +453,20 @@ mod tests {
 
     #[test]
     fn test_player_starts_at_entrance() {
-        let dungeon = generate_dungeon(10, 0, 1);
+        let dungeon = generate_dungeon(10, 0, 1, &mut rand::rng());
         assert_eq!(dungeon.player_position, dungeon.entrance_position);
     }
 
     #[test]
     fn test_entrance_room_state() {
-        let dungeon = generate_dungeon(10, 0, 1);
+        let dungeon = generate_dungeon(10, 0, 1, &mut rand::rng());
         let entrance = dungeon.current_room().unwrap();
         assert_eq!(entrance.state, RoomState::Current);
     }
 
     #[test]
     fn test_adjacent_rooms_revealed() {
-        let dungeon = generate_dungeon(10, 0, 1);
+        let dungeon = generate_dungeon(10, 0, 1, &mut rand::rng());
         let entrance_pos = dungeon.entrance_position;
         let neighbors = dungeon.get_connected_neighbors(entrance_pos.0, entrance_pos.1);
 
@@ -478,7 +479,7 @@ mod tests {
 
     #[test]
     fn test_has_elite_room() {
-        let dungeon = generate_dungeon(10, 0, 1);
+        let dungeon = generate_dungeon(10, 0, 1, &mut rand::rng());
 
         let has_elite = dungeon.grid.iter().any(|row| {
             row.iter().any(|r| {
@@ -493,7 +494,7 @@ mod tests {
 
     #[test]
     fn test_has_treasure_rooms() {
-        let dungeon = generate_dungeon(50, 0, 1); // Medium dungeon for more rooms
+        let dungeon = generate_dungeon(50, 0, 1, &mut rand::rng()); // Medium dungeon for more rooms
 
         let treasure_count = dungeon.grid.iter().fold(0, |acc, row| {
             acc + row
@@ -516,7 +517,7 @@ mod tests {
     fn test_boss_is_dead_end() {
         // Test multiple dungeons to ensure boss is always in a dead end
         for _ in 0..10 {
-            let dungeon = generate_dungeon(50, 0, 1);
+            let dungeon = generate_dungeon(50, 0, 1, &mut rand::rng());
             let boss_pos = dungeon.boss_position;
             let connections = connection_count(&dungeon, boss_pos.0, boss_pos.1);
 
@@ -532,7 +533,7 @@ mod tests {
     fn test_elite_not_adjacent_to_entrance() {
         // Test that elite (key) room requires some exploration
         for _ in 0..10 {
-            let dungeon = generate_dungeon(50, 0, 1);
+            let dungeon = generate_dungeon(50, 0, 1, &mut rand::rng());
 
             // Find elite room position
             let mut elite_pos = None;
@@ -595,7 +596,7 @@ mod tests {
     fn test_all_rooms_reachable_from_entrance() {
         // Test multiple dungeons of various sizes
         for _ in 0..20 {
-            let dungeon = generate_dungeon(50, 0, 1);
+            let dungeon = generate_dungeon(50, 0, 1, &mut rand::rng());
 
             // Count total rooms
             let grid_size = dungeon.size.grid_size();
@@ -624,7 +625,7 @@ mod tests {
     #[test]
     fn test_boss_reachable_from_entrance() {
         for _ in 0..20 {
-            let dungeon = generate_dungeon(50, 0, 1);
+            let dungeon = generate_dungeon(50, 0, 1, &mut rand::rng());
             let reachable = find_reachable_rooms(&dungeon, dungeon.entrance_position);
 
             assert!(
@@ -639,7 +640,7 @@ mod tests {
     #[test]
     fn test_elite_reachable_from_entrance() {
         for _ in 0..20 {
-            let dungeon = generate_dungeon(50, 0, 1);
+            let dungeon = generate_dungeon(50, 0, 1, &mut rand::rng());
 
             // Find elite room
             let grid_size = dungeon.size.grid_size();
@@ -680,7 +681,7 @@ mod tests {
 
         for (level, prestige) in test_cases {
             for _ in 0..5 {
-                let dungeon = generate_dungeon(level, prestige, 1);
+                let dungeon = generate_dungeon(level, prestige, 1, &mut rand::rng());
 
                 // Verify basic structure
                 assert!(
@@ -806,7 +807,7 @@ mod tests {
 
         // Should not panic despite there being no dead ends to place
         // entrance/boss/elite in.
-        place_special_rooms(&mut dungeon);
+        place_special_rooms(&mut dungeon, &mut rand::rng());
 
         let mut entrance_count = 0;
         let mut boss_count = 0;
@@ -833,7 +834,7 @@ mod tests {
         // No rooms at all — place_special_rooms should return early without
         // panicking (room_positions.is_empty() branch).
         let mut dungeon = Dungeon::new(DungeonSize::Small);
-        place_special_rooms(&mut dungeon);
+        place_special_rooms(&mut dungeon, &mut rand::rng());
         assert_eq!(dungeon.room_count(), 0);
     }
 }

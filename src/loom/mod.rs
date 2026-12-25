@@ -1,3 +1,4 @@
+pub mod clock;
 pub mod discovery;
 pub mod graph;
 pub mod layout;
@@ -9,6 +10,8 @@ pub mod recipes;
 pub mod types;
 
 #[allow(unused_imports)]
+pub use clock::{advance_to, catch_up, restart_at};
+#[allow(unused_imports)]
 pub use discovery::{complete_discovery, pattern_chapter};
 #[allow(unused_imports)]
 pub use logic::{
@@ -18,14 +21,13 @@ pub use logic::{
     select_archetype, shuttle_build_cost, shuttle_construction_secs, shuttle_effective_intake_cap,
     tick_base_production, tick_neighbor_unlocking, tick_node_upgrades, tick_shuttle_construction,
     tick_shuttle_pull, tick_shuttle_stall_detection, tick_stall_detection, try_upgrade_node,
-    unlocked_tiers, upgrade_shuttle, wr_pr_multiplier, wr_to_pr_per_hour, ShuttleError,
-    ShuttleUpgradeError, MAX_NODE_LEVEL,
+    unlocked_tiers, wr_pr_multiplier, wr_to_pr_per_hour, ShuttleError, MAX_NODE_LEVEL,
 };
 pub use milestones::PatternMilestone;
 #[allow(unused_imports)]
 pub use patterns::{
     active_pattern_requirement_status, active_pattern_requirements_met, all_patterns_complete,
-    tick_pattern_sustain,
+    rate_is_met, tick_pattern_sustain,
 };
 #[allow(unused_imports)]
 pub use persistence::{load_loom, loom_save_path, save_loom};

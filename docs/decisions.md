@@ -206,13 +206,20 @@ Specs: [`items`](../openspec/specs/items/spec.md),
 [`enhancement`](../openspec/specs/enhancement/spec.md),
 [`god-items`](../openspec/specs/god-items/spec.md)
 
-### Auto-equip goes by the power players see
+### Auto-equip goes by the power players see, unless it weakens the hero
 
-A new item replaces the old one when its power number is higher.
+A new item replaces the old one when its power number is higher and the hero's damage times HP
+doesn't fall.
 
 **Why**: the first version weighed items by the hero's own attributes, and sometimes put on the
 item with the lower number. It looked like a bug, and since attributes are random there was
-little to gain.
+little to gain. Going by power alone had a worse problem: power counts every bonus alike, so an
+upgrade could cost most of the damage. In simulator runs of 100 hours, 5 of 24 fast heroes then
+won no fight for hours. With the check none did, and every way to play won more fights.
+
+**Turned down**: equipping whatever makes the hero strongest, since the number would go down
+again; giving damage and HP more weight in power, which changes every number and still lets an
+upgrade weaken a hero; and sending a losing hero back further, which only treats the symptom.
 
 ### Power is what an item could be, times how well it rolled
 
@@ -226,6 +233,19 @@ items are never replaced automatically, so their number should say they are the 
 
 **Turned down**: fixing the weights in the old sum, since tiers still swapped places, and
 simulating each item on a sample hero, which would have to follow every change to combat.
+
+### XP Gain bonuses add up
+
+The XP Gain bonuses of all items are added together, then multiply the XP from kills and time
+away once. Wisdom and Charisma from items count like the hero's own (#881).
+
+**Why**: these bonuses did nothing at first. When they were made to work, each one
+multiplied the last, as Damage % does. A hero has seven slots, and an item can hold the bonus more
+than once, so the total ran away. A typical full Legendary set from Zone 50 gave 7.7 times the XP,
+and one set in ten gave more than 28 times. In the simulator, an endgame hero reached level 300 in
+about a quarter of the time.
+
+**Turned down**: letting them multiply, for that reason.
 
 ### The Soulforge improves the slot, not the item
 
@@ -427,8 +447,28 @@ matter. Typing the name prevents losing months of play by accident.
 **Turned down**: one file for all heroes or a separate index, which can drift apart, and lock
 files, since two copies of the game rarely run at once.
 
-Two safeguards were planned and never built: a checksum, and writing a save to a temporary file
-first, so that a crash can't destroy the last good one. A save overwrites the old file in place.
+A save is written to a temporary file first, which then replaces the old one, so that a crash can't
+destroy the last good save (#884). A checksum was also planned and never built.
+
+### Each hero has its own crossing and colony (2026-12-25)
+
+Act 2 keeps them in `voyage-<hero ID>.json` and `colony-<hero ID>.json` (#888). Before, one
+`voyage.json` and one `colony.json` served all heroes, so a second launch replaced the first
+crossing.
+
+An old file belongs to the hero whose ID is written in it. No guess is needed: every version of
+Act 2 wrote that ID. The game reads the file for that hero only, and removes it once the hero's own
+file is saved. If no hero has the ID, or the file is damaged, it stays where it is.
+
+**Why**: the ID never changes, so a rename moves nothing, and heroes with similar names can't meet
+in one file (#838). Loading changes nothing on disk, so debug mode and a game with Act 2 switched
+off leave old files alone. The files lie next to the others in the save folder, where the Time
+Vault, the cloud and the backups before an update already pick them up.
+
+**Turned down**: hero names in the file names, which must follow every rename. One file with all
+crossings, where one damaged spot loses them all. The crossing inside the hero's file, which would
+put a hero at risk whenever the format of the Voyage changes. Giving an old file without a known
+owner to the hero that is played next, which could hand it to the wrong one.
 
 ### Save history is a git repository
 
@@ -536,15 +576,71 @@ number of crossings, and Ward lowers the toll.
 
 ### Saving more souls takes longer, and that is fine
 
-Spending evenly saves about 89% of the world in about three months. Leaning on Ward saves about 93%
-in about seven (decided 2026-07-04, confirmed 2026-07-13 after the retune).
+Spending evenly saves about 87% of the world in about three months. Leaning on Ward saves about 93%
+in about five (decided 2026-07-04, measured again 2026-12-25).
 
 **Why**: "go slower, save more" is a clear choice, and a test holds both results in place. If real
-players find seven months too long, change what Ward costs (`WARD_COST_GROWTH`).
+players find five months too long, change what Ward costs (`WARD_COST_GROWTH`).
 
-**Keep in mind**: the simulated player behind these numbers stops buying halfway through the era. One
-who keeps buying is done in 2.4 months and saves 90%, or in 3.6 months and saves 94% when leaning on
-Ward (measured 2026-12-24).
+### The ferry era should last about three months
+
+A landfall pays one Salvage for every 60 people, half as much as before (2026-12-25).
+
+**Why**: the simulated player behind the old numbers stopped buying halfway through the era. One who
+keeps buying was done in 2.4 months, below the limit of 2.5. Most Salvage comes from the full holds
+near the end, so paying less for people slows down just that part. With 60, the result stays inside
+every limit for 30 different first voyages and for either choice of refits.
+
+**Turned down**: a smaller hold, because then seven Shipwright levels no longer carry the 2,500
+people that an achievement asks for. Also a lower limit in the test.
+
+### After a jump it is still the same ship
+
+Refits, the names carved in the hull, and the ports named on the chart stay for good. Shipyards make
+their offers on the maiden voyage only (2026-12-25).
+
+**Why**: a refit is a door that closes another one for good, so losing both after one crossing made
+the choice mean little. Ferry runs sail by themselves, and an offer that nobody is there to answer
+would stop them.
+
+**Turned down**: offering the refits again on every ferry run, and letting the ship choose.
+
+### The districts keep their promises
+
+The Hearth heals all strain at a rest stop, the Shipyard mends the scars of an early jump, and the
+Beacon raises the Drive by one level at each landfall (2026-12-25).
+
+**Why**: the game already promised all three. The smallest effect that makes a promise true was
+chosen, so the length of the era hardly changes. The Beacon helps those who bought little Drive: with
+even spending, the Drive is at its limit before the Beacon stands.
+
+**Turned down**: scars that stay on the ship until the Shipyard is built, which would punish early
+crossings, and a Beacon that goes beyond the Drive's limit, which would shorten the era.
+
+### More than half a road at the Grueling pace leaves a scar
+
+It is measured by distance, not time (2026-12-25).
+
+**Why**: looking only at the pace on arrival, or asking for the whole road, lets a player avoid the
+scar by slowing down just before the port.
+
+### The Lantern Mast shows names, nothing more
+
+It names the ports one road beyond those the chart already names (2026-12-25).
+
+**Why**: that is what its text says. It helps to choose a road, and changes no price.
+
+### Bad luck may cost one more drift
+
+The voyage check sails 40 crossings per crew instead of 5. Up to 5% of them may be adrift once more
+than usual (2026-12-25).
+
+**Why**: the old check allowed no exception, but looked at only five seeds, and it failed on others.
+In 2,000 crossings the crew that picks roads by chance was adrift twice in 1.5% of them, almost
+always behind the Thorn Run, whose card warns that it costs the hold. That is a fair price for a
+risky road. More seeds find a real change for the worse more often than five without exceptions.
+
+**Turned down**: more provisions near the end, which would take the squeeze out of the last chapter.
 
 ### The old world's decline marks the ferry era
 
@@ -577,8 +673,8 @@ Specs: [`game-loop`](../openspec/specs/game-loop/spec.md),
 
 ### The game tick knows nothing about the screen
 
-One function runs a tick and returns a list of what happened. The game turns that list into log
-lines and effects, and the caller decides when to save.
+One function runs a tick and returns a list of what happened. The game turns that list into ticker
+messages and effects, and the caller decides when to save.
 
 **Why**: the simulator and the tests run exactly the same rules as the game. The tick takes the
 random number generator as a parameter so that tests can use a seed.
@@ -588,8 +684,20 @@ random number generator as a parameter so that tests can use a seed.
 It calls the same tick as the game, and uses the game's own functions to prestige, ascend and win
 challenges. Three kinds of player (casual, optimal and speedrun) stand in for real ones.
 
-**Why**: a second copy of the rules would drift. The change in Prestige Ranks before and after each
-tick captures every way to earn or spend them, without a list to keep up to date.
+**Why**: a second copy of the rules would drift. The change in Prestige Ranks around each
+step shows what the hero earned. What it spent is counted by price, so a purchase that the game
+forgets to charge for makes the check fail.
 
 **Turned down**: a separate program, computer players for the minigames, and rolling every Soulforge
 attempt, which tests luck and not balance.
+
+### A new hero may die 40 times in two hours (2026-12-24)
+
+The progression check used to allow 20 deaths. It now counts every death, also one that makes the hero
+retreat, and allows 40.
+
+**Why**: the game did not get harder. The check never saw the deaths that cause a retreat, which are
+nearly all of them for a new hero, so it reported about none. With all of them counted, seeds 1 to 40
+give 8 to 24 deaths. The limit leaves room above that, like the others.
+
+**Turned down**: keeping 20 and making the start of the game easier.

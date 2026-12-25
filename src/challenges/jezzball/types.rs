@@ -159,7 +159,7 @@ pub struct JezzballGame {
     pub target_percent: u32,
 
     // Lives
-    /// Remaining lives (0 = game over on next wall hit).
+    /// Remaining lives (0 = game over).
     pub lives: u32,
 
     // Timing

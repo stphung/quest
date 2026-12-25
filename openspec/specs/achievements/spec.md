@@ -22,7 +22,7 @@ The system SHALL store all achievement state — unlocked achievements, progress
 
 ### Requirement: Permanent One-Time Unlock Contract
 
-The system SHALL treat each achievement as a binary latch: it transitions from locked to unlocked exactly once, the first time its condition is satisfied, and stays unlocked permanently thereafter. On the transition the system SHALL record the unlock timestamp and the name of the character that triggered it (today the name is missing for Storm's End and for Guild Ranks 2 to 5). Re-satisfying the same condition later SHALL have no effect and SHALL NOT produce a duplicate unlock or a repeat notification.
+The system SHALL treat each achievement as a binary latch: it transitions from locked to unlocked exactly once, the first time its condition is satisfied, and stays unlocked permanently thereafter. On the transition the system SHALL record the unlock timestamp and the name of the character that triggered it. Re-satisfying the same condition later SHALL have no effect and SHALL NOT produce a duplicate unlock or a repeat notification.
 
 #### Scenario: First satisfaction unlocks
 
@@ -39,8 +39,6 @@ The system SHALL treat each achievement as a binary latch: it transitions from l
 The system SHALL unlock tiered achievement series by comparing running counters against ordered thresholds, unlocking every threshold at or below the current counter value. The kill series (Slayer I–XV) SHALL trigger at 100; 500; 1,000; 5,000; 10,000; 50,000; 100,000; 500,000; 1,000,000; 2,500,000; 10,000,000; 50,000,000; 100,000,000; 500,000,000; and 1,000,000,000 kills. The boss series (Boss Hunter I–XV) SHALL trigger at 1; 10; 50; 100; 500; 1,000; 5,000; 10,000; 25,000; 75,000; 250,000; 750,000; 2,500,000; 5,000,000; and 10,000,000 bosses. Level milestones SHALL trigger at levels 10, 25, 50, 100, 150, 200, 250, 500, 750, 1,000, 1,500, 2,000, 3,000, 5,000, 7,500, 10,000, 20,000, and 100,000. Fish-catch milestones SHALL trigger at 1; 100; 1,000; 10,000; 100,000; 500,000; 1,000,000; 5,000,000; 10,000,000; 50,000,000; and 100,000,000 fish. Dungeon-completion milestones SHALL trigger at 1; 10; 50; 100; 1,000; 5,000; 10,000; 25,000; 100,000; 500,000; and 1,000,000 dungeons. Fishing-rank milestones SHALL trigger at ranks 10, 20, 30, and 40, and the Grand Champion milestone at 100 total minigame wins. For any tier not yet unlocked, the system SHALL record current-versus-target progress toward its threshold.
 
 Every kill by any hero SHALL count toward the kill series, bosses included. Subzone bosses, zone bosses, and the Elites and bosses of dungeons SHALL count toward the boss series. Every fish SHALL count, so a double catch counts as two. Every minigame win SHALL count toward Grand Champion, repeats included. A level or fishing-rank milestone SHALL unlock when a single hero reaches it. The progress shown toward it is that of the hero who was loaded or advanced last, so it can drop when a weaker hero is played.
-
-Known gap: today the end of every fishing session adds one fish too many to the count, and the Storm Leviathan is not counted.
 
 #### Scenario: Crossing the first kill threshold
 
@@ -146,8 +144,6 @@ The system SHALL define 254 achievements, each assigned to one of twelve browsin
 
 While Act 2 is off, no player can earn its 14 achievements, but they SHALL still count in the totals. The most a player can reach is then 240 of 254 achievements and 31,860 of 32,960 points.
 
-Known gap: the act selector does not show the points today.
-
 #### Scenario: Score is the sum of unlocked points
 
 - **WHEN** two achievements worth 5 and 25 points are unlocked and no others
@@ -243,8 +239,6 @@ The Stats category SHALL hold no achievements. It SHALL show totals of the whole
 - completed Deep missions, the deepest layer cleared, and the guild rank
 - which of zones 1 to 10 are cleared, and the tiers at which each minigame has been won
 - the score, and the unlocked and total count of each Act I category
-
-Known gap: loading a hero who has beaten the zone boss of the Expanse since its last prestige adds one more cycle to the count each time today.
 
 #### Scenario: Two heroes, one total
 

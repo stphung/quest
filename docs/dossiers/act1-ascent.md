@@ -183,9 +183,9 @@ every zone, against 1.25 times in the Loom zones.
   Treasure rooms, and from Legendary fish.
 - There is no inventory. A better item goes on by itself, and every other item
   is gone, or becomes Stormglass.
-- "Better" means a higher power number. Power counts every kind of bonus alike,
-  so a new item can lower the hero's damage. The Balance Evidence shows how
-  much that matters.
+- "Better" means a higher power number without making the hero weaker. Power
+  counts every kind of bonus alike, so an upgrade must also keep the hero's
+  damage times HP at least as high.
 
 ### Soulforge
 - Improves the seven equipment slots from +0 to +10, for Prestige Ranks.
@@ -327,7 +327,7 @@ get one: the way to forge them was designed and is on hold (#235).
 
 ## Balance Evidence
 
-Measured on 2026-12-24 at 7dacfb8. Two runs with the same seed are alike but
+Measured on 2026-12-24 at 7dacfb8. Two runs with the same seed were alike but
 not equal, so read these as sizes, not as exact values.
 
 ### The progression check
@@ -337,14 +337,17 @@ reaches.
 
 | Check | Limits | Measured |
 |---|---|---|
-| New hero, 2 hours, 5 seeds | Zone 2 within 45 min, Level 20 within 1 h, 300 kills, 15 bosses, 50 items, at most 20 deaths | Zone 2 after 11–22 min, Level 20 after 19–21 min, 697–748 kills, 41–53 bosses, 163–187 items, no deaths counted |
+| New hero, 2 hours, 5 seeds | Zone 2 within 45 min, Level 20 within 1 h, 300 kills, 15 bosses, 50 items, at most 40 deaths | Zone 2 after 11–22 min, Level 20 after 19–21 min, 697–748 kills, 41–53 bosses, 163–187 items, 19–24 deaths (counted later the same day, see below) |
 | Prestige loop, 6 hours, 3 seeds | 3 prestiges, 15 ranks earned, 6 Haven rooms built or upgraded | 14–15 prestiges, 27–31 ranks, 15 rooms built or upgraded |
 | Endgame, 30 hours from rank 200, 2 seeds | Layer 25, 4 patterns, Ascension I, Zone 13, Level 100 | Layer 30, 6 patterns, Ascension II, Zone 17, Level 1,154–1,162 |
 
-The simulator does not count a death that makes the hero retreat, here or in the
-table below. In the last two checks a plan plays for the player and hands out challenge
-wins, Layers and patterns. They show that the systems open each other, not how
-long a player needs for them.
+The simulator used to miss every death that makes the hero retreat. It counts
+them now, and the limit went from 20 to 40 deaths for that reason. The table of a
+hundred hours below is older, so its deaths leave them out.
+
+In the last two checks a plan plays for the player and hands out challenge wins,
+Layers and patterns. They show that the systems open each other, not how long a
+player needs for them.
 
 ### Pace of the first milestones
 
@@ -386,7 +389,7 @@ fight at all in the last 5, 17 and 18 hours. A fourth won fewer than a tenth of
 the usual number for 11 hours. They had reached Zones 25 and 26, lost most of
 their damage to "better" items, and then died in the first subzone again and
 again. Stepping back didn't help, because the last safe zone was the zone they
-were already in. That breaks the rule that progress never stops. See Open
+were already in. That broke the rule that progress never stops. See Open
 Questions.
 
 ## Fun Assessment
@@ -397,7 +400,7 @@ score has changed since the last time.
 | # | Heuristic | Score | Evidence |
 |---|---|---|---|
 | 1 | Visible next goal | 4/5 | The next boss, the next zone and what it asks for, the next level, the next Layer and the next pattern are all on screen as numbers. One point off, because most systems are found by an unseen roll: a player can't tell that the Haven is close, or that there is one. |
-| 2 | Wall → reset → power | 5/5 | The whole prestige curve is built for this loop, and it holds: 14–15 prestiges in the first 6 hours of a planned run, with the first one well placed for a casual player. It thins out at high ranks, where challenges and Power Cores take over. The heroes that got stuck are a bug, not a wall. |
+| 2 | Wall → reset → power | 5/5 | The whole prestige curve is built for this loop, and it holds: 14–15 prestiges in the first 6 hours of a planned run, with the first one well placed for a casual player. It thins out at high ranks, where challenges and Power Cores take over. The heroes that got stuck were a bug, not a wall, and it is fixed. |
 | 3 | Discovery cadence | 5/5 | Eight systems are found in their own ways, at different ranks, and each plays differently. No other part of the game opens so much. |
 | 4 | Cross-system braiding | 5/5 | The strongest in the game. Prestige Rank connects nearly everything, and Stormbreaker, the Gateway and the gates of the late zones make systems open each other on purpose. |
 | 5 | Decision density | 2/5 | Idle by design. The hero fights, retreats, explores, fishes and changes equipment without a question. The real decisions are what to spend ranks on, what to send into the Deep, how to wire the Loom, and the minigames. |
@@ -414,12 +417,10 @@ Questions for the whole game are in
 [`docs/open-questions.md`](../open-questions.md), and bugs are the "Known gap"
 paragraphs in the specs. The ones here come from looking across Act 1.
 
-1. **Automatic equipping can stop progress.** Two rules that work alone fail
-   together: power ignores what a bonus does (`src/items/scoring.rs`), and the
-   last safe zone can be the zone that is too hard (`src/combat/orchestration.rs`).
-   Either one could change. Step back one zone further when the hero is
-   already in the safe zone, or compare damage as well as power. This is the
-   one finding in this dossier that a player would call broken.
+1. **Automatic equipping could stop progress.** Decided on 2026-12-24: an
+   upgrade that makes the hero weaker is refused. See
+   [`docs/decisions.md`](../decisions.md). The numbers under "Equipment that
+   makes a hero weaker" are from before that change.
 2. **Is the first prestige too early?** Level 10 takes about five minutes, and
    the game shows at once that a prestige is possible. The goal was half an hour
    or more. A player who waits until progress stops still lands in the goal, but

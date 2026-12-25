@@ -6,8 +6,8 @@ use quest::loom::discovery::complete_discovery;
 use quest::loom::logic::{
     build_shuttle, demolish_shuttle, eligible_sources_for_tier, node_neighbors, node_upgrade_cost,
     node_upgrade_duration, shuttle_construction_secs, tick_node_upgrades,
-    tick_shuttle_construction, try_upgrade_node, unlocked_tiers, upgrade_shuttle,
-    valid_source_for_tier, ShuttleError, ShuttleUpgradeError,
+    tick_shuttle_construction, try_upgrade_node, unlocked_tiers, valid_source_for_tier,
+    ShuttleError,
 };
 use quest::loom::types::*;
 
@@ -521,61 +521,6 @@ fn test_available_resource_excludes_under_construction_shuttles() {
         available < 0.01,
         "Under-construction shuttle buffer should not count, got {available}"
     );
-}
-
-// ── upgrade_shuttle error paths ──────────────────────────────────────────────
-
-#[test]
-fn test_upgrade_shuttle_invalid_index() {
-    let mut loom = setup_loom();
-    let result = upgrade_shuttle(&mut loom, 99, 7);
-    assert!(matches!(result, Err(ShuttleUpgradeError::InvalidIndex)));
-}
-
-#[test]
-fn test_upgrade_shuttle_under_construction() {
-    let mut loom = setup_loom();
-    complete_n_patterns(&mut loom, 1);
-
-    let mut shuttle = make_t1_shuttle(
-        Resource::Ember,
-        NodeId::EmberSpindle,
-        Resource::VoidEssence,
-        NodeId::VoidCondenser,
-        NodeNature::Heat,
-        Resource::ForgedLight,
-    );
-    shuttle.under_construction = true;
-    loom.persistent.shuttles.push(shuttle);
-
-    let result = upgrade_shuttle(&mut loom, 0, 7);
-    assert!(matches!(
-        result,
-        Err(ShuttleUpgradeError::UnderConstruction)
-    ));
-}
-
-#[test]
-fn test_upgrade_shuttle_insufficient_buffer() {
-    let mut loom = setup_loom();
-    complete_n_patterns(&mut loom, 1);
-
-    let mut shuttle = make_t1_shuttle(
-        Resource::Ember,
-        NodeId::EmberSpindle,
-        Resource::VoidEssence,
-        NodeId::VoidCondenser,
-        NodeNature::Heat,
-        Resource::ForgedLight,
-    );
-    shuttle.buffer = 0.0; // Cost is 100 * 1^1.2 = 100
-    loom.persistent.shuttles.push(shuttle);
-
-    let result = upgrade_shuttle(&mut loom, 0, 7);
-    assert!(matches!(
-        result,
-        Err(ShuttleUpgradeError::InsufficientBuffer { .. })
-    ));
 }
 
 // ── tick_shuttle_construction ─────────────────────────────────────────────────

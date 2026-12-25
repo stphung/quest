@@ -1,6 +1,6 @@
 //! Achievement persistence (load/save to disk).
 
-use super::types::Achievements;
+use super::types::{AchievementId, Achievements};
 use std::fs;
 use std::io;
 use std::path::PathBuf;
@@ -35,14 +35,23 @@ pub fn save_achievements(achievements: &Achievements) -> io::Result<()> {
     let json = serde_json::to_string_pretty(achievements)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
 
-    fs::write(path, json)?;
-    Ok(())
+    crate::core::save_file::write_save_file(&path, &json)
+}
+
+/// Save the chosen title and nothing else.
+///
+/// The achievements in memory can hold those of a `--debug` run, which are never
+/// saved. A title that only such a run has unlocked is not saved either.
+pub fn save_selected_title(title: Option<AchievementId>) -> io::Result<()> {
+    let mut saved = load_achievements();
+    saved.selected_title = title;
+    super::titles::validate_selected_title(&mut saved);
+    save_achievements(&saved)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::achievements::types::AchievementId;
 
     #[test]
     fn test_achievements_serialization() {
@@ -94,5 +103,28 @@ mod tests {
         let json = r#"{"unlocked":{},"progress":{},"total_kills":0,"total_bosses_defeated":0,"total_fish_caught":0,"total_dungeons_completed":0,"total_minigame_wins":0,"highest_prestige_rank":0,"highest_level":0,"highest_fishing_rank":0,"zones_fully_cleared":0,"expanse_cycles_completed":0}"#;
         let loaded: Achievements = serde_json::from_str(json).unwrap();
         assert_eq!(loaded.selected_title, None);
+    }
+
+    /// Choosing a title used to save everything a `--debug` run had unlocked.
+    #[test]
+    fn choosing_a_title_saves_only_the_title() {
+        let _dir = crate::core::paths::test_support::QuestDirGuard::new();
+        let mut saved = Achievements::default();
+        saved.unlock(AchievementId::Eternal, None);
+        saved.total_kills = 42;
+        save_achievements(&saved).unwrap();
+
+        save_selected_title(Some(AchievementId::Eternal)).unwrap();
+        let loaded = load_achievements();
+        assert_eq!(loaded.selected_title, Some(AchievementId::Eternal));
+        assert_eq!((loaded.unlocked_count(), loaded.total_kills), (1, 42));
+
+        // Unlocked only in the debug run.
+        assert!(super::super::titles::get_title_text(AchievementId::StormsEnd).is_some());
+        for title in [Some(AchievementId::StormsEnd), None] {
+            save_selected_title(title).unwrap();
+            assert_eq!(load_achievements().selected_title, None);
+        }
+        assert_eq!(load_achievements().unlocked_count(), 1);
     }
 }

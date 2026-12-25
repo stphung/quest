@@ -13,10 +13,16 @@ use super::name_validation::{sanitize_name, validate_name};
 use crate::core::constants::SAVE_FILE_VERSION;
 
 impl CharacterManager {
+    /// Save a hero that was played until now. Time away counts from here.
     pub fn save_character(&self, state: &crate::core::game_state::GameState) -> io::Result<()> {
-        // Use current time as last_save_time to prevent offline XP exploits.
-        // Previously this used state.last_save_time which was only updated on load,
-        // allowing players to accumulate offline XP during active play sessions.
+        self.write_character(state, Utc::now().timestamp())
+    }
+
+    fn write_character(
+        &self,
+        state: &crate::core::game_state::GameState,
+        last_save_time: i64,
+    ) -> io::Result<()> {
         let save_data = CharacterSaveData {
             version: SAVE_FILE_VERSION,
             character_id: state.character_id.clone(),
@@ -26,7 +32,7 @@ impl CharacterManager {
             attributes: state.attributes,
             prestige_rank: state.prestige_rank,
             total_prestige_count: state.total_prestige_count,
-            last_save_time: Utc::now().timestamp(),
+            last_save_time,
             play_time_seconds: state.play_time_seconds,
             combat_state: state.combat_state.clone(),
             equipment: state.equipment.clone(),
@@ -49,9 +55,7 @@ impl CharacterManager {
 
         let filename = format!("{}.json", sanitize_name(&state.character_name));
         let filepath = self.quest_dir.join(filename);
-        fs::write(filepath, json)?;
-
-        Ok(())
+        crate::core::save_file::write_save_file(&filepath, &json)
     }
 
     /// Save a new character. Fails if another character already uses the file:
@@ -76,8 +80,9 @@ impl CharacterManager {
         let filepath = self.quest_dir.join(filename);
         let json_content = fs::read_to_string(filepath)?;
 
-        let save_data: CharacterSaveData = serde_json::from_str(&json_content)
+        let mut save_data: CharacterSaveData = serde_json::from_str(&json_content)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        save_data.equipment.upgrade_old_items();
 
         Ok(crate::core::game_state::GameState {
             character_id: save_data.character_id,
@@ -104,11 +109,11 @@ impl CharacterManager {
             ticker: crate::core::game_state::Ticker::new(),
             last_minigame_win: None,
             cached_derived_stats: Default::default(),
+            cached_enhancement_levels: [0; 7],
             cached_prestige_bonuses: Default::default(),
             derived_stats_dirty: true,
             xp_rate_samples: std::collections::VecDeque::new(),
             xp_this_second: 0,
-            combat_seconds_this_tick: false,
             game_over_shown_at: None,
             cached_power_rating: 0.0,
             cached_fracture_zone_cap: 0,
@@ -250,9 +255,22 @@ impl CharacterManager {
         Ok(characters)
     }
 
+    /// Delete a hero, with the crossing and the colony it has in Act 2.
     pub fn delete_character(&self, filename: &str) -> io::Result<()> {
-        let filepath = self.quest_dir.join(filename);
-        fs::remove_file(filepath)?;
+        let id = match self.load_character_header(filename) {
+            Ok(Some(header)) => Some(header.character_id),
+            // Nobody can tell whose crossing goes with a file this damaged.
+            Ok(None) | Err(_) => None,
+        };
+        fs::remove_file(self.quest_dir.join(filename))?;
+
+        // A copy of the file, or a rename that was cut short, is the same hero.
+        if let Some(id) = id {
+            let heroes = self.list_characters().ok();
+            if heroes.is_some_and(|heroes| heroes.iter().all(|h| h.character_id != id)) {
+                crate::vessel::persistence::delete_hero_files(&self.quest_dir, &id);
+            }
+        }
         Ok(())
     }
 
@@ -273,12 +291,12 @@ impl CharacterManager {
         // Update character name
         state.character_name = new_name.clone();
 
-        // Save with new name
-        self.save_character(&state)?;
+        // Save with new name. The hero is still away since it was last played.
+        self.write_character(&state, state.last_save_time)?;
 
         // Delete old file — but only if it differs from the new one. A rename
         // that only changes case/whitespace (e.g. "Hero" -> "HERO") sanitizes to
-        // the *same* filename, and save_character() above already overwrote it
+        // the *same* filename, and the save above already overwrote it
         // in place; removing "the old file" in that case would delete the
         // character we just renamed instead of leaving it intact.
         if old_filename != new_filename {

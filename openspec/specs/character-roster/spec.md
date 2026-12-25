@@ -14,6 +14,8 @@ Each hero SHALL be shown with its name, the chosen title if there is one, its As
 
 Above the list, the screen SHALL show progress that all heroes share: the achievement score when it is above 0, the enhancement level of every Soulforge slot, how many Haven rooms are built, and the deepest Layer cleared in the Deep. A system that is not discovered yet SHALL be left out. The state of cloud saves SHALL always be shown.
 
+When the window is too low for all of this, the screen SHALL leave out the greeting, and then the name of the game in big letters, so that the heroes are in sight.
+
 The screen SHALL react to these keys:
 
 | Key | Effect |
@@ -33,12 +35,20 @@ If the web browser cannot be started, the system SHALL show the address of the p
 
 With a linked cloud, playing, creating, renaming, or deleting a hero first waits for the download, and quitting waits for the upload (see time-vault). The time-vault capability also describes what the player sees when there is no hero: an offer to restore cloud saves, the creation screen, or an empty list ("Offer the Cloud Restore on First Launch").
 
-Known gap: the highlight stays on its row today, not on the hero. After playing or renaming the second hero, that hero is first in the list, and the highlight is on another one.
+#### Scenario: Start screen in a low window
+
+- **WHEN** the game starts in a 40x16 or 80x16 terminal and three heroes are saved
+- **THEN** all three are in sight, the highlighted one included, without the name of the game in big letters above it
 
 #### Scenario: Last played hero comes first
 
 - **WHEN** the save folder holds "Astrid", saved yesterday, and "Bjorn", saved an hour ago, and the game starts
 - **THEN** "Bjorn" is listed first and highlighted, and "Astrid" second
+
+#### Scenario: Highlight stays on the hero
+
+- **WHEN** the player plays the second hero in the list and leaves the game for the start screen
+- **THEN** that hero is listed first and highlighted
 
 #### Scenario: Play a hero
 
@@ -85,7 +95,10 @@ The system SHALL accept a name only when it follows all of these rules. Spaces a
 
 The same rules SHALL apply when a hero is created and when it is renamed.
 
-Known gap: letters outside the English alphabet count as two or more characters today, so a name of nine Cyrillic letters is refused as too long.
+#### Scenario: Name in another alphabet
+
+- **WHEN** the player enters a name of 16 Cyrillic letters
+- **THEN** the name is accepted
 
 #### Scenario: Name is too long
 
@@ -118,11 +131,14 @@ The system SHALL turn a hero's name into its save file name by writing it in low
 
 ### Requirement: Rename a hero
 
-The rename screen SHALL ask for a new name and check it in the same way as the creation screen. On Enter with a valid name, the system SHALL save the hero under the new name and then remove the old file. The hero SHALL keep its identifier and all of its progress. A new name that gives the same file name, such as a change of case only, SHALL be allowed. When a rename is refused or the new file cannot be written, the system SHALL show the reason, and the hero SHALL keep its old name and file. Esc SHALL leave the screen without renaming.
+The rename screen SHALL ask for a new name and check it in the same way as the creation screen. On Enter with a valid name, the system SHALL save the hero under the new name and then remove the old file. The hero SHALL keep its identifier, all of its progress, and the time it was last played, so a rename costs no time away. A new name that gives the same file name, such as a change of case only, SHALL be allowed. When a rename is refused or the new file cannot be written, the system SHALL show the reason, and the hero SHALL keep its old name and file. Esc SHALL leave the screen without renaming.
 
 A rename SHALL NOT make a Time Vault snapshot of its own. The next snapshot holds the new file, and earlier ones hold the old file.
 
-Known gap: a rename counts as a save today, so the time away before it earns nothing: no offline XP and no offline Loom production.
+#### Scenario: Rename keeps the time away
+
+- **WHEN** a hero that was last played 8 hours ago is renamed and then opened
+- **THEN** 8 hours of offline experience are credited
 
 #### Scenario: Rename moves the file
 
@@ -138,7 +154,7 @@ Known gap: a rename counts as a save today, so the time away before it earns not
 
 The delete screen SHALL show the hero's name, level, and prestige rank name, from the medium layout up also the play time, and SHALL ask the player to type the hero's name. Enter SHALL delete the hero only when the text matches the name exactly, including upper and lower case; otherwise Enter SHALL do nothing. Esc SHALL leave the screen without deleting. When the delete screen closes, the start screen SHALL highlight the first hero.
 
-A delete SHALL remove only that hero's save file. Progress shared by all heroes SHALL stay. Time Vault snapshots taken earlier still hold the hero.
+A delete SHALL remove only that hero's save file and, in Act 2, its crossing and colony (persistence has the files). Progress shared by all heroes SHALL stay. Time Vault snapshots taken earlier still hold the hero.
 
 #### Scenario: Name typed exactly
 

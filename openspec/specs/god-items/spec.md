@@ -28,7 +28,7 @@ The system SHALL provide exactly three God Items, each occupying a distinct equi
 - **Sleipnir**: Boots slot; grants +40 Dexterity and +20 Wisdom.
 - **Megingjord**: Ring slot; grants +40 Strength and +20 Constitution.
 
-The attributes and the XP Gain affix act like those of any other item (see `items`, which also says which of them do nothing yet).
+The attributes and the XP Gain affix act like those of any other item (see `items`).
 
 #### Scenario: Asprika identity
 
@@ -97,8 +97,6 @@ Sleipnir SHALL additionally grant three non-combat quality-of-life bonuses while
 ### Requirement: Simultaneous Equipping and Concurrent Effects
 
 Because the three God Items occupy three different equipment slots (Armor, Boots, Ring), the system SHALL allow all three to be equipped at the same time, and SHALL apply every equipped God Item's attribute bonuses, combat passive, and non-combat bonuses concurrently. A God Item that is not equipped SHALL give nothing.
-
-Known gap: after a hero is loaded, the combat passives and the non-combat bonuses stay off until the next level-up, equipped enemy drop, or Prestige Rank from a Power Core or the Loom.
 
 #### Scenario: All three equipped at once
 

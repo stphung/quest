@@ -39,6 +39,7 @@ pub fn calculate_derived_stats(
     let con_mod = total_attrs.modifier(AttributeType::Constitution);
     let int_mod = total_attrs.modifier(AttributeType::Intelligence);
     let wis_mod = total_attrs.modifier(AttributeType::Wisdom);
+    let charisma_modifier = total_attrs.modifier(AttributeType::Charisma);
 
     // Max HP = BASE_HP + (CON_mod × HP_PER_CON_MODIFIER)
     let mut max_hp = (BASE_HP + con_mod * HP_PER_CON_MODIFIER).max(1) as u64;
@@ -68,7 +69,7 @@ pub fn calculate_derived_stats(
     let mut attack_speed_bonus: f64 = 0.0;
     let mut hp_regen_bonus: f64 = 0.0;
     let mut damage_reflection: f64 = 0.0;
-    let mut xp_mult: f64 = 1.0;
+    let mut xp_bonus: f64 = 0.0;
 
     for (idx, slot_item) in slots.iter().enumerate() {
         if let Some(item) = slot_item {
@@ -89,7 +90,7 @@ pub fn calculate_derived_stats(
                     }
                     AffixType::HPRegen => hp_regen_bonus += scaled_value,
                     AffixType::DamageReflection => damage_reflection += scaled_value,
-                    AffixType::XPGain => xp_mult *= 1.0 + (scaled_value / AFFIX_PERCENT_DIVISOR),
+                    AffixType::XPGain => xp_bonus += scaled_value,
                     AffixType::Unknown => {}
                 }
             }
@@ -102,10 +103,10 @@ pub fn calculate_derived_stats(
     magic_damage = ((magic_damage as f64 * damage_mult) as u64).max(1);
     defense = (defense as f64 * defense_mult) as u64;
     crit_chance_percent = (crit_chance_percent as f64 + crit_bonus) as u32;
-    xp_multiplier *= xp_mult;
+    xp_multiplier *= 1.0 + (xp_bonus / AFFIX_PERCENT_DIVISOR);
 
-    // Base crit multiplier, affix adds percentage (e.g., +50% means 2.5x)
-    let crit_multiplier = BASE_CRIT_MULTIPLIER + (crit_mult_bonus / AFFIX_PERCENT_DIVISOR);
+    // Unlike the percentage affixes, this one is stored as what it adds: 0.5 makes 2.0x into 2.5x
+    let crit_multiplier = BASE_CRIT_MULTIPLIER + crit_mult_bonus;
 
     // Attack speed: higher = faster attacks (1.0 = normal, 1.25 = 25% faster)
     let attack_speed_multiplier = 1.0 + (attack_speed_bonus / AFFIX_PERCENT_DIVISOR);
@@ -127,5 +128,6 @@ pub fn calculate_derived_stats(
         hp_regen_multiplier,
         damage_reflection_percent,
         xp_multiplier,
+        charisma_modifier,
     }
 }

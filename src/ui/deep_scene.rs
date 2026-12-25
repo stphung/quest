@@ -802,227 +802,9 @@ pub fn render_deep_overlay(
             super::deep_results::render_mission_results(frame, area, mission, deep, ctx);
         }
     }
-
-    // Farewell modal shown after prestige when there were mercs
-    if !ui.farewell_mercs.is_empty() {
-        render_farewell_modal(frame, area, &ui.farewell_mercs);
-    }
-}
-
-// ── Farewell Modal ──────────────────────────────────────────────────────────
-
-/// Render the prestige farewell modal listing lost mercenaries.
-fn render_farewell_modal(frame: &mut Frame, area: Rect, mercs: &[(String, u32, u32)]) {
-    use ratatui::{
-        style::Modifier,
-        text::{Line, Span},
-        widgets::Paragraph,
-    };
-
-    let line_count = mercs.len().min(10);
-    let modal_height = (6 + line_count as u16).min(area.height.saturating_sub(4));
-    let modal_width = 54u16.min(area.width.saturating_sub(4));
-    let x = area.x + (area.width.saturating_sub(modal_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(modal_height)) / 2;
-    let modal_area = Rect::new(x, y, modal_width, modal_height);
-
-    frame.render_widget(Clear, modal_area);
-
-    let block = Block::default()
-        .title(" The Deep Claims Another Generation ")
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(Color::Yellow)));
-    let inner = super::render_themed_block(
-        frame,
-        modal_area,
-        block,
-        Color::Yellow,
-        super::BorderFxContext,
-    );
-
-    let mut lines = vec![Line::from("")];
-
-    for (name, level, _missions) in mercs.iter().take(10) {
-        let flavor = match *level {
-            1..=3 => "fell before their time",
-            4..=6 => "served with courage",
-            7..=9 => "served with honor",
-            _ => "legends of the deep",
-        };
-        lines.push(Line::from(vec![
-            Span::styled(
-                format!("  {} (Lv{})", name, level),
-                Style::default().fg(Color::White),
-            ),
-            Span::styled(
-                format!(" \u{2014} {}", flavor),
-                Style::default()
-                    .fg(Color::DarkGray)
-                    .add_modifier(Modifier::ITALIC),
-            ),
-        ]));
-    }
-
-    if mercs.len() > 10 {
-        lines.push(Line::from(Span::styled(
-            format!("  ...and {} more", mercs.len() - 10),
-            Style::default().fg(Color::DarkGray),
-        )));
-    }
-
-    lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(
-        "[Enter] Continue",
-        Style::default().fg(Color::DarkGray),
-    )));
-
-    let text = Paragraph::new(lines).alignment(ratatui::layout::Alignment::Center);
-    frame.render_widget(text, inner);
 }
 
 // ── Help panel ──────────────────────────────────────────────────────────────
-
-/// Per-view reference content for the [?] help panel.
-fn help_content(view: DeepView) -> &'static [&'static str] {
-    match view {
-        DeepView::Active => &[
-            "THE DEEP \u{2014} Quick Reference",
-            "",
-            "Warband Marks",
-            "Earned from missions. Resets on prestige.",
-            "Spend on recruits and infrastructure.",
-            "",
-            "Guild Rank",
-            "Rank 1 Freelancers  5 mercs  1 mission",
-            "Rank 2 Sellswords   7 mercs  1 mission",
-            "Rank 3 Company      9 mercs  2 missions",
-            "Rank 4 Battalion   12 mercs  3 missions",
-            "Rank 5 Legion      15 mercs  4 missions",
-            "Advance by clearing breakthrough layers.",
-            "",
-            "Prestige Cycle",
-            "Resets: mercs, Warband Marks, active missions",
-            "Survives: guild rank, cleared layers,",
-            "          infrastructure, familiarity",
-        ],
-        DeepView::NewMission => &[
-            "MISSION TYPES",
-            "",
-            "Supply Run   1-6h  Safe",
-            "Best marks/hr. Always returns.",
-            "",
-            "Recon        1-10h  Low",
-            "Quick familiarity scout.",
-            "Cuts future mission times.",
-            "",
-            "Expedition   3-30h  Medium",
-            "Best familiarity per mission.",
-            "",
-            "Breakthrough 4-40h  High",
-            "Clears frontier. Unlocks next.",
-            "Earns 0.5 Prestige Rank.",
-            "",
-            "Construction 2-20h  Safe",
-            "Builds infrastructure. Permanent.",
-            "",
-            "POWER GUIDE",
-            ">= 150%: 95% success + faster",
-            ">= 100%: 60-90% success",
-            ">= 75%:  ~30% success",
-            "<  75%:  likely fail",
-        ],
-        DeepView::Roster => &[
-            "MERC STATS",
-            "",
-            "Power      \u{2014} mission success driver",
-            "Resilience \u{2014} injury resistance",
-            "Expertise  \u{2014} enables special choices",
-            "",
-            "ARCHETYPES",
-            "Vanguard   high power, durable",
-            "Scout      recon duration bonus",
-            "Arcanist   expedition bonuses",
-            "Medic      reduces squad injuries",
-            "Saboteur   cuts mission time -10-15%",
-            "",
-            "LEVELING",
-            "Complete missions to gain XP.",
-            "Missions to level = 3 + level x 2",
-            "Max level: 20",
-            "",
-            "INJURIES",
-            "Light:     ~1 mission recovery",
-            "Moderate:  ~2 missions recovery",
-            "Severe:    ~3 missions recovery",
-            "Injured mercs cannot be assigned.",
-            "",
-            "PROMOTION",
-            "Promote mercs to boost base stats.",
-            "Requires missions + Warband Marks.",
-            "",
-            "Common  \u{2192} Uncommon   3 missions  Rank 2",
-            "Uncommon\u{2192} Rare       6 missions  Rank 3",
-            "Rare    \u{2192} Elite     12 missions  Rank 4",
-            "",
-            "Cost: ~2x recruit cost of target tier.",
-            "[P] to promote when eligible.",
-        ],
-        DeepView::Infrastructure => &[
-            "LAYERS",
-            "",
-            "FAMILIARITY (Intel %)",
-            "Unknown  0-24%   no reduction",
-            "Mapped   25-49%  -10% durations",
-            "Familiar 50-74%  -20% durations",
-            "Mastered 75-100% -30% durations",
-            "",
-            "Gain familiarity by running missions.",
-            "Recon gives +15%, others +5-10%.",
-            "",
-            "INFRASTRUCTURE (permanent)",
-            "\u{2691} Outpost      -25% all mission times",
-            "\u{25c8} Supply Cache +50% Warband Marks on Supply Runs",
-            "\u{25ce} Watchtower   +40 familiarity on build",
-            "\u{21d2} Bridge       -2% per bridge on deeper missions (max -30%)",
-            "",
-            "BUILD VIA Construction missions.",
-            "Costs scale with layer depth.",
-            "Max 4 infrastructure per layer.",
-        ],
-        DeepView::EventResponse => &[
-            "EVENTS",
-            "",
-            "Events fire at checkpoints during",
-            "missions. Choose a response or let",
-            "the timer auto-resolve (safe path).",
-            "",
-            "Archetype-gated choices require",
-            "that archetype in the squad.",
-            "",
-            "Risky choices may shorten missions",
-            "but increase injury chance.",
-            "",
-            "Auto-resolve always picks the",
-            "safest option with no penalty.",
-        ],
-        DeepView::Recruit => &[
-            "RECRUITING",
-            "",
-            "Pool refreshes every 24 hours.",
-            "Stronger archetypes appear at",
-            "higher Guild Ranks.",
-            "",
-            "QUALITY TIERS",
-            "Common    base stats",
-            "Uncommon  +5 total stats",
-            "Rare      +10 total stats",
-            "Elite     +20 total stats",
-            "",
-            "Cost scales with quality.",
-            "Higher rank = better recruits.",
-        ],
-    }
-}
 
 /// Render the [?] help reference panel over the scene buffer.
 fn render_help_panel(
@@ -1032,7 +814,7 @@ fn render_help_panel(
     view: DeepView,
     ctx: &super::responsive::LayoutContext,
 ) {
-    let lines = help_content(view);
+    let lines = super::deep_help::help_content(view);
     let is_small = ctx.tier <= super::responsive::SizeTier::M;
 
     // Panel dimensions: full-width overlay for S/M, right panel for L/XL
@@ -1157,7 +939,7 @@ pub fn render_deep_discovery_modal(frame: &mut Frame, area: Rect, _ctx: &LayoutC
             Style::default().fg(Color::Cyan),
         )),
         Line::from(Span::styled(
-            "Earn Warband Marks, items, and Prestige Rank fragments.",
+            "Earn Warband Marks, open new zones, wake Power Cores.",
             Style::default().fg(Color::Cyan),
         )),
         Line::from(Span::styled(

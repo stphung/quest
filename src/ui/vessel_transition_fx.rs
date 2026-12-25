@@ -17,7 +17,7 @@ use ratatui::{layout::Rect, style::Color, Frame};
 use crate::vessel::transition::{self, BEAT_COUNT};
 
 use super::scene_fx::{
-    display_width, hash2d, lerp_rgb, put_cell, put_text, render_buffer, SceneCell,
+    display_width, hash2d, lerp_rgb, put_cell, put_text, render_buffer, wrap_text, SceneCell,
 };
 use super::vessel_scene::{GOLD, VESSEL_VIOLET_DIM};
 
@@ -97,7 +97,14 @@ pub fn render(frame: &mut Frame, area: Rect, beat: u8, elapsed_ms: u128) {
     }
 
     let content = transition::beat(beat);
-    let top = top_row_for(h, content.lines.len());
+    // The ship of the last beat is 28 columns wide and must not be wrapped.
+    let sentences: Vec<String> = if beat == BEAT_COUNT {
+        Vec::new()
+    } else {
+        let wrapped = content.lines.iter().flat_map(|line| wrap_text(line, w));
+        wrapped.collect()
+    };
+    let top = top_row_for(h, sentences.len().max(content.lines.len()));
     let base = beat_rgb(beat);
     let bright = lerp_rgb(base, (255, 255, 255), 0.55);
     let text_rgb = lerp_rgb(base, bright, breathe);
@@ -105,7 +112,7 @@ pub fn render(frame: &mut Frame, area: Rect, beat: u8, elapsed_ms: u128) {
     if beat == BEAT_COUNT {
         render_void_ship(&mut buf, w, top, content.lines, text_color);
     } else {
-        for (li, line) in content.lines.iter().enumerate() {
+        for (li, line) in sentences.iter().enumerate() {
             put_cell_line(&mut buf, top + li as i32, w, line, text_color);
         }
     }

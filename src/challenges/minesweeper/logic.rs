@@ -277,7 +277,13 @@ pub fn check_win_condition(game: &mut MinesweeperGame) {
 ///
 /// Places mines (avoiding the clicked cell and its neighbors),
 /// calculates adjacent counts, sets first_click_done, and reveals the cell.
+/// Does nothing on a flagged cell, which stays closed: the mines must avoid
+/// the first cell that really opens.
 pub fn handle_first_click<R: Rng>(game: &mut MinesweeperGame, row: usize, col: usize, rng: &mut R) {
+    if game.grid[row][col].flagged {
+        return;
+    }
+
     place_mines(game, row, col, rng);
     calculate_adjacent_counts(game);
     game.first_click_done = true;
@@ -294,6 +300,7 @@ impl_apply_game_result! {
 mod tests {
     use super::super::MinesweeperDifficulty;
     use super::*;
+    use crate::core::constants::MAX_FISHING_RANK;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
@@ -773,7 +780,7 @@ mod tests {
         game.game_result = Some(MinesweeperResult::Win);
         state.active_minigame = Some(ActiveMinigame::Minesweeper(game));
 
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(processed.is_some()); // Win returns Some(MinigameWinInfo)
         assert!(state.character_xp > initial_xp); // Master gives XP
         assert!(state.prestige_rank > 5); // Master gives prestige
@@ -792,7 +799,7 @@ mod tests {
         game.game_result = Some(MinesweeperResult::Loss);
         state.active_minigame = Some(ActiveMinigame::Minesweeper(game));
 
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(processed.is_none()); // Loss returns None
         assert_eq!(state.character_xp, initial_xp); // XP unchanged
         assert_eq!(state.prestige_rank, 5); // Prestige unchanged
@@ -806,7 +813,7 @@ mod tests {
         let mut state = GameState::new("Test".to_string(), 0);
         state.active_minigame = None;
 
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(processed.is_none());
     }
 
@@ -819,7 +826,7 @@ mod tests {
         // game.game_result is None
         state.active_minigame = Some(ActiveMinigame::Minesweeper(game));
 
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(processed.is_none());
         // Game should still be active
         assert!(matches!(
@@ -849,6 +856,26 @@ mod tests {
 
         process_input(&mut game, MinesweeperInput::Left, &mut rng);
         assert_eq!(game.cursor, (4, 4));
+    }
+
+    #[test]
+    fn test_enter_on_a_flag_before_the_first_cell_places_no_traps() {
+        let mut game = MinesweeperGame::new(MinesweeperDifficulty::Novice);
+        let mut rng = StdRng::seed_from_u64(42);
+        game.cursor = (4, 4);
+
+        process_input(&mut game, MinesweeperInput::ToggleFlag, &mut rng);
+        process_input(&mut game, MinesweeperInput::Reveal, &mut rng);
+
+        assert!(!game.first_click_done);
+        assert!(game.grid.iter().flatten().all(|cell| !cell.has_mine));
+
+        // Without the flag, the same cell opens and is safe.
+        process_input(&mut game, MinesweeperInput::ToggleFlag, &mut rng);
+        process_input(&mut game, MinesweeperInput::Reveal, &mut rng);
+        assert!(game.grid[4][4].revealed);
+        assert_eq!(game.grid[4][4].adjacent_mines, 0);
+        assert!(game.game_result.is_none());
     }
 
     #[test]

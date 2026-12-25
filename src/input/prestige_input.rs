@@ -13,7 +13,6 @@ pub(super) fn handle_vault_selection(
     state: &mut GameState,
     haven: &mut Haven,
     deep: &mut DeepState,
-    deep_ui: &mut crate::deep::DeepUiState,
     overlay: &mut GameOverlay,
     achievements: &crate::achievements::Achievements,
 ) -> InputResult {
@@ -62,16 +61,8 @@ pub(super) fn handle_vault_selection(
                 if selected_slots.len() >= vault_slots || *confirm_pending {
                     // Remember selections for next time
                     haven.last_vault_selections = selected_slots.clone();
-                    // Capture farewell data before prestige reset
-                    deep_ui.farewell_mercs = deep
-                        .session
-                        .roster
-                        .values()
-                        .map(|m| (m.name.clone(), m.level, m.missions_completed))
-                        .collect();
                     crate::character::prestige::perform_prestige_with_vault(state, selected_slots);
-                    // Reset prestige-scoped Deep state while preserving guild rank,
-                    // layer progression, and infrastructure.
+                    // The Deep only advances its generation counter; everything else stays.
                     deep.on_prestige();
                     // Re-sync zone unlocks after prestige reset
                     let loom_cap = state.cached_loom_zone_cap;
@@ -112,7 +103,6 @@ pub(super) fn handle_prestige_confirm(
     state: &mut GameState,
     haven: &Haven,
     deep: &mut DeepState,
-    deep_ui: &mut crate::deep::DeepUiState,
     overlay: &mut GameOverlay,
     achievements: &crate::achievements::Achievements,
 ) -> InputResult {
@@ -137,16 +127,8 @@ pub(super) fn handle_prestige_confirm(
                     confirm_pending: false,
                 };
             } else {
-                // Capture farewell data before prestige reset
-                deep_ui.farewell_mercs = deep
-                    .session
-                    .roster
-                    .values()
-                    .map(|m| (m.name.clone(), m.level, m.missions_completed))
-                    .collect();
                 perform_prestige(state);
-                // Reset prestige-scoped Deep state while preserving guild rank,
-                // layer progression, and infrastructure.
+                // The Deep only advances its generation counter; everything else stays.
                 deep.on_prestige();
                 // Re-sync zone unlocks after prestige reset
                 let loom_cap = state.cached_loom_zone_cap;

@@ -10,6 +10,7 @@ src/loom/
 ├── types.rs        — All data structures: NodeId, LoomNodeRef, Resource, Shuttle, LoomState, etc.
 ├── logic.rs        — Extractor production, upgrades and neighbor unlocking; shuttle building/demolishing and direct-pull tick; stall flags; WR→PR formula; zone cap by pattern count
 ├── recipes.rs      — Recipe registry: all_recipes(), find_recipe(a, b, nature). The game uses only these two; the other lookups are for tests and the simulator
+├── clock.rs        — The Loom's own clock: brings the Loom up to now, for ticks and time away alike
 ├── patterns.rs     — Woven Pattern sustain timer and completion tracking
 ├── discovery.rs    — 28 completable + 1 eternal pattern (29 total) defined in create_pattern_sequence()
 ├── milestones.rs   — Pattern milestone types and helpers for key pattern completion modals
@@ -28,9 +29,9 @@ src/loom/
 | `Shuttle` | Recipe-locked processing node: input_a/b, nature, output, amount, tier, buffer, sources_a/sources_b, construction state; `output_rate_tracker: RateTracker` (transient, not serialized) |
 | `Resource` | Enum of all resources: 6 base + confluence + reaction products |
 | `WovenPattern` | Pattern with resource requirements (sustained rate thresholds and durations), completion state |
-| `RateTracker` | 20-second rolling window rate measurement (200 ticks at 100ms/tick, transient, not serialized) |
-| `LoomState` | Top-level state: `persistent` (saved) + transient fields (rate trackers, debug time warp, time of the last tick, scratch buffers). UI state is separate, in `LoomUiState` |
-| `LoomPersistent` | Saved state: nodes, shuttles, patterns, active pattern, time of the last WR→PR grant. `codex`, `archetype`, `second_node_unlock_elapsed` and `_stockpiles_legacy` are left over from older versions; the game does not use them |
+| `RateTracker` | Production rate over the last 20 seconds, at most 200 samples (transient, not serialized). Every sample has its own duration |
+| `LoomState` | Top-level state: `persistent` (saved) + transient fields (rate trackers, debug time warp, scratch buffers). UI state is separate, in `LoomUiState` |
+| `LoomPersistent` | Saved state: nodes, shuttles, patterns, active pattern, the time up to which the Loom has been simulated, time of the last WR→PR grant. `codex`, `archetype`, `second_node_unlock_elapsed` and `_stockpiles_legacy` are left over from older versions; the game does not use them |
 | `LoomGraphNode` | Graph node enum: `Extractor(NodeId)`, `Shuttle(usize)`, `PatternSink(usize)` |
 | `LoomEdge` | Edge weight: resource type, current_rate, max_rate |
 | `LoomGraph` | `StableDiGraph` wrapper with reverse lookup maps |
@@ -113,7 +114,7 @@ Woven Patterns use sustained production rates rather than accumulated totals:
 - `PatternRequirement::completed` — whether this individual requirement is complete (locks independently)
 - Pattern completes when all requirements have `completed = true`
 - Requirements must be met **simultaneously**: ALL resource rates must be at or above their thresholds at the same time for any timers to advance. If even one resource drops below its threshold, no requirement timers advance — the entire pattern is paused until all rates recover.
-- Rate measurement uses a 20-second rolling window (`RateTracker` struct, 200 ticks at 100ms/tick, transient, not serialized)
+- Rate measurement uses a 20-second rolling window (`RateTracker`, transient, not serialized). `rate_is_met()` compares it with the threshold and allows for rounding, because First Thread asks for exactly what a level-1 extractor makes. Use it in the UI too
 - Simple pause model: progress never decays, only pauses when any rate drops below threshold
 
 **Eternal Pattern**: `create_pattern_sequence()` defines a 29th pattern (index 28, `eternal_pattern()`) flagged `eternal: true`. It never completes and is excluded from `completed_pattern_count()` — an intentional endgame sink that keeps sustained production meaningful after all 28 standard patterns are done.
@@ -177,21 +178,7 @@ Debug actions in `utils/debug_menu.rs` (`LOOM_ACTIONS`):
 
 ## Shuttle Upgrades
 
-**Not currently reachable from the live UI.** `src/input/loom_input.rs`'s `U` handler no-ops for `LoomGraphNode::Shuttle(_)` (comment: "Shuttle upgrading removed — shuttles stay at level 1."), so in the shipped game shuttles stay at level 1 regardless of Ascension tier; only Extractors can be upgraded via `U`. Player upgrades were removed on purpose in #587. The code below is left over and only the balance simulator (`src/bin/simulator/strategy.rs`) calls it.
-
-A shuttle's level changes only the size of its buffer. It does not change output: `tick_shuttle_pull()` never reads the level, so the simulator's upgraded shuttles produce exactly what the game's level-1 shuttles do.
-
-- `upgrade_shuttle(loom, idx, ascension_level)` — takes `100 * level^1.2` from the shuttle's own buffer, raises the level, and sets the buffer capacity to `500 * node_level_multiplier(level)`
-
-**Max shuttle level** in the simulator follows Ascension tier via `max_shuttle_level(ascension_level)`:
-
-| Ascension Level | Max Shuttle Level |
-|-----------------|-------------------|
-| 0–VI | 1 |
-| VII | 3 |
-| VIII | 5 |
-| IX | 7 |
-| X | 10 |
+There are none: player upgrades were removed on purpose in #587. Every shuttle stays at level 1 regardless of Ascension tier, and `src/input/loom_input.rs`'s `U` handler no-ops for `LoomGraphNode::Shuttle(_)`. `Shuttle.level` is still in the save format.
 
 ## Extractor Upgrade Lockout
 
@@ -201,16 +188,18 @@ When an Extractor is upgraded, it enters a lockout period:
 - **Lockout duration**: `level * 2h` with the level before the upgrade (upgrading to level 2 = 2h lockout, level 3 = 4h, up to 38h for level 20)
 - **Zero production**: The extractor produces nothing during the lockout period, so shuttles that depend on it stop too.
 - **Rate tracker cleared**: The `RateTracker` for that resource is reset when the upgrade begins, so the measured rate drops to 0 at once instead of over 20 seconds.
-- **Not advanced offline**: `resolve_loom_offline()` does not call `tick_node_upgrades()`, so the lockout stands still while the game is closed.
+- **Advances offline**: time away runs through the same steps as play.
 
 ## Wall-Clock Time Model
 
-The Loom uses **wall-clock time** (`chrono::Utc::now()`) rather than tick-based time for timers (construction, upgrade lockout, pattern sustain durations). Key implications:
+The Loom uses **wall-clock time** rather than tick-based time, and has a clock of its own: `LoomPersistent::advanced_to_ms` says up to which moment the Loom has been simulated. `clock.rs` is the only code that moves it.
 
-- Each tick credits the real time since the previous one, at most 1 second; the first tick after a start credits 0.1 seconds.
-- `RateTracker` counts every tick as 100ms, while production uses the real time, so measured rates read slightly high when ticks take longer than 100ms.
-- Time with the game closed is simulated in 10-second steps, at most 7 days, by `main_helpers/offline.rs::resolve_loom_offline()`: shuttle construction, production, neighbor unlocking, and pattern sustain.
-- Chrono Surge (the game's tick-acceleration mechanic) does **not** accelerate Loom timers — the Loom is skipped during surge processing.
+- `advance_to(loom, now_ms)` credits everything since then, at most 7 days, in steps of at most 10 seconds, and moves the clock. A tick, a night asleep, a closed game, and a switch to another hero all go through it, so nothing is credited twice and nothing is left out. Add a new stage of the Loom in `step()` there, never next to it.
+- `catch_up()` wraps it for the hero in play: achievements, milestones and zone unlocks. `tick_loom()` calls it on every tick, and `main.rs` when a hero is loaded.
+- The clock is saved with the Loom, so whatever is on disk is a Loom and the moment it belongs to. After a crash or a restore on the start screen, the time since then is credited to that older Loom. `restart_at()` skips it when save files are replaced during play.
+- A computer clock that was set backwards credits nothing, and the Loom goes on from the new time. Setting it forward again credits the difference once more, as offline XP does.
+- Files from before the clock have no `advanced_to_ms`. `load_loom()` then takes the latest save of any hero that was played, because those versions saved both together, or the time the file was written if that is earlier (renaming a hero used to count as saving it). Older versions ignore the field and drop it.
+- Chrono Surge (the game's tick-acceleration mechanic) does **not** accelerate Loom timers: the Loom is skipped during a surge, and the tick after it credits the real seconds that passed.
 - The debug `time_warp` tool does advance Loom wall-clock timers and can be used to fast-forward construction and lockout periods during development.
 
 ## WR→PR Generation
@@ -227,7 +216,7 @@ Starts ~1:1 at low rates, scales superlinearly as WR increases:
 - `wr_to_pr_per_hour(wr_per_hour) -> u32` — calculates PR/hr from current weave rate
 - `wr_pr_multiplier(wr_per_hour) -> f64` — returns the multiplier (1 + WR/100) for UI display
 - Activation condition: `all_patterns_complete()`, meaning all 28 patterns except the eternal one
-- `tick_loom()` grants 1 PR every `3600 / PR/hr` seconds, rounded down (minimum 1 second), at the rate measured at that moment, to the hero in play. `wr_pr_last_granted_at` holds the time of the last grant
+- `tick_loom()` grants 1 PR every `3600 / PR/hr` seconds, rounded down (minimum 1 second), at the rate measured at that moment, to the hero in play. `wr_pr_last_granted_at` holds the time of the last grant; what lies more than 7 days back is dropped when it pays
 
 ## Key Functions (Power Integration)
 
@@ -237,11 +226,11 @@ Starts ~1:1 at low rates, scales superlinearly as WR increases:
 
 ## Integration Points
 
-- **Ticked by**: `src/core/tick_stages.rs` `tick_loom()` — calls shuttle construction, `tick_shuttle_pull`, stall detection, extractor upgrades, base production, neighbor unlocking, pattern sustain, and the WR→PR grant
+- **Ticked by**: `src/core/tick_stages.rs` `tick_loom()` — calls `catch_up()`, then does the WR→PR grant
 - **Input from**: `src/input/loom_input.rs` dispatches keyboard events
 - **Rendered by**: `src/ui/loom_scene.rs` + `src/ui/loom_graph.rs` render GraphView
-- **Persisted to**: `~/.quest/loom.json` via `persistence.rs`
+- **Persisted to**: `~/.quest/loom.json` via `persistence.rs`. Give a new saved `f64` the attribute `deserialize_with = "null_as_nan"` and a default in `repair_numbers()`: JSON turns a number that is not finite into `null`, and one `null` would otherwise wipe the whole Loom. A test checks every saved number
 - **Discovery**: Triggered by Deep Gateway Expedition completion at Layer 30 (`core/tick_stages.rs::tick_loom()`, gated on `deep.persistent.gateway_opened`)
-- **Ascension** (`ascension/types.rs`): `ascension_pattern_gate()` checks pattern count for VII-X eligibility; `max_shuttle_level()` is used only by the simulator (see "Shuttle Upgrades")
+- **Ascension** (`ascension/types.rs`): `ascension_pattern_gate()` checks pattern count for VII-X eligibility
 - **Zones** (`zones/`): `loom_zone_cap_for_patterns()` unlocks Loom Zones 31-50 based on completed pattern count
 - **petgraph 0.8**: DAG construction and traversal in `graph.rs`; layout computed in `layout.rs`

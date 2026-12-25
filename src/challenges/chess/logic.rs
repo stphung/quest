@@ -1,5 +1,6 @@
 //! Chess game logic: AI moves, and game resolution.
 
+use super::rules::{best_move, legal_moves};
 use super::{ChessDifficulty, ChessGame, ChessResult};
 use crate::challenges::ActiveMinigame;
 use crate::core::game_state::GameState;
@@ -27,6 +28,12 @@ pub fn process_input(game: &mut ChessGame, input: ChessInput) -> bool {
         return false;
     }
 
+    // Any key but Esc only cancels a pending forfeit
+    if game.forfeit_pending && input != ChessInput::Forfeit {
+        crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
+        return true;
+    }
+
     match input {
         ChessInput::Up => game.move_cursor(0, 1),
         ChessInput::Down => game.move_cursor(0, -1),
@@ -38,9 +45,7 @@ pub fn process_input(game: &mut ChessGame, input: ChessInput) -> bool {
         ChessInput::Forfeit => {
             process_cancel(game);
         }
-        ChessInput::Other => {
-            crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-        }
+        ChessInput::Other => {}
     }
     true
 }
@@ -87,8 +92,7 @@ pub fn start_chess_game(state: &mut GameState, difficulty: ChessDifficulty) {
 /// Calculate variable AI thinking time in ticks (1.5-6s range at 100ms/tick)
 pub fn calculate_think_ticks<R: Rng>(board: &chess_engine::Board, rng: &mut R) -> u32 {
     let base_ticks = rng.random_range(15..40); // 1.5-4s base
-    let legal_moves = board.get_legal_moves();
-    let complexity_bonus = (legal_moves.len() / 5) as u32;
+    let complexity_bonus = (legal_moves(board).len() / 5) as u32;
     base_ticks + complexity_bonus
 }
 
@@ -98,7 +102,7 @@ pub fn get_ai_move<R: Rng>(
     difficulty: ChessDifficulty,
     rng: &mut R,
 ) -> chess_engine::Move {
-    let legal_moves = board.get_legal_moves();
+    let legal_moves = legal_moves(board);
     if legal_moves.is_empty() {
         return chess_engine::Move::Resign;
     }
@@ -109,19 +113,7 @@ pub fn get_ai_move<R: Rng>(
         return legal_moves[idx];
     }
 
-    let (best_move, _, _) = board.get_best_next_move(difficulty.search_depth());
-    best_move
-}
-
-/// Apply a move to the board and return the resulting board state (if game continues)
-pub fn apply_move_to_board(
-    board: &chess_engine::Board,
-    m: chess_engine::Move,
-) -> Option<chess_engine::Board> {
-    match board.play_move(m) {
-        chess_engine::GameResult::Continuing(new_board) => Some(new_board),
-        _ => None,
-    }
+    best_move(board, difficulty.search_depth())
 }
 
 /// Process AI thinking tick.
@@ -135,11 +127,8 @@ pub fn process_ai_thinking<R: Rng>(game: &mut ChessGame, rng: &mut R) {
     // Compute AI move on first tick
     if game.ai_pending_board.is_none() {
         let ai_move = get_ai_move(&game.board, game.difficulty, rng);
-        // Apply the move to get the resulting board
-        if let Some(new_board) = apply_move_to_board(&game.board, ai_move) {
-            game.ai_pending_board = Some(new_board);
-            game.ai_pending_move = Some(ai_move);
-        }
+        game.ai_pending_board = Some(game.board.apply_eval_move(ai_move));
+        game.ai_pending_move = Some(ai_move);
         game.ai_think_target = calculate_think_ticks(&game.board, rng);
     }
 
@@ -196,22 +185,25 @@ fn extract_move_squares(m: &chess_engine::Move, player_is_white: bool) -> ((u8, 
     }
 }
 
-/// Check if the game is over (checkmate or stalemate)
+/// Check if the game is over: checkmate, stalemate, or too few pieces to win
 pub fn check_game_over(game: &mut ChessGame) {
     if game.game_result.is_some() {
         return;
     }
 
-    // Use the chess-engine's built-in checkmate/stalemate detection
-    if game.board.is_checkmate() {
-        // Current player (whose turn it is) is in checkmate
-        let loser = game.board.get_turn_color();
-        game.game_result = Some(if loser == game.player_color() {
+    let to_move = game.board.get_turn_color();
+    let cannot_move = legal_moves(&game.board).is_empty();
+
+    if cannot_move && game.board.is_in_check(to_move) {
+        game.game_result = Some(if to_move == game.player_color() {
             ChessResult::Loss
         } else {
             ChessResult::Win
         });
-    } else if game.board.is_stalemate() {
+    } else if cannot_move
+        || (game.board.has_insufficient_material(to_move)
+            && game.board.has_insufficient_material(!to_move))
+    {
         game.game_result = Some(ChessResult::Draw);
     }
 }
@@ -243,6 +235,7 @@ impl_apply_game_result! {
 mod tests {
     use super::*;
     use crate::challenges::menu::{ChallengeType, PendingChallenge};
+    use crate::core::constants::MAX_FISHING_RANK;
     use rand::SeedableRng;
     use rand_chacha::ChaCha8Rng;
 
@@ -275,7 +268,7 @@ mod tests {
         game.game_result = Some(ChessResult::Win);
         state.active_minigame = Some(ActiveMinigame::Chess(Box::new(game)));
 
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(processed.is_some()); // Win returns Some(MinigameWinInfo)
         assert_eq!(state.prestige_rank, 10); // 5 + 5 (Master reward)
         assert_eq!(state.chess_stats.games_won, 1);
@@ -290,7 +283,7 @@ mod tests {
         game.game_result = Some(ChessResult::Loss);
         state.active_minigame = Some(ActiveMinigame::Chess(Box::new(game)));
 
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(processed.is_none()); // Loss returns None
         assert_eq!(state.prestige_rank, 5); // Unchanged
         assert_eq!(state.chess_stats.games_lost, 1);
@@ -464,7 +457,7 @@ mod tests {
         game.game_result = Some(ChessResult::Loss);
         state.active_minigame = Some(ActiveMinigame::Chess(Box::new(game)));
 
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(processed.is_none()); // Forfeit counts as loss, returns None
         assert_eq!(state.chess_stats.games_lost, 1); // Counts as loss
         assert_eq!(state.chess_stats.games_won, 0);
@@ -480,7 +473,7 @@ mod tests {
         game.game_result = Some(ChessResult::Draw);
         state.active_minigame = Some(ActiveMinigame::Chess(Box::new(game)));
 
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(processed.is_none()); // Draw returns None
         assert_eq!(state.chess_stats.games_drawn, 1);
         assert_eq!(state.prestige_rank, 5); // Unchanged
@@ -606,5 +599,212 @@ mod tests {
 
         // Should now have d2 selected
         assert_eq!(game.selected_square, Some((3, 1)));
+    }
+
+    // ============ Rules and Endings ============
+
+    use chess_engine::{Board, BoardBuilder, Color as Side, Evaluate as _, Move, Piece, Position};
+
+    fn square(name: &str) -> Position {
+        Position::pgn(name).unwrap()
+    }
+
+    fn at(name: &str) -> (u8, u8) {
+        let pos = square(name);
+        (pos.get_col() as u8, pos.get_row() as u8)
+    }
+
+    fn game_on(board: Board, difficulty: ChessDifficulty) -> ChessGame {
+        let mut game = ChessGame::new(difficulty);
+        game.board = board;
+        game
+    }
+
+    /// Let the computer, as Black, make its move on this board.
+    fn computer_moves(board: Board, difficulty: ChessDifficulty) -> ChessGame {
+        let mut game = game_on(board.set_turn(Side::Black), difficulty);
+        game.ai_thinking = true;
+        let mut rng = ChaCha8Rng::seed_from_u64(42);
+        for _ in 0..100 {
+            process_ai_thinking(&mut game, &mut rng);
+        }
+        game
+    }
+
+    fn destinations(game: &mut ChessGame, from: &str) -> Vec<(u8, u8)> {
+        game.clear_selection();
+        game.cursor = at(from);
+        game.select_piece_at_cursor();
+        let mut found = game.legal_move_destinations.clone();
+        found.sort_unstable();
+        found
+    }
+
+    fn sorted(names: &[&str]) -> Vec<(u8, u8)> {
+        let mut squares: Vec<_> = names.iter().map(|n| at(n)).collect();
+        squares.sort_unstable();
+        squares
+    }
+
+    #[test]
+    fn test_computer_plays_checkmate_and_wins() {
+        // Fool's mate: 1. f3 e5 2. g4, and now Qh4#.
+        let mut board = Board::default();
+        for (from, to) in [("f2", "f3"), ("e7", "e5"), ("g2", "g4")] {
+            board = board.apply_eval_move(Move::Piece(square(from), square(to)));
+        }
+
+        for difficulty in [
+            ChessDifficulty::Apprentice,
+            ChessDifficulty::Journeyman,
+            ChessDifficulty::Master,
+        ] {
+            let game = computer_moves(board, difficulty);
+            assert_eq!(game.game_result, Some(ChessResult::Loss), "{difficulty:?}");
+            assert!(!game.ai_thinking);
+            assert_eq!(game.last_move, Some((at("d8"), at("h4"))));
+            assert!(game.board.get_piece(square("h4")).unwrap().is_queen());
+            assert!(game.board.has_no_piece(square("d8")));
+        }
+    }
+
+    #[test]
+    fn test_computer_move_can_end_in_a_draw() {
+        // The computer's only legal move takes the queen and leaves two kings.
+        let board = BoardBuilder::default()
+            .piece(Piece::King(Side::White, square("h1")))
+            .piece(Piece::Queen(Side::White, square("b7")))
+            .piece(Piece::King(Side::Black, square("a8")))
+            .build();
+
+        for difficulty in ChessDifficulty::ALL {
+            let game = computer_moves(board, difficulty);
+            assert_eq!(game.game_result, Some(ChessResult::Draw), "{difficulty:?}");
+            assert!(game.board.get_piece(square("b7")).unwrap().is_king());
+        }
+    }
+
+    #[test]
+    fn test_player_mating_move_is_on_the_final_board() {
+        let board = BoardBuilder::default()
+            .piece(Piece::King(Side::White, square("g6")))
+            .piece(Piece::Rook(Side::White, square("a1")))
+            .piece(Piece::King(Side::Black, square("g8")))
+            .build();
+        let mut game = game_on(board, ChessDifficulty::Novice);
+        destinations(&mut game, "a1");
+        game.cursor = at("a8");
+
+        assert!(game.try_move_to_cursor());
+        assert_eq!(game.game_result, Some(ChessResult::Win));
+        assert!(!game.ai_thinking);
+        assert!(game.board.get_piece(square("a8")).unwrap().is_rook());
+    }
+
+    #[test]
+    fn test_pawn_is_offered_captures_on_both_sides() {
+        let board = BoardBuilder::default()
+            .piece(Piece::King(Side::White, square("a1")))
+            .piece(Piece::Pawn(Side::White, square("e4")))
+            .piece(Piece::Pawn(Side::Black, square("d5")))
+            .piece(Piece::Pawn(Side::Black, square("f5")))
+            .piece(Piece::King(Side::Black, square("a8")))
+            .build();
+        let mut game = game_on(board, ChessDifficulty::Novice);
+
+        assert_eq!(destinations(&mut game, "e4"), sorted(&["d5", "e5", "f5"]));
+        game.cursor = at("f5");
+        assert!(game.try_move_to_cursor());
+        assert_eq!(game.move_history, ["exf5"]);
+    }
+
+    #[test]
+    fn test_pinned_pawn_is_not_offered_the_second_capture() {
+        // Taking on f5 would open the e-file to the rook.
+        let board = BoardBuilder::default()
+            .piece(Piece::King(Side::White, square("e1")))
+            .piece(Piece::Pawn(Side::White, square("e4")))
+            .piece(Piece::Pawn(Side::Black, square("d5")))
+            .piece(Piece::Pawn(Side::Black, square("f5")))
+            .piece(Piece::Rook(Side::Black, square("e8")))
+            .piece(Piece::King(Side::Black, square("a8")))
+            .build();
+        let mut game = game_on(board, ChessDifficulty::Novice);
+
+        assert_eq!(destinations(&mut game, "e4"), sorted(&["e5"]));
+    }
+
+    #[test]
+    fn test_check_that_a_second_capture_answers_is_not_checkmate() {
+        // White is in check from f3 and boxed in. Only exf3 helps, and the
+        // same pawn has a capture on d3 too.
+        let board = BoardBuilder::default()
+            .piece(Piece::King(Side::White, square("e1")))
+            .piece(Piece::Rook(Side::White, square("d1")))
+            .piece(Piece::Bishop(Side::White, square("d2")))
+            .piece(Piece::Pawn(Side::White, square("e2")))
+            .piece(Piece::Pawn(Side::White, square("f2")))
+            .piece(Piece::Rook(Side::White, square("f1")))
+            .piece(Piece::Knight(Side::Black, square("f3")))
+            .piece(Piece::Pawn(Side::Black, square("d3")))
+            .piece(Piece::King(Side::Black, square("e8")))
+            .build();
+        let mut game = game_on(board, ChessDifficulty::Novice);
+
+        check_game_over(&mut game);
+        assert_eq!(game.game_result, None);
+        assert_eq!(destinations(&mut game, "e2"), sorted(&["f3"]));
+    }
+
+    #[test]
+    fn test_computer_finds_the_second_capture() {
+        // exd4 wins a pawn, exf4 the queen.
+        let board = BoardBuilder::default()
+            .piece(Piece::King(Side::White, square("h1")))
+            .piece(Piece::Pawn(Side::White, square("d4")))
+            .piece(Piece::Queen(Side::White, square("f4")))
+            .piece(Piece::Pawn(Side::Black, square("e5")))
+            .piece(Piece::King(Side::Black, square("a8")))
+            .build();
+
+        let game = computer_moves(board, ChessDifficulty::Apprentice);
+        assert_eq!(game.last_move, Some((at("e5"), at("f4"))));
+    }
+
+    fn castling_board() -> BoardBuilder {
+        BoardBuilder::default()
+            .piece(Piece::King(Side::White, square("e1")))
+            .piece(Piece::Rook(Side::White, square("a1")))
+            .piece(Piece::Rook(Side::White, square("h1")))
+            .piece(Piece::King(Side::Black, square("e8")))
+            .enable_castling()
+    }
+
+    #[test]
+    fn test_both_castling_moves_are_offered() {
+        let mut game = game_on(castling_board().build(), ChessDifficulty::Novice);
+        let offered = destinations(&mut game, "e1");
+        assert!(offered.contains(&at("g1")));
+        assert!(offered.contains(&at("c1")));
+
+        game.cursor = at("c1");
+        assert!(game.try_move_to_cursor());
+        assert_eq!(game.move_history, ["O-O-O"]);
+        assert!(game.board.get_piece(square("c1")).unwrap().is_king());
+        assert!(game.board.get_piece(square("d1")).unwrap().is_rook());
+    }
+
+    #[test]
+    fn test_king_cannot_castle_into_check() {
+        // Each rook attacks the square where one of the castling moves ends.
+        for (rook, forbidden, allowed) in [("c8", "c1", "g1"), ("g8", "g1", "c1")] {
+            let board = castling_board()
+                .piece(Piece::Rook(Side::Black, square(rook)))
+                .build();
+            let mut game = game_on(board, ChessDifficulty::Novice);
+            let offered = destinations(&mut game, "e1");
+            assert!(!offered.contains(&at(forbidden)), "{rook}");
+            assert!(offered.contains(&at(allowed)), "{rook}");
+        }
     }
 }

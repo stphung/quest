@@ -141,11 +141,11 @@ mod tests {
             ticker: crate::core::game_state::Ticker::new(),
             last_minigame_win: None,
             cached_derived_stats: Default::default(),
+            cached_enhancement_levels: [0; 7],
             cached_prestige_bonuses: Default::default(),
             derived_stats_dirty: true,
             xp_rate_samples: std::collections::VecDeque::new(),
             xp_this_second: 0,
-            combat_seconds_this_tick: false,
             game_over_shown_at: None,
             cached_power_rating: 0.0,
             cached_fracture_zone_cap: 0,
@@ -1488,7 +1488,6 @@ mod tests {
         state.chrono_surge_active = true;
         state.debug_force_overcharge = true;
         state.xp_this_second = 12345;
-        state.combat_seconds_this_tick = true;
         state.derived_stats_dirty = false; // should be true after load
         state.cached_power_rating = 9999.0;
         state.cached_fracture_zone_cap = 20;
@@ -1521,10 +1520,6 @@ mod tests {
             "debug_force_overcharge is transient"
         );
         assert_eq!(loaded.xp_this_second, 0, "xp_this_second is transient");
-        assert!(
-            !loaded.combat_seconds_this_tick,
-            "combat_seconds_this_tick is transient"
-        );
         assert!(
             loaded.derived_stats_dirty,
             "derived_stats_dirty should be true after load (recalculation needed)"
@@ -1905,5 +1900,79 @@ mod tests {
         assert_eq!(before, after, "the first hero is untouched");
         let other = manager.load_character("other.json").unwrap();
         assert_eq!(other.character_name, "Other");
+    }
+
+    /// #888: the crossing goes by the hero's ID, so a name never decides.
+    #[test]
+    fn a_crossing_stays_with_its_hero_through_rename_and_delete() {
+        use crate::vessel::colony::ColonyState;
+        use crate::vessel::persistence::*;
+        use crate::vessel::voyage::VoyageState;
+        let (manager, _dir) = temp_manager();
+        let now = chrono::Utc::now();
+        let dir = manager.quest_dir.clone();
+        let launch = |name: &str, seed: u64| {
+            let mut state = make_test_state(name);
+            state.character_id = uuid::Uuid::new_v4().to_string();
+            manager.create_character(&state).unwrap();
+            let id = state.character_id;
+            save_voyage_in(&dir, &VoyageState::begin(id.clone(), seed, now)).unwrap();
+            save_colony_in(&dir, &ColonyState::found(id.clone())).unwrap();
+            id
+        };
+        let seed = |id: &str| load_voyage_in(&dir, id).map(|voyage| voyage.voyage_seed);
+        let first = launch("My Hero", 1);
+        let second = launch("My-Hero", 2);
+
+        // The second hero takes the name that the first one gives up.
+        manager
+            .rename_character("my_hero.json", "Other".to_string())
+            .unwrap();
+        manager
+            .rename_character("my-hero.json", "my_hero".to_string())
+            .unwrap();
+        assert_eq!((seed(&first), seed(&second)), (Some(1), Some(2)));
+
+        // A rename that was cut short leaves the same hero under two names.
+        fs::copy(dir.join("other.json"), dir.join("my-hero.json")).unwrap();
+        manager.delete_character("other.json").unwrap();
+        assert_eq!(seed(&first), Some(1));
+
+        manager.delete_character("my-hero.json").unwrap();
+        assert_eq!((seed(&first), seed(&second)), (None, Some(2)));
+        assert!(load_colony_in(&dir, &first).is_none());
+        assert!(load_colony_in(&dir, &second).is_some());
+
+        // A file from an older version belongs to the hero in it, too.
+        fs::remove_file(dir.join(format!("voyage-{second}.json"))).unwrap();
+        let shared = dir.join("voyage.json");
+        let voyage = VoyageState::begin(second.clone(), 3, now);
+        save_voyage_to_path(&voyage, &shared).unwrap();
+        let third = launch("Third", 4);
+        manager.delete_character("third.json").unwrap();
+        assert_eq!((seed(&second), seed(&third)), (Some(3), None));
+        manager.delete_character("my_hero.json").unwrap();
+        assert!(!shared.exists());
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+    }
+
+    /// A rename used to count as a save, so the time away earned nothing.
+    #[test]
+    fn a_rename_keeps_the_time_away() {
+        let (manager, dir) = temp_manager();
+        manager.save_character(&make_test_state("Sigrid")).unwrap();
+        let path = dir.path().join("sigrid.json");
+        let mut json: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        json["last_save_time"] = 1000.into();
+        fs::write(&path, json.to_string()).unwrap();
+        for (old, new) in [("sigrid", "Freya"), ("freya", "FREYA")] {
+            manager
+                .rename_character(&format!("{old}.json"), new.to_string())
+                .unwrap();
+            let hero = manager.load_character("freya.json").unwrap();
+            assert_eq!(hero.character_name, new);
+            assert_eq!(hero.last_save_time, 1000);
+        }
     }
 }

@@ -38,7 +38,7 @@ pub fn update_combat<R: Rng>(
     state.combat_state.enemy_attack_timer += delta_time;
 
     // --- Phase 1b: Boss enrage timer ---
-    if state.zone_progression.fighting_boss {
+    if state.is_fighting_subzone_boss() {
         state.combat_state.boss_fight_timer += delta_time;
         if state.combat_state.boss_fight_timer >= BOSS_ENRAGE_SECONDS {
             events.extend(resolve_boss_enrage(state, achievements));
@@ -47,7 +47,7 @@ pub fn update_combat<R: Rng>(
     }
 
     // --- Phase 1c: Mob fight timeout ---
-    if !state.zone_progression.fighting_boss {
+    if !state.is_fighting_subzone_boss() {
         state.combat_state.current_fight_elapsed += delta_time;
         let timeout = if state.active_dungeon.is_some() {
             DUNGEON_FIGHT_TIMEOUT_SECONDS
@@ -157,7 +157,10 @@ pub fn resolve_combat_retreat(state: &mut GameState, triggered_by_death: bool) -
     // Reset death counter
     state.consecutive_deaths = 0;
 
-    events.push(CombatEvent::CombatRetreat { zone_name });
+    events.push(CombatEvent::CombatRetreat {
+        zone_name,
+        died: triggered_by_death,
+    });
     events
 }
 
@@ -230,7 +233,7 @@ mod tests {
 
         assert!(matches!(
             events.as_slice(),
-            [CombatEvent::CombatRetreat { zone_name }] if zone_name == "Meadow"
+            [CombatEvent::CombatRetreat { zone_name, died: true }] if zone_name == "Meadow"
         ));
         assert_eq!(state.zone_progression.current_zone_id, 1);
         assert_eq!(state.zone_progression.current_subzone_id, 1);
@@ -257,7 +260,7 @@ mod tests {
 
         assert!(matches!(
             events.as_slice(),
-            [CombatEvent::CombatRetreat { .. }]
+            [CombatEvent::CombatRetreat { died: false, .. }]
         ));
         assert_eq!(state.zone_progression.death_retreat_zone, None);
         assert_eq!(state.zone_progression.frontier_cooldown_cycles, 0);
@@ -274,7 +277,7 @@ mod tests {
 
         assert!(matches!(
             events.as_slice(),
-            [CombatEvent::CombatRetreat { zone_name }] if zone_name == &expected_zone
+            [CombatEvent::CombatRetreat { zone_name, died: true }] if zone_name == &expected_zone
         ));
         assert_eq!(state.zone_progression.current_zone_id, 5);
     }
@@ -291,7 +294,7 @@ mod tests {
 
         assert!(matches!(
             events.as_slice(),
-            [CombatEvent::CombatRetreat { zone_name }] if zone_name == "Meadow"
+            [CombatEvent::CombatRetreat { zone_name, died: true }] if zone_name == "Meadow"
         ));
         assert_eq!(state.zone_progression.current_zone_id, 9999);
     }
@@ -346,7 +349,12 @@ mod tests {
     #[test]
     fn resolve_combat_retreat_abandons_active_dungeon() {
         let mut state = state_with_enemy("Boss Gorehowl");
-        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(10, 0, 1));
+        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(
+            10,
+            0,
+            1,
+            &mut rand::rng(),
+        ));
 
         let events = resolve_combat_retreat(&mut state, false);
 
@@ -368,7 +376,12 @@ mod tests {
     fn update_combat_dungeon_fight_survives_mob_timeout() {
         let mut rng = ChaCha8Rng::seed_from_u64(7);
         let mut state = state_with_enemy("Boss Gorehowl");
-        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(10, 0, 1));
+        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(
+            10,
+            0,
+            1,
+            &mut rand::rng(),
+        ));
         state.combat_state.current_fight_elapsed = MOB_FIGHT_TIMEOUT_SECONDS + 5.0;
 
         let events = update_combat(
@@ -395,7 +408,12 @@ mod tests {
     fn update_combat_dungeon_timeout_exits_dungeon() {
         let mut rng = ChaCha8Rng::seed_from_u64(7);
         let mut state = state_with_enemy("Boss Gorehowl");
-        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(10, 0, 1));
+        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(
+            10,
+            0,
+            1,
+            &mut rand::rng(),
+        ));
         state.combat_state.current_fight_elapsed = DUNGEON_FIGHT_TIMEOUT_SECONDS - 0.05;
 
         let events = update_combat(
@@ -491,7 +509,7 @@ mod tests {
         let expected_zone = crate::zones::get_zone(4).unwrap().name.to_string();
         assert!(matches!(
             events.as_slice(),
-            [CombatEvent::CombatRetreat { zone_name }] if zone_name == &expected_zone
+            [CombatEvent::CombatRetreat { zone_name, died: false }] if zone_name == &expected_zone
         ));
         assert_eq!(state.zone_progression.current_zone_id, 4);
         assert!(state.combat_state.current_enemy.is_none());

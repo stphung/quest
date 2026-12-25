@@ -23,6 +23,8 @@ use ratatui::{
     Frame,
 };
 
+use super::list_scroll::{render_scroll_arrows, scroll_offset};
+
 /// Render the challenge menu (list view or detail view)
 pub fn render_challenge_menu(
     frame: &mut Frame,
@@ -58,10 +60,22 @@ fn render_list_view(frame: &mut Frame, area: Rect, menu: &ChallengeMenu) {
         return;
     }
 
+    // The last row is for the keys, if there is room for them.
+    let show_help = inner.height > 3;
+    let list_area = Rect {
+        height: inner.height - u16::from(show_help),
+        ..inner
+    };
+    let total = menu.challenges.len();
+    let visible = list_area.height as usize;
+    let offset = scroll_offset(total, visible, menu.selected_index);
+
     let items: Vec<ListItem> = menu
         .challenges
         .iter()
         .enumerate()
+        .skip(offset)
+        .take(visible)
         .map(|(i, challenge)| {
             let prefix = if i == menu.selected_index { "> " } else { "  " };
             let style = if i == menu.selected_index {
@@ -76,10 +90,11 @@ fn render_list_view(frame: &mut Frame, area: Rect, menu: &ChallengeMenu) {
         .collect();
 
     let list = List::new(items);
-    frame.render_widget(list, inner);
+    frame.render_widget(list, list_area);
+    render_scroll_arrows(frame, list_area, total, offset);
 
     // Help text at bottom
-    if inner.height > 3 {
+    if show_help {
         let help_area = Rect {
             x: inner.x,
             y: inner.y + inner.height - 1,

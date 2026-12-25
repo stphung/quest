@@ -96,7 +96,7 @@ The system SHALL require `floor(100 × level^1.5)` XP to advance from a given le
 
 The system SHALL award XP for every enemy defeated, equal to the passive per-tick XP rate multiplied by a random 200–400 (inclusive) tick count, then increased by the Haven Training Yard percentage plus the Storm Sigil XP percentage (the two are added together), and rounded down. The rate only sets what a kill is worth: a tick without a kill grants no XP. The passive per-tick XP rate SHALL be `1.0 × prestige_multiplier × (1 + WIS_modifier × 0.05)`, where `prestige_multiplier = (1 + 0.5 × prestige_rank^0.7) + CHA_modifier × 0.1`. At Prestige Rank 0 with neutral WIS and CHA the per-tick rate is 1.0, so a kill yields 200–400 XP before the two percentages.
 
-WIS and CHA on equipped items and XP Gain affixes also count here; the items capability owns that rule and says what of it does not work yet. The numbers in this capability are those without such items.
+WIS and CHA on equipped items and XP Gain affixes also count here; the items capability owns that rule. The numbers in this capability are those without such items.
 
 #### Scenario: Baseline kill XP
 
@@ -146,14 +146,17 @@ The system SHALL grant XP for time away by simulating kills at a reduced rate. T
 
 ### Requirement: XP per hour estimate
 
-The system SHALL show an XP-per-hour figure and the time it implies until the next level and, below the level needed to prestige, until that level. The figure SHALL be an estimate of what the hero earns now: the average XP per second over the last 900 recorded seconds, multiplied by 3600. The figure and both times SHALL stay hidden until 10 seconds have been recorded. The recorded seconds SHALL NOT be saved, and a prestige SHALL clear them.
-
-Known gap: only seconds with a kill are recorded today, so the time between kills is missing. With a kill every five seconds, the figure is five times too high and both times are five times too short. XP for time away also counts as a single second, which makes the figure far too high after a long absence.
+The system SHALL show an XP-per-hour figure and the time it implies until the next level and, below the level needed to prestige, until that level. The figure SHALL be an estimate of what the hero earns now: the average XP per second over the last 900 recorded seconds, multiplied by 3600. Every second of play SHALL be recorded, also one without XP, except seconds spent fishing. XP for time away SHALL NOT count towards the figure. The figure and both times SHALL stay hidden until 10 seconds have been recorded. The recorded seconds SHALL NOT be saved, and a prestige SHALL clear them.
 
 #### Scenario: Not enough data yet
 
 - **WHEN** a hero has just been loaded and fewer than 10 seconds have been recorded
 - **THEN** no XP-per-hour figure and no time to the next level are shown
+
+#### Scenario: Time between kills counts
+
+- **WHEN** a hero earns 300 XP with a kill every five seconds
+- **THEN** the figure is about 216,000 XP per hour
 
 #### Scenario: Prestige starts the estimate again
 

@@ -34,7 +34,12 @@ pub(crate) fn resolve_player_attack<R: Rng>(
     state.combat_state.player_attack_timer = 0.0;
 
     // Check if boss requires a weapon we don't have
-    if let Some(weapon_name) = state.zone_progression.boss_weapon_blocked(achievements) {
+    let weapon_needed = if state.is_fighting_subzone_boss() {
+        state.zone_progression.boss_weapon_blocked(achievements)
+    } else {
+        None
+    };
+    if let Some(weapon_name) = weapon_needed {
         // Attack is blocked - no damage dealt
         events.push(CombatEvent::PlayerAttackBlocked {
             weapon_needed: weapon_name.to_string(),
@@ -101,6 +106,7 @@ pub(crate) fn resolve_player_attack<R: Rng>(
                 rng,
                 state,
                 achievements,
+                derived,
                 bonuses.xp_gain_percent,
                 fracture_zone_cap,
                 loom_zone_cap,

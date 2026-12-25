@@ -32,7 +32,8 @@ use std::time::Duration;
 use super::achievements::clear_synced_achievements;
 use super::cloud_ops::{
     ask_about_waiting_conflict, finish_pull, open_vault, refresh_after_sync, reload_account_state,
-    resolve_conflict, spawn_cloud_pull, status_after_upload, vault_error,
+    report_replaced, resolve_conflict, spawn_cloud_pull, spawn_cloud_push, status_after_upload,
+    vault_error,
 };
 use super::offline::apply_offline_xp;
 use super::persistence::snapshot_files;
@@ -98,6 +99,13 @@ fn with_relative_prefix(
     }
 }
 
+/// Lines of the start screen with the name of the game in big letters.
+const SPLASH_LOGO: std::ops::Range<usize> = 1..8;
+/// Lines of the start screen with the greeting.
+const SPLASH_GREETING: std::ops::Range<usize> = 8..12;
+
+/// The text of the start screen. When the area has only a few `rows`, it leaves
+/// out decoration so that the heroes are in sight.
 #[allow(clippy::too_many_arguments)]
 fn build_startup_splash_text(
     update_status: Option<&UpdateInfoStatus>,
@@ -110,9 +118,11 @@ fn build_startup_splash_text(
     haven: &haven::Haven,
     enhancement: &enhancement::EnhancementProgress,
     deep_state: &crate::deep::DeepState,
+    vault_needs_attention: bool,
+    rows: usize,
 ) -> Vec<Line<'static>> {
     use crate::utils::build_info::{BUILD_COMMIT, BUILD_DATE};
-    let now = Utc::now();
+    let now = ui::clock::now_utc();
 
     let q = Style::default()
         .fg(Color::Rgb(78, 217, 255))
@@ -294,6 +304,12 @@ fn build_startup_splash_text(
     if !badges.is_empty() {
         badges.insert(0, Span::styled("  ", Style::default()));
         text.push(Line::from(badges));
+        if vault_needs_attention {
+            text.push(Line::from(Span::styled(
+                "  \u{26a0} Something happened to your snapshots. Press T to read about it.",
+                Style::default().fg(Color::Red),
+            )));
+        }
         text.push(Line::from(""));
     }
 
@@ -409,6 +425,14 @@ fn build_startup_splash_text(
         ]
     };
     text.push(Line::from(hint_spans));
+
+    // The heroes matter more than the decoration above them: a low window
+    // gives up the greeting, and then the name of the game.
+    for decoration in [SPLASH_GREETING, SPLASH_LOGO] {
+        if text.len() > rows {
+            text.drain(decoration);
+        }
+    }
     text.push(Line::from(""));
 
     // Version panel (left rail)
@@ -448,35 +472,26 @@ fn build_startup_splash_text(
     } else {
         match update_status {
             Some(UpdateInfoStatus::UpdateAvailable(info)) => {
-                if info.changelog.is_empty() {
+                // Empty if the list could not be loaded.
+                let max_upstream_items = 5;
+                for (idx, item) in info.changelog.iter().take(max_upstream_items).enumerate() {
+                    let item_text = with_relative_prefix(
+                        item,
+                        info.changelog_times.get(idx).and_then(|s| s.as_deref()),
+                        '-',
+                        &now,
+                    );
                     text.push(Line::from(vec![
                         Span::styled("  \u{2502} ", rail),
-                        Span::styled(
-                            "  You're already up to date.",
-                            Style::default().fg(Color::Gray),
-                        ),
+                        Span::styled("  \u{2022} ", Style::default().fg(Color::DarkGray)),
+                        Span::styled(item_text, Style::default().fg(Color::White)),
                     ]));
-                } else {
-                    let max_upstream_items = 5;
-                    for (idx, item) in info.changelog.iter().take(max_upstream_items).enumerate() {
-                        let item_text = with_relative_prefix(
-                            item,
-                            info.changelog_times.get(idx).and_then(|s| s.as_deref()),
-                            '-',
-                            &now,
-                        );
-                        text.push(Line::from(vec![
-                            Span::styled("  \u{2502} ", rail),
-                            Span::styled("  \u{2022} ", Style::default().fg(Color::DarkGray)),
-                            Span::styled(item_text, Style::default().fg(Color::White)),
-                        ]));
-                    }
-                    if info.changelog_total > max_upstream_items {
-                        text.push(Line::from(vec![
-                            Span::styled("  \u{2502} ", rail),
-                            Span::styled("  ...and more", Style::default().fg(Color::DarkGray)),
-                        ]));
-                    }
+                }
+                if info.changelog_total > max_upstream_items {
+                    text.push(Line::from(vec![
+                        Span::styled("  \u{2502} ", rail),
+                        Span::styled("  ...and more", Style::default().fg(Color::DarkGray)),
+                    ]));
                 }
 
                 text.push(Line::from(vec![
@@ -802,6 +817,7 @@ pub fn show_startup_splash_screen(
         crate::utils::perf_log::mark("splash_update");
         // Refresh character list
         let characters = character_manager.list_characters()?;
+        select_screen.follow_hero(&characters);
         crate::utils::perf_log::mark("splash_list");
 
         if let Some(browser) = &time_vault_browser {
@@ -836,7 +852,11 @@ pub fn show_startup_splash_screen(
                 match next {
                     NextStep::Quit => {
                         let linked = cloud_config.is_some();
-                        let note = unsaved_note.or(unsent_note(quest_dir, linked, cloud_status));
+                        let news = history_repo.and_then(|repo| repo.take_news());
+                        let unsent = unsent_note(quest_dir, linked, cloud_status);
+                        let notes = [news, unsaved_note.or(unsent)];
+                        let notes: Vec<String> = notes.into_iter().flatten().collect();
+                        let note = (!notes.is_empty()).then(|| notes.join("\n"));
                         break StartupSplashResult::Quit { note };
                     }
                     NextStep::Create if characters.len() < 3 => {
@@ -888,6 +908,9 @@ pub fn show_startup_splash_screen(
             haven,
             enhancement,
             deep_state,
+            history_repo.is_some_and(|repo| repo.needs_attention()),
+            // Without the frame and the line at the bottom
+            terminal.size()?.height.saturating_sub(3) as usize,
         );
         // Achievement browser act/section switches request a full repaint
         // (emoji-wide cells can desync the terminal from ratatui's diff
@@ -1139,13 +1162,15 @@ pub fn show_startup_splash_screen(
                                     global_achievements.selected_title =
                                         Some(title_def.achievement_id);
                                     title_browser.close();
-                                    let _ = achievements::save_achievements(global_achievements);
+                                    let title = global_achievements.selected_title;
+                                    let _ = achievements::save_selected_title(title);
                                 }
                             }
                             KeyCode::Backspace => {
                                 global_achievements.selected_title = None;
                                 title_browser.close();
-                                let _ = achievements::save_achievements(global_achievements);
+                                let title = global_achievements.selected_title;
+                                let _ = achievements::save_selected_title(title);
                             }
                             _ => {}
                         }
@@ -1237,7 +1262,10 @@ pub fn show_startup_splash_screen(
                             Some(repo) if !characters.is_empty() => {
                                 let snapshot = snapshot_files(character_manager, repo);
                                 snapshot.err().map(|error| {
-                                    format!("Your progress is saved, but not in the Time Vault: {error}")
+                                    format!(
+                                        "Your progress is saved, but not in the Time Vault. {}",
+                                        error.explain()
+                                    )
                                 })
                             }
                             _ => None,
@@ -1326,6 +1354,7 @@ fn poll_cloud(
 ) {
     if let Some(browser) = browser.as_deref_mut() {
         browser.cloud_busy = *cloud_op_in_flight;
+        browser.snapshot_error = history_repo.and_then(|repo| repo.snapshot_error());
         ask_about_waiting_conflict(quest_dir, browser);
     }
     if !*cloud_op_in_flight {
@@ -1339,7 +1368,8 @@ fn poll_cloud(
     let was_cloud_restore = select_screen.cloud_restore_in_flight;
     select_screen.cloud_restore_in_flight = false;
     let mut downloaded = false;
-    match result {
+    match report_replaced(result, history_repo, browser.as_deref_mut()) {
+        CloudOpResult::Replaced { .. } => {} // Reported above.
         CloudOpResult::TokenValidated {
             username,
             token,
@@ -1512,8 +1542,9 @@ fn handle_time_vault_action(
         }
         TimeVaultAction::DeleteBranch { branch_name } => {
             if let Some(repo) = history_repo {
-                if repo.delete_timeline(&branch_name).is_ok() {
-                    refresh_vault_browser(repo, browser, None);
+                match repo.delete_timeline(&branch_name) {
+                    Ok(()) => refresh_vault_browser(repo, browser, None),
+                    Err(error) => browser.error = Some(vault_error(&error)),
                 }
             }
         }
@@ -1619,26 +1650,8 @@ fn handle_time_vault_action(
             if !*cloud_op_in_flight {
                 if let Some(ref config) = cloud_config {
                     *cloud_status = CloudStatus::Syncing;
-                    *cloud_op_in_flight = true;
                     browser.cloud_status = cloud_status.clone();
-                    let tx = cloud_tx.clone();
-                    let dir = quest_dir.to_path_buf();
-                    let tok = config.token.clone();
-                    std::thread::spawn(move || {
-                        let tx2 = tx.clone();
-                        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                            let res = match crate::history::cloud::push_all_branches(&dir, &tok) {
-                                Ok(()) => CloudOpResult::Pushed,
-                                Err(e) => CloudOpResult::Failed(e),
-                            };
-                            let _ = tx.send(res);
-                        }));
-                        if result.is_err() {
-                            let _ = tx2.send(CloudOpResult::Failed(
-                                "Cloud operation failed unexpectedly".to_string(),
-                            ));
-                        }
-                    });
+                    spawn_cloud_push(cloud_op_in_flight, cloud_tx, quest_dir, &config.token);
                 }
             }
         }
@@ -1787,6 +1800,13 @@ fn load_character_for_game(
 
             clear_synced_achievements(global_achievements);
 
+            // Act 1 stands still for a hero on the Voyage: no time away. The
+            // Loom goes by the report, so it gets none either.
+            if crate::vessel::on_voyage(&state) {
+                state.last_save_time = chrono::Utc::now().timestamp();
+                return Some((Box::new(state), None));
+            }
+
             // Process offline progression
             let current_time = chrono::Utc::now().timestamp();
             let elapsed_seconds = current_time - state.last_save_time;
@@ -1853,6 +1873,146 @@ mod tests {
     use crate::history::cloud::{self, ConflictChoice};
     use ratatui::crossterm::event::KeyModifiers;
 
+    /// It used to say "You're already up to date." above the line that tells how
+    /// to install the update.
+    #[test]
+    fn an_update_without_its_list_of_changes_is_still_offered() {
+        let update = UpdateInfoStatus::UpdateAvailable(crate::utils::updater::UpdateInfo {
+            current_version: "2026-01-01".to_string(),
+            current_commit: "1111111".to_string(),
+            new_version: "2026-02-02".to_string(),
+            new_commit: "2222222".to_string(),
+            changelog: vec![],
+            changelog_times: vec![],
+            changelog_total: 0,
+            current_and_previous: vec![],
+            current_and_previous_times: vec![],
+        });
+        let text = build_startup_splash_text(
+            Some(&update),
+            false,
+            &[],
+            0,
+            &Default::default(),
+            &CloudStatus::Offline,
+            None,
+            &haven::Haven::new(),
+            &enhancement::EnhancementProgress::new(),
+            &crate::deep::DeepState::new(),
+            false,
+            60,
+        );
+        let rows: Vec<String> = text.iter().map(|line| line.to_string()).collect();
+        let screen = rows.join("\n");
+        assert!(screen.contains("2026-02-02 (2222222)"), "{screen}");
+        assert!(screen.contains("Run 'quest update'"), "{screen}");
+        assert!(!screen.contains("up to date"), "{screen}");
+    }
+
+    /// The ages and the spinner on the start screen follow the clock that
+    /// tests can stop.
+    #[test]
+    fn start_screen_takes_the_time_from_the_ui_clock() {
+        use crate::utils::updater::UpdateInfo;
+        let release = Utc.with_ymd_and_hms(2025, 6, 10, 12, 0, 0).unwrap();
+        let draw = |age: chrono::Duration| {
+            let now = (release + age).timestamp_millis() as u64;
+            let _clock = ui::clock::freeze_at_millis(now);
+            let update = UpdateInfoStatus::UpdateAvailable(UpdateInfo {
+                current_version: "2025-06-01".to_string(),
+                current_commit: "aaaaaaa".to_string(),
+                new_version: "2025-06-10".to_string(),
+                new_commit: "bbbbbbb".to_string(),
+                changelog: vec!["Fix a bug".to_string()],
+                changelog_times: vec![Some(release.to_rfc3339())],
+                changelog_total: 1,
+                current_and_previous: Vec::new(),
+                current_and_previous_times: Vec::new(),
+            });
+            let text = build_startup_splash_text(
+                Some(&update),
+                false,
+                &[],
+                0,
+                &achievements::Achievements::default(),
+                &CloudStatus::Syncing,
+                None,
+                &haven::Haven::new(),
+                &enhancement::EnhancementProgress::default(),
+                &crate::deep::DeepState::new(),
+                false,
+                60,
+            );
+            text.iter()
+                .map(|line| format!("{line}\n"))
+                .collect::<String>()
+        };
+        let days = chrono::Duration::days;
+        assert!(
+            draw(days(3)).contains("[-3d] Fix a bug"),
+            "{}",
+            draw(days(3))
+        );
+        assert!(draw(days(400)).contains("[-1y] Fix a bug"));
+        assert_eq!(draw(days(3)), draw(days(3)));
+    }
+
+    /// The game starts from 16 rows, of which the text has 13.
+    #[test]
+    fn heroes_are_in_sight_on_the_start_screen_of_a_low_window() {
+        let heroes: Vec<CharacterInfo> = ["Astrid", "Bjorn", "Sigrid"]
+            .iter()
+            .map(|name| CharacterInfo {
+                character_id: String::new(),
+                character_name: name.to_string(),
+                filename: String::new(),
+                character_level: 100,
+                prestige_rank: 25,
+                play_time_seconds: 0,
+                last_save_time: 0,
+                ascension_level: 3,
+                is_corrupted: false,
+            })
+            .collect();
+        let draw = |saved: usize, selected: usize, rows: usize| -> String {
+            let text = build_startup_splash_text(
+                None,
+                true,
+                &heroes[..saved],
+                selected,
+                &achievements::Achievements::default(),
+                &CloudStatus::Offline,
+                None,
+                &haven::Haven::new(),
+                &enhancement::EnhancementProgress::default(),
+                &crate::deep::DeepState::new(),
+                true,
+                rows,
+            );
+            let rows: Vec<String> = text.iter().take(rows).map(Line::to_string).collect();
+            rows.join("\n")
+        };
+        for rows in 13..60 {
+            let screen = draw(0, 0, rows);
+            assert!(screen.contains("[Enter] Create"), "{rows} rows\n{screen}");
+            for saved in 1..=3 {
+                for (i, hero) in heroes[..saved].iter().enumerate() {
+                    let screen = draw(saved, i, rows);
+                    let selected = format!("\u{25b6} {}", hero.character_name);
+                    assert!(screen.contains(&selected), "{rows} rows\n{screen}");
+                    assert!(screen.contains("[Enter] Play"), "{rows} rows\n{screen}");
+                }
+            }
+        }
+        assert!(!draw(3, 0, 13).contains("███"));
+        assert!(draw(3, 0, 19).contains("███"));
+        let whole = draw(3, 0, 23);
+        assert!(
+            whole.contains("███") && whole.contains("Welcome back"),
+            "{whole}"
+        );
+    }
+
     #[test]
     fn test_startup_key_action_select_on_enter() {
         let key = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
@@ -1894,6 +2054,64 @@ mod tests {
         let url = crate::core::constants::wiki_url_for_browser();
         assert!(url.starts_with("https://") || url.starts_with("http://"));
         assert!(url.ends_with(crate::core::constants::WIKI_URL));
+    }
+
+    /// Open a hero that was away for a day, with the Power Cores running and
+    /// the Deep open. Returns whether the hero gained experience, whether it
+    /// gained Prestige Ranks, and whether the Deep moved on.
+    fn a_day_away(launched: bool) -> (bool, bool, bool) {
+        let dir = crate::core::paths::test_support::QuestDirGuard::new();
+        let manager = CharacterManager::with_dir(dir.path().to_path_buf()).unwrap();
+        let mut hero = crate::fixtures::fresh("Hero", 0);
+        hero.vessel_launched = launched;
+        manager.save_character(&hero).unwrap();
+        let now = chrono::Utc::now().timestamp();
+        let day_ago = now - 24 * 3600;
+        let path = dir.path().join("hero.json");
+        let mut json: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        json["last_save_time"] = day_ago.into();
+        std::fs::write(&path, json.to_string()).unwrap();
+
+        let mut deep = crate::deep::DeepState::new();
+        deep.persistent.discovered = true;
+        deep.persistent.deepest_layer_reached = 30;
+        let mut achievements = achievements::Achievements::default();
+        for core in crate::power_cores::ALL_POWER_CORES {
+            achievements.unlock(core.achievement_id, None);
+            deep.persistent
+                .power_core_last_granted
+                .insert(core.achievement_id, day_ago);
+        }
+        let (state, report) = load_character_for_game(
+            &manager,
+            "hero.json",
+            &mut Default::default(),
+            &mut achievements,
+            &mut haven::Haven::new(),
+            &mut deep,
+        )
+        .unwrap();
+        assert!(state.last_save_time >= now, "the day is not paid later");
+        crate::main_helpers::offline::resolve_deep_offline(&mut deep, &mut achievements, &state);
+        (
+            report.is_some() || state.character_xp > 0 || state.character_level > 1,
+            state.prestige_rank > 0,
+            !deep.session.available_missions.is_empty(),
+        )
+    }
+
+    #[test]
+    fn a_hero_opened_after_a_day_is_paid_for_the_time_away() {
+        assert_eq!(a_day_away(false), (true, true, true));
+    }
+
+    /// While Act 2 is off, a launched hero plays Act 1 as usual. While it is on
+    /// (the `QUEST_ACT2=1 cargo test flag_on` step), Act 1 stands still.
+    #[test]
+    fn flag_on_a_hero_on_the_voyage_gets_no_time_away() {
+        let act1 = !crate::vessel::act2_enabled();
+        assert_eq!(a_day_away(true), (act1, act1, act1));
     }
 
     /// The start screen over a real vault and a cloud in a temp folder.
@@ -2379,6 +2597,58 @@ mod tests {
         }
     }
 
+    /// `quest update` adds a backup folder. That alone used to count as
+    /// progress, so newer saves in the cloud led to a conflict.
+    #[test]
+    fn only_progress_besides_a_new_backup_asks_about_newer_cloud_saves() {
+        type Act = fn(&StartScreen);
+        let ways: [(&str, bool, Act); 6] = [
+            ("only updated", false, |_| {}),
+            ("closed from the start screen", false, |screen| {
+                snapshot_files(&screen.manager, &screen.repo).unwrap();
+            }),
+            ("played on", true, |screen| screen.save(10)),
+            ("a new hero", true, |screen| {
+                let hero = crate::fixtures::fresh("Newest", 0);
+                screen.manager.save_character(&hero).unwrap();
+            }),
+            ("a hero deleted", true, |screen| {
+                screen.manager.delete_character("hero.json").unwrap();
+            }),
+            ("an older backup changed", true, |screen| {
+                std::fs::write(screen.dir.path().join("backups/old/hero.json"), "?").unwrap();
+            }),
+        ];
+        for (way, asks, act) in ways {
+            let mut screen = StartScreen::empty();
+            let old = screen.dir.path().join("backups/old");
+            std::fs::create_dir_all(&old).unwrap();
+            std::fs::write(old.join("hero.json"), "{}").unwrap();
+            screen.save(9);
+            screen.repo.commit_raw("snapshot").unwrap();
+            screen.play_elsewhere(12);
+            let backup = crate::utils::updater::backup_saves().unwrap().unwrap();
+            act(&screen);
+
+            let (dir, tx) = (screen.dir.path(), &screen.tx);
+            spawn_cloud_pull(&mut screen.in_flight, tx, dir, "token");
+            screen.finish();
+            assert_eq!(screen.asked_about().is_some(), asks, "{way}");
+            if !asks {
+                screen.assert_playing(12);
+            }
+            assert!(backup.join("hero.json").exists(), "{way}");
+
+            // The backup joins the next snapshot.
+            screen.save(13);
+            snapshot_files(&screen.manager, &screen.repo).unwrap();
+            let tree = screen.git.head().unwrap().peel_to_tree().unwrap();
+            let file = backup.join("hero.json");
+            let file = file.strip_prefix(screen.dir.path()).unwrap();
+            assert!(tree.get_path(file).is_ok(), "{way}");
+        }
+    }
+
     #[test]
     fn nothing_is_replaced_on_the_start_screen_without_a_snapshot() {
         let backup_failed =
@@ -2439,7 +2709,7 @@ mod tests {
             screen.browser.error = None;
             screen.act(action);
             let error = screen.browser.error.clone().unwrap();
-            assert!(error.ends_with("the saves are locked"), "{error}");
+            assert!(error.contains("/.git/index.lock"), "{error}");
             assert_eq!((screen.level(), screen.tip("main")), (9, main));
         }
     }

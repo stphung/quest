@@ -152,13 +152,13 @@ Keep agent instructions in `AGENTS.md` only: a `CLAUDE.md` or `CLAUDE.local.md` 
 
 **Game Simulator** (`src/bin/simulator/`): Headless game balance simulator calling `game_tick_with_context()` with no UI/delay. Supports `--ticks`, `--seed`, `--prestige`, `--runs`, `--strategy <profile>` (casual/optimal/speedrun), `--stormbreaker`, `--assertions`, `--check-progression`. A strategy profile plays for the player: it prestiges, buys Haven rooms and Ascension levels at the real price, and hands out challenge wins, Soulforge levels, Deep Layers, and Loom patterns for free, and sigils for a little Stormglass.
 
-**Progression check** (`simulator --check-progression`): CI gate asserting the game still progresses. Runs 3 scenarios across multiple seeds — early-game (2h at P0), prestige-economy (6h, optimal strategy), endgame-systems (30h at P200 speedrun) — and asserts coarse progression facts (zone/level pacing, PR economy, Deep/Loom/Ascension unlocks). Scenarios and thresholds live in `src/bin/simulator/scenarios.rs`; thresholds carry ~2x headroom because the tick loop is not perfectly deterministic. Runs as the `Balance` job on every PR and as step 4 of `make check`.
+**Progression check** (`simulator --check-progression`): CI gate asserting the game still progresses. Runs 3 scenarios across multiple seeds — early-game (2h at P0), prestige-economy (6h, optimal strategy), endgame-systems (30h at P200 speedrun) — and asserts coarse progression facts (zone/level pacing, PR economy, Deep/Loom/Ascension unlocks). Scenarios and thresholds live in `src/bin/simulator/scenarios.rs`; two runs with the same seed are equal, and thresholds carry ~2x headroom because any change that shifts the random rolls gives every seed a different run. Runs as the `Balance` job on every PR and as step 4 of `make check`.
 
 **Deep Simulator** (`src/bin/deep_simulator.rs`): Headless Deep expedition simulator. Supports `--hours`, `--seed`, `--strategy` (rush/farm/balanced/infrastructure), `--guild-rank`.
 
 **Voyage Simulator** (`src/bin/voyage_simulator.rs`): Headless Act 2 voyage simulator — plays crossings in simulated wall-clock time and asserts every strategy completes. Supports `--runs`, `--seed`, `--strategy`, `--checkin-hours`.
 
-**Fixture Generator** (`src/bin/mkstate.rs`): Writes character save fixtures for named scenarios (`fresh`, `midgame`, `endgame`, `boss`, plus `custom` shaped entirely by override flags), and on request `loom.json`, `voyage.json`, and `colony.json`. Pair with the `QUEST_DIR` env var (honored by `core::paths::get_quest_dir()`) to run the game against an isolated save directory. `scripts/drive.py` then plays the real game against those saves: it presses keys, checks what is on screen and takes color PNG screenshots, with no tmux needed (the `drive-game` skill has the recipe). The scenario builders live in `src/fixtures.rs` (`quest::fixtures`), shared with the UI snapshot tests — mkstate feeds them the wall clock and thread RNG, tests feed a fixed timestamp and a seeded RNG.
+**Fixture Generator** (`src/bin/mkstate.rs`): Writes character save fixtures for named scenarios (`fresh`, `midgame`, `endgame`, `boss`, plus `custom` shaped entirely by override flags), and on request `loom.json` and the hero's voyage and colony files. Pair with the `QUEST_DIR` env var (honored by `core::paths::get_quest_dir()`) to run the game against an isolated save directory. `scripts/drive.py` then plays the real game against those saves: it presses keys, checks what is on screen and takes color PNG screenshots, with no tmux needed (the `drive-game` skill has the recipe). The scenario builders live in `src/fixtures.rs` (`quest::fixtures`), shared with the UI snapshot tests — mkstate feeds them the wall clock and thread RNG, tests feed a fixed timestamp and a seeded RNG.
 
 ### UI Snapshot Tests (`src/ui/snapshot_tests.rs`)
 
@@ -184,7 +184,7 @@ module/
 All challenge minigames use 4 difficulty levels: Novice, Apprentice, Journeyman, Master.
 
 ### Forfeit Pattern
-All interactive minigames: first Esc sets `forfeit_pending`, second Esc confirms, any other key cancels. Don't copy it from Chess or Morris: there the arrow keys and Enter don't cancel yet.
+All interactive minigames: first Esc sets `forfeit_pending`, second Esc confirms, any other key cancels and does nothing else. Real-time games do this on their opening page too.
 
 ### Haven Bonus Injection
 Haven bonuses are passed as explicit parameters rather than accessed globally. This keeps modules decoupled.
@@ -197,7 +197,7 @@ Haven bonuses are passed as explicit parameters rather than accessed globally. T
 - **HP regen after kill**: 2.5s
 - **Autosave**: every 30s
 - **Update check**: every 15min +/-5min jitter
-- **XP gain**: Mostly from defeating enemies (200-400 ticks of passive XP per kill, scaled by the prestige multiplier, WIS, CHA, and the Haven + Storm Sigil XP bonus). Fish, the dungeon boss bonus, and challenge wins before Stormglass is discovered give XP too
+- **XP gain**: Mostly from defeating enemies (200-400 ticks of passive XP per kill, scaled by the prestige multiplier, WIS and CHA (own and on items), XP Gain affixes, and the Haven + Storm Sigil XP bonus). Fish, the dungeon boss bonus, and challenge wins before Stormglass is discovered give XP too
 - **Offline XP**: 25% rate, max 7 days (simulates kills)
 - **Mob item drop rate**: 15% base + 1% per prestige rank (capped at 25%), max rarity Epic
 - **Boss item drops**: Guaranteed, can include Legendary (2% normal boss, 5% every boss in Zone 10)
@@ -218,7 +218,7 @@ Haven bonuses are passed as explicit parameters rather than accessed globally. T
 - **Loom Zone stat scaling**: 1.25x per zone from Zone 30 base, also in `ZONE_ENEMY_STATS`
 - **Loom Zone unlock** (triple-gated: patterns + ascension + prestige): 4p/—/P2k -> Z31-34, 8p/VII/P5k -> Z35-38, 16p/VIII/P15k -> Z39-42, 22p/IX/P30k -> Z43-46, 28p/X/P50k -> Z47-50
 - **WR→PR conversion**: PR/hr = WR × (1 + WR/100) — self-multiplying, ~1:1 at low rates, 2.3× at max (activates when all 28 patterns complete)
-- **Shuttle level**: always 1 in the game. The caps by Ascension (0-VI = 1, VII = 3, VIII = 5, IX = 7, X = 10) are only used by the simulator
+- **Shuttle level**: always 1
 - **Power Cores**: 6 cores (2-18 PR/day), unlocked at Deep Layers 3/7/12/18/25/30, 48 PR/day together
 - **Act 2 kill-switch**: `vessel::ACT2_ENABLED = false` (compile-time); `QUEST_ACT2=1` env var overrides at runtime for preview/tests
 - **Vessel launch gate**: clear Zone 50 to discover the signal, then burn 250,000 PR in a single all-or-nothing action (requires 28 Woven Patterns + Ascension X)

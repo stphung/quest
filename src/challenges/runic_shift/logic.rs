@@ -29,7 +29,7 @@ pub fn process_input(game: &mut RunicShiftGame, input: RunicShiftInput) {
         return;
     }
 
-    if game.waiting_to_start {
+    if game.waiting_to_start && !game.forfeit_pending && input != RunicShiftInput::Forfeit {
         if matches!(input, RunicShiftInput::Swap) {
             game.waiting_to_start = false;
         }
@@ -599,6 +599,7 @@ impl_apply_game_result! {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::constants::MAX_FISHING_RANK;
 
     fn started_game() -> RunicShiftGame {
         let mut game = RunicShiftGame::new(RunicShiftDifficulty::Novice);
@@ -844,7 +845,7 @@ mod tests {
         game.matches = 4;
         state.active_minigame = Some(ActiveMinigame::RunicShift(game));
 
-        let result = apply_game_result(&mut state);
+        let result = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(result.is_some());
         let win_info = result.unwrap();
         assert_eq!(
@@ -864,7 +865,7 @@ mod tests {
         game.game_result = Some(RunicShiftResult::Loss);
         state.active_minigame = Some(ActiveMinigame::RunicShift(game));
 
-        let result = apply_game_result(&mut state);
+        let result = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(result.is_none());
     }
 }

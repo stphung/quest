@@ -4,6 +4,7 @@
 //! save-state versioning: initializing a repo, committing snapshots, listing
 //! branches/commits, and restoring to earlier states.
 
+use std::cell::RefCell;
 use std::path::Path;
 
 use git2::{
@@ -39,7 +40,44 @@ pub(super) fn replace_saves(
     commit: &git2::Commit<'_>,
 ) -> Result<(), git2::Error> {
     check_unlocked(repo)?;
-    repo.reset(commit.as_object(), git2::ResetType::Hard, None)
+    write_saves(repo, commit)?;
+    repo.reset(commit.as_object(), git2::ResetType::Mixed, None)
+}
+
+/// Where `quest update` copies the saves to.
+const BACKUPS: &str = "backups";
+
+/// Replace the save files with those of `commit`. The caller then moves HEAD.
+///
+/// The player relies on the backups of `quest update` to go back by hand, so
+/// this never takes one away, whatever the snapshot holds.
+fn write_saves(repo: &Repository, commit: &Commit<'_>) -> Result<(), git2::Error> {
+    let files = tree_with_backups(repo, commit)?;
+    let mut force = git2::build::CheckoutBuilder::new();
+    repo.checkout_tree(files.as_object(), Some(force.force()))
+}
+
+/// The files of `commit`, with the backups of the current snapshot added.
+fn tree_with_backups<'r>(
+    repo: &'r Repository,
+    commit: &Commit<'_>,
+) -> Result<git2::Tree<'r>, git2::Error> {
+    let backups = |tree: &git2::Tree<'_>| {
+        let entry = tree.get_name(BACKUPS)?;
+        repo.find_tree(entry.id()).ok()
+    };
+    let target = commit.tree()?;
+    let current = repo.head()?.peel_to_tree()?;
+    let Some(kept) = backups(&current) else {
+        return repo.find_tree(target.id());
+    };
+    let mut all = repo.treebuilder(backups(&target).as_ref())?;
+    for entry in kept.iter() {
+        all.insert(entry.name_bytes(), entry.id(), entry.filemode())?;
+    }
+    let mut files = repo.treebuilder(Some(&target))?;
+    files.insert(BACKUPS, all.write()?, git2::FileMode::Tree.into())?;
+    repo.find_tree(files.write()?)
 }
 
 /// Fail if another program, or a game that was killed, has locked the history.
@@ -48,16 +86,53 @@ pub(super) fn replace_saves(
 /// notices the lock. That looks as if nothing had changed, so the game would
 /// keep its old progress and save it over the new files.
 pub(super) fn check_unlocked(repo: &Repository) -> Result<(), git2::Error> {
-    let mut locks = vec!["index.lock".to_string(), "HEAD.lock".to_string()];
-    if let Ok(name) = repo.find_reference("HEAD").and_then(|head| {
+    let active = repo.find_reference("HEAD").and_then(|head| {
         let target = head.symbolic_target()?;
         Ok(target.map(str::to_string))
-    }) {
-        locks.extend(name.map(|name| format!("{name}.lock")));
+    });
+    let active = active.ok().flatten();
+    for name in ["index", "HEAD"].into_iter().chain(active.as_deref()) {
+        check_file_unlocked(repo, name)?;
     }
-    match locks.iter().find(|lock| repo.path().join(lock).exists()) {
-        Some(lock) => Err(git2::Error::from_str(&format!("locked by .git/{lock}"))),
-        None => Ok(()),
+    Ok(())
+}
+
+/// Fail if this file of the history, such as `refs/heads/main`, is locked.
+pub(super) fn check_file_unlocked(repo: &Repository, name: &str) -> Result<(), git2::Error> {
+    let lock = repo.path().join(format!("{name}.lock"));
+    if !lock.exists() {
+        return Ok(());
+    }
+    // The same text as git's own, for `locked_note()`.
+    let text = format!("{LOCKED}'{}' for writing", lock.display());
+    Err(git2::Error::from_str(&text))
+}
+
+/// How git starts the error text for a file that is locked. The path of the lock
+/// file comes next, in quotes.
+const LOCKED: &str = "failed to lock file ";
+
+/// What the player can do if `error` says that the history is locked.
+///
+/// The game never deletes a lock file itself. A program that was killed leaves
+/// the same empty file behind as one that is still at work, and nothing in it,
+/// or its age, tells which.
+pub fn locked_note(error: &str) -> Option<String> {
+    let (_, path) = error.split_once(LOCKED)?;
+    let path = path.strip_prefix('\'')?;
+    let end = path.rfind(".lock'")? + ".lock".len();
+    Some(format!(
+        "The save history is locked by {}. If no other program is using your saves, \
+         delete this file.",
+        &path[..end]
+    ))
+}
+
+impl HistoryError {
+    /// The error in words that help the player.
+    pub fn explain(&self) -> String {
+        let text = self.to_string();
+        locked_note(&text).unwrap_or(text)
     }
 }
 
@@ -94,6 +169,11 @@ const RESTORED_PREFIX: &str = "Restored: ";
 /// A git repository used for save-state history tracking.
 pub struct HistoryRepo {
     repo: Repository,
+    /// What the player hasn't been told yet.
+    news: RefCell<Option<String>>,
+    /// Why the last snapshot failed. The save files hold progress that no
+    /// snapshot has, until the next one succeeds.
+    snapshot_error: RefCell<Option<String>>,
 }
 
 impl HistoryRepo {
@@ -110,6 +190,10 @@ impl HistoryRepo {
         } else {
             Repository::open(quest_dir)?
         };
+
+        // Not in .gitignore: changing that file would count as progress that is
+        // in no snapshot, and the next download would become a conflict.
+        repo.add_ignore_rule(crate::core::save_file::TEMP_IGNORE_RULE)?;
 
         // Ensure .gitignore exists with .cloud.json excluded.
         Self::ensure_gitignore(quest_dir);
@@ -150,7 +234,32 @@ impl HistoryRepo {
             }
         }
 
-        Ok(Self { repo })
+        Ok(Self {
+            repo,
+            news: RefCell::new(None),
+            snapshot_error: RefCell::new(None),
+        })
+    }
+
+    /// Tell the player something about the history. The game says that there is
+    /// news until the Time Vault, or the end of the game, has shown it.
+    pub fn add_news(&self, text: String) {
+        *self.news.borrow_mut() = Some(text);
+    }
+
+    /// The news, which the caller must show.
+    pub fn take_news(&self) -> Option<String> {
+        self.news.borrow_mut().take()
+    }
+
+    /// Whether the player should open the Time Vault, which says why.
+    pub fn needs_attention(&self) -> bool {
+        self.news.borrow().is_some() || self.snapshot_error.borrow().is_some()
+    }
+
+    /// Why the last snapshot failed, if it did.
+    pub fn snapshot_error(&self) -> Option<String> {
+        self.snapshot_error.borrow().clone()
     }
 
     /// Ensure a `.gitignore` exists that excludes `.cloud.json`.
@@ -174,22 +283,9 @@ impl HistoryRepo {
 
     /// Stage all changes and create a commit with a formatted message.
     ///
-    /// Returns `Err(HistoryError::NothingToCommit)` if the working tree has no
-    /// changes since the last commit.
+    /// Returns `Err(HistoryError::NothingToCommit)` if nothing changed since the
+    /// last commit. A new backup alone doesn't count.
     pub fn commit(&self, event: &SaveEvent, meta: &CommitMetadata) -> Result<(), HistoryError> {
-        // Check if there are any changes.
-        if !self.has_changes()? {
-            return Err(HistoryError::NothingToCommit);
-        }
-
-        // Stage everything.
-        let mut index = self.repo.index()?;
-        index.add_all(["*"].iter(), IndexAddOption::DEFAULT, None)?;
-        index.write()?;
-
-        let tree_oid = index.write_tree()?;
-        let tree = self.repo.find_tree(tree_oid)?;
-        let sig = Self::signature()?;
         let message = event.commit_message(
             meta.level,
             meta.prestige,
@@ -198,12 +294,7 @@ impl HistoryRepo {
             meta.play_time_seconds,
             &meta.character_name,
         );
-
-        let parent = self.head_commit()?;
-        self.repo
-            .commit(Some("HEAD"), &sig, &sig, &message, &tree, &[&parent])?;
-
-        Ok(())
+        self.commit_raw(&message)
     }
 
     /// Create a commit with a raw message string.
@@ -211,9 +302,20 @@ impl HistoryRepo {
     /// Used for auto-saves (e.g. before switching branches) when full game
     /// state metadata may not be available. No-op if there are no changes.
     pub fn commit_raw(&self, message: &str) -> Result<(), HistoryError> {
+        let result = self.add_commit(message);
+        *self.snapshot_error.borrow_mut() = match &result {
+            Ok(()) | Err(HistoryError::NothingToCommit) => None,
+            Err(error) => Some(format!("The last snapshot failed. {}", error.explain())),
+        };
+        result
+    }
+
+    fn add_commit(&self, message: &str) -> Result<(), HistoryError> {
         if !self.has_changes()? {
             return Err(HistoryError::NothingToCommit);
         }
+        // For this file, git's own error doesn't say which one it is.
+        check_file_unlocked(&self.repo, "index")?;
 
         let mut index = self.repo.index()?;
         index.add_all(["*"].iter(), IndexAddOption::DEFAULT, None)?;
@@ -311,7 +413,8 @@ impl HistoryRepo {
             .map_err(|_| HistoryError::CommitNotFound(commit_id.to_string()))?;
         let head = self.head_commit()?;
 
-        let restored = if target.tree_id() == head.tree_id() {
+        let files = tree_with_backups(&self.repo, &target)?;
+        let restored = if files.id() == head.tree_id() {
             head
         } else {
             let sig = Self::signature()?;
@@ -323,7 +426,7 @@ impl HistoryRepo {
             // needs the old HEAD to know which files to remove.
             let oid = self
                 .repo
-                .commit(None, &sig, &sig, &message, &target.tree()?, &[&head])?;
+                .commit(None, &sig, &sig, &message, &files, &[&head])?;
             self.repo.find_commit(oid)?
         };
         replace_saves(&self.repo, &restored)?;
@@ -366,9 +469,10 @@ impl HistoryRepo {
 
         // Check out the new branch.
         let refname = format!("refs/heads/{branch_name}");
+        write_saves(&self.repo, &commit)?;
         self.repo.set_head(&refname)?;
         self.repo
-            .checkout_head(Some(git2::build::CheckoutBuilder::default().force()))?;
+            .reset(commit.as_object(), git2::ResetType::Mixed, None)?;
 
         Ok(())
     }
@@ -378,15 +482,19 @@ impl HistoryRepo {
     /// Verifies the branch exists, updates HEAD, and performs a hard checkout.
     pub fn switch_timeline(&self, branch_name: &str) -> Result<(), HistoryError> {
         // Verify branch exists.
-        self.repo
+        let commit = self
+            .repo
             .find_branch(branch_name, BranchType::Local)
-            .map_err(|_| HistoryError::BranchNotFound(branch_name.to_string()))?;
+            .map_err(|_| HistoryError::BranchNotFound(branch_name.to_string()))?
+            .get()
+            .peel_to_commit()?;
         check_unlocked(&self.repo)?;
 
         let refname = format!("refs/heads/{branch_name}");
+        write_saves(&self.repo, &commit)?;
         self.repo.set_head(&refname)?;
         self.repo
-            .checkout_head(Some(git2::build::CheckoutBuilder::default().force()))?;
+            .reset(commit.as_object(), git2::ResetType::Mixed, None)?;
 
         Ok(())
     }
@@ -428,12 +536,22 @@ impl HistoryRepo {
         Signature::now("Quest", "quest@localhost")
     }
 
-    /// Check whether the working tree has any staged or unstaged changes.
+    /// Whether the save folder holds anything that the last snapshot lacks.
+    ///
+    /// New files in `backups/` don't count, because `quest update` makes them
+    /// without anything being played. Counted, they would turn newer saves in
+    /// the cloud into a conflict. They stay in the folder and join the next
+    /// snapshot. Any other change counts, also one to an older backup.
     fn has_changes(&self) -> Result<bool, HistoryError> {
         let mut opts = StatusOptions::new();
         opts.include_untracked(true).recurse_untracked_dirs(true);
         let statuses = self.repo.statuses(Some(&mut opts))?;
-        Ok(!statuses.is_empty())
+        let new_backup = |file: &git2::StatusEntry<'_>| {
+            let folder = file.path_bytes().split(|&byte| byte == b'/').next();
+            file.status() == git2::Status::WT_NEW && folder == Some(BACKUPS.as_bytes())
+        };
+        let changed = statuses.iter().any(|file| !new_backup(&file));
+        Ok(changed)
     }
 
     /// Get the HEAD commit.
@@ -665,5 +783,93 @@ mod tests {
     #[test]
     fn validate_name_spaces() {
         assert!(validate_branch_name("my branch").is_err());
+    }
+
+    /// Git's own error text must name the file, too.
+    #[test]
+    fn a_locked_history_names_the_file_to_delete() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = HistoryRepo::init(dir.path()).unwrap();
+        for (name, blocks_snapshots) in [
+            ("index.lock", true),
+            ("refs/heads/main.lock", true),
+            ("HEAD.lock", false),
+        ] {
+            let lock = vault.repo.path().join(name);
+            std::fs::write(dir.path().join("hero.json"), name).unwrap();
+            std::fs::write(&lock, "").unwrap();
+            let result = vault.commit_raw("snapshot");
+            assert_eq!(result.is_err(), blocks_snapshots, "{name}");
+            assert_eq!(vault.needs_attention(), blocks_snapshots, "{name}");
+            let checked = HistoryError::Git(check_unlocked(&vault.repo).unwrap_err());
+            let notes = result.err().map(|error| error.explain());
+            for note in notes.into_iter().chain([checked.explain()]) {
+                let path = lock.display().to_string();
+                assert!(note.contains(&path), "{note}");
+                assert!(note.contains("delete this file"), "{note}");
+            }
+            assert!(lock.exists(), "a program may still hold it");
+
+            // The next snapshot has what the last one could not take.
+            std::fs::remove_file(&lock).unwrap();
+            assert_eq!(vault.commit_raw("snapshot").is_ok(), blocks_snapshots);
+            assert_eq!(vault.snapshot_error(), None);
+            assert!(!vault.has_changes().unwrap(), "{name}");
+        }
+    }
+
+    /// Every way to load other saves used to delete the backups that `quest
+    /// update` had made since.
+    #[test]
+    fn loading_older_saves_keeps_the_update_backups() {
+        type Load = fn(&HistoryRepo, &str);
+        let ways: [(&str, Load); 4] = [
+            ("restore", |vault, old| vault.restore_to(old).unwrap()),
+            ("fork", |vault, old| {
+                vault.fork_timeline("new", old).unwrap()
+            }),
+            ("switch", |vault, _| vault.switch_timeline("old").unwrap()),
+            ("pull", |vault, old| {
+                let commit = vault.repo.find_commit(Oid::from_str(old).unwrap());
+                replace_saves(&vault.repo, &commit.unwrap()).unwrap();
+            }),
+        ];
+        for (way, load) in ways {
+            let dir = tempfile::tempdir().unwrap();
+            let write = |file: &str, text: &str| {
+                let path = dir.path().join(file);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(path, text).unwrap();
+            };
+            let read = |file: &str| std::fs::read_to_string(dir.path().join(file)).ok();
+            write("hero.json", "old");
+            write("backups/1/hero.json", "first backup");
+            let vault = HistoryRepo::init(dir.path()).unwrap();
+            let old = vault.head_id().unwrap();
+            let commit = vault.head_commit().unwrap();
+            vault.repo.branch("old", &commit, false).unwrap();
+
+            write("hero.json", "new");
+            write("second.json", "a new hero");
+            write("backups/2/hero.json", "second backup");
+            vault.commit_raw("snapshot").unwrap();
+
+            load(&vault, &old);
+            assert_eq!(read("hero.json").as_deref(), Some("old"), "{way}");
+            assert_eq!(read("second.json"), None, "{way}");
+            for (backup, text) in [("1", "first backup"), ("2", "second backup")] {
+                let file = format!("backups/{backup}/hero.json");
+                assert_eq!(read(&file).as_deref(), Some(text), "{way}");
+            }
+            // The next snapshot holds everything that is in the folder.
+            write("hero.json", "next");
+            vault.commit_raw("next").unwrap();
+            assert!(!vault.has_changes().unwrap(), "{way}");
+            let tree = vault.head_commit().unwrap().tree().unwrap();
+            for file in ["backups/1/hero.json", "backups/2/hero.json"] {
+                assert!(tree.get_path(Path::new(file)).is_ok(), "{way}");
+            }
+            assert!(tree.get_name("second.json").is_none(), "{way}");
+        }
     }
 }

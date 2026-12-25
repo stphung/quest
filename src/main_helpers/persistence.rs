@@ -1,15 +1,18 @@
 //! Game state persistence (save files & commit).
 
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use crate::achievements;
 use crate::character::manager::CharacterManager;
 use crate::core::game_state::GameState;
+use crate::core::tick::TickEvent;
 use crate::deep;
 use crate::enhancement;
 use crate::haven;
 use crate::history::{CommitMetadata, HistoryError, HistoryRepo, SaveEvent};
 use crate::loom;
+use crate::zones::BossDefeatResult;
 
 /// Save all game state files to disk (JSON only, no git commit).
 ///
@@ -41,11 +44,42 @@ pub fn save_files(
     }
 }
 
+/// The milestone in these events that is worth a snapshot, if there is one: the
+/// first, if there are several. The game saves at once for it.
+pub fn extract_save_event(events: &[TickEvent]) -> Option<SaveEvent> {
+    events.iter().find_map(|event| match event {
+        TickEvent::SubzoneBossDefeated { result, .. } => match result {
+            BossDefeatResult::ZoneComplete { old_zone, .. } => {
+                Some(SaveEvent::ZoneBossDefeated(old_zone.to_string()))
+            }
+            BossDefeatResult::StormsEnd => {
+                Some(SaveEvent::ZoneBossDefeated("Storm Citadel".to_string()))
+            }
+            _ => None,
+        },
+        // This is what completes a dungeon. `DungeonCompleted` is never sent.
+        TickEvent::DungeonBossDefeated { .. } => Some(SaveEvent::DungeonCompleted),
+        TickEvent::StormLeviathanCaught => Some(SaveEvent::StormLeviathanCaught),
+        TickEvent::AchievementUnlocked { name } => {
+            Some(SaveEvent::AchievementUnlocked(name.clone()))
+        }
+        _ => None,
+    })
+}
+
 /// Create a git commit for the current save state.
 ///
 /// Returns `true` if the commit was created successfully.
 pub fn commit_save(state: &GameState, save_event: &SaveEvent, history_repo: &HistoryRepo) -> bool {
     commit_state(state, save_event, history_repo).is_ok()
+}
+
+/// Whether a commit that follows a save may start.
+///
+/// The save spinner shows for half a second first, or it would be set and
+/// cleared between two frames. The Voyage shows no spinner, so nothing waits.
+pub fn commit_is_due(last_save: Option<Instant>, on_voyage: bool) -> bool {
+    on_voyage || last_save.is_none_or(|t| t.elapsed() >= Duration::from_millis(500))
 }
 
 fn commit_state(
@@ -231,6 +265,7 @@ mod tests {
             deep.persistent.discovered = discovered;
             let mut loom = fixtures::loom_state_with_shuttle();
             loom.persistent.discovered = discovered;
+            loom.persistent.advanced_to_ms = 1_700_000_000_123;
             Self {
                 manager,
                 state,
@@ -306,11 +341,52 @@ mod tests {
     ];
 
     #[test]
+    fn a_commit_waits_for_the_save_spinner_only_where_there_is_one() {
+        let just_saved = Some(Instant::now());
+        assert!(!commit_is_due(just_saved, false));
+        assert!(commit_is_due(just_saved, true), "the launch, at once");
+        assert!(commit_is_due(None, false));
+    }
+
+    #[test]
     fn save_files_round_trips_every_discovered_system() {
         let account = Account::new(true);
         account.save_files();
         assert_eq!(account.files(), ALL_FILES);
         account.assert_everything_loads_back();
+    }
+
+    /// A file opened before a save still holds the whole old version after it.
+    /// If the save had written over it, a crash halfway would have ruined it.
+    #[cfg(unix)]
+    #[test]
+    fn a_save_never_writes_over_the_last_good_version() {
+        use std::io::Read;
+        let mut account = Account::new(true);
+        account.save_files();
+        let path = |file: &str| account.dir.path().join(file);
+        let before = ALL_FILES.map(|file| {
+            let content = std::fs::read_to_string(path(file)).unwrap();
+            (file, content, std::fs::File::open(path(file)).unwrap())
+        });
+
+        account.state.character_level = 43;
+        account
+            .achievements
+            .unlock(AchievementId::SlayerII, Some("Hero".into()));
+        account.haven.build_room(HavenRoomId::Hearthstone);
+        account.enhancement.set_level(3, 7);
+        account.deep.persistent.deepest_layer_reached = 13;
+        account.loom.persistent.nodes[0].level += 1;
+        account.save_files();
+
+        for (file, content, mut old) in before {
+            let mut still_there = String::new();
+            old.read_to_string(&mut still_there).unwrap();
+            assert_eq!(still_there, content, "{file} was written in place");
+            let now = std::fs::read_to_string(path(file)).unwrap();
+            assert_ne!(now, content, "{file} was not saved");
+        }
     }
 
     #[test]
@@ -382,6 +458,30 @@ mod tests {
         }
     }
 
+    /// A killed game can leave one behind, and an autosave can be writing one.
+    #[test]
+    fn a_temporary_save_file_is_neither_a_hero_nor_a_change_to_commit() {
+        let account = Account::new(true);
+        account.save_files();
+        let hero = account.dir.path().join("hero.json");
+        let temp = account.dir.path().join(".quest-save-1-0.tmp");
+        std::fs::copy(hero, &temp).unwrap();
+        assert_eq!(account.manager.list_characters().unwrap().len(), 1);
+
+        // Both a new history and an existing one.
+        for _ in 0..2 {
+            let repo = HistoryRepo::init(account.dir.path()).unwrap();
+            repo.commit_raw("Auto-save").unwrap_err();
+        }
+        let repo = HistoryRepo::init(account.dir.path()).unwrap();
+        std::fs::write(account.dir.path().join("haven.json"), "{}").unwrap();
+        repo.commit_raw("Auto-save").unwrap();
+        let git = git2::Repository::open(account.dir.path()).unwrap();
+        let tree = git.head().unwrap().peel_to_tree().unwrap();
+        assert!(tree.get_name(".quest-save-1-0.tmp").is_none());
+        assert!(tree.get_name("hero.json").is_some());
+    }
+
     #[test]
     fn save_all_without_both_an_event_and_a_repo_saves_but_does_not_commit() {
         let account = Account::new(true);
@@ -442,5 +542,46 @@ mod tests {
         account.manager.delete_character("hero.json").unwrap();
         snapshot_files(&account.manager, &repo).unwrap();
         assert_eq!(repo.list_commits("main").unwrap()[0].message, "Auto-save");
+    }
+
+    /// The boss's death ends a dungeon run. It used to make no snapshot.
+    #[test]
+    fn a_completed_dungeon_is_a_milestone() {
+        use crate::core::{tick::game_tick_with_context, tick_context::TickContext};
+        let mut account = Account::new(true);
+        let repo = HistoryRepo::init(account.dir.path()).unwrap();
+        account.state = fixtures::fresh("Hero", 0);
+        let mut dungeon = fixtures::dungeon_in_progress(1);
+        let position = dungeon.player_position;
+        let room = dungeon.get_room_mut(position.0, position.1).unwrap();
+        room.room_type = crate::dungeon::RoomType::Boss;
+        dungeon.current_room_cleared = false;
+        account.state.active_dungeon = Some(dungeon);
+        let mut boss = crate::combat::Enemy::new("Boss".to_string(), 1, 1);
+        boss.defense = 0;
+        account.state.combat_state.current_enemy = Some(boss);
+
+        let mut rng = rand::rng();
+        let mut tick_counter = 0;
+        let event = (0..100).find_map(|_| {
+            let mut ctx = TickContext {
+                state: &mut account.state,
+                tick_counter: &mut tick_counter,
+                haven: &mut account.haven,
+                enhancement: &mut account.enhancement,
+                deep: &mut account.deep,
+                achievements: &mut account.achievements,
+                loom: &mut account.loom,
+                debug_mode: false,
+            };
+            let result = game_tick_with_context(&mut ctx, &mut rng);
+            let finished = account.state.active_dungeon.is_none();
+            finished.then(|| extract_save_event(&result.events))
+        });
+        let event = event.expect("the boss dies").expect("a milestone");
+        assert_eq!(event, SaveEvent::DungeonCompleted);
+        assert!(account.save_all(Some(&event), Some(&repo)));
+        let label = &repo.list_commits("main").unwrap()[0].message;
+        assert!(label.starts_with("Completed a dungeon | "), "{label}");
     }
 }

@@ -4,7 +4,7 @@
 //! cloud operation results and dispatching cloud input actions.
 
 use super::cloud_ops::{
-    ask_about_waiting_conflict, finish_pull, refresh_after_sync, resolve_conflict,
+    ask_about_waiting_conflict, finish_pull, refresh_after_sync, report_replaced, resolve_conflict,
     status_after_upload,
 };
 use super::persistence::{finish_background_save, snapshot_current};
@@ -100,6 +100,7 @@ pub fn poll_cloud_result(
 ) -> Option<CloudActionResult> {
     if let Some(browser) = open_browser(overlay) {
         browser.cloud_busy = cloud.op_in_flight;
+        browser.snapshot_error = history_repo.and_then(|repo| repo.snapshot_error());
         ask_about_waiting_conflict(quest_dir, browser);
     }
     if !cloud.op_in_flight {
@@ -112,7 +113,8 @@ pub fn poll_cloud_result(
     let mut downloaded = false;
     let mut linked = false;
 
-    match result {
+    match report_replaced(result, history_repo, open_browser(overlay)) {
+        CloudOpResult::Replaced { .. } => {} // Reported above.
         CloudOpResult::TokenValidated {
             username,
             token,
@@ -203,6 +205,28 @@ pub fn poll_cloud_result(
     }
 
     Some(action_result)
+}
+
+/// Upload the timelines in the background, unless no cloud is linked or another
+/// cloud operation is still running.
+pub fn start_upload(
+    cloud: &mut CloudSyncState,
+    overlay: &mut GameOverlay,
+    quest_dir: &std::path::Path,
+) {
+    let (false, Some(config)) = (cloud.op_in_flight, &cloud.config) else {
+        return;
+    };
+    super::cloud_ops::spawn_cloud_push(
+        &mut cloud.op_in_flight,
+        &cloud.tx,
+        quest_dir,
+        &config.token,
+    );
+    cloud.status = CloudStatus::Syncing;
+    if let Some(browser) = open_browser(overlay) {
+        browser.cloud_status = CloudStatus::Syncing;
+    }
 }
 
 /// Spawn a background thread that validates a GitHub token and fetches the repo list.
@@ -304,20 +328,7 @@ pub fn dispatch_cloud_action(
             true
         }
         InputResult::PushCloud => {
-            if !cloud.op_in_flight {
-                if let Some(ref config) = cloud.config {
-                    cloud.status = CloudStatus::Syncing;
-                    super::cloud_ops::spawn_cloud_push(
-                        &mut cloud.op_in_flight,
-                        &cloud.tx,
-                        quest_dir,
-                        &config.token,
-                    );
-                    if let GameOverlay::TimeVault { ref mut browser } = overlay {
-                        browser.cloud_status = cloud.status.clone();
-                    }
-                }
-            }
+            start_upload(cloud, overlay, quest_dir);
             true
         }
         InputResult::PullCloud => {
@@ -634,14 +645,10 @@ mod tests {
         let browser = open_browser(&mut overlay).unwrap();
         assert_eq!(browser.cloud_status, CloudStatus::Error(no_answer.into()));
 
-        let push = InputResult::PushCloud;
-        assert!(dispatch_cloud_action(
-            &push,
-            &mut cloud,
-            &mut overlay,
-            dir.path()
-        ));
+        start_upload(&mut cloud, &mut overlay, dir.path());
         assert_eq!(cloud.status, CloudStatus::Syncing);
+        let browser = open_browser(&mut overlay).unwrap();
+        assert_eq!(browser.cloud_status, CloudStatus::Syncing);
         let done = cloud.rx.recv().unwrap();
         cloud.tx.send(done).unwrap();
         assert!(poll(&mut cloud, &mut overlay).pushed);

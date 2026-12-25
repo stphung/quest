@@ -51,7 +51,7 @@ Each subzone has a named boss. The final subzone's boss has `is_zone_boss: true`
 Serializable state tracking the player's position and progress:
 - `current_zone_id` / `current_subzone_id` -- current location
 - `defeated_bosses: BTreeSet<(u32, u32)>` -- (zone_id, subzone_id) pairs
-- `unlocked_zones: BTreeSet<u32>` -- unlocked zones. The player still walks from zone to zone; when a boss falls, the game reads this set only for the steps 11 -> 12 and 30 -> 31 and checks the prestige rank for the other steps
+- `unlocked_zones: BTreeSet<u32>` -- unlocked zones. The player still walks from zone to zone; when a boss falls, the game reads this set only for the steps 11 -> 12 and 30 -> 31, after bringing it up to date with `sync_account_zone_unlocks()`, and checks the prestige rank and Ascension level for the other steps
 - `kills_in_subzone: u32` -- kill counter toward boss spawn (resets on boss defeat, boss enrage, retreat, and prestige; a single death to an ordinary enemy or a dungeon death does not reset it)
 - `fighting_boss: bool` -- whether a boss fight is active
 - `has_stormbreaker: bool` -- legacy flag that the game no longer reads (the achievement decides)
@@ -66,8 +66,8 @@ Enum returned by `on_boss_defeated_with_cap()` (and by the test-only `on_boss_de
 - **StormsEnd** -- completed Zone 10, unlocks Zone 11
 - **ExpanseCycle** -- completed Zone 11 cycle, loops back to subzone 1
 - **FractureCycle { zone_id }** -- completed a fracture zone that is the cap zone, or whose next zone needs a higher prestige rank; loops back to subzone 1
-- **LoomZoneCycle { zone_id }** -- completed a Loom zone that is the cap zone, or whose next zone needs a higher prestige rank; loops back to subzone 1
-- **FrontierBackoff { zone_id, blocked_zone_id }** -- zone completed, but the next zone recently caused a death-loop retreat; cycles the current zone until the frontier cooldown is consumed (max `FRONTIER_BACKOFF_MAX_CYCLES` cycles, growing with repeated retreats). The Zone 10 branch returns before this check, so Zone 10 always leads into Zone 11
+- **LoomZoneCycle { zone_id }** -- completed a Loom zone that is the cap zone, or whose next zone needs a higher prestige rank or Ascension level; loops back to subzone 1
+- **FrontierBackoff { zone_id, blocked_zone_id }** -- zone completed, but the next zone recently caused a death-loop retreat; cycles the current zone until the frontier cooldown is consumed (max `FRONTIER_BACKOFF_MAX_CYCLES` cycles, growing with repeated retreats).
 
 ### `FractureRegion` (`fracture.rs`)
 Named fracture chapters, each containing 3-4 zones:
@@ -135,7 +135,7 @@ Boss enrage -> subzone 1 of the current zone
 (both reset kills_in_subzone and fighting_boss)
 ```
 
-The diagram shows Zones 1-9. Zone 10 always leads to Zone 11. From Zone 11 on, a zone whose next zone is not open yet cycles back to its subzone 1 instead of returning `ZoneCompleteButGated`.
+The diagram shows Zones 1-9. Zone 10 leads to Zone 11 at any prestige rank, unless the frontier backoff holds the hero back. From Zone 11 on, a zone whose next zone is not open yet cycles back to its subzone 1 instead of returning `ZoneCompleteButGated`.
 
 ## Weapon Gate (Stormbreaker)
 
@@ -147,7 +147,7 @@ Zone 10 (Storm Citadel) final boss requires Stormbreaker:
 ## Zone 11: The Expanse
 
 Infinite endgame zone unlocked by completing Zone 10:
-- `on_boss_defeated_with_cap()` unlocks `AchievementId::StormsEnd` and zone 11 and moves the player there, at any prestige rank
+- `on_boss_defeated_with_cap()` unlocks zone 11 and moves the player there, at any prestige rank. `process_zone_achievements()` in `core/tick_stages.rs` then unlocks `AchievementId::StormsEnd`, with the hero's name
 - Has 4 subzones that cycle infinitely (`ExpanseCycle` result loops to subzone 1)
 - `prestige_requirement: 25` -- only used by `sync_account_zone_unlocks()` (together with StormsEnd), `reset_for_prestige()`, and the gate hint in the zone panel; it does not hold back a player who completes Zone 10
 - Enemy stats are static like in every other zone; they do not grow from cycle to cycle
@@ -171,7 +171,7 @@ Nineteen zones across six chapters, unlocked by Deep layer breakthroughs. Enemy 
 - Zone 30 cycles until Zone 31 is unlocked
 - Fracture zones have prestige requirements: P50 (Z12-14), P75 (Z15-17), P100 (Z18-20), P150 (Z21-23), P200 (Z24-26), P300 (Z27-30). They are enforced alongside Deep layer gates by `sync_account_zone_unlocks()`, and again by `advance_to_next_zone()` when the player walks from one fracture zone to the next
 
-**Boss defeat with cap awareness:** `on_boss_defeated_with_cap(prestige_rank, achievements, fracture_zone_cap, loom_zone_cap)` is the function the game calls, from `combat/damage.rs`. `on_boss_defeated()` is the older version without caps and frontier backoff; only tests call it.
+**Boss defeat with cap awareness:** `on_boss_defeated_with_cap(prestige_rank, achievements, fracture_zone_cap, loom_zone_cap, ascension_level)` is the function the game calls, from `combat/damage.rs`. `on_boss_defeated()` is the older version without caps and frontier backoff; only tests call it.
 
 ## Loom Zones 31-50
 
@@ -191,12 +191,12 @@ Twenty zones across five chapters, triple-gated by pattern completion, ascension
 - `LoomZoneCycle` boss defeat result: cap zone bosses cycle back to subzone 1 (same pattern as `FractureCycle`)
 - Stat scaling: 1.25x per zone from Zone 30 base
 - Unlock function: `loom_zone_cap_for_patterns(completed_patterns: usize) -> u32`
-- Ascension gate checked in `sync_account_zone_unlocks()` per zone range. Known gap: `advance_to_next_zone()` checks only the prestige rank and the previous boss, so a player who walks from Zone 34, 38, 42, or 46 into the next chapter is not stopped by a missing Ascension level
+- `required_ascension(zone_id)` (`access.rs`) is the only copy of the Ascension gates. `sync_account_zone_unlocks()`, `on_boss_defeated_with_cap()`, and the gate hint in the zone panel use it. A hero already past a gate it doesn't meet (older versions let heroes walk on) stays in its zone and cycles there until it has the Ascension level
 
 ## Zone Access Sync (`access.rs`)
 
 `sync_account_zone_unlocks(prog, storms_end_unlocked, fracture_zone_cap, prestige_rank, loom_zone_cap, ascension_level)`:
-- Called at: prestige reset (`input/prestige_input.rs`), Ascension (`input/mod.rs`), fracture region unlock (`core/tick.rs`), pattern completion (`core/tick.rs`, `core/tick_stages.rs`, and `main.rs` for patterns completed offline), and by debug menu actions. Not called at character load, and not when the prestige rank rises in another way
+- Called at: prestige reset (`input/prestige_input.rs`), Ascension (`input/mod.rs`), fracture region unlock (`core/tick.rs`), pattern completion (`core/tick.rs`, `core/tick_stages.rs`, and `main.rs` for patterns completed offline), when the boss of Zone 11 or 30 falls (`boss_defeat.rs`), and by debug menu actions. Not called at character load, and not when the prestige rank rises through a challenge, a Power Core, or the Loom: the call at the zone boss covers those
 - If `storms_end_unlocked` and prestige rank >= P25, unlocks Zone 11
 - Unlocks every zone in `12..=fracture_zone_cap` if prestige requirement met
 - Unlocks every Loom zone in `31..=loom_zone_cap` if prestige and Ascension requirements met

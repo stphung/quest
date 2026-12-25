@@ -311,57 +311,6 @@ pub fn shuttle_effective_intake_cap(tier: u8, level: u32) -> f64 {
     tier_intake_cap(tier) * node_level_multiplier(level)
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum ShuttleUpgradeError {
-    InvalidIndex,
-    UnderConstruction,
-    AscensionTooLow,
-    AtMaxLevel,
-    InsufficientBuffer { needed: f64, have: f64 },
-}
-
-/// Upgrade a shuttle's level. Cost: 100 × level^1.2 from the shuttle's own buffer.
-/// Max level capped by Ascension level via max_shuttle_level().
-/// Buffer capacity scales with level after upgrade.
-pub fn upgrade_shuttle(
-    loom: &mut LoomState,
-    shuttle_idx: usize,
-    ascension_level: u32,
-) -> Result<(), ShuttleUpgradeError> {
-    let max_level = crate::ascension::types::max_shuttle_level(ascension_level);
-    if max_level <= 1 {
-        return Err(ShuttleUpgradeError::AscensionTooLow);
-    }
-
-    let shuttle = loom
-        .persistent
-        .shuttles
-        .get(shuttle_idx)
-        .ok_or(ShuttleUpgradeError::InvalidIndex)?;
-
-    if shuttle.under_construction {
-        return Err(ShuttleUpgradeError::UnderConstruction);
-    }
-    if shuttle.level >= max_level {
-        return Err(ShuttleUpgradeError::AtMaxLevel);
-    }
-
-    let cost = 100.0 * (shuttle.level as f64).powf(1.2);
-    if shuttle.buffer < cost {
-        return Err(ShuttleUpgradeError::InsufficientBuffer {
-            needed: cost,
-            have: shuttle.buffer,
-        });
-    }
-
-    let shuttle = loom.persistent.shuttles.get_mut(shuttle_idx).unwrap();
-    shuttle.buffer -= cost;
-    shuttle.level += 1;
-    shuttle.buffer_capacity = 500.0 * node_level_multiplier(shuttle.level);
-    loom.graph_dirty = true;
-    Ok(())
-}
-
 /// Check whether a source node reference is valid for a given shuttle tier.
 /// Extractors are always valid. Shuttles are valid only if their tier is
 /// strictly less than the consuming shuttle's tier.
@@ -404,7 +353,6 @@ pub fn tick_shuttle_pull(
         persistent,
         scratch_consumer_count: consumer_count,
         scratch_shuttle_rates: shuttle_output_rates,
-        time_warp,
         ..
     } = loom;
 
@@ -464,13 +412,10 @@ pub fn tick_shuttle_pull(
                 r.buffer = (r.buffer + output_this_tick).min(r.buffer_capacity);
                 r.stalled = false;
                 *produced.entry(r.output).or_insert(0.0) += output_this_tick;
-                // Push un-warped amount so rate_per_hour() reflects logical rate,
-                // consistent with extractor rate_trackers in tick_stages.rs.
-                let warp = time_warp.max(1.0);
-                r.output_rate_tracker.push(output_this_tick / warp);
-            } else {
-                persistent.shuttles[idx].output_rate_tracker.push(0.0);
             }
+            persistent.shuttles[idx]
+                .output_rate_tracker
+                .push(output_this_tick.max(0.0), delta_seconds);
         }
     }
 
@@ -2164,81 +2109,6 @@ mod shuttle_tests {
     }
 
     #[test]
-    fn test_upgrade_shuttle_success() {
-        let mut loom = LoomState::new();
-        initialize_loom(&mut loom);
-        setup_patterns(&mut loom, 8);
-        for node in loom.persistent.nodes.iter_mut() {
-            node.unlocked = true;
-        }
-        loom.persistent.nodes[NodeId::EmberSpindle.index()].buffer = 500.0;
-        let _ = build_shuttle(
-            &mut loom,
-            Resource::Ember,
-            Resource::VoidEssence,
-            NodeNature::Heat,
-            vec![LoomNodeRef::Extractor(NodeId::EmberSpindle)],
-            vec![LoomNodeRef::Extractor(NodeId::VoidCondenser)],
-        );
-        loom.persistent.shuttles[0].under_construction = false;
-        // Upgrade costs come from shuttle's own buffer
-        loom.persistent.shuttles[0].buffer = 500.0;
-
-        let result = upgrade_shuttle(&mut loom, 0, 7);
-        assert!(result.is_ok());
-        assert_eq!(loom.persistent.shuttles[0].level, 2);
-    }
-
-    #[test]
-    fn test_upgrade_shuttle_blocked_by_ascension_cap() {
-        let mut loom = LoomState::new();
-        initialize_loom(&mut loom);
-        setup_patterns(&mut loom, 8);
-        for node in loom.persistent.nodes.iter_mut() {
-            node.unlocked = true;
-        }
-        loom.persistent.nodes[NodeId::EmberSpindle.index()].buffer = 500.0;
-        let _ = build_shuttle(
-            &mut loom,
-            Resource::Ember,
-            Resource::VoidEssence,
-            NodeNature::Heat,
-            vec![LoomNodeRef::Extractor(NodeId::EmberSpindle)],
-            vec![LoomNodeRef::Extractor(NodeId::VoidCondenser)],
-        );
-        loom.persistent.shuttles[0].under_construction = false;
-        loom.persistent.shuttles[0].level = 3;
-        loom.persistent.shuttles[0].buffer = 5000.0;
-
-        let result = upgrade_shuttle(&mut loom, 0, 7); // max for Asc VII is 3
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn test_upgrade_shuttle_blocked_without_ascension_vii() {
-        let mut loom = LoomState::new();
-        initialize_loom(&mut loom);
-        setup_patterns(&mut loom, 1);
-        for node in loom.persistent.nodes.iter_mut() {
-            node.unlocked = true;
-        }
-        loom.persistent.nodes[NodeId::EmberSpindle.index()].buffer = 500.0;
-        let _ = build_shuttle(
-            &mut loom,
-            Resource::Ember,
-            Resource::VoidEssence,
-            NodeNature::Heat,
-            vec![LoomNodeRef::Extractor(NodeId::EmberSpindle)],
-            vec![LoomNodeRef::Extractor(NodeId::VoidCondenser)],
-        );
-        loom.persistent.shuttles[0].under_construction = false;
-        loom.persistent.shuttles[0].buffer = 5000.0;
-
-        let result = upgrade_shuttle(&mut loom, 0, 6); // Asc VI, no shuttle upgrades
-        assert!(result.is_err());
-    }
-
-    #[test]
     fn test_shuttle_output_rate_tracker_updates_per_tick() {
         let mut loom = LoomState::new();
         initialize_loom(&mut loom);
@@ -2264,71 +2134,6 @@ mod shuttle_tests {
         assert!(
             tracker.rate_per_hour() > 0.0,
             "Shuttle rate tracker should record production"
-        );
-    }
-
-    // ── upgrade_shuttle error paths ───────────────────────────────────────────
-
-    #[test]
-    fn test_upgrade_shuttle_invalid_index() {
-        let mut loom = LoomState::new();
-        initialize_loom(&mut loom);
-        let result = upgrade_shuttle(&mut loom, 0, 7);
-        assert_eq!(result, Err(ShuttleUpgradeError::InvalidIndex));
-    }
-
-    #[test]
-    fn test_upgrade_shuttle_under_construction() {
-        let mut loom = LoomState::new();
-        initialize_loom(&mut loom);
-        setup_patterns(&mut loom, 8);
-        for node in loom.persistent.nodes.iter_mut() {
-            node.unlocked = true;
-        }
-        loom.persistent.nodes[NodeId::EmberSpindle.index()].buffer = 500.0;
-        let _ = build_shuttle(
-            &mut loom,
-            Resource::Ember,
-            Resource::VoidEssence,
-            NodeNature::Heat,
-            vec![LoomNodeRef::Extractor(NodeId::EmberSpindle)],
-            vec![LoomNodeRef::Extractor(NodeId::VoidCondenser)],
-        );
-        // Freshly built shuttle stays under_construction (not cleared here).
-        assert!(loom.persistent.shuttles[0].under_construction);
-
-        let result = upgrade_shuttle(&mut loom, 0, 7);
-        assert_eq!(result, Err(ShuttleUpgradeError::UnderConstruction));
-    }
-
-    #[test]
-    fn test_upgrade_shuttle_insufficient_buffer() {
-        let mut loom = LoomState::new();
-        initialize_loom(&mut loom);
-        setup_patterns(&mut loom, 8);
-        for node in loom.persistent.nodes.iter_mut() {
-            node.unlocked = true;
-        }
-        loom.persistent.nodes[NodeId::EmberSpindle.index()].buffer = 500.0;
-        let _ = build_shuttle(
-            &mut loom,
-            Resource::Ember,
-            Resource::VoidEssence,
-            NodeNature::Heat,
-            vec![LoomNodeRef::Extractor(NodeId::EmberSpindle)],
-            vec![LoomNodeRef::Extractor(NodeId::VoidCondenser)],
-        );
-        loom.persistent.shuttles[0].under_construction = false;
-        // Cost for level 1 -> 2 is 100 * 1^1.2 = 100; leave buffer well short.
-        loom.persistent.shuttles[0].buffer = 10.0;
-
-        let result = upgrade_shuttle(&mut loom, 0, 7);
-        assert_eq!(
-            result,
-            Err(ShuttleUpgradeError::InsufficientBuffer {
-                needed: 100.0,
-                have: 10.0,
-            })
         );
     }
 

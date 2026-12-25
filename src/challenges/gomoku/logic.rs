@@ -337,6 +337,7 @@ mod tests {
 #[cfg(test)]
 mod integration_tests {
     use super::*;
+    use crate::core::constants::MAX_FISHING_RANK;
     use rand::SeedableRng;
     use rand_chacha::ChaCha8Rng;
 
@@ -653,7 +654,7 @@ mod integration_tests {
         game.game_result = Some(GomokuResult::Win);
         state.active_minigame = Some(ActiveMinigame::Gomoku(game));
 
-        let result = apply_game_result(&mut state);
+        let result = apply_game_result(&mut state, MAX_FISHING_RANK);
 
         assert!(result.is_some()); // Win returns Some(MinigameWinInfo)
         assert!(
@@ -677,7 +678,7 @@ mod integration_tests {
         game.game_result = Some(GomokuResult::Win);
         state.active_minigame = Some(ActiveMinigame::Gomoku(game));
 
-        apply_game_result(&mut state);
+        apply_game_result(&mut state, MAX_FISHING_RANK);
 
         assert_eq!(state.prestige_rank, initial_prestige + 2);
     }
@@ -694,7 +695,7 @@ mod integration_tests {
         game.game_result = Some(GomokuResult::Loss);
         state.active_minigame = Some(ActiveMinigame::Gomoku(game));
 
-        let result = apply_game_result(&mut state);
+        let result = apply_game_result(&mut state, MAX_FISHING_RANK);
 
         assert!(result.is_none()); // Loss returns None
         assert!(state.active_minigame.is_none()); // But game is still cleared
@@ -713,7 +714,7 @@ mod integration_tests {
         game.game_result = Some(GomokuResult::Draw);
         state.active_minigame = Some(ActiveMinigame::Gomoku(game));
 
-        let result = apply_game_result(&mut state);
+        let result = apply_game_result(&mut state, MAX_FISHING_RANK);
 
         assert!(result.is_none()); // Draw returns None
         assert!(state.active_minigame.is_none()); // But game is still cleared
@@ -725,7 +726,7 @@ mod integration_tests {
         use crate::core::game_state::GameState;
 
         let mut state = GameState::new("Test".to_string(), 0);
-        assert!(apply_game_result(&mut state).is_none());
+        assert!(apply_game_result(&mut state, MAX_FISHING_RANK).is_none());
     }
 
     #[test]
@@ -736,6 +737,6 @@ mod integration_tests {
         let game = GomokuGame::new(GomokuDifficulty::Novice);
         state.active_minigame = Some(ActiveMinigame::Gomoku(game));
 
-        assert!(apply_game_result(&mut state).is_none());
+        assert!(apply_game_result(&mut state, MAX_FISHING_RANK).is_none());
     }
 }

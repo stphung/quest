@@ -3,7 +3,7 @@ use quest::core::game_state::GameState;
 use quest::core::tick::{TickEvent, TickResult};
 use std::collections::HashMap;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SimStats {
     pub total_ticks: u64,
     pub total_kills: u64,
@@ -146,11 +146,13 @@ impl SimStats {
             .or_insert(tick);
     }
 
+    /// `zone_before` is where the hero stood when the tick began, so a death
+    /// that sends it elsewhere counts where it happened.
     pub fn process_tick(
         &mut self,
         tick: u64,
         result: &TickResult,
-        _state: &GameState,
+        zone_before: (u32, u32),
         current_zone: (u32, u32),
     ) {
         self.total_ticks = tick + 1;
@@ -163,7 +165,7 @@ impl SimStats {
                 }
                 TickEvent::PlayerDied => {
                     self.total_deaths += 1;
-                    *self.deaths_per_zone.entry(current_zone).or_insert(0) += 1;
+                    *self.deaths_per_zone.entry(zone_before).or_insert(0) += 1;
                 }
                 TickEvent::PlayerDiedInDungeon => {
                     self.total_deaths += 1;
@@ -181,9 +183,13 @@ impl SimStats {
                         self.frontier_backoffs += 1;
                     }
                 }
-                TickEvent::CombatRetreat { .. } => {
+                TickEvent::CombatRetreat { died, .. } => {
                     self.combat_retreats += 1;
                     *self.retreats_per_zone.entry(current_zone).or_insert(0) += 1;
+                    if *died {
+                        self.total_deaths += 1;
+                        *self.deaths_per_zone.entry(zone_before).or_insert(0) += 1;
+                    }
                 }
                 TickEvent::BossEnrage { .. } => {
                     self.boss_enrages += 1;
@@ -221,7 +227,7 @@ impl SimStats {
                 TickEvent::DungeonDiscovered { .. } => {
                     self.dungeons_discovered += 1;
                 }
-                TickEvent::FishCaught { .. } => {
+                TickEvent::FishCaught { .. } | TickEvent::StormLeviathanCaught => {
                     self.fish_caught += 1;
                 }
                 TickEvent::FishingRankUp { .. } => {
@@ -296,12 +302,11 @@ mod tests {
     #[test]
     fn process_tick_counts_kills_and_xp() {
         let mut stats = SimStats::default();
-        let state = GameState::new("Sim".to_string(), 0);
         let result = tick_result(vec![TickEvent::EnemyDefeated {
             xp_gained: 300,
             enemy_name: "Rat".to_string(),
         }]);
-        stats.process_tick(5, &result, &state, (1, 1));
+        stats.process_tick(5, &result, (1, 1), (1, 1));
         assert_eq!(stats.total_ticks, 6);
         assert_eq!(stats.total_kills, 1);
         assert_eq!(stats.total_xp_gained, 300);
@@ -310,14 +315,13 @@ mod tests {
     #[test]
     fn process_tick_tracks_deaths_per_zone() {
         let mut stats = SimStats::default();
-        let state = GameState::new("Sim".to_string(), 0);
         let result = tick_result(vec![TickEvent::PlayerDied]);
-        stats.process_tick(1, &result, &state, (3, 2));
+        stats.process_tick(1, &result, (3, 2), (3, 2));
         assert_eq!(stats.total_deaths, 1);
         assert_eq!(stats.deaths_per_zone[&(3, 2)], 1);
 
         let result = tick_result(vec![TickEvent::PlayerDiedInDungeon]);
-        stats.process_tick(2, &result, &state, (3, 2));
+        stats.process_tick(2, &result, (3, 2), (3, 2));
         assert_eq!(stats.total_deaths, 2);
         // Dungeon deaths are not attributed to an overworld zone.
         assert_eq!(stats.deaths_per_zone[&(3, 2)], 1);
@@ -326,7 +330,6 @@ mod tests {
     #[test]
     fn process_tick_records_boss_kills_and_frontier_backoffs() {
         let mut stats = SimStats::default();
-        let state = GameState::new("Sim".to_string(), 0);
         let result = tick_result(vec![TickEvent::SubzoneBossDefeated {
             xp_gained: 1000,
             result: BossDefeatResult::FrontierBackoff {
@@ -334,7 +337,7 @@ mod tests {
                 blocked_zone_id: 2,
             },
         }]);
-        stats.process_tick(3, &result, &state, (1, 1));
+        stats.process_tick(3, &result, (1, 1), (1, 1));
         assert_eq!(stats.total_boss_kills, 1);
         assert_eq!(stats.total_xp_gained, 1000);
         assert_eq!(stats.frontier_backoffs, 1);
@@ -344,10 +347,10 @@ mod tests {
     #[test]
     fn process_tick_counts_retreats_enrages_and_crits() {
         let mut stats = SimStats::default();
-        let state = GameState::new("Sim".to_string(), 0);
         let result = tick_result(vec![
             TickEvent::CombatRetreat {
                 zone_name: "Z".to_string(),
+                died: false,
             },
             TickEvent::BossEnrage {
                 message: "enraged".to_string(),
@@ -361,7 +364,7 @@ mod tests {
                 was_crit: false,
             },
         ]);
-        stats.process_tick(1, &result, &state, (2, 1));
+        stats.process_tick(1, &result, (2, 1), (2, 1));
         assert_eq!(stats.combat_retreats, 1);
         assert_eq!(stats.retreats_per_zone[&(2, 1)], 1);
         assert_eq!(stats.boss_enrages, 1);
@@ -372,7 +375,6 @@ mod tests {
     #[test]
     fn process_tick_tracks_item_drops_by_rarity_and_flags() {
         let mut stats = SimStats::default();
-        let state = GameState::new("Sim".to_string(), 0);
         let result = tick_result(vec![TickEvent::ItemDropped {
             item_name: "Sword".to_string(),
             rarity: Rarity::Epic,
@@ -384,7 +386,7 @@ mod tests {
             stats: "+STR".to_string(),
             from_boss: true,
         }]);
-        stats.process_tick(1, &result, &state, (1, 1));
+        stats.process_tick(1, &result, (1, 1), (1, 1));
         assert_eq!(stats.items_by_rarity[Rarity::Epic as usize], 1);
         assert_eq!(stats.items_equipped, 1);
         assert_eq!(stats.boss_items_dropped, 1);
@@ -393,7 +395,6 @@ mod tests {
     #[test]
     fn process_tick_tracks_level_ups_dungeons_fishing_and_achievements() {
         let mut stats = SimStats::default();
-        let state = GameState::new("Sim".to_string(), 0);
         let result = tick_result(vec![
             TickEvent::LeveledUp { new_level: 5 },
             TickEvent::DungeonCompleted {
@@ -417,7 +418,7 @@ mod tests {
             },
             TickEvent::HavenDiscovered,
         ]);
-        stats.process_tick(1, &result, &state, (1, 1));
+        stats.process_tick(1, &result, (1, 1), (1, 1));
         assert_eq!(stats.level_at_tick[&5], 1);
         assert_eq!(stats.dungeons_completed, 1);
         assert_eq!(stats.dungeons_failed, 1);
@@ -431,7 +432,6 @@ mod tests {
     #[test]
     fn process_tick_sums_dungeon_boss_xp_separately() {
         let mut stats = SimStats::default();
-        let state = GameState::new("Sim".to_string(), 0);
         let result = tick_result(vec![TickEvent::DungeonBossDefeated {
             xp_gained: 100,
             bonus_xp: 50,
@@ -439,7 +439,7 @@ mod tests {
             items_collected: 2,
             enemy_name: "Elite".to_string(),
         }]);
-        stats.process_tick(1, &result, &state, (1, 1));
+        stats.process_tick(1, &result, (1, 1), (1, 1));
         assert_eq!(stats.dungeons_completed, 1);
         assert_eq!(stats.total_xp_gained, 150);
     }
@@ -480,5 +480,25 @@ mod tests {
         assert_eq!(profile.min_us(), 1.0);
         assert_eq!(profile.max_us(), 3.0);
         assert!((profile.avg_us() - 2.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn process_tick_counts_a_death_that_causes_a_retreat_where_it_happened() {
+        let mut stats = SimStats::default();
+        let retreat = |died| {
+            tick_result(vec![TickEvent::CombatRetreat {
+                zone_name: "Z".to_string(),
+                died,
+            }])
+        };
+        stats.process_tick(1, &retreat(true), (3, 2), (2, 1));
+        assert_eq!(stats.total_deaths, 1);
+        assert_eq!(stats.deaths_per_zone[&(3, 2)], 1);
+        assert_eq!(stats.retreats_per_zone[&(2, 1)], 1);
+
+        // Nobody dies in a stalemate.
+        stats.process_tick(2, &retreat(false), (3, 2), (2, 1));
+        assert_eq!(stats.total_deaths, 1);
+        assert_eq!(stats.combat_retreats, 2);
     }
 }

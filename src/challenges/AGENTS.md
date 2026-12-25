@@ -202,7 +202,7 @@ Add case to `handle_minigame()`:
 ActiveMinigame::NewGame(game) => {
     // handle_minigame() has already made the player wait on the result screen
     if game.game_result.is_some() {
-        state.last_minigame_win = apply_newgame_result(state);
+        state.last_minigame_win = apply_newgame_result(state, max_fishing_rank);
         return result_for_challenge(&state.last_minigame_win); // saves a win
     }
     let input = match key.code {
@@ -313,7 +313,7 @@ Winning a minigame emits a `MinigameWinInfo` (defined in `mod.rs`) with `game_ty
 
 | Challenge | Board | AI Type | Special Features |
 |-----------|-------|---------|------------------|
-| Chess | 8x8 | chess-engine crate | Move history, piece selection |
+| Chess | 8x8 | chess-engine crate | Move history, piece selection. Take legal moves from `chess/rules.rs`: the crate's own list has holes, and its `play_move()`, `is_checkmate()`, and `is_stalemate()` share them |
 | Morris | 24 points | Minimax (`ai.rs`) | Mill detection, 3 phases |
 | Gomoku | 15x15 | Minimax depth 2-5 (`ai.rs`) | Win line detection |
 | Minesweeper | Variable | N/A (puzzle) | Flood fill reveal, flags |
