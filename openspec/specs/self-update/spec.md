@@ -93,7 +93,10 @@ It SHALL also show the version that is installed and, unless the check failed, u
 
 The result SHALL stay on the start screen until the game ends, also when the player comes back to it from a hero.
 
-Known gap: an update whose list of changes could not be loaded is shown with the line "You're already up to date." today.
+#### Scenario: Update without its list of changes
+
+- **WHEN** an update is available and its list of changes could not be loaded
+- **THEN** the start screen shows the date and commit of the update and that `quest update` installs it, and no list of changes
 
 #### Scenario: Update available
 
@@ -142,9 +145,12 @@ The system SHALL NOT download or install anything until the player runs `quest u
 
 After the player accepts, and before anything is downloaded, the system SHALL copy every `.json` file directly in the save folder to `backups/YYYY-MM-DD_HHMMSS` in the save folder, named after the local date and time. This covers the heroes, the progress they share, and the cloud settings, which hold the GitHub token. Files in subfolders, such as the Time Vault's history, are not copied. With no such file, this step SHALL be skipped. If the copy fails, the update SHALL stop there.
 
-The system SHALL NOT remove old backups or load them by itself. To go back, the player copies the files back by hand.
+The system SHALL NOT remove old backups or load them by itself. Backups are part of the save history (see the time-vault capability), but loading other saves from it SHALL NOT remove a backup from the save folder either. To go back, the player copies the files back by hand.
 
-Known gap: backups become part of the save history (see the time-vault capability). Restoring a snapshot that is older than a backup therefore removes that backup from the save folder today. It can only be found again in the history.
+#### Scenario: Older snapshot restored
+
+- **WHEN** the player restores a snapshot that is older than a backup
+- **THEN** the backup is still in the save folder
 
 #### Scenario: Saves are backed up
 

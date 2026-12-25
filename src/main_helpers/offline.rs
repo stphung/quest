@@ -125,6 +125,35 @@ pub fn apply_offline_xp(state: &mut GameState, haven: &haven::Haven) -> Option<O
     }
 }
 
+/// Time the computer slept with a hero in play, until it is credited.
+#[derive(Default)]
+pub struct TimeAsleep {
+    seconds: i64,
+}
+
+impl TimeAsleep {
+    /// Call this every frame, before the autosave. That syncs
+    /// `state.last_save_time` every 30 seconds, so a longer gap means that the
+    /// program stood still.
+    pub fn notice(&mut self, state: &mut GameState, now: i64) {
+        let gap = now - state.last_save_time;
+        if gap > 60 {
+            self.seconds += gap;
+            state.last_save_time = now;
+        }
+    }
+
+    /// Turn the time into time away for `apply_offline_xp()`, once the
+    /// welcome-back message can open. Returns whether there is any.
+    pub fn hand_over(&mut self, state: &mut GameState, now: i64) -> bool {
+        let seconds = std::mem::take(&mut self.seconds);
+        if seconds > 0 {
+            state.last_save_time = now - seconds;
+        }
+        seconds > 0
+    }
+}
+
 /// Result of offline Loom simulation.
 pub struct LoomOfflineReport {
     /// Number of Woven Patterns completed during offline time.
@@ -214,6 +243,39 @@ fn simulate_loom_step(loom_state: &mut loom::LoomState, delta_seconds: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The next autosave used to overwrite the time asleep while the
+    /// welcome-back message or the Time Vault was open.
+    #[test]
+    fn time_asleep_waits_for_an_open_message() {
+        let start = 1_000_000;
+        let mut state = crate::fixtures::fresh("Hero", start);
+        let mut asleep = TimeAsleep::default();
+        asleep.notice(&mut state, start + 60);
+        assert!(!asleep.hand_over(&mut state, start + 60), "just playing");
+        assert_eq!(state.last_save_time, start);
+
+        // Two naps of an hour, each followed by autosaves, with a message open.
+        let mut now = start;
+        for _ in 0..2 {
+            now += 3600;
+            asleep.notice(&mut state, now);
+            for _ in 0..3 {
+                now += 30;
+                asleep.notice(&mut state, now);
+                state.last_save_time = now;
+            }
+        }
+        // The message closes 10 seconds later.
+        now += 10;
+        asleep.notice(&mut state, now);
+        assert!(asleep.hand_over(&mut state, now));
+        assert_eq!(now - state.last_save_time, 2 * 3600);
+
+        state.last_save_time = now;
+        asleep.notice(&mut state, now);
+        assert!(!asleep.hand_over(&mut state, now), "only once");
+    }
 
     /// Verify that offline Loom simulation computes correct production rates.
     ///

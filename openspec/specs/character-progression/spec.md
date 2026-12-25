@@ -146,14 +146,17 @@ The system SHALL grant XP for time away by simulating kills at a reduced rate. T
 
 ### Requirement: XP per hour estimate
 
-The system SHALL show an XP-per-hour figure and the time it implies until the next level and, below the level needed to prestige, until that level. The figure SHALL be an estimate of what the hero earns now: the average XP per second over the last 900 recorded seconds, multiplied by 3600. The figure and both times SHALL stay hidden until 10 seconds have been recorded. The recorded seconds SHALL NOT be saved, and a prestige SHALL clear them.
-
-Known gap: only seconds with a kill are recorded today, so the time between kills is missing. With a kill every five seconds, the figure is five times too high and both times are five times too short. XP for time away also counts as a single second, which makes the figure far too high after a long absence.
+The system SHALL show an XP-per-hour figure and the time it implies until the next level and, below the level needed to prestige, until that level. The figure SHALL be an estimate of what the hero earns now: the average XP per second over the last 900 recorded seconds, multiplied by 3600. Every second of play SHALL be recorded, also one without XP, except seconds spent fishing. XP for time away SHALL NOT count towards the figure. The figure and both times SHALL stay hidden until 10 seconds have been recorded. The recorded seconds SHALL NOT be saved, and a prestige SHALL clear them.
 
 #### Scenario: Not enough data yet
 
 - **WHEN** a hero has just been loaded and fewer than 10 seconds have been recorded
 - **THEN** no XP-per-hour figure and no time to the next level are shown
+
+#### Scenario: Time between kills counts
+
+- **WHEN** a hero earns 300 XP with a kill every five seconds
+- **THEN** the figure is about 216,000 XP per hour
 
 #### Scenario: Prestige starts the estimate again
 

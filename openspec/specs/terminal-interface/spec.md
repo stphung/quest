@@ -107,12 +107,15 @@ In the large and extra large layouts, the system SHALL show this about the hero'
 
 The `zones` capability owns the gates themselves.
 
-Known gap: a hero below Prestige Rank 25 who has reached Zone 10 is told today that Zone 11 needs that rank, although it opens at any rank.
-
 #### Scenario: Prestige Rank too low
 
 - **WHEN** a hero at Prestige Rank 4 can enter only Zones 1 and 2
 - **THEN** the main view says that Zone 3 is locked and needs Prestige Rank 5
+
+#### Scenario: Zone 11 needs no rank
+
+- **WHEN** a hero at Prestige Rank 20 has reached Zone 10
+- **THEN** the main view names no Prestige Rank for Zone 11
 
 ### Requirement: Show how a fight is going
 

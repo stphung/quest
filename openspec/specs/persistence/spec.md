@@ -211,8 +211,6 @@ The system SHALL save at regular intervals during play (see game-loop) and SHALL
 
 Everything else waits for the next save, such as experience and levels, items, a cleared subzone, and a lost challenge.
 
-Known gap: a completed dungeon waits for the next save as well today (see time-vault).
-
 A save SHALL write the character file plus the applicable account files together, and MAY create a git history commit afterward. Creating or renaming a hero writes only that hero's file, choosing a title on the start screen writes only the achievements, and a change the player makes on a voyage writes only the Act 2 files. To avoid blocking the game loop, a save MAY run on a background thread over a cloned snapshot of the state.
 
 #### Scenario: Save on consequential action
@@ -247,7 +245,10 @@ The game does not notice when it runs twice on the same save directory. Each cop
 
 When the game is started with `--debug`, the system SHALL NOT write any save file while a hero is in play, and SHALL NOT add to the save history. What happens to the hero is lost when the player leaves it, and what happens in the shared systems is lost when the program ends. The start screen works as usual: creating, renaming, or deleting a hero and choosing a title change the files. Cloud saves are off (see time-vault).
 
-Known gap: choosing a title on the start screen also saves the achievements unlocked in the debug run today.
+#### Scenario: Title chosen after a debug run
+
+- **WHEN** an achievement is unlocked in a debug run, and the player then chooses a title on the start screen
+- **THEN** the title is saved and the achievement is not, unless the title comes from that achievement: then no title is saved
 
 #### Scenario: Progress in debug mode
 

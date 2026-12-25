@@ -40,7 +40,44 @@ pub(super) fn replace_saves(
     commit: &git2::Commit<'_>,
 ) -> Result<(), git2::Error> {
     check_unlocked(repo)?;
-    repo.reset(commit.as_object(), git2::ResetType::Hard, None)
+    write_saves(repo, commit)?;
+    repo.reset(commit.as_object(), git2::ResetType::Mixed, None)
+}
+
+/// Where `quest update` copies the saves to.
+const BACKUPS: &str = "backups";
+
+/// Replace the save files with those of `commit`. The caller then moves HEAD.
+///
+/// The player relies on the backups of `quest update` to go back by hand, so
+/// this never takes one away, whatever the snapshot holds.
+fn write_saves(repo: &Repository, commit: &Commit<'_>) -> Result<(), git2::Error> {
+    let files = tree_with_backups(repo, commit)?;
+    let mut force = git2::build::CheckoutBuilder::new();
+    repo.checkout_tree(files.as_object(), Some(force.force()))
+}
+
+/// The files of `commit`, with the backups of the current snapshot added.
+fn tree_with_backups<'r>(
+    repo: &'r Repository,
+    commit: &Commit<'_>,
+) -> Result<git2::Tree<'r>, git2::Error> {
+    let backups = |tree: &git2::Tree<'_>| {
+        let entry = tree.get_name(BACKUPS)?;
+        repo.find_tree(entry.id()).ok()
+    };
+    let target = commit.tree()?;
+    let current = repo.head()?.peel_to_tree()?;
+    let Some(kept) = backups(&current) else {
+        return repo.find_tree(target.id());
+    };
+    let mut all = repo.treebuilder(backups(&target).as_ref())?;
+    for entry in kept.iter() {
+        all.insert(entry.name_bytes(), entry.id(), entry.filemode())?;
+    }
+    let mut files = repo.treebuilder(Some(&target))?;
+    files.insert(BACKUPS, all.write()?, git2::FileMode::Tree.into())?;
+    repo.find_tree(files.write()?)
 }
 
 /// Fail if another program, or a game that was killed, has locked the history.
@@ -376,7 +413,8 @@ impl HistoryRepo {
             .map_err(|_| HistoryError::CommitNotFound(commit_id.to_string()))?;
         let head = self.head_commit()?;
 
-        let restored = if target.tree_id() == head.tree_id() {
+        let files = tree_with_backups(&self.repo, &target)?;
+        let restored = if files.id() == head.tree_id() {
             head
         } else {
             let sig = Self::signature()?;
@@ -388,7 +426,7 @@ impl HistoryRepo {
             // needs the old HEAD to know which files to remove.
             let oid = self
                 .repo
-                .commit(None, &sig, &sig, &message, &target.tree()?, &[&head])?;
+                .commit(None, &sig, &sig, &message, &files, &[&head])?;
             self.repo.find_commit(oid)?
         };
         replace_saves(&self.repo, &restored)?;
@@ -431,9 +469,10 @@ impl HistoryRepo {
 
         // Check out the new branch.
         let refname = format!("refs/heads/{branch_name}");
+        write_saves(&self.repo, &commit)?;
         self.repo.set_head(&refname)?;
         self.repo
-            .checkout_head(Some(git2::build::CheckoutBuilder::default().force()))?;
+            .reset(commit.as_object(), git2::ResetType::Mixed, None)?;
 
         Ok(())
     }
@@ -443,15 +482,19 @@ impl HistoryRepo {
     /// Verifies the branch exists, updates HEAD, and performs a hard checkout.
     pub fn switch_timeline(&self, branch_name: &str) -> Result<(), HistoryError> {
         // Verify branch exists.
-        self.repo
+        let commit = self
+            .repo
             .find_branch(branch_name, BranchType::Local)
-            .map_err(|_| HistoryError::BranchNotFound(branch_name.to_string()))?;
+            .map_err(|_| HistoryError::BranchNotFound(branch_name.to_string()))?
+            .get()
+            .peel_to_commit()?;
         check_unlocked(&self.repo)?;
 
         let refname = format!("refs/heads/{branch_name}");
+        write_saves(&self.repo, &commit)?;
         self.repo.set_head(&refname)?;
         self.repo
-            .checkout_head(Some(git2::build::CheckoutBuilder::default().force()))?;
+            .reset(commit.as_object(), git2::ResetType::Mixed, None)?;
 
         Ok(())
     }
@@ -762,6 +805,60 @@ mod tests {
             assert_eq!(vault.commit_raw("snapshot").is_ok(), blocks_snapshots);
             assert_eq!(vault.snapshot_error(), None);
             assert!(!vault.has_changes().unwrap(), "{name}");
+        }
+    }
+
+    /// Every way to load other saves used to delete the backups that `quest
+    /// update` had made since.
+    #[test]
+    fn loading_older_saves_keeps_the_update_backups() {
+        type Load = fn(&HistoryRepo, &str);
+        let ways: [(&str, Load); 4] = [
+            ("restore", |vault, old| vault.restore_to(old).unwrap()),
+            ("fork", |vault, old| {
+                vault.fork_timeline("new", old).unwrap()
+            }),
+            ("switch", |vault, _| vault.switch_timeline("old").unwrap()),
+            ("pull", |vault, old| {
+                let commit = vault.repo.find_commit(Oid::from_str(old).unwrap());
+                replace_saves(&vault.repo, &commit.unwrap()).unwrap();
+            }),
+        ];
+        for (way, load) in ways {
+            let dir = tempfile::tempdir().unwrap();
+            let write = |file: &str, text: &str| {
+                let path = dir.path().join(file);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(path, text).unwrap();
+            };
+            let read = |file: &str| std::fs::read_to_string(dir.path().join(file)).ok();
+            write("hero.json", "old");
+            write("backups/1/hero.json", "first backup");
+            let vault = HistoryRepo::init(dir.path()).unwrap();
+            let old = vault.head_id().unwrap();
+            let commit = vault.head_commit().unwrap();
+            vault.repo.branch("old", &commit, false).unwrap();
+
+            write("hero.json", "new");
+            write("second.json", "a new hero");
+            write("backups/2/hero.json", "second backup");
+            vault.commit_raw("snapshot").unwrap();
+
+            load(&vault, &old);
+            assert_eq!(read("hero.json").as_deref(), Some("old"), "{way}");
+            assert_eq!(read("second.json"), None, "{way}");
+            for (backup, text) in [("1", "first backup"), ("2", "second backup")] {
+                let file = format!("backups/{backup}/hero.json");
+                assert_eq!(read(&file).as_deref(), Some(text), "{way}");
+            }
+            // The next snapshot holds everything that is in the folder.
+            let _ = vault.commit_raw("next");
+            assert!(!vault.has_changes().unwrap(), "{way}");
+            let tree = vault.head_commit().unwrap().tree().unwrap();
+            for file in ["backups/1/hero.json", "backups/2/hero.json"] {
+                assert!(tree.get_path(Path::new(file)).is_ok(), "{way}");
+            }
+            assert!(tree.get_name("second.json").is_none(), "{way}");
         }
     }
 }

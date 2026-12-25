@@ -207,6 +207,28 @@ pub fn poll_cloud_result(
     Some(action_result)
 }
 
+/// Upload the timelines in the background, unless no cloud is linked or another
+/// cloud operation is still running.
+pub fn start_upload(
+    cloud: &mut CloudSyncState,
+    overlay: &mut GameOverlay,
+    quest_dir: &std::path::Path,
+) {
+    let (false, Some(config)) = (cloud.op_in_flight, &cloud.config) else {
+        return;
+    };
+    super::cloud_ops::spawn_cloud_push(
+        &mut cloud.op_in_flight,
+        &cloud.tx,
+        quest_dir,
+        &config.token,
+    );
+    cloud.status = CloudStatus::Syncing;
+    if let Some(browser) = open_browser(overlay) {
+        browser.cloud_status = CloudStatus::Syncing;
+    }
+}
+
 /// Spawn a background thread that validates a GitHub token and fetches the repo list.
 fn spawn_token_validation(tx: &std::sync::mpsc::Sender<CloudOpResult>, token: String) {
     let tx = tx.clone();
@@ -306,20 +328,7 @@ pub fn dispatch_cloud_action(
             true
         }
         InputResult::PushCloud => {
-            if !cloud.op_in_flight {
-                if let Some(ref config) = cloud.config {
-                    cloud.status = CloudStatus::Syncing;
-                    super::cloud_ops::spawn_cloud_push(
-                        &mut cloud.op_in_flight,
-                        &cloud.tx,
-                        quest_dir,
-                        &config.token,
-                    );
-                    if let GameOverlay::TimeVault { ref mut browser } = overlay {
-                        browser.cloud_status = cloud.status.clone();
-                    }
-                }
-            }
+            start_upload(cloud, overlay, quest_dir);
             true
         }
         InputResult::PullCloud => {
@@ -636,14 +645,10 @@ mod tests {
         let browser = open_browser(&mut overlay).unwrap();
         assert_eq!(browser.cloud_status, CloudStatus::Error(no_answer.into()));
 
-        let push = InputResult::PushCloud;
-        assert!(dispatch_cloud_action(
-            &push,
-            &mut cloud,
-            &mut overlay,
-            dir.path()
-        ));
+        start_upload(&mut cloud, &mut overlay, dir.path());
         assert_eq!(cloud.status, CloudStatus::Syncing);
+        let browser = open_browser(&mut overlay).unwrap();
+        assert_eq!(browser.cloud_status, CloudStatus::Syncing);
         let done = cloud.rx.recv().unwrap();
         cloud.tx.send(done).unwrap();
         assert!(poll(&mut cloud, &mut overlay).pushed);

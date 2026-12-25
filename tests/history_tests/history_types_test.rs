@@ -50,8 +50,8 @@ fn zone_unlocked_description() {
 #[test]
 fn dungeon_completed_description() {
     assert_eq!(
-        SaveEvent::DungeonCompleted("Medium".to_string()).description(),
-        "Completed Medium dungeon"
+        SaveEvent::DungeonCompleted.description(),
+        "Completed a dungeon"
     );
 }
 
