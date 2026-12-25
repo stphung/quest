@@ -14,10 +14,6 @@ Last checked against the code on 2026-12-24.
 
 ## Questions about the game
 
-- **Should automatic equipping look at damage?** It goes by power alone, and power counts every
-  bonus alike. In twelve simulator runs of 100 hours, 36% of the upgrades lowered the damage of a
-  hit, and 5% halved it or worse. Some heroes became so weak that they won no fight for the rest
-  of the run.
 - **What should drop bonuses do later on?** An ordinary enemy drops an item at most 25% of the
   time, and a hero reaches that limit at Prestige Rank 10. That is also the first rank at which
   the Haven can be found, so its Trophy Hall only helps a hero below rank 10, for example one who

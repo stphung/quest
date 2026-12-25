@@ -102,6 +102,7 @@ impl CharacterManager {
             ticker: crate::core::game_state::Ticker::new(),
             last_minigame_win: None,
             cached_derived_stats: Default::default(),
+            cached_enhancement_levels: [0; 7],
             cached_prestige_bonuses: Default::default(),
             derived_stats_dirty: true,
             xp_rate_samples: std::collections::VecDeque::new(),

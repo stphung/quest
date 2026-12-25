@@ -205,13 +205,20 @@ Specs: [`items`](../openspec/specs/items/spec.md),
 [`enhancement`](../openspec/specs/enhancement/spec.md),
 [`god-items`](../openspec/specs/god-items/spec.md)
 
-### Auto-equip goes by the power players see
+### Auto-equip goes by the power players see, unless it weakens the hero
 
-A new item replaces the old one when its power number is higher.
+A new item replaces the old one when its power number is higher and the hero's damage times HP
+doesn't fall.
 
 **Why**: the first version weighed items by the hero's own attributes, and sometimes put on the
 item with the lower number. It looked like a bug, and since attributes are random there was
-little to gain.
+little to gain. Going by power alone had a worse problem: power counts every bonus alike, so an
+upgrade could cost most of the damage. In simulator runs of 100 hours, 5 of 24 fast heroes then
+won no fight for hours. With the check none did, and every way to play won more fights.
+
+**Turned down**: equipping whatever makes the hero strongest, since the number would go down
+again; giving damage and HP more weight in power, which changes every number and still lets an
+upgrade weaken a hero; and sending a losing hero back further, which only treats the symptom.
 
 ### Power is what an item could be, times how well it rolled
 

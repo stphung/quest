@@ -19,7 +19,7 @@ src/core/
 ├── tick_types.rs    # TickEvent enum (50 variants) and TickResult struct
 ├── ticker.rs        # Scrolling loot ticker (TickerEntry, Ticker, adaptive scroll speed)
 ├── xp.rs            # XP curves, leveling, combat kill XP, distribute_level_up_points
-├── power_rating.rs  # Character power rating (sqrt of DPS x eHP)
+├── power_rating.rs  # Character power rating (sqrt of DPS x eHP), and fight_strength() for auto-equip
 ├── tick_context.rs  # TickContext struct — bundles all mutable references (state, haven, deep, loom, etc.) for game_tick_with_context()
 ├── game_state_serde.rs # FlatGameState intermediate for backward-compatible JSON serialization during sub-struct migration; the sole Serialize/Deserialize impl for GameState, used by bug reports (`utils/bug_report.rs`) and tests. Saves don't use it: that path is `character/manager.rs` + `character/persistence.rs`
 ├── discovery_facade.rs # DiscoveryInput/DiscoveryResult structs and roll_discoveries_facade() for decoupled discovery rolls; only tests use it
@@ -74,6 +74,7 @@ pub struct GameState {
     pub chrono_surge_active: bool,
     pub ticker: Ticker,                    // Scrolling loot ticker state
     pub cached_derived_stats: DerivedStats,
+    pub cached_enhancement_levels: [u8; 7],   // Soulforge levels behind cached_derived_stats; auto-equip compares items with them
     pub cached_prestige_bonuses: PrestigeCombatBonuses,
     pub derived_stats_dirty: bool,            // Stage 3 then refreshes the derived stats, prestige bonuses, and god item bonuses
     pub combat_seconds_this_tick: bool,

@@ -120,6 +120,8 @@ pub struct GameState {
     pub last_minigame_win: Option<MinigameWinInfo>,
     /// Cached derived stats — recalculated when attributes, equipment, or enhancement change
     pub cached_derived_stats: DerivedStats,
+    /// Soulforge levels that `cached_derived_stats` were worked out with
+    pub cached_enhancement_levels: [u8; 7],
     /// Cached prestige combat bonuses — recalculated when prestige_rank changes
     pub cached_prestige_bonuses: PrestigeCombatBonuses,
     /// Dirty flag: set when attributes, equipment, or enhancement levels change
@@ -193,6 +195,7 @@ impl GameState {
             ticker: Ticker::new(),
             last_minigame_win: None,
             cached_derived_stats: DerivedStats::default(),
+            cached_enhancement_levels: [0; 7],
             cached_prestige_bonuses: PrestigeCombatBonuses::default(),
             derived_stats_dirty: true,
             xp_rate_samples: VecDeque::new(),
@@ -245,6 +248,7 @@ impl GameState {
             &self.equipment,
             enhancement_levels,
         );
+        self.cached_enhancement_levels = *enhancement_levels;
         self.cached_god_item_bonuses = CachedGodItemBonuses::compute(&self.equipment);
         self.derived_stats_dirty = false;
     }
