@@ -3,6 +3,7 @@
 //! Displays a two-panel overlay for browsing save branches
 //! and their snapshots. Players can restore, fork, and manage saves.
 
+use crate::history::cloud::HeroSummary;
 use crate::history::types::{CommitInfo, TimelineInfo};
 use crate::ui::responsive::LayoutContext;
 use ratatui::{
@@ -14,7 +15,7 @@ use ratatui::{
 };
 
 use super::scene_fx::{
-    current_millis, hash2d, lerp_rgb, put_cell, put_text, render_buffer, SceneCell,
+    current_millis, display_width, hash2d, lerp_rgb, put_cell, put_text, render_buffer, SceneCell,
 };
 
 /// Temporal backdrop: dark navy top.
@@ -27,6 +28,20 @@ const TIMELINE_DIM: Color = Color::Rgb(40, 80, 120);
 const PARTICLE_COUNT: usize = 5;
 /// Particle drift speed (lower = slower).
 const PARTICLE_SPEED: f64 = 0.8;
+
+/// Usual width of the timeline list. Fits every name a player can type.
+const BRANCH_PANEL_WIDTH: usize = 20;
+/// Column in the timeline list where the names start.
+const BRANCH_NAME_X: usize = 4;
+/// Columns that a wider timeline list leaves for the snapshots: what they have
+/// in an 80-column terminal, where the stats of a late-game hero just fit.
+const SNAPSHOT_PANEL_WIDTH: usize = 53;
+/// Columns that a long title leaves for the cloud status. Fits every status
+/// but those that name the repo or explain an error.
+const CLOUD_STATUS_WIDTH: usize = 17;
+/// Width of the date and time that end the name of a backup, as in
+/// `backup-main-20261224-1430`.
+const BACKUP_TIME_WIDTH: usize = 13;
 
 /// How long the conflict dialog ignores keys after it opens. A held key starts
 /// to repeat after 660 ms on some systems, and must not count as a new press.
@@ -111,6 +126,9 @@ pub struct TimeVaultState {
     pub cloud_divergence: Option<crate::history::cloud::BranchDivergence>,
     /// A conflict came up while another dialog was open. Ask once it is closed.
     pub conflict_waiting: bool,
+    /// A cloud operation is running. A conflict can't be settled meanwhile,
+    /// because the versions may be about to change.
+    pub cloud_busy: bool,
     /// When the conflict dialog last opened or ignored a key.
     pub conflict_keys_since: u128,
     /// Name of the currently linked repo (for highlighting in the picker).
@@ -144,6 +162,7 @@ impl TimeVaultState {
             cloud_new_repo_private: true,
             cloud_divergence: None,
             conflict_waiting: false,
+            cloud_busy: false,
             conflict_keys_since: 0,
             cloud_current_repo: None,
             github_menu_selected: 0,
@@ -300,6 +319,75 @@ fn event_icon_color(message: &str) -> (&'static str, Color) {
     }
 }
 
+/// Shorten a timeline name to at most `max` columns by cutting out its middle.
+///
+/// The end stays, because that is where the names of two backups differ.
+fn shorten_name(name: &str, max: usize) -> String {
+    if display_width(name) <= max {
+        return name.to_string();
+    }
+    let Some(room) = max.checked_sub(1) else {
+        return String::new();
+    };
+    let tail = take_columns(name.chars().rev(), room.min(BACKUP_TIME_WIDTH));
+    let head = take_columns(name.chars(), room - display_width(&tail));
+    let tail: String = tail.chars().rev().collect();
+    format!("{head}\u{2026}{tail}")
+}
+
+/// The leading characters that fit in `max` columns.
+fn take_columns(chars: impl Iterator<Item = char>, max: usize) -> String {
+    let mut text = String::new();
+    for ch in chars {
+        text.push(ch);
+        if display_width(&text) > max {
+            text.pop();
+            break;
+        }
+    }
+    text
+}
+
+/// Shorten a text to at most `max` columns by cutting off its end.
+fn shorten_end(text: &str, max: usize) -> String {
+    if display_width(text) <= max {
+        return text.to_string();
+    }
+    match max.checked_sub(1) {
+        Some(room) => take_columns(text.chars(), room) + "\u{2026}",
+        None => String::new(),
+    }
+}
+
+/// Break a timeline name into lines of at most `max` columns, after a separator
+/// if possible.
+fn wrap_name(name: &str, max: usize) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for part in name.split_inclusive(['-', '_', '/']) {
+        if display_width(&line) + display_width(part) > max {
+            lines.push(std::mem::take(&mut line));
+        }
+        for ch in part.chars() {
+            line.push(ch);
+            if display_width(&line) > max {
+                line.pop();
+                lines.push(std::mem::replace(&mut line, ch.to_string()));
+            }
+        }
+    }
+    lines.push(line);
+    lines.retain(|line| !line.is_empty());
+    lines
+}
+
+/// `before`, `name`, and `after` on one line, with the name shortened if the
+/// line would be wider than `max` columns.
+fn line_with_name(before: &str, name: &str, after: &str, max: usize) -> String {
+    let room = max.saturating_sub(display_width(before) + display_width(after));
+    format!("{before}{}{after}", shorten_name(name, room))
+}
+
 /// Render the Time Vault overlay.
 pub fn draw_time_vault(
     frame: &mut Frame,
@@ -344,10 +432,9 @@ pub fn draw_time_vault(
     let mut buffer = vec![vec![SceneCell::default(); buf_w]; buf_h];
     let millis = current_millis();
     paint_vault_backdrop(&mut buffer, millis);
-    paint_cloud_status(&mut buffer, state);
 
     // Layout: branch panel on the left, snapshot panel on the right
-    let branch_width = 20usize.min(buf_w / 3);
+    let branch_width = branch_panel_width(state, buf_w);
     let snap_x = branch_width + 1; // 1 col gap
     let snap_w = buf_w.saturating_sub(snap_x);
 
@@ -378,6 +465,15 @@ pub fn draw_time_vault(
     draw_controls(frame, controls_area, state);
 }
 
+/// Width of the timeline list: wide enough for every name, as long as the
+/// snapshots next to it keep enough room.
+fn branch_panel_width(state: &TimeVaultState, buf_w: usize) -> usize {
+    let names = state.branches.iter().map(|b| display_width(&b.name));
+    let wanted = BRANCH_NAME_X + names.max().unwrap_or(0);
+    let room = buf_w.saturating_sub(SNAPSHOT_PANEL_WIDTH + 1);
+    wanted.min(room).max(BRANCH_PANEL_WIDTH.min(buf_w / 3))
+}
+
 /// Paint the branch list into the scene buffer.
 fn paint_branch_panel(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState, width: usize) {
     let height = buffer.len();
@@ -397,23 +493,34 @@ fn paint_branch_panel(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState, wid
     put_text(buffer, 1, 0, &sep, sep_color);
 
     // Branch list
+    let name_width = width.saturating_sub(BRANCH_NAME_X);
+    let spare_rows = height.saturating_sub(2 + state.branches.len());
+    let mut next_row = 2;
     for (i, branch) in state.branches.iter().enumerate() {
-        let row = 2 + i as i32;
-        if row >= height as i32 {
+        let row = next_row as i32;
+        if next_row >= height {
             break;
         }
 
         let is_selected = i == state.selected_branch;
 
-        // Highlight background for selected row
+        // Show the whole name of the selected branch, on several rows if that
+        // doesn't push another branch off the list.
+        let mut name_lines = vec![shorten_name(&branch.name, name_width)];
+        if is_selected && name_lines[0] != branch.name {
+            let whole_name = wrap_name(&branch.name, name_width);
+            if whole_name.len() <= 1 + spare_rows {
+                name_lines = whole_name;
+            }
+        }
+        next_row += name_lines.len();
+
+        // Highlight background for selected rows
         if is_selected && focused {
-            let r = row as usize;
-            if r < height {
-                let highlight_bg = Color::Rgb(25, 40, 80);
-                for col in 0..width {
-                    if col < buffer[r].len() {
-                        buffer[r][col].bg = highlight_bg;
-                    }
+            let highlight_bg = Color::Rgb(25, 40, 80);
+            for row_cells in buffer.iter_mut().take(next_row).skip(row as usize) {
+                for cell in row_cells.iter_mut().take(width) {
+                    cell.bg = highlight_bg;
                 }
             }
         }
@@ -440,9 +547,34 @@ fn paint_branch_panel(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState, wid
         };
 
         put_text(buffer, row, 1, marker, marker_color);
-        let label = format!(" {}", branch.name);
-        put_text(buffer, row, 3, &label, name_style);
+        for (line_row, line) in (row..).zip(&name_lines) {
+            let line = format!(" {line}");
+            put_text(
+                buffer,
+                line_row,
+                BRANCH_NAME_X as i32 - 1,
+                &line,
+                name_style,
+            );
+        }
     }
+}
+
+/// Title of the snapshot panel in at most `max` columns. It names the timeline
+/// that the snapshots belong to, unless not even the time of a backup fits.
+fn snapshot_title(state: &TimeVaultState, max: usize) -> String {
+    let name = state.selected_branch_name().unwrap_or("?");
+    if !state.selected_branch_is_active() {
+        let title = format!("Snapshots (viewing: {name})");
+        if display_width(&title) <= max {
+            return title;
+        }
+    }
+    let room = max.saturating_sub("Snapshots ()".len());
+    if room < display_width(name).min(1 + BACKUP_TIME_WIDTH) {
+        return "Snapshots".to_string();
+    }
+    line_with_name("Snapshots (", name, ")", max)
 }
 
 /// Paint the snapshot timeline into the scene buffer.
@@ -457,13 +589,15 @@ fn paint_snapshot_panel(
 
     // Panel title — shows which branch is being viewed
     let title_color = if focused { Color::Cyan } else { Color::White };
-    let branch_name = state.selected_branch_name().unwrap_or("?");
-    let title = if state.selected_branch_is_active() {
-        format!("Snapshots ({})", branch_name)
-    } else {
-        format!("Snapshots (viewing: {})", branch_name)
-    };
+    let (status, status_color) = cloud_status_label(state);
+    let status_room = display_width(&status).min(CLOUD_STATUS_WIDTH) + 2; // 1 col gap on both sides
+    let title = snapshot_title(state, width.saturating_sub(1 + status_room));
     put_text(buffer, 0, x_offset as i32 + 1, &title, title_color);
+
+    // Cloud status in the top-right corner, in what the title leaves
+    let status = shorten_end(&status, width.saturating_sub(3 + display_width(&title)));
+    let status_x = (x_offset + width).saturating_sub(display_width(&status) + 1);
+    put_text(buffer, 0, status_x as i32, &status, status_color);
 
     // Thin separator
     let sep_color = if focused {
@@ -597,20 +731,153 @@ fn paint_snapshot_panel(
     }
 }
 
-/// Describe one side of a conflict.
+/// Describe one side of a conflict, one row for each hero.
 ///
-/// Some snapshots don't say what they hold, for example the ones older versions
-/// of the game took on the start screen. No hero is level 0, so don't show them
-/// as if there were nothing to lose.
-fn describe_version(level: u32, prestige: u32, playtime: u64) -> String {
-    if level == 0 {
-        return "progress not recorded".to_string();
+/// The player can discard this version, so leave none out: a new hero must not
+/// hide the one they have played for weeks. If there are more than `max_rows`,
+/// the last row says how many are missing.
+fn describe_version(label: &str, heroes: &[HeroSummary], max_rows: usize) -> Vec<String> {
+    if heroes.is_empty() {
+        return vec![format!("{label}no heroes")];
     }
-    format!(
-        "Lv{level} \u{00b7} P{prestige} \u{00b7} {}h {:02}m",
-        playtime / 3600,
-        (playtime % 3600) / 60
-    )
+    let row = |hero: &HeroSummary| {
+        format!(
+            "{} \u{00b7} Lv{} \u{00b7} P{} \u{00b7} {}h {:02}m",
+            hero.character_name,
+            hero.character_level,
+            hero.prestige_rank,
+            hero.play_time_seconds / 3600,
+            (hero.play_time_seconds % 3600) / 60,
+        )
+    };
+    let mut rows: Vec<String> = heroes.iter().map(row).collect();
+    if rows.len() > max_rows {
+        rows.truncate(max_rows.saturating_sub(1));
+        rows.push(match heroes.len() - rows.len() {
+            all if all == heroes.len() => format!("{all} heroes"),
+            missing => format!("+{missing} more"),
+        });
+    }
+    let indent = " ".repeat(label.len());
+    let labels = std::iter::once(label).chain(std::iter::repeat(indent.as_str()));
+    labels
+        .zip(rows)
+        .map(|(l, row)| format!("{l}{row}"))
+        .collect()
+}
+
+/// A row of a dialog: pieces of text, each with its color.
+type DialogRow = Vec<(String, Color)>;
+
+/// The rows inside the border of the conflict dialog.
+///
+/// Each row fits into `max_w` columns if its heroes' names do. Uses the first
+/// layout that fits into a scene of `scene_h` rows. The answers are always
+/// there, because one of them can discard a timeline.
+fn conflict_rows(state: &TimeVaultState, max_w: usize, scene_h: usize) -> Vec<DialogRow> {
+    let Some(conflict) = &state.cloud_divergence else {
+        return Vec::new();
+    };
+    let row = |text: String, color| vec![(text, color)];
+    let versions = |local_rows, cloud_rows| -> Vec<DialogRow> {
+        let local = describe_version("Local:  ", &conflict.local, local_rows);
+        let cloud = describe_version("Cloud:  ", &conflict.cloud, cloud_rows);
+        let local = local.into_iter().map(|text| row(text, Color::White));
+        let cloud = cloud.into_iter().map(|text| row(text, Color::Cyan));
+        local.chain(cloud).collect()
+    };
+    // Only Esc works while something else runs.
+    let answer = |key: &str, text: &str| {
+        let color = if state.cloud_busy && key != "[Esc]" {
+            Color::DarkGray
+        } else {
+            Color::Cyan
+        };
+        vec![
+            (key.to_string(), color),
+            (format!(" {text}"), Color::DarkGray),
+        ]
+    };
+    let title = if state.cloud_busy {
+        "Saves have diverged. Syncing, please wait."
+    } else {
+        "Saves have diverged from cloud"
+    };
+    let title = row(title.to_string(), Color::Yellow);
+    let branch = line_with_name("Branch: ", &conflict.branch_name, "", max_w);
+    let branch = row(branch, Color::White);
+    let answers = [
+        answer("[K]", "Keep my saves, upload to cloud"),
+        answer("[C]", "Use cloud saves, discard mine"),
+        answer("[B]", "Keep both (create backup branch)"),
+        answer("[Esc]", "Cancel"),
+    ];
+
+    let all = versions(usize::MAX, usize::MAX);
+    for gap in [&[Vec::new()][..], &[]] {
+        let mut rows = vec![Vec::new(), title.clone()];
+        rows.extend_from_slice(gap);
+        rows.push(branch.clone());
+        rows.extend_from_slice(&all);
+        rows.extend_from_slice(gap);
+        rows.extend_from_slice(&answers);
+        if rows.len() + 4 <= scene_h {
+            return rows; // with a border, and a row of the vault around it
+        }
+    }
+
+    // A small window: short answers, side by side.
+    let title = if state.cloud_busy {
+        "Syncing, please wait."
+    } else {
+        "Keep which saves?"
+    };
+    let mut answers: Vec<DialogRow> = Vec::new();
+    for (key, text) in [
+        ("[K]", "Mine"),
+        ("[C]", "Cloud"),
+        ("[B]", "Both"),
+        ("[Esc]", "Cancel"),
+    ] {
+        let next = answer(key, text);
+        match answers.last_mut() {
+            Some(last) if row_width(last) + 2 + row_width(&next) <= max_w => {
+                last.push(("  ".to_string(), Color::DarkGray));
+                last.extend(next);
+            }
+            _ => answers.push(next),
+        }
+    }
+    let room = scene_h.saturating_sub(2 + 2 + answers.len());
+    let local_rows = (room / 2).max(room.saturating_sub(conflict.cloud.len().max(1)));
+    let local_rows = local_rows.min(conflict.local.len().max(1));
+    let mut rows = vec![row(title.to_string(), Color::Yellow), branch];
+    rows.extend(versions(local_rows, room - local_rows.min(room)));
+    rows.truncate(2 + room);
+    rows.extend(answers);
+    rows
+}
+
+/// `text`, with an ellipsis if it is wider than `max_w`.
+fn shorten(text: &str, max_w: usize) -> String {
+    if display_width(text) <= max_w {
+        return text.to_string();
+    }
+    let mut short = String::new();
+    for ch in text.chars() {
+        if display_width(&short) + display_width(&ch.to_string()) >= max_w {
+            break;
+        }
+        short.push(ch);
+    }
+    if max_w > 0 {
+        short.push('\u{2026}');
+    }
+    short
+}
+
+fn row_width(row: &DialogRow) -> usize {
+    row.iter().map(|(text, _)| display_width(text)).sum()
 }
 
 /// Paint a centered confirmation dialog into the scene buffer.
@@ -636,11 +903,54 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
     } else {
         44usize
     };
-    let dialog_w = base_w.min(buf_w.saturating_sub(4));
+    let max_w = buf_w.saturating_sub(4);
+    let is_conflict = state.mode == BrowserMode::DivergenceResolution;
+    let conflict = if is_conflict {
+        conflict_rows(state, max_w.saturating_sub(6), buf_h)
+    } else {
+        Vec::new()
+    };
+    let conflict_w = conflict.iter().map(row_width).max();
+    let base_w = base_w.max(conflict_w.unwrap_or(0) + 6); // border + padding
+    let max_h = buf_h.saturating_sub(if is_conflict { 0 } else { 2 });
+
+    // The line that names a branch, as the text before, the name, and the text
+    // after. The dialog grows to fit it, up to the width of the overlay.
+    let (before, name, after) = match &state.mode {
+        BrowserMode::ConfirmSwitch => {
+            let name = state.selected_branch_name().unwrap_or("?");
+            ("Switch to '", name, "'?")
+        }
+        BrowserMode::ConfirmDelete { branch_name } => {
+            ("Type '", branch_name.as_str(), "' to confirm:")
+        }
+        BrowserMode::NamingFork { .. } => match &state.fork_source {
+            Some(source) if source.is_branch_tip => {
+                ("From HEAD of '", source.branch_name.as_str(), "':")
+            }
+            Some(source) => ("From commit on '", source.branch_name.as_str(), "':"),
+            None => ("", "", ""),
+        },
+        _ => ("", "", ""),
+    };
+    let wanted_w = display_width(before) + display_width(name) + display_width(after);
+    let dialog_w = base_w.max(wanted_w + 6).min(max_w);
+    let text_w = dialog_w.saturating_sub(6); // inside border + padding
+    let name_line = line_with_name(before, name, after, text_w);
+
+    // To delete a branch, the player types its name, so show all of it.
+    let delete_prompt = if wanted_w <= text_w {
+        vec![name_line.clone()]
+    } else {
+        let mut lines = vec!["Type this name to confirm:".to_string()];
+        lines.extend(wrap_name(name, text_w));
+        lines
+    };
+
     let dialog_h = match &state.mode {
         BrowserMode::ConfirmRestore => 10usize,
         BrowserMode::ConfirmSwitch => 10,
-        BrowserMode::ConfirmDelete { .. } => 10,
+        BrowserMode::ConfirmDelete { .. } => 9 + delete_prompt.len(),
         BrowserMode::NamingFork { .. } => {
             if state.fork_name_error.is_some() {
                 15
@@ -673,10 +983,10 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
         }
         BrowserMode::ConfirmPush | BrowserMode::ConfirmPull | BrowserMode::ConfirmUnlink => 7,
         BrowserMode::GitHubMenu => 10,
-        BrowserMode::DivergenceResolution => 13,
+        BrowserMode::DivergenceResolution => conflict.len() + 2,
         BrowserMode::Browse => return,
     }
-    .min(buf_h.saturating_sub(2));
+    .min(max_h);
 
     // Center in buffer
     let dx = (buf_w.saturating_sub(dialog_w)) / 2;
@@ -755,9 +1065,7 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
             put_text(buffer, cy + 6, cx + 24, "Cancel", Color::DarkGray);
         }
         BrowserMode::ConfirmSwitch => {
-            let name = state.selected_branch_name().unwrap_or("?");
-            let title = format!("Switch to '{}'?", name);
-            put_text(buffer, cy, cx, &title, Color::Yellow);
+            put_text(buffer, cy, cx, &name_line, Color::Yellow);
 
             if let Some(head) = state
                 .branches
@@ -794,7 +1102,7 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
             put_text(buffer, cy + 6, cx + 24, "Cancel", Color::DarkGray);
         }
         BrowserMode::ConfirmDelete { branch_name } => {
-            let title = format!("Delete branch '{}'?", branch_name);
+            let title = line_with_name("Delete branch '", branch_name, "'?", text_w);
             put_text(buffer, cy, cx, &title, Color::Red);
             put_text(
                 buffer,
@@ -804,27 +1112,26 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
                 Color::DarkGray,
             );
 
-            let prompt = format!("Type '{}' to confirm:", branch_name);
-            put_text(buffer, cy + 3, cx, &prompt, Color::DarkGray);
+            for (row, line) in (cy + 3..).zip(&delete_prompt) {
+                put_text(buffer, row, cx, line, Color::DarkGray);
+            }
+            let input_row = cy + 3 + delete_prompt.len() as i32;
             let input_display = format!("{}_", state.delete_confirm_input);
-            put_text(buffer, cy + 4, cx, &input_display, Color::Yellow);
+            let input_display = shorten_name(&input_display, text_w);
+            put_text(buffer, input_row, cx, &input_display, Color::Yellow);
 
-            put_text(buffer, cy + 6, cx, "[Enter]", Color::Red);
-            put_text(buffer, cy + 6, cx + 8, "Delete", Color::DarkGray);
-            put_text(buffer, cy + 6, cx + 17, "[Esc]", Color::Green);
-            put_text(buffer, cy + 6, cx + 23, "Cancel", Color::DarkGray);
+            let ctrl_row = input_row + 2;
+            put_text(buffer, ctrl_row, cx, "[Enter]", Color::Red);
+            put_text(buffer, ctrl_row, cx + 8, "Delete", Color::DarkGray);
+            put_text(buffer, ctrl_row, cx + 17, "[Esc]", Color::Green);
+            put_text(buffer, ctrl_row, cx + 23, "Cancel", Color::DarkGray);
         }
         BrowserMode::NamingFork { .. } => {
             put_text(buffer, cy, cx, "Create new branch", Color::White);
 
             // Show fork source details
             if let Some(source) = &state.fork_source {
-                let label = if source.is_branch_tip {
-                    format!("From HEAD of '{}':", source.branch_name)
-                } else {
-                    format!("From commit on '{}':", source.branch_name)
-                };
-                put_text(buffer, cy + 2, cx, &label, Color::DarkGray);
+                put_text(buffer, cy + 2, cx, &name_line, Color::DarkGray);
 
                 let (icon, icon_color) = event_icon_color(&source.commit.message);
                 let desc = source
@@ -1075,59 +1382,15 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
             put_text(buffer, cy + 3, cx + 23, "Cancel", Color::DarkGray);
         }
         BrowserMode::DivergenceResolution => {
-            put_text(
-                buffer,
-                cy,
-                cx,
-                "Saves have diverged from cloud",
-                Color::Yellow,
-            );
-
-            if let Some(div) = &state.cloud_divergence {
-                let branch = format!("Branch: {}", div.branch_name);
-                put_text(buffer, cy + 2, cx, &branch, Color::White);
-
-                let local =
-                    describe_version(div.local_level, div.local_prestige, div.local_playtime);
-                put_text(
-                    buffer,
-                    cy + 3,
-                    cx,
-                    &format!("Local:  {local}"),
-                    Color::White,
-                );
-
-                let cloud =
-                    describe_version(div.remote_level, div.remote_prestige, div.remote_playtime);
-                put_text(buffer, cy + 4, cx, &format!("Cloud:  {cloud}"), Color::Cyan);
+            for (y, row) in (top + 1..bottom).zip(&conflict) {
+                let mut x = cx;
+                for (text, color) in row {
+                    // Don't write over the border.
+                    let room = (right - 1 - x).max(0) as usize;
+                    put_text(buffer, y, x, &shorten(text, room), *color);
+                    x += display_width(text) as i32;
+                }
             }
-
-            put_text(buffer, cy + 6, cx, "[K]", Color::Cyan);
-            put_text(
-                buffer,
-                cy + 6,
-                cx + 4,
-                "Keep my saves, upload to cloud",
-                Color::DarkGray,
-            );
-            put_text(buffer, cy + 7, cx, "[C]", Color::Cyan);
-            put_text(
-                buffer,
-                cy + 7,
-                cx + 4,
-                "Use cloud saves, discard mine",
-                Color::DarkGray,
-            );
-            put_text(buffer, cy + 8, cx, "[B]", Color::Cyan);
-            put_text(
-                buffer,
-                cy + 8,
-                cx + 4,
-                "Keep both (create backup branch)",
-                Color::DarkGray,
-            );
-            put_text(buffer, cy + 9, cx, "[Esc]", Color::Cyan);
-            put_text(buffer, cy + 9, cx + 6, "Cancel", Color::DarkGray);
         }
         BrowserMode::GitHubMenu => {
             put_text(buffer, cy, cx, "GitHub", Color::White);
@@ -1147,17 +1410,11 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
     }
 }
 
-/// Paint a cloud status indicator in the top-right corner of the buffer.
-fn paint_cloud_status(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
+/// Text and color of the cloud status indicator.
+fn cloud_status_label(state: &TimeVaultState) -> (String, Color) {
     use crate::history::cloud::CloudStatus;
 
-    let buf_w = if buffer.is_empty() {
-        return;
-    } else {
-        buffer[0].len()
-    };
-
-    let (text, color) = match &state.cloud_status {
+    match &state.cloud_status {
         CloudStatus::Offline => ("\u{2298} offline".to_string(), Color::DarkGray),
         CloudStatus::Linked => {
             let label = match (&state.cloud_username, &state.cloud_current_repo) {
@@ -1183,11 +1440,7 @@ fn paint_cloud_status(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
             let label = format!("\u{2601} \u{2717} {friendly}");
             (label, Color::Red)
         }
-    };
-
-    let text_len = super::scene_fx::display_width(&text);
-    let x = (buf_w as i32).saturating_sub(text_len as i32 + 1);
-    put_text(buffer, 0, x, &text, color);
+    }
 }
 
 /// Render the bottom controls bar.
@@ -1289,15 +1542,6 @@ mod tests {
     use super::*;
     use ratatui::{backend::TestBackend, Terminal};
 
-    #[test]
-    fn a_version_without_details_is_not_shown_as_level_0() {
-        assert_eq!(
-            describe_version(45, 5, 30 * 3600 + 5 * 60),
-            "Lv45 \u{00b7} P5 \u{00b7} 30h 05m"
-        );
-        assert_eq!(describe_version(0, 0, 0), "progress not recorded");
-    }
-
     fn sample_commit() -> CommitInfo {
         CommitInfo {
             id: "abc1234".to_string(),
@@ -1373,5 +1617,240 @@ mod tests {
         assert!(rendered.contains("Branches"));
         assert!(rendered.contains("main"));
         assert!(rendered.contains("abc1234"));
+    }
+
+    /// Backups of the same timeline, made a minute and a year apart.
+    const BACKUPS: [&str; 3] = [
+        "backup-main-20261224-1430",
+        "backup-main-20261224-1431",
+        "backup-main-20251224-1430",
+    ];
+
+    /// Names from short to long, some with wide characters. The game only
+    /// accepts ASCII, but a cloud pull adds any branch that the repo has.
+    const NAMES: [&str; 8] = [
+        "main",
+        "before-ascension",
+        BACKUPS[0],
+        "backup-before-ascension-20261224-1430",
+        "backup-backup-main-20261224-1430-20261225-0900",
+        "backup-backup-before-ascension-20261224-1430-20261225-0900",
+        "\u{65e5}\u{672c}\u{8a9e}\u{306e}\u{3068}\u{3066}\u{3082}\u{9577}\u{3044}\u{540d}\u{524d}\u{3067}\u{3059}",
+        "feature/averyveryveryveryveryveryverylongnamewithoutanyseparatorsinitatallsothatitneedsmanylines",
+    ];
+
+    fn vault_with(names: &[&str], selected: usize) -> TimeVaultState {
+        let branch = |(i, name): (usize, &&str)| TimelineInfo {
+            name: name.to_string(),
+            is_active: i == 0,
+            head_commit: Some(sample_commit()),
+        };
+        let branches = names.iter().enumerate().map(branch).collect();
+        let mut state = TimeVaultState::new(branches, vec![sample_commit()]);
+        state.selected_branch = selected;
+        state
+    }
+
+    fn blank_buffer(width: usize, height: usize) -> Vec<Vec<SceneCell>> {
+        vec![vec![SceneCell::default(); width]; height]
+    }
+
+    /// The text in the given columns of a row.
+    fn row_text(row: &[SceneCell], columns: std::ops::Range<usize>) -> String {
+        let cells = row[columns].iter().filter(|cell| !cell.wide_cont);
+        cells.map(|cell| cell.ch).collect()
+    }
+
+    #[test]
+    fn a_shortened_name_fits_and_keeps_the_time_of_a_backup() {
+        for name in NAMES {
+            for max in 0..80 {
+                let short = shorten_name(name, max);
+                assert!(display_width(&short) <= max, "{short:?} in {max} columns");
+                assert_eq!(short == name, display_width(name) <= max, "{short:?}");
+            }
+        }
+        for max in 1 + BACKUP_TIME_WIDTH..30 {
+            let short = BACKUPS.map(|name| shorten_name(name, max));
+            assert!(short[0].ends_with("20261224-1430"), "{short:?}");
+            assert_ne!(short[0], short[1]);
+            assert_ne!(short[0], short[2]);
+        }
+        assert_eq!(shorten_name(BACKUPS[0], 16), "ba\u{2026}20261224-1430");
+    }
+
+    #[test]
+    fn a_wrapped_name_is_complete_and_breaks_after_separators() {
+        for name in NAMES {
+            for max in 2..80 {
+                let lines = wrap_name(name, max);
+                assert_eq!(lines.concat(), name);
+                assert!(lines.iter().all(|line| display_width(line) <= max));
+            }
+        }
+        assert_eq!(wrap_name(BACKUPS[0], 16), ["backup-main-", "20261224-1430"]);
+    }
+
+    #[test]
+    fn names_stay_inside_the_timeline_list() {
+        // The width of the overlay in terminals of 40, 60, 80, and 94+ columns.
+        for buf_w in [34, 54, 74, 88] {
+            for selected in 0..NAMES.len() {
+                let state = vault_with(&NAMES, selected);
+                let width = branch_panel_width(&state, buf_w);
+                let mut buffer = blank_buffer(buf_w, 30);
+                paint_branch_panel(&mut buffer, &state, width);
+
+                for row in &buffer {
+                    assert_eq!(row_text(row, width..buf_w).trim(), "");
+                }
+                // The selected name is shown in full.
+                let names = buffer[2..].iter().map(|row| row_text(row, 4..width));
+                let names: String = names.map(|line| line.trim_end().to_string()).collect();
+                assert!(names.contains(NAMES[selected]), "{names}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_long_name_pushes_no_other_timeline_off_the_list() {
+        let mut names = vec!["main"; 15];
+        names[1] = BACKUPS[0];
+        names[14] = "last";
+        for (height, rows) in [(17, 1), (18, 2)] {
+            let state = vault_with(&names, 1);
+            let mut buffer = blank_buffer(74, height);
+            paint_branch_panel(&mut buffer, &state, 20);
+            assert_eq!(row_text(&buffer[height - 1], 4..20).trim(), "last");
+            assert_eq!(row_text(&buffer[3 + rows], 4..20).trim(), "main");
+        }
+    }
+
+    #[test]
+    fn the_list_grows_only_while_the_snapshots_keep_their_room() {
+        let short = vault_with(&NAMES[..2], 0);
+        let long = vault_with(&NAMES[..3], 0);
+        assert_eq!(branch_panel_width(&short, 88), 20);
+        assert_eq!(branch_panel_width(&long, 88), 4 + NAMES[2].len());
+        assert_eq!(branch_panel_width(&long, 74), 20);
+    }
+
+    #[test]
+    fn the_title_and_the_cloud_status_do_not_overlap() {
+        use crate::history::cloud::CloudStatus;
+        for buf_w in [34, 54, 74, 88] {
+            for selected in 0..NAMES.len() {
+                for status in [
+                    CloudStatus::Offline,
+                    CloudStatus::Linked,
+                    CloudStatus::OutOfSync,
+                    CloudStatus::TokenExpired,
+                    CloudStatus::Error("connection refused".to_string()),
+                ] {
+                    let mut state = vault_with(&NAMES, selected);
+                    state.cloud_status = status;
+                    state.cloud_username = Some("somebody".to_string());
+                    state.cloud_current_repo = Some("quest-saves".to_string());
+                    let x = branch_panel_width(&state, buf_w) + 1;
+                    let mut buffer = blank_buffer(buf_w, 10);
+                    paint_snapshot_panel(&mut buffer, &state, x, buf_w - x);
+
+                    let row = row_text(&buffer[0], x..buf_w);
+                    let (title, status) = row
+                        .split_once(" \u{2601}")
+                        .or_else(|| row.split_once(" \u{2298}"))
+                        .unwrap_or_else(|| panic!("no gap before the status: {row:?}"));
+                    let title = title.trim();
+                    assert!(title == "Snapshots" || title.ends_with(')'), "{row:?}");
+                    assert!(status.ends_with(' '), "{row:?}");
+                }
+            }
+        }
+    }
+
+    /// Paint a dialog, check that nothing covers its border or lies outside of
+    /// it, and return the text inside.
+    fn dialog_lines(state: &TimeVaultState, width: usize, height: usize) -> Vec<String> {
+        let mut buffer = blank_buffer(width, height);
+        paint_confirm_dialog(&mut buffer, state);
+        let find = |row: &Vec<SceneCell>, ch| row.iter().position(|cell| cell.ch == ch);
+        let top = buffer
+            .iter()
+            .position(|row| find(row, '\u{250c}').is_some());
+        let top = top.expect("a dialog");
+        let left = find(&buffer[top], '\u{250c}').unwrap();
+        let right = find(&buffer[top], '\u{2510}').unwrap();
+
+        let mut lines = Vec::new();
+        for row in &buffer[top + 1..] {
+            assert_eq!(row_text(row, 0..left).trim(), "");
+            assert_eq!(row_text(row, right + 1..width).trim(), "");
+            if row[left].ch != '\u{2502}' {
+                break;
+            }
+            assert_eq!(row[right].ch, '\u{2502}', "{}", row_text(row, 0..width));
+            lines.push(row_text(row, left + 1..right).trim().to_string());
+        }
+        lines
+    }
+
+    #[test]
+    fn names_stay_inside_the_dialogs() {
+        let commit_id = "abc1234".to_string();
+        for (width, height) in [(74, 17), (88, 38)] {
+            for name in NAMES {
+                let mut state = vault_with(&["main", name], 1);
+
+                state.mode = BrowserMode::ConfirmSwitch;
+                let lines = dialog_lines(&state, width, height);
+                assert!(lines.iter().any(|line| line.starts_with("Switch to '")));
+
+                for is_branch_tip in [true, false] {
+                    state.mode = BrowserMode::NamingFork {
+                        commit_id: commit_id.clone(),
+                    };
+                    state.fork_source = Some(ForkSource {
+                        branch_name: name.to_string(),
+                        commit: sample_commit(),
+                        is_branch_tip,
+                    });
+                    let lines = dialog_lines(&state, width, height);
+                    assert!(lines.iter().any(|line| line.ends_with("':")));
+                }
+
+                state.mode = BrowserMode::Browse;
+                state.ask_about(crate::history::cloud::BranchDivergence {
+                    branch_name: name.to_string(),
+                    local: vec![],
+                    cloud: vec![],
+                });
+                let lines = dialog_lines(&state, width, height);
+                assert!(lines.iter().any(|line| line.starts_with("Branch: ")));
+            }
+        }
+    }
+
+    #[test]
+    fn the_delete_dialog_shows_the_whole_name() {
+        for (width, height) in [(74, 17), (88, 38)] {
+            for name in NAMES {
+                let mut state = vault_with(&["main", name], 1);
+                state.mode = BrowserMode::ConfirmDelete {
+                    branch_name: name.to_string(),
+                };
+                let lines = dialog_lines(&state, width, height);
+                assert!(lines.concat().contains(name), "{lines:#?}");
+                assert!(lines
+                    .iter()
+                    .any(|line| line == "[Enter] Delete   [Esc] Cancel"));
+
+                // Typing it, and more than that, stays inside as well.
+                state.delete_confirm_input = name.to_string();
+                dialog_lines(&state, width, height);
+                state.delete_confirm_input = "wrong".repeat(50);
+                let lines = dialog_lines(&state, width, height);
+                assert!(lines.iter().any(|line| line.ends_with("wrong_")));
+            }
+        }
     }
 }

@@ -231,8 +231,11 @@ fn main() -> io::Result<()> {
         None
     };
 
-    // Cloud sync state
-    let mut cloud = main_helpers::cloud_sync::CloudSyncState::new(&quest_dir);
+    // Cloud sync state. The start screen downloads and uploads.
+    let mut cloud = match history_repo {
+        Some(_) => main_helpers::cloud_sync::CloudSyncState::new(&quest_dir),
+        None => main_helpers::cloud_sync::CloudSyncState::offline(),
+    };
 
     // Load account-level Haven state
     let mut haven = haven::load_haven();
@@ -254,30 +257,6 @@ fn main() -> io::Result<()> {
     crate::achievements::titles::validate_selected_title(&mut global_achievements);
     global_achievements.refresh_progress();
 
-    // Auto-fetch from cloud on launch
-    if let Some(ref config) = cloud.config {
-        if history::cloud::fetch_all(&quest_dir, &config.token).is_ok() {
-            match history::cloud::apply_fetched(&quest_dir) {
-                Ok(history::cloud::PullOutcome::Diverged(_)) => {
-                    cloud.status = history::cloud::CloudStatus::OutOfSync;
-                    // Divergence dialog will be shown when Time Vault opens
-                }
-                Ok(history::cloud::PullOutcome::Pulled) => {
-                    // Reload state from disk since files changed
-                    main_helpers::cloud_ops::reload_account_state(
-                        &mut haven,
-                        &mut enhancement,
-                        &mut global_achievements,
-                        &mut deep_state,
-                        &mut loom_state,
-                    );
-                }
-                Ok(history::cloud::PullOutcome::UpToDate) => {}
-                Err(_) => {} // Non-fatal
-            }
-        }
-    }
-
     // Screen state variables
     let mut select_screen = CharacterSelectScreen::new();
     let mut haven_ui = HavenUiState::new();
@@ -295,7 +274,7 @@ fn main() -> io::Result<()> {
     let mut terminal = Terminal::new(backend)?;
 
     // Main loop: splash screen → sub-screens → game → back to splash
-    'main_loop: loop {
+    let note = 'main_loop: loop {
         let splash_result = show_startup_splash_screen(
             &mut terminal,
             &mut update_available,
@@ -320,8 +299,8 @@ fn main() -> io::Result<()> {
         )?;
 
         match splash_result {
-            StartupSplashResult::Quit => {
-                break 'main_loop;
+            StartupSplashResult::Quit { note } => {
+                break 'main_loop note;
             }
             StartupSplashResult::GoToCreation => {
                 play_screen_transition(&mut terminal)?;
@@ -387,9 +366,10 @@ fn main() -> io::Result<()> {
             } => {
                 let mut state = *state;
 
-                // A cloud pull can remove the hero mid-hammering. The attempt must
-                // not carry on, and charge, the next hero.
+                // A cloud pull can remove the hero mid-hammering or mid-roll. The
+                // next hero must not pay for the attempt, or pick from the roll.
                 soulforge_ui.close();
+                exchange_ui.close();
 
                 // Resolve Deep missions that completed while offline
                 main_helpers::offline::resolve_deep_offline(
@@ -560,6 +540,9 @@ fn main() -> io::Result<()> {
                                 &mut global_achievements,
                                 &mut deep_state,
                                 &mut loom_state,
+                                &mut exchange_ui,
+                                &mut chrono_surge,
+                                &mut chrono_summary,
                                 Utc::now().timestamp(),
                             ) {
                                 break 'game_loop;
@@ -1380,6 +1363,9 @@ fn main() -> io::Result<()> {
                                             &mut state,
                                             &mut deep_state,
                                             &mut loom_state,
+                                            &mut exchange_ui,
+                                            &mut chrono_surge,
+                                            &mut chrono_summary,
                                             Utc::now().timestamp(),
                                         );
                                         continue;
@@ -1435,6 +1421,9 @@ fn main() -> io::Result<()> {
                                         &mut global_achievements,
                                         &mut deep_state,
                                         &mut loom_state,
+                                        &mut exchange_ui,
+                                        &mut chrono_surge,
+                                        &mut chrono_summary,
                                         Utc::now().timestamp(),
                                     ) {
                                         break 'game_loop;
@@ -1855,6 +1844,14 @@ fn main() -> io::Result<()> {
 
                     // The start screen can pull new files as soon as it opens.
                     finish_background_save(&mut autosave_handle);
+                    // Quitting has saved the files. The start screen uploads
+                    // this snapshot, so other computers get the whole session.
+                    if let Some(repo) = &history_repo {
+                        let event = pending_commit
+                            .take()
+                            .unwrap_or(history::SaveEvent::AutoSave);
+                        commit_save(&state, &event, repo);
+                    }
                 } // end of game block
 
                 // After game loop exits (QuitToSelect), transition back to splash
@@ -1863,12 +1860,15 @@ fn main() -> io::Result<()> {
                 continue 'main_loop;
             }
         }
-    }
+    };
 
     // Cleanup terminal
     disable_raw_mode()?;
     terminal.backend_mut().execute(LeaveAlternateScreen)?;
 
+    if let Some(note) = note {
+        println!("{note}");
+    }
     println!("Goodbye!");
 
     Ok(())

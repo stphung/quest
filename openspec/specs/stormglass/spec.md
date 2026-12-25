@@ -56,6 +56,8 @@ The Stormglass Exchange SHALL offer exactly four spending options: Invoke Challe
 
 A purchase SHALL be saved to disk as soon as it is paid for, before any roll is shown, so that closing the game neither refunds it nor undoes a roll. Chrono Surge is the exception: its cost SHALL be saved together with the progress it buys.
 
+The choices a roll offers SHALL belong to the character that paid for them. When the save files under a running game are replaced, or a character is loaded, the system SHALL close the Exchange and discard any roll or choices in it. When nothing is replaced, the Exchange SHALL stay as it is.
+
 #### Scenario: Four exchange options
 
 - **WHEN** the Stormglass Exchange is opened
@@ -81,6 +83,21 @@ A purchase SHALL be saved to disk as soon as it is paid for, before any roll is 
 - **WHEN** the player pays for an Invoke Challenge, a sigil slot, an etch, a reroll or a Storm Lure, and the game is killed right after
 - **THEN** the Stormglass is still spent when the game starts again, along with whatever the purchase had changed by then
 
+#### Scenario: A cloud pull lands during a roll
+
+- **WHEN** the player has paid for a sigil roll or an Invoke Challenge and not picked yet, and a cloud pull replaces the save files
+- **THEN** the Exchange closes, the choices are gone, and the character has the Stormglass and sigils from the pulled save
+
+#### Scenario: A cloud pull finds nothing new during a roll
+
+- **WHEN** a cloud pull completes without changing the active timeline while a paid roll or its choices are on screen
+- **THEN** the Exchange stays open and the player can still pick
+
+#### Scenario: Hero is not in the pulled save
+
+- **WHEN** a cloud pull removes the hero while a paid roll or its choices are on screen, and the player then loads another character
+- **THEN** the Exchange is closed and the other character cannot pick from the roll
+
 ### Requirement: Invoke Challenge Spending
 
 Invoke Challenge SHALL cost 3,000 Stormglass and, on purchase, present three distinct randomly selected challenge types drawn from the pool of thirteen invokable challenge types, excluding any challenge already pending in the player's challenge menu. The player SHALL pick one of the three to add and start immediately, bypassing normal discovery. The option SHALL be unavailable unless at least three challenge types are available (not already pending). Forfeiting the pick after purchase SHALL forfeit the spent 3,000 Stormglass.
@@ -99,6 +116,8 @@ Invoke Challenge SHALL cost 3,000 Stormglass and, on purchase, present three dis
 
 Chrono Surge SHALL offer four fixed tiers that fast-forward simulated game ticks in exchange for Stormglass, at exactly: 9,000 ticks for 500 Stormglass ("15 minutes"), 36,000 ticks for 2,000 Stormglass ("1 hour"), 144,000 ticks for 8,000 Stormglass ("4 hours"), and 288,000 ticks for 16,000 Stormglass ("8 hours"), where 10 ticks equal one simulated second. At the start of each surge the system SHALL roll for an overcharge proc whose chance (as a percentage) equals the summed value of all etched Sigil of Overcharge bonuses; on a successful proc the surge's tick count SHALL be multiplied by 1.5.
 
+A surge and its summary SHALL belong to the character that paid for them. When the save files under a running game are replaced, the system SHALL stop a running surge before it applies any more ticks, and SHALL close an open surge summary. When nothing is replaced, the surge SHALL keep running.
+
 #### Scenario: Purchasing a surge tier
 
 - **WHEN** the player selects the 4-hour Chrono Surge tier with at least 8,000 Stormglass
@@ -108,6 +127,21 @@ Chrono Surge SHALL offer four fixed tiers that fast-forward simulated game ticks
 
 - **WHEN** a Chrono Surge starts and the overcharge proc succeeds (its chance driven by the total Sigil of Overcharge bonus)
 - **THEN** the surge runs 1.5 times its base tick count and is flagged as overcharged
+
+#### Scenario: A cloud pull lands during a surge
+
+- **WHEN** a cloud pull replaces the save files while a Chrono Surge is running
+- **THEN** the surge stops without a summary, and the character has exactly the Stormglass, level, and progress from the pulled save
+
+#### Scenario: A cloud pull lands while a surge summary is open
+
+- **WHEN** a cloud pull replaces the save files while the summary of a finished surge is on screen
+- **THEN** the summary closes, because the pulled character does not have the progress it lists
+
+#### Scenario: A cloud pull finds nothing new during a surge
+
+- **WHEN** a cloud pull completes without changing the active timeline while a Chrono Surge is running
+- **THEN** the surge runs to its end and shows its summary
 
 ### Requirement: Storm Sigil Slots
 
