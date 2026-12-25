@@ -38,7 +38,7 @@ pub fn update_combat<R: Rng>(
     state.combat_state.enemy_attack_timer += delta_time;
 
     // --- Phase 1b: Boss enrage timer ---
-    if state.zone_progression.fighting_boss {
+    if state.is_fighting_subzone_boss() {
         state.combat_state.boss_fight_timer += delta_time;
         if state.combat_state.boss_fight_timer >= BOSS_ENRAGE_SECONDS {
             events.extend(resolve_boss_enrage(state, achievements));
@@ -47,7 +47,7 @@ pub fn update_combat<R: Rng>(
     }
 
     // --- Phase 1c: Mob fight timeout ---
-    if !state.zone_progression.fighting_boss {
+    if !state.is_fighting_subzone_boss() {
         state.combat_state.current_fight_elapsed += delta_time;
         let timeout = if state.active_dungeon.is_some() {
             DUNGEON_FIGHT_TIMEOUT_SECONDS

@@ -1,4 +1,5 @@
 mod game_tick_tests {
+    mod drops_and_dungeons_test;
     mod game_loop_orchestration_test;
     mod game_loop_test;
     mod game_tick_behavior_test;

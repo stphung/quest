@@ -380,7 +380,7 @@ pub fn process_combat_events<R: Rng>(
                 }
 
                 // Item drops
-                process_item_drop(state, haven_bonuses, result, rng);
+                process_item_drop(state, None, haven_bonuses, result, rng);
 
                 // Discovery: dungeon, then fishing
                 process_discoveries(state, rng, result);
@@ -487,6 +487,14 @@ pub fn process_combat_events<R: Rng>(
                     continue;
                 }
 
+                // The defeat has already moved the hero on, but the item has the
+                // level of the zone the boss was in.
+                let boss_zone_id = match &defeat_result {
+                    BossDefeatResult::ZoneComplete { old_zone_id, .. } => *old_zone_id,
+                    BossDefeatResult::StormsEnd => FINAL_ZONE_ID,
+                    _ => state.zone_progression.current_zone_id,
+                };
+
                 // Deep discovery: first Endless kill at P15+
                 // Check before moving defeat_result into the event
                 let is_expanse_cycle = matches!(defeat_result, BossDefeatResult::ExpanseCycle);
@@ -500,6 +508,8 @@ pub fn process_combat_events<R: Rng>(
                     xp_gained,
                     result: defeat_result,
                 });
+
+                process_item_drop(state, Some(boss_zone_id), haven_bonuses, result, rng);
 
                 if is_expanse_cycle
                     && !deep.persistent.discovered
@@ -529,15 +539,21 @@ pub fn process_combat_events<R: Rng>(
     }
 }
 
-/// Process item drops after killing a mob/boss in overworld combat.
+/// Process the item drop of a defeated enemy.
+///
+/// `boss_zone_id` is the zone of the subzone boss that fell, or `None` for an
+/// ordinary enemy. `zone_progression` can't tell: the tenth ordinary kill has
+/// already marked the next boss as due, and a boss defeat has already moved the
+/// hero on.
 pub(super) fn process_item_drop<R: Rng>(
     state: &mut GameState,
+    boss_zone_id: Option<u32>,
     haven_bonuses: &HavenBonuses,
     result: &mut TickResult,
     rng: &mut R,
 ) {
-    let zone_id = state.zone_progression.current_zone_id as usize;
-    let was_boss = state.zone_progression.fighting_boss;
+    let was_boss = boss_zone_id.is_some();
+    let zone_id = boss_zone_id.unwrap_or(state.zone_progression.current_zone_id) as usize;
     let is_final_zone = zone_id == FINAL_ZONE_ID as usize;
 
     let dropped_item = if was_boss {
@@ -2194,6 +2210,13 @@ mod tests {
             .events
             .iter()
             .any(|e| matches!(e, TickEvent::SubzoneBossDefeated { .. })));
+        assert!(
+            !result
+                .events
+                .iter()
+                .any(|e| matches!(e, TickEvent::ItemDropped { .. })),
+            "a boss that doesn't count as defeated gives no item"
+        );
         assert_eq!(state.session_kills, 1);
     }
 
@@ -2281,7 +2304,6 @@ mod tests {
         let mut state = GameState::new("Hero".to_string(), 0);
         state.prestige_rank = 20;
         state.zone_progression.current_zone_id = 3;
-        state.zone_progression.fighting_boss = true;
 
         for slot in [
             EquipmentSlot::Weapon,
@@ -2299,7 +2321,7 @@ mod tests {
         let haven_bonuses = Haven::new().compute_bonuses();
         let mut result = TickResult::default();
 
-        process_item_drop(&mut state, &haven_bonuses, &mut result, &mut rng);
+        process_item_drop(&mut state, Some(3), &haven_bonuses, &mut result, &mut rng);
 
         assert!(result.events.iter().any(|e| matches!(
             e,
@@ -2327,12 +2349,11 @@ mod tests {
         let mut state = GameState::new("Hero".to_string(), 0);
         state.prestige_rank = 20;
         state.zone_progression.current_zone_id = 10;
-        state.zone_progression.fighting_boss = true;
 
         let haven_bonuses = Haven::new().compute_bonuses();
         let mut result = TickResult::default();
 
-        process_item_drop(&mut state, &haven_bonuses, &mut result, &mut rng);
+        process_item_drop(&mut state, Some(10), &haven_bonuses, &mut result, &mut rng);
 
         assert!(result
             .events
@@ -2352,7 +2373,6 @@ mod tests {
         let mut rng = ChaCha8Rng::seed_from_u64(82);
         let mut state = GameState::new("Hero".to_string(), 0);
         state.zone_progression.current_zone_id = 10;
-        state.zone_progression.fighting_boss = true;
         // prestige_rank stays 0 (< STORMGLASS_MIN_PRESTIGE_RANK) and stormglass undiscovered.
 
         for slot in [
@@ -2371,7 +2391,7 @@ mod tests {
         let haven_bonuses = Haven::new().compute_bonuses();
         let mut result = TickResult::default();
 
-        process_item_drop(&mut state, &haven_bonuses, &mut result, &mut rng);
+        process_item_drop(&mut state, Some(10), &haven_bonuses, &mut result, &mut rng);
 
         assert!(result.events.iter().any(|e| matches!(
             e,
@@ -2401,7 +2421,7 @@ mod tests {
         let mut dropped = false;
         for _ in 0..100 {
             let mut result = TickResult::default();
-            process_item_drop(&mut state, &haven_bonuses, &mut result, &mut rng);
+            process_item_drop(&mut state, None, &haven_bonuses, &mut result, &mut rng);
             if result.events.iter().any(|e| {
                 matches!(
                     e,

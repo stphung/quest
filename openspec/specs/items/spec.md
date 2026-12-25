@@ -172,7 +172,7 @@ The system SHALL give items only from the four sources below, and each source SH
 | Dungeon Treasure room | Mob rarity roll, then raised by the dungeon's size, at most Legendary |
 | Fish catch | The same step as the fish's rarity, from Common to Legendary |
 
-Dungeon Elites, dungeon bosses, challenges, the Deep, the Loom, and time spent away from the game SHALL NOT give items. `dungeon` names a case in which Combat rooms give items from the boss table today.
+Dungeon Elites, dungeon bosses, challenges, the Deep, the Loom, and time spent away from the game SHALL NOT give items.
 
 #### Scenario: Items inside a dungeon
 
@@ -230,8 +230,6 @@ The system SHALL roll mob drop rarity from a base distribution of 60% Common, 28
 ### Requirement: Guarantee Boss Drops With Fixed Rarity Tables
 
 The system SHALL always drop exactly one item when the boss of any subzone is defeated, independent of drop-chance rolls. Boss drops SHALL ignore Haven, sigil, and prestige bonuses and SHALL use fixed rarity tables. A normal boss SHALL roll 40% Magic, 35% Rare, 23% Epic, 2% Legendary. Every boss in Zone 10 SHALL roll 20% Magic, 40% Rare, 35% Epic, 5% Legendary. Bosses in Zones 11 to 50 SHALL use the normal table. Bosses SHALL never drop Common items.
-
-Known gap: the item comes one fight too early today. The tenth ordinary enemy in a subzone, whose defeat brings out the boss, always drops it, and the boss itself drops nothing. A hero who loses to the boss gets another one after 10 more kills.
 
 #### Scenario: Boss always drops
 

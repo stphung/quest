@@ -1,0 +1,203 @@
+//! Item drops and dungeon runs, played through the real tick.
+
+use quest::achievements::{AchievementId, Achievements};
+use quest::core::constants::BOSS_ENRAGE_SECONDS;
+use quest::core::tick::{game_tick_with_context, TickEvent, TickResult};
+use quest::core::tick_context::TickContext;
+use quest::deep::DeepState;
+use quest::dungeon::{Dungeon, DungeonSize, Room, RoomState, RoomType};
+use quest::loom::LoomState;
+use quest::{Enemy, EnhancementProgress, GameState, Haven};
+use rand::SeedableRng;
+use rand_chacha::ChaCha8Rng;
+
+fn hero_in(zone_id: u32, subzone_id: u32) -> GameState {
+    let mut state = GameState::new("Hero".to_string(), 0);
+    state.zone_progression.unlock_zone(zone_id);
+    state.zone_progression.current_zone_id = zone_id;
+    state.zone_progression.current_subzone_id = subzone_id;
+    state
+}
+
+fn tick(
+    state: &mut GameState,
+    achievements: &mut Achievements,
+    rng: &mut ChaCha8Rng,
+) -> TickResult {
+    let mut ctx = TickContext {
+        state,
+        tick_counter: &mut 0,
+        haven: &mut Haven::default(),
+        enhancement: &mut EnhancementProgress::new(),
+        deep: &mut DeepState::new(),
+        achievements,
+        loom: &mut LoomState::new(),
+        debug_mode: false,
+    };
+    game_tick_with_context(&mut ctx, rng)
+}
+
+/// Puts a harmless enemy in front of the hero and lets the hero hit it once.
+fn hit_enemy(
+    state: &mut GameState,
+    enemy_hp: u64,
+    achievements: &mut Achievements,
+    rng: &mut ChaCha8Rng,
+) -> TickResult {
+    state.combat_state.is_regenerating = false;
+    state.combat_state.current_enemy = Some(Enemy::new("Target".to_string(), enemy_hp, 0));
+    state.combat_state.player_attack_timer = 60.0;
+    state.combat_state.enemy_attack_timer = 0.0;
+    tick(state, achievements, rng)
+}
+
+/// `(from_boss, ilvl)` of every item an enemy dropped in this tick.
+fn enemy_drops(result: &TickResult) -> Vec<(bool, u32)> {
+    result
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            TickEvent::ItemDropped {
+                from_boss, ilvl, ..
+            } => Some((*from_boss, *ilvl)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A dungeon with the hero in a room of the given type and an enemy to beat.
+fn dungeon_with_fight(zone_id: u32, room_type: RoomType) -> Dungeon {
+    let mut dungeon = Dungeon::new(DungeonSize::Small);
+    let mut room = Room::new(room_type, (0, 0));
+    room.state = RoomState::Current;
+    dungeon.grid[0][0] = Some(room);
+    dungeon.player_position = (0, 0);
+    dungeon.current_room_cleared = false;
+    dungeon.zone_id = zone_id;
+    dungeon
+}
+
+// ── The boss's item ─────────────────────────────────────────────────────────
+
+#[test]
+fn tenth_enemy_rolls_an_ordinary_drop_and_the_boss_gives_the_boss_item() {
+    let mut kills_without_item = 0;
+
+    for seed in 0..40 {
+        let mut rng = ChaCha8Rng::seed_from_u64(seed);
+        let mut achievements = Achievements::default();
+        let mut state = hero_in(3, 1);
+        state.zone_progression.kills_in_subzone = 9;
+
+        let tenth_kill = hit_enemy(&mut state, 1, &mut achievements, &mut rng);
+        assert!(state.zone_progression.fighting_boss);
+        let drops = enemy_drops(&tenth_kill);
+        assert!(drops.iter().all(|(from_boss, _)| !from_boss), "{drops:?}");
+        kills_without_item += u32::from(drops.is_empty());
+
+        // The kill can also find a dungeon or a fishing spot.
+        state.active_dungeon = None;
+        state.active_fishing = None;
+
+        let boss_kill = hit_enemy(&mut state, 1, &mut achievements, &mut rng);
+        assert!(!state.zone_progression.fighting_boss);
+        assert_eq!(enemy_drops(&boss_kill), [(true, 30)]);
+    }
+
+    assert!(kills_without_item > 0, "an ordinary drop is not guaranteed");
+}
+
+#[test]
+fn boss_item_has_the_level_of_the_boss_zone_when_the_hero_moves_on() {
+    for (zone_id, last_subzone, next_zone) in [(1, 3, 2), (10, 4, 11)] {
+        let mut rng = ChaCha8Rng::seed_from_u64(1);
+        let mut achievements = Achievements::default();
+        achievements.unlock(AchievementId::TheStormbreaker, None);
+        let mut state = hero_in(zone_id, last_subzone);
+        state.zone_progression.fighting_boss = true;
+
+        let boss_kill = hit_enemy(&mut state, 1, &mut achievements, &mut rng);
+
+        assert_eq!(state.zone_progression.current_zone_id, next_zone);
+        assert_eq!(enemy_drops(&boss_kill), [(true, zone_id * 10)]);
+    }
+}
+
+// ── A boss that waits outside a dungeon ─────────────────────────────────────
+
+#[test]
+fn combat_room_gives_ordinary_drops_while_a_boss_waits_outside() {
+    let mut rooms_without_item = 0;
+
+    for seed in 0..40 {
+        let mut rng = ChaCha8Rng::seed_from_u64(seed);
+        let mut state = hero_in(3, 1);
+        state.zone_progression.kills_in_subzone = 10;
+        state.zone_progression.fighting_boss = true;
+        state.active_dungeon = Some(dungeon_with_fight(3, RoomType::Combat));
+
+        let kill = hit_enemy(&mut state, 1, &mut Achievements::default(), &mut rng);
+
+        let drops = enemy_drops(&kill);
+        assert!(drops.iter().all(|(from_boss, _)| !from_boss), "{drops:?}");
+        rooms_without_item += u32::from(drops.is_empty());
+        assert!(state.zone_progression.fighting_boss, "the boss still waits");
+    }
+
+    assert!(rooms_without_item > 0, "an ordinary drop is not guaranteed");
+}
+
+#[test]
+fn long_dungeon_fight_ends_the_dungeon_while_a_boss_waits_outside() {
+    let mut rng = ChaCha8Rng::seed_from_u64(1);
+    let mut achievements = Achievements::default();
+    let mut state = hero_in(3, 2);
+    state.zone_progression.defeated_bosses.insert((2, 3));
+    state.zone_progression.kills_in_subzone = 10;
+    state.zone_progression.fighting_boss = true;
+    state.active_dungeon = Some(dungeon_with_fight(3, RoomType::Boss));
+    state.combat_state.current_enemy = Some(Enemy::new("Wall".to_string(), u64::MAX, 0));
+
+    let mut events = Vec::new();
+    for _ in 0..(BOSS_ENRAGE_SECONDS * 10.0) as u32 + 5 {
+        // Only the time limit may end this fight.
+        state.combat_state.player_current_hp = state.combat_state.player_max_hp;
+        events.extend(tick(&mut state, &mut achievements, &mut rng).events);
+        if state.active_dungeon.is_none() {
+            break;
+        }
+        assert_eq!(state.combat_state.boss_fight_timer, 0.0);
+    }
+
+    assert!(state.active_dungeon.is_none(), "the dungeon must end");
+    assert!(events
+        .iter()
+        .any(|event| matches!(event, TickEvent::DungeonFailed)));
+    assert!(!events
+        .iter()
+        .any(|event| matches!(event, TickEvent::BossEnrage { .. })));
+    assert_eq!(state.zone_progression.current_zone_id, 2);
+}
+
+#[test]
+fn weapon_gate_does_not_reach_into_a_dungeon() {
+    let mut rng = ChaCha8Rng::seed_from_u64(1);
+    let mut achievements = Achievements::default();
+    let mut state = hero_in(10, 4);
+    state.zone_progression.kills_in_subzone = 10;
+    state.zone_progression.fighting_boss = true;
+    state.active_dungeon = Some(dungeon_with_fight(10, RoomType::Combat));
+
+    let in_dungeon = hit_enemy(&mut state, 1_000, &mut achievements, &mut rng);
+    assert!(in_dungeon
+        .events
+        .iter()
+        .any(|event| matches!(event, TickEvent::PlayerAttack { .. })));
+
+    state.active_dungeon = None;
+    let outside = hit_enemy(&mut state, 1_000, &mut achievements, &mut rng);
+    assert!(outside
+        .events
+        .iter()
+        .any(|event| matches!(event, TickEvent::PlayerAttackBlocked { .. })));
+}

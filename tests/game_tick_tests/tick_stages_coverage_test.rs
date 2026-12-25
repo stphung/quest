@@ -1048,9 +1048,7 @@ fn test_enemy_died_can_trigger_item_drop() {
 
 #[test]
 fn test_boss_kill_always_drops_item() {
-    // Boss kills (fighting_boss = true) always drop items
     let mut state = fresh_state();
-    state.zone_progression.fighting_boss = true;
     state.combat_state.current_enemy = Some(quest::Enemy::new("Boss".into(), 300, 20));
     let mut result = TickResult::default();
     let mut ach = Achievements::default();
@@ -1058,7 +1056,10 @@ fn test_boss_kill_always_drops_item() {
     let bonuses = default_haven_bonuses();
     let mut deep = DeepState::new();
 
-    let events = vec![CombatEvent::EnemyDied { xp_gained: 500 }];
+    let events = vec![CombatEvent::SubzoneBossDefeated {
+        xp_gained: 500,
+        result: BossDefeatResult::SubzoneComplete { new_subzone_id: 2 },
+    }];
 
     tick_stages::process_combat_events(
         &mut state,
@@ -1087,7 +1088,6 @@ fn test_boss_kill_always_drops_item() {
 fn test_item_drop_event_fields() {
     // Force a boss drop to guarantee an item, then check all fields are populated
     let mut state = fresh_state();
-    state.zone_progression.fighting_boss = true;
     state.combat_state.current_enemy = Some(quest::Enemy::new("Boss".into(), 300, 20));
     let mut result = TickResult::default();
     let mut ach = Achievements::default();
@@ -1095,7 +1095,10 @@ fn test_item_drop_event_fields() {
     let bonuses = default_haven_bonuses();
     let mut deep = DeepState::new();
 
-    let events = vec![CombatEvent::EnemyDied { xp_gained: 500 }];
+    let events = vec![CombatEvent::SubzoneBossDefeated {
+        xp_gained: 500,
+        result: BossDefeatResult::SubzoneComplete { new_subzone_id: 2 },
+    }];
 
     tick_stages::process_combat_events(
         &mut state,
@@ -1133,7 +1136,6 @@ fn test_item_drop_event_fields() {
 fn test_item_drop_adds_to_recent_drops() {
     // Force a boss drop
     let mut state = fresh_state();
-    state.zone_progression.fighting_boss = true;
     state.combat_state.current_enemy = Some(quest::Enemy::new("Boss".into(), 300, 20));
     let mut result = TickResult::default();
     let mut ach = Achievements::default();
@@ -1143,7 +1145,10 @@ fn test_item_drop_adds_to_recent_drops() {
 
     assert!(state.recent_drops.is_empty());
 
-    let events = vec![CombatEvent::EnemyDied { xp_gained: 500 }];
+    let events = vec![CombatEvent::SubzoneBossDefeated {
+        xp_gained: 500,
+        result: BossDefeatResult::SubzoneComplete { new_subzone_id: 2 },
+    }];
 
     tick_stages::process_combat_events(
         &mut state,

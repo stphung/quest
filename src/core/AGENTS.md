@@ -93,6 +93,7 @@ Key methods:
 - `new(name, time)` -- Creates fresh character with base stats (level 1, 50 HP, all attributes 10)
 - `get_attribute_cap()` -- Returns `20 + prestige_rank * 5`
 - `add_recent_drop(...)` -- Push to front of bounded deque (max 10, evicts oldest)
+- `is_fighting_subzone_boss()` -- True while the current fight is against a subzone boss. Use this instead of `zone_progression.fighting_boss` for the rules of a fight: that flag is also set during a dungeon run while a boss waits outside
 - `is_in_dungeon()` -- Checks `active_dungeon.is_some()` (only tests use it)
 - `xp_per_hour()` -- Returns XP/hr from the last 900 seconds with a kill (None if fewer than 10). Seconds without a kill are left out, so it reads higher than the real rate
 
@@ -227,7 +228,7 @@ The old `game_tick()` function with individual parameters is `#[deprecated]` —
 - `process_dungeon_events(state, dt, haven, result, rng)` -- Stage 4: dungeon exploration events
 - `process_fishing_tick(state, tick_counter, dt, haven, achievements, debug, result, rng)` -- Stage 5: fishing tick processing
 - `process_combat_events(state, events, haven, achievements, deep, debug_mode, result, rng)` -- Stage 6: combat event mapping + Deep discovery trigger
-- `process_item_drop(state, haven, result, rng)` -- Runs after an ordinary enemy dies: rolls the drop (from the boss table while a boss is due), auto-equips, salvages the rest for Stormglass, adds to recent drops
+- `process_item_drop(state, boss_zone_id, haven, result, rng)` -- Runs after an ordinary enemy or a subzone boss dies: rolls the drop (from the boss table for `Some(zone of the boss)`), auto-equips, salvages the rest for Stormglass, adds to recent drops
 - `process_discoveries(state, rng, result)` -- Rolls dungeon and fishing spot discovery after kills
 - `process_zone_achievements(defeat_result, achievements, name)` -- Tracks zone completion achievements
 - `collect_achievement_events(achievements, result)` -- Drains unlock queue into TickResult events

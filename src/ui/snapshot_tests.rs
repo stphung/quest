@@ -200,6 +200,21 @@ fn snapshot_dungeon_with_sigils_and_god_item() {
     assert_frame_snapshot("dungeon_active_l_80x30", &state, 80, 30);
 }
 
+/// A boss that is due waits outside the dungeon, so its countdown must not
+/// show next to the dungeon's own enemies.
+#[test]
+fn dungeon_fight_hides_the_countdown_of_a_waiting_boss() {
+    let mut state = fixtures::endgame("Dungeon", CREATED_AT, &mut gear_rng());
+    state.zone_progression.fighting_boss = true;
+    state.combat_state.current_enemy = Some(crate::combat::Enemy::new("Rat".into(), 50, 5));
+    assert!(render_main(&state, 160, 45).contains("Enrage:"));
+
+    state.active_dungeon = Some(fixtures::dungeon_in_progress(11));
+    let frame = render_main(&state, 160, 45);
+    assert!(frame.contains("Rat"));
+    assert!(!frame.contains("Enrage:"));
+}
+
 /// An in-progress fishing session — one fish already landed, mid-reel on
 /// the next.
 #[test]

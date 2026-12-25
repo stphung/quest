@@ -43,8 +43,7 @@ pub(crate) fn handle_enemy_death<R: Rng>(
     let is_boss_kill = matches!(
         dungeon_room_type,
         Some(RoomType::Elite) | Some(RoomType::Boss)
-    ) || (state.active_dungeon.is_none()
-        && state.zone_progression.fighting_boss);
+    ) || state.is_fighting_subzone_boss();
 
     match dungeon_room_type {
         Some(RoomType::Elite) => {
