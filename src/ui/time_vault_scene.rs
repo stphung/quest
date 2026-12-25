@@ -169,6 +169,17 @@ impl TimeVaultState {
         }
     }
 
+    /// Whether the player can link a cloud, because none is linked. The status
+    /// alone doesn't tell: it is an error after a first link that failed.
+    pub fn can_link_cloud(&self) -> bool {
+        use crate::history::cloud::CloudStatus;
+        match self.cloud_status {
+            CloudStatus::Offline => true,
+            CloudStatus::Error(_) | CloudStatus::TokenExpired => self.cloud_current_repo.is_none(),
+            CloudStatus::Linked | CloudStatus::Syncing | CloudStatus::OutOfSync => false,
+        }
+    }
+
     /// Ask the player how to settle a conflict with the cloud.
     ///
     /// Sync results arrive at any time. While another dialog is open, the
@@ -1479,7 +1490,7 @@ fn draw_controls(frame: &mut Frame, area: Rect, state: &TimeVaultState) {
                     {
                         use crate::history::cloud::CloudStatus;
                         match &state.cloud_status {
-                            CloudStatus::Offline => {
+                            _ if state.can_link_cloud() => {
                                 spans.push(dot.clone());
                                 spans.push(Span::styled("[C] ", Style::default().fg(Color::Cyan)));
                                 spans.push(Span::styled(
@@ -1498,7 +1509,8 @@ fn draw_controls(frame: &mut Frame, area: Rect, state: &TimeVaultState) {
                                     Style::default().fg(Color::DarkGray),
                                 ));
                             }
-                            CloudStatus::Syncing => {} // no controls while syncing
+                            // No controls while syncing.
+                            CloudStatus::Offline | CloudStatus::Syncing => {}
                         }
                     }
                     spans.push(dot.clone());

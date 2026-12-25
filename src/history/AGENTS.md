@@ -50,7 +50,7 @@ Uses `ureq` for GitHub API calls and `git2` for remote operations. Cloud operati
 **Key operations**:
 - `github_get_username(token)` -- validates a GitHub PAT, returns the authenticated username
 - `github_list_repos(token)` -- lists the authenticated user's repos
-- `link_github()` -- validates PAT, ensures remote repo exists (creates if needed), adds git remote, fetches, saves config
+- `link_github()` -- validates PAT, ensures remote repo exists (creates if needed), adds git remote, fetches, saves config. Fails if the fetch fails: otherwise a conflict with saves already in the cloud goes unnoticed
 - `push_all_branches()` -- pushes all local branches to the cloud remote, except those that conflict or of which the cloud has a newer version. Fails if this computer has not downloaded that version yet; never force that. Afterwards, get the status from `cloud_ops::status_after_upload()`: a conflict may be left
 - `has_unsent_snapshots()` -- whether `push_all_branches()` has anything to send, by what the cloud had when last contacted; `false` on an unplayed computer. It leaves conflicts out, so also use `check_divergence()` to find out if everything is in the cloud
 - `fetch_all()` -- downloads the remote's branches; safe on a background thread because no save file changes
@@ -64,7 +64,10 @@ Uses `ureq` for GitHub API calls and `git2` for remote operations. Cloud operati
 - These three settle a conflict on one branch: always pass `BranchDivergence.branch_name`, never `"main"` (#856). Go through `main_helpers::cloud_ops::resolve_conflict()`, which also finishes the interrupted pull and asks about the next conflict
 - `force_push_branch()` -- overwrites the cloud's branch without looking. To settle a conflict, use `keep_local()`
 - `update_token()` -- replaces expired PAT while preserving repo link and the downloaded branches (deleting a git remote deletes those too)
-- `is_auth_error()` -- detects HTTP 401/403 (excludes rate-limiting)
+- `set_git_timeouts()` -- limits how long git waits for a server; without it git waits forever, and the cloud stays "syncing" (#862). `main` calls it before the first thread starts. The limits are per read or write and global for the process, so only `tests/cloud_timeout_tests.rs` sets short ones
+- `make_callbacks()` -- private; gives git the token once. Git asks again after every rejection, up to 15 times
+- `check_status()` -- private; every answer from the GitHub API goes through it. It turns an error status into `status code N: <GitHub's message>`, the text that the next two functions look for. ureq's own error has only the number, so a 403 for a rate limit would look like a rejected token
+- `is_auth_error()` -- detects HTTP 401/403 from the GitHub API (excludes rate-limiting) and a token that the git server rejected
 - `sanitize_cloud_error()` -- converts raw API errors to user-friendly messages
 
 **Cloud status flow**: Offline (no config) -> Linked (config exists, idle) -> Syncing (operation in progress) -> Linked (success) / OutOfSync (diverged) / TokenExpired (auth failure) / Error (other).
@@ -80,5 +83,6 @@ Uses `ureq` for GitHub API calls and `git2` for remote operations. Cloud operati
 - Commit signature: `"Quest" <quest@localhost>` (normal saves, `git.rs`); the cloud-squash path in `cloud.rs` that scrubs `.cloud.json` out of history uses `"Quest" <quest@game>` instead
 - Default cloud repo name: `"quest-saves"`
 - Git remote name: `"cloud"`
-- GitHub API timeout: 15 seconds
+- GitHub API timeout: 15 seconds for a whole request
+- Git timeouts: 10 seconds to connect, 30 seconds for each read or write
 - Branch name max length: 16 characters

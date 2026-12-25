@@ -545,7 +545,7 @@ mod tests {
             unsent_note(computer.dir.path(), linked, status).unwrap_or_default()
         };
         for (status, reason) in [
-            (CloudStatus::Error("no route to host".into()), "no route"),
+            (CloudStatus::Error("no route to host".into()), "not reach"),
             (CloudStatus::TokenExpired, "token"),
             (CloudStatus::Syncing, "not finished"),
         ] {

@@ -602,7 +602,7 @@ fn snapshot_cloud_restore_prompt() {
     // What a computer without a network reports.
     let no_network = "GitHub API error: io: failed to lookup address information: \
                       nodename nor servname provided, or not known";
-    let bad_token = "GitHub API error: http status: 401";
+    let bad_token = "GitHub API error: status code 401: Bad credentials";
     for (name, (width, height), error) in [
         ("cloud_restore_prompt_80x24", (80, 24), None),
         (

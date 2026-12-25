@@ -280,7 +280,9 @@ fn build_startup_splash_text(
             ),
             CloudStatus::OutOfSync => ("\u{26a0}", "out of sync".to_string()),
             CloudStatus::TokenExpired => ("\u{26a0}", "token expired".to_string()),
-            CloudStatus::Error(_) => ("\u{26a0}", "error".to_string()),
+            CloudStatus::Error(msg) => {
+                ("\u{26a0}", crate::history::cloud::sanitize_cloud_error(msg))
+            }
             CloudStatus::Offline => ("\u{00b7}", "offline".to_string()),
         };
         badges.push(Span::styled(
@@ -1416,6 +1418,9 @@ fn poll_cloud(
     if let Some(browser) = browser {
         browser.cloud_status = cloud_status.clone();
         browser.cloud_username = cloud_username.clone();
+        browser.cloud_current_repo = cloud_config
+            .as_ref()
+            .map(|c| crate::history::cloud::repo_name_from_url(&c.repo_url));
     }
 }
 
@@ -2393,6 +2398,57 @@ mod tests {
             assert_eq!(screen.tip("main"), main);
             assert_eq!(screen.level(), 10);
         }
+    }
+
+    /// What git reports when the server stops answering (#862).
+    const NO_ANSWER: &str = "Failed to fetch from cloud: could not read from socket: \
+                             timed out; class=Net (12); code=Timeout (-37)";
+
+    #[test]
+    fn a_cloud_that_stops_answering_can_be_tried_again_on_the_start_screen() {
+        let mut screen = StartScreen::with_conflict_on("main");
+        screen.resolve(ConflictChoice::UseCloud, "main");
+        screen.status = CloudStatus::Syncing;
+        screen.in_flight = true;
+        let failed = CloudOpResult::Failed(NO_ANSWER.to_string());
+        screen.tx.send(failed).unwrap();
+        screen.finish();
+        assert_eq!(screen.status, CloudStatus::Error(NO_ANSWER.to_string()));
+        assert_eq!(screen.browser.cloud_status, screen.status);
+        assert!(!screen.browser.can_link_cloud(), "it is still linked");
+
+        screen.play_elsewhere(12);
+        let (dir, tx) = (screen.dir.path(), &screen.tx);
+        spawn_cloud_pull(&mut screen.in_flight, tx, dir, "token");
+        screen.finish();
+        assert_eq!(screen.status, CloudStatus::Linked);
+        screen.assert_playing(12);
+    }
+
+    /// The prompt ignores every key while a restore is running.
+    #[test]
+    fn a_restore_that_gets_no_answer_gives_the_prompt_back() {
+        let mut screen = StartScreen::with_conflict_on("main");
+        screen.config = None;
+        screen.status = CloudStatus::Syncing;
+        screen.in_flight = true;
+        screen.select.cloud_restore_showing = true;
+        screen.select.cloud_restore_in_flight = true;
+        let failed = CloudOpResult::Failed(NO_ANSWER.to_string());
+        screen.tx.send(failed).unwrap();
+        screen.finish();
+        assert!(!screen.select.cloud_restore_in_flight);
+        assert_eq!(screen.status, CloudStatus::Offline);
+        assert!(screen.browser.can_link_cloud());
+
+        let backend = ratatui::backend::TestBackend::new(80, 24);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| screen.select.draw_cloud_restore_prompt(f, f.area()))
+            .unwrap();
+        let shown = terminal.backend().to_string();
+        assert!(shown.contains("GitHub timed out — try again"), "{shown}");
+        assert!(shown.contains("[Enter] Link"), "{shown}");
     }
 
     #[test]

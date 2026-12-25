@@ -174,7 +174,7 @@ impl CharacterSelectScreen {
             if let Some(ref err) = self.cloud_restore_error {
                 lines.push(Line::from(""));
                 lines.push(Line::from(Span::styled(
-                    err.as_str(),
+                    crate::history::cloud::sanitize_cloud_error(err),
                     Style::default().fg(Color::Red),
                 )));
             }

@@ -587,4 +587,65 @@ mod tests {
         assert!(pulled.account_state_reloaded);
         assert!(pulled.reloaded_state.is_none());
     }
+
+    /// #862: the upload never ended, and every later cloud action was refused.
+    #[test]
+    fn a_cloud_that_stops_answering_can_be_tried_again() {
+        let dir = vault_behind_cloud(|_| {});
+        let remote = tempfile::tempdir().unwrap();
+        let cloud_repo = git2::Repository::init_bare(remote.path()).unwrap();
+        let url = remote.path().to_str().unwrap();
+        let repo = git2::Repository::open(dir.path()).unwrap();
+        repo.remote(history::cloud::REMOTE_NAME, url).unwrap();
+        let config = CloudConfig {
+            token: "token".to_string(),
+            username: "user".to_string(),
+            repo_url: url.to_string(),
+        };
+        history::cloud::save_config(dir.path(), &config).unwrap();
+        let manager = CharacterManager::with_dir(dir.path().to_path_buf()).unwrap();
+        let mut cloud = CloudSyncState::new(dir.path());
+        let mut overlay = GameOverlay::TimeVault {
+            browser: Box::new(TimeVaultState::new(vec![], vec![])),
+        };
+        let poll = |cloud: &mut CloudSyncState, overlay: &mut GameOverlay| {
+            poll_cloud_result(
+                cloud,
+                overlay,
+                dir.path(),
+                &manager,
+                "My Hero",
+                &Default::default(),
+                &mut None,
+                None,
+                || panic!("an upload does not take a snapshot"),
+            )
+            .unwrap()
+        };
+
+        // What git reports when its time limit is up.
+        let no_answer = "Failed to push branch 'main': could not read from \
+                         socket: timed out; class=Net (12); code=Timeout (-37)";
+        cloud.status = CloudStatus::Syncing;
+        cloud.op_in_flight = true;
+        let failed = CloudOpResult::Failed(no_answer.to_string());
+        cloud.tx.send(failed).unwrap();
+        assert!(!poll(&mut cloud, &mut overlay).pushed);
+        let browser = open_browser(&mut overlay).unwrap();
+        assert_eq!(browser.cloud_status, CloudStatus::Error(no_answer.into()));
+
+        let push = InputResult::PushCloud;
+        assert!(dispatch_cloud_action(
+            &push,
+            &mut cloud,
+            &mut overlay,
+            dir.path()
+        ));
+        assert_eq!(cloud.status, CloudStatus::Syncing);
+        let done = cloud.rx.recv().unwrap();
+        cloud.tx.send(done).unwrap();
+        assert!(poll(&mut cloud, &mut overlay).pushed);
+        assert_eq!(cloud.status, CloudStatus::Linked);
+        assert!(cloud_repo.refname_to_id("refs/heads/main").is_ok());
+    }
 }
