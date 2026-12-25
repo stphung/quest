@@ -645,6 +645,19 @@ pub const FERRY_LANDFALL: &str =
      Lit windows in the root-walls, smoke from galley fires, a bell. For \
      the people coming up from the hold, the arrival has just begun.";
 
+/// The message of every landfall: who came ashore, and who still waits.
+pub fn landfall_text(delivered: u32, colony: &super::colony::ColonyState) -> String {
+    let behind = match colony.souls_remaining {
+        0 => "No one is left in the dark behind you.".to_string(),
+        n => format!("{} still wait in the dark behind you.", with_commas(n)),
+    };
+    format!(
+        "{} souls step onto the living branch. The colony stands at {}. {behind}",
+        with_commas(u64::from(delivered)),
+        with_commas(colony.souls_delivered),
+    )
+}
+
 /// The carved-names beat, present only on crossings that carried a loss.
 pub fn finale_carved_beat(names: &[&str]) -> String {
     format!(
@@ -804,8 +817,8 @@ pub const EPILOGUE_DOOR_AJAR: &str =
      and the door will still be ajar in the morning. It waits the way the \
      signal once waited: patiently, and for you.";
 
-/// Thousands-separated, the incremental idiom (mirrors the UI's own).
-fn with_commas(n: u64) -> String {
+/// Thousands-separated, the incremental idiom.
+pub fn with_commas(n: u64) -> String {
     let s = n.to_string();
     let bytes = s.as_bytes();
     let mut out = String::new();
@@ -885,5 +898,19 @@ mod tests {
             .filter(|s| s.payout.keepsake.is_some())
             .count();
         assert!((5..=12).contains(&count), "got {count} keepsakes");
+    }
+
+    #[test]
+    fn the_landfall_message_counts_in_thousands_and_down_to_no_one() {
+        let mut colony = crate::vessel::colony::ColonyState::found("c".to_string());
+        colony.souls_delivered = 30_810;
+        colony.souls_remaining = 47_166;
+        assert_eq!(
+            landfall_text(1238, &colony),
+            "1,238 souls step onto the living branch. The colony stands at 30,810. \
+             47,166 still wait in the dark behind you."
+        );
+        colony.souls_remaining = 0;
+        assert!(landfall_text(1, &colony).ends_with("No one is left in the dark behind you."));
     }
 }

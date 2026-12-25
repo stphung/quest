@@ -759,15 +759,17 @@ impl VoyageState {
     }
 
     /// The hull takes a scar (capped): each one makes her eat 5% more.
-    fn scar_hull(&mut self, cause: WearCause) {
+    /// Returns whether there was room for it.
+    fn scar_hull(&mut self, cause: WearCause) -> bool {
         if self.hull_wear >= HULL_WEAR_MAX {
-            return;
+            return false;
         }
         self.hull_wear += 1;
         self.passage_events.push(PassageEvent::Scarred {
             wear: self.hull_wear,
             cause,
         });
+        true
     }
 
     /// Drain the prices paid since last read (possibly offline).
@@ -1495,6 +1497,16 @@ impl VoyageState {
         }
     }
 
+    /// A toll that marks the hull too, unless it has no room for another scar.
+    fn pay_toll_and_scar(&mut self, who_takes: &str, provisions: f64) -> String {
+        let toll = self.pay_toll(who_takes, provisions);
+        if self.scar_hull(WearCause::ThreatRoad) {
+            format!("{toll} \u{00b7} the hull scars")
+        } else {
+            toll
+        }
+    }
+
     /// Pay for a threat's outcome. Returns the scene line and payout notes.
     fn apply_threat(&mut self, outcome: ThreatOutcome) -> (String, Vec<String>) {
         let (line, note) = match outcome {
@@ -1518,13 +1530,12 @@ impl VoyageState {
                 )
             }
             ThreatOutcome::WardenHurried => {
-                let toll = self.pay_toll("the Warden takes", 15.0);
-                self.scar_hull(WearCause::ThreatRoad);
+                let toll = self.pay_toll_and_scar("the Warden takes", 15.0);
                 (
                     "You hurry the reef, and the Warden hurries with you. It \
                      takes its toll from the hold and something less \
                      replaceable from the crew's sleep.",
-                    format!("{toll} \u{00b7} the hull scars"),
+                    toll,
                 )
             }
             ThreatOutcome::SilenceHeld => (
@@ -1554,8 +1565,7 @@ impl VoyageState {
                 )
             }
             ThreatOutcome::ThornsOnTheKeel => {
-                let toll = self.pay_toll("the thorns take", 10.0);
-                self.scar_hull(WearCause::ThreatRoad);
+                let toll = self.pay_toll_and_scar("the thorns take", 10.0);
                 (
                     "The thorns close on the hull and the quiet keel holds — \
                      barely, loudly, expensively. The crew spends the last \
@@ -1577,13 +1587,12 @@ impl VoyageState {
                 );
             }
             ThreatOutcome::ThornsOnTheHull => {
-                let toll = self.pay_toll("the thorns take", 20.0);
-                self.scar_hull(WearCause::ThreatRoad);
+                let toll = self.pay_toll_and_scar("the thorns take", 20.0);
                 (
                     "With every soul below, the ship takes the thorns on \
                      her own skin. She holds. It costs the hold, and the \
                      scars stay.",
-                    format!("{toll} \u{00b7} the hull scars"),
+                    toll,
                 )
             }
         };
@@ -2570,7 +2579,11 @@ mod tests {
                 "the Warden takes 4 \u{00b7} the hull scars",
             ),
             (SilenceSat, "the Silence takes 10", "the Silence takes 4"),
-            (ThornsOnTheKeel, "the thorns take 10", "the thorns take 4"),
+            (
+                ThornsOnTheKeel,
+                "the thorns take 10 \u{00b7} the hull scars",
+                "the thorns take 4 \u{00b7} the hull scars",
+            ),
             (
                 ThornsOnTheHull,
                 "the thorns take 20 \u{00b7} the hull scars",
@@ -2583,6 +2596,12 @@ mod tests {
             }
             let (_, notes) = landing_at(2, 0.0).apply_threat(outcome);
             assert!(notes[0].starts_with("the hold was empty"), "{notes:?}");
+        }
+        for outcome in [WardenHurried, ThornsOnTheKeel, ThornsOnTheHull] {
+            let mut v = landing_at(2, 60.0);
+            v.hull_wear = HULL_WEAR_MAX;
+            let (_, notes) = v.apply_threat(outcome);
+            assert!(!notes[0].contains("scar"), "no room for one: {notes:?}");
         }
     }
 

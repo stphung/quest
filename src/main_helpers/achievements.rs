@@ -91,6 +91,16 @@ pub fn show_achievements_at_sea(
     if unlocked.is_empty() {
         return;
     }
+    announce_at_sea(unlocked, voyage);
+    if !debug_mode {
+        let _ = vessel::persistence::save_voyage(voyage);
+        let _ = achievements::save_achievements(achievements);
+    }
+}
+
+/// Add a message to the Voyage for each of these achievements, unless it is
+/// already waiting. The caller saves.
+pub fn announce_at_sea(unlocked: Vec<achievements::AchievementId>, voyage: &mut VoyageState) {
     for def in unlocked
         .into_iter()
         .filter_map(achievements::get_achievement_def)
@@ -103,10 +113,6 @@ pub fn show_achievements_at_sea(
         if pages.message.as_ref() != Some(&message) && !pages.waiting.contains(&message) {
             pages.waiting.push_back(message);
         }
-    }
-    if !debug_mode {
-        let _ = vessel::persistence::save_voyage(voyage);
-        let _ = achievements::save_achievements(achievements);
     }
 }
 
@@ -187,6 +193,21 @@ mod tests {
             assert_eq!(messages(&voyage), 1);
             std::fs::remove_file(&blocked).unwrap();
         }
+    }
+
+    /// The landfall is saved at once, before the pause that collects
+    /// achievements is over.
+    #[test]
+    fn a_crash_right_after_landfall_loses_no_message() {
+        let mut achievements = Achievements::default();
+        let mut voyage = VoyageState::begin(ID.to_string(), 1, UtcTime::now());
+        achievements.on_vessel_arrived(Some("Hero"));
+        assert!(!achievements.is_modal_ready());
+        announce_at_sea(achievements.take_modal_queue(), &mut voyage);
+        let shown = messages(&voyage);
+        assert!(shown > 0);
+        show_achievements_at_sea(&mut achievements, &mut VecDeque::new(), &mut voyage, true);
+        assert_eq!(messages(&voyage), shown);
     }
 
     #[test]

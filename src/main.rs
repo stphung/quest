@@ -32,7 +32,9 @@ use crate::core::clock::{self, UtcTime};
 use character::manager::CharacterManager;
 use core::constants::*;
 use input::{GameOverlay, HavenUiState, SoulforgeUiState};
-use main_helpers::achievements::{show_achievements_at_sea, track_input_achievements};
+use main_helpers::achievements::{
+    announce_at_sea, show_achievements_at_sea, track_input_achievements,
+};
 use main_helpers::character_screens::{
     handle_creation_frame, handle_delete_frame, handle_rename_frame, ScreenTransition,
 };
@@ -689,12 +691,7 @@ fn main() -> io::Result<()> {
                                 }
                                 v.pages.waiting.push_back(vessel::SceneModal {
                                     title: "Landfall".to_string(),
-                                    body: format!(
-                                        "{delivered} souls step onto the living branch. \
-                                         The colony stands at {}. {} still wait in the \
-                                         dark behind you.",
-                                        col.souls_delivered, col.souls_remaining
-                                    ),
+                                    body: vessel::scenes::landfall_text(delivered, col),
                                 });
                                 if delivery.beacon_built_drive {
                                     v.pages.waiting.push_back(vessel::SceneModal {
@@ -738,6 +735,9 @@ fn main() -> io::Result<()> {
                                     // committed.
                                     col.dock(UtcTime::now());
                                 }
+                                // The save below holds the unlocks, so it
+                                // has to hold their messages too.
+                                announce_at_sea(global_achievements.take_modal_queue(), v);
                                 v.open_finale(playback, col.era_over());
                                 if !debug_mode {
                                     let _ = vessel::persistence::save_voyage(v);

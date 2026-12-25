@@ -8,6 +8,7 @@
 
 use crate::vessel::junction::{current_junction_cards, RoadCard};
 use crate::vessel::route::{self, WaypointId};
+use crate::vessel::scenes::with_commas;
 use crate::vessel::voyage::{
     RumorOffer, SceneState, Trim, VoyagePhase, VoyageState, DRIFT_RECOVERY_HOURS, MINUTES_PER_DAY,
     RUMOR_PRICE,
@@ -2674,20 +2675,6 @@ fn spaced_number(n: u64) -> String {
         .collect::<String>()
         .trim_end()
         .to_string()
-}
-
-/// Thousands-separated, the incremental idiom.
-fn with_commas(n: u64) -> String {
-    let s = n.to_string();
-    let bytes = s.as_bytes();
-    let mut out = String::new();
-    for (i, b) in bytes.iter().enumerate() {
-        if i > 0 && (bytes.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(*b as char);
-    }
-    out
 }
 
 // ── Strip layout (S/M) ──────────────────────────────────────────────────────
