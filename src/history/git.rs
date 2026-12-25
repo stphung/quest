@@ -4,6 +4,7 @@
 //! save-state versioning: initializing a repo, committing snapshots, listing
 //! branches/commits, and restoring to earlier states.
 
+use std::cell::RefCell;
 use std::path::Path;
 
 use git2::{
@@ -94,6 +95,8 @@ const RESTORED_PREFIX: &str = "Restored: ";
 /// A git repository used for save-state history tracking.
 pub struct HistoryRepo {
     repo: Repository,
+    /// What the player hasn't been told yet.
+    news: RefCell<Option<String>>,
 }
 
 impl HistoryRepo {
@@ -154,7 +157,26 @@ impl HistoryRepo {
             }
         }
 
-        Ok(Self { repo })
+        Ok(Self {
+            repo,
+            news: RefCell::new(None),
+        })
+    }
+
+    /// Tell the player something about the history. The game says that there is
+    /// news until the Time Vault, or the end of the game, has shown it.
+    pub fn add_news(&self, text: String) {
+        *self.news.borrow_mut() = Some(text);
+    }
+
+    /// The news, which the caller must show.
+    pub fn take_news(&self) -> Option<String> {
+        self.news.borrow_mut().take()
+    }
+
+    /// Whether the player should open the Time Vault, which says why.
+    pub fn needs_attention(&self) -> bool {
+        self.news.borrow().is_some()
     }
 
     /// Ensure a `.gitignore` exists that excludes `.cloud.json`.

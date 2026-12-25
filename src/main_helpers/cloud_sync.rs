@@ -4,7 +4,7 @@
 //! cloud operation results and dispatching cloud input actions.
 
 use super::cloud_ops::{
-    ask_about_waiting_conflict, finish_pull, refresh_after_sync, resolve_conflict,
+    ask_about_waiting_conflict, finish_pull, refresh_after_sync, report_replaced, resolve_conflict,
     status_after_upload,
 };
 use super::persistence::{finish_background_save, snapshot_current};
@@ -112,7 +112,8 @@ pub fn poll_cloud_result(
     let mut downloaded = false;
     let mut linked = false;
 
-    match result {
+    match report_replaced(result, history_repo, open_browser(overlay)) {
+        CloudOpResult::Replaced { .. } => {} // Reported above.
         CloudOpResult::TokenValidated {
             username,
             token,

@@ -19,14 +19,18 @@ pub fn spawn_cloud_push(
 ) {
     let dir = quest_dir.to_path_buf();
     let tok = token.to_string();
-    spawn_cloud_op(
-        cloud_op_in_flight,
-        tx,
-        move || match crate::history::cloud::push_all_branches(&dir, &tok) {
+    spawn_cloud_op(cloud_op_in_flight, tx, move || {
+        let mut branches = Vec::new();
+        let then = match cloud::push_all_branches(&dir, &tok, &mut branches) {
             Ok(()) => CloudOpResult::Pushed,
             Err(e) => CloudOpResult::Failed(e),
-        },
-    );
+        };
+        if branches.is_empty() {
+            return then;
+        }
+        let then = Box::new(then);
+        CloudOpResult::Replaced { branches, then }
+    });
 }
 
 /// Spawn a background thread that downloads the cloud's branches.
@@ -69,6 +73,26 @@ fn spawn_cloud_op(
             CloudOpResult::Failed("Cloud operation failed unexpectedly".to_string())
         }));
     });
+}
+
+/// Tell the player if an upload has replaced snapshots. Returns how the
+/// operation ended.
+pub fn report_replaced(
+    result: CloudOpResult,
+    repo: Option<&HistoryRepo>,
+    browser: Option<&mut TimeVaultState>,
+) -> CloudOpResult {
+    let CloudOpResult::Replaced { branches, then } = result else {
+        return result;
+    };
+    if let Some(repo) = repo {
+        repo.add_news(cloud::replaced_note(&branches));
+        if let Some(browser) = browser {
+            browser.news = repo.take_news();
+            refresh_after_sync(repo, browser);
+        }
+    }
+    *then
 }
 
 /// Bring what was downloaded into the local timelines and show the result: the
@@ -167,6 +191,7 @@ pub fn open_vault(
         .and_then(|branch| repo.list_commits(&branch.name).ok())
         .unwrap_or_default();
     let mut browser = TimeVaultState::new(branches, commits);
+    browser.news = repo.take_news();
     browser.cloud_status = status.clone();
     browser.cloud_username = username.cloned();
     browser.cloud_current_repo = config.map(|c| cloud::repo_name_from_url(&c.repo_url));
@@ -465,7 +490,7 @@ mod tests {
         other.repo.fork_timeline("past", &id).unwrap();
         other.repo.switch_timeline("main").unwrap();
         cloud::link_and_fetch(other.dir.path(), &config).unwrap();
-        cloud::push_all_branches(other.dir.path(), "token").unwrap();
+        cloud::push_all_branches(other.dir.path(), "token", &mut vec![]).unwrap();
         (remote, config)
     }
 
@@ -1015,6 +1040,41 @@ mod tests {
         }
     }
 
+    /// It used to happen without a word (#881).
+    #[test]
+    fn the_player_is_told_when_an_upload_replaced_the_snapshots() {
+        for vault_open in [false, true] {
+            for (then, linked) in [
+                (CloudOpResult::Pushed, true),
+                (CloudOpResult::Failed("no network".to_string()), false),
+            ] {
+                let mut game = Game::new();
+                game.snapshot();
+                let (_remote, mut cloud) = game.link_cloud();
+                if vault_open {
+                    game.open_vault();
+                }
+                cloud.op_in_flight = true;
+                let result = CloudOpResult::Replaced {
+                    branches: vec!["main".to_string(), "run_2".to_string()],
+                    then: Box::new(then),
+                };
+                cloud.tx.send(result).unwrap();
+                assert!(game.poll(&mut cloud, &mut None));
+                assert_eq!(matches!(cloud.status, CloudStatus::Linked), linked);
+
+                assert_eq!(game.repo.needs_attention(), !vault_open);
+                if !vault_open {
+                    game.open_vault();
+                }
+                let news = game.browser().news.clone().unwrap();
+                assert!(news.contains("access token"), "{news}");
+                assert!(news.ends_with("main, run_2"), "{news}");
+                assert!(!game.repo.needs_attention(), "it was shown");
+            }
+        }
+    }
+
     /// The hero used to start on old saves, which made `main` a conflict too,
     /// and `main` was never uploaded.
     #[test]
@@ -1035,7 +1095,10 @@ mod tests {
         // Nothing is applied yet, so the cloud has a newer "alt".
         game.set_progress(5);
         game.snapshot();
-        assert_eq!(cloud::push_all_branches(game.dir.path(), "token"), Ok(()));
+        assert_eq!(
+            cloud::push_all_branches(game.dir.path(), "token", &mut vec![]),
+            Ok(())
+        );
         let in_cloud = |branch| level_in(remote.path(), branch);
         assert_eq!(["alt", "main", "side"].map(in_cloud), [4, 5, 3]);
 
@@ -1252,7 +1315,10 @@ mod tests {
     fn an_upload_leaves_out_a_known_conflict() {
         let (game, remote, _cloud) = side_conflict();
         let newest = level_in(remote.path(), "side");
-        assert_eq!(cloud::push_all_branches(game.dir.path(), "token"), Ok(()));
+        assert_eq!(
+            cloud::push_all_branches(game.dir.path(), "token", &mut vec![]),
+            Ok(())
+        );
         assert_eq!(level_in(remote.path(), "side"), newest);
     }
 
@@ -1266,7 +1332,7 @@ mod tests {
         game.play_elsewhere_unseen(9);
         game.set_progress(4);
         game.snapshot();
-        let error = cloud::push_all_branches(game.dir.path(), "token").unwrap_err();
+        let error = cloud::push_all_branches(game.dir.path(), "token", &mut vec![]).unwrap_err();
         assert!(error.contains("main"), "{error}");
         assert_eq!(level_in(remote.path(), "main"), 9);
     }
@@ -1982,14 +2048,14 @@ mod tests {
         assert!(cloud::load_config(game.dir.path()).is_some());
 
         // Pushing an unplayed vault and pulling it back is not news.
-        cloud::push_all_branches(game.dir.path(), "token").unwrap();
+        cloud::push_all_branches(game.dir.path(), "token", &mut vec![]).unwrap();
         cloud::fetch_all(game.dir.path(), "token").unwrap();
         let pulled = cloud::apply_fetched(game.dir.path()).unwrap();
         assert_eq!((pulled.replaced, pulled.conflict), (false, None));
 
         game.set_progress(3);
         game.snapshot();
-        cloud::push_all_branches(game.dir.path(), "token").unwrap();
+        cloud::push_all_branches(game.dir.path(), "token", &mut vec![]).unwrap();
         drop(game);
         let mut another = Game::new();
         assert!(!another.restore_from_cloud(&config));

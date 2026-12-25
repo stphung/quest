@@ -394,6 +394,7 @@ pub fn draw_game_overlays(
             extras.last_push_time,
             extras.has_history_repo,
             extras.has_cloud_config,
+            extras.vault_needs_attention,
             layout_ctx,
         );
     }

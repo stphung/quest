@@ -32,7 +32,8 @@ use std::time::Duration;
 use super::achievements::log_synced_achievements;
 use super::cloud_ops::{
     ask_about_waiting_conflict, finish_pull, open_vault, refresh_after_sync, reload_account_state,
-    resolve_conflict, spawn_cloud_pull, status_after_upload, vault_error,
+    report_replaced, resolve_conflict, spawn_cloud_pull, spawn_cloud_push, status_after_upload,
+    vault_error,
 };
 use super::offline::apply_offline_xp;
 use super::persistence::snapshot_files;
@@ -110,6 +111,7 @@ fn build_startup_splash_text(
     haven: &haven::Haven,
     enhancement: &enhancement::EnhancementProgress,
     deep_state: &crate::deep::DeepState,
+    vault_needs_attention: bool,
 ) -> Vec<Line<'static>> {
     use crate::utils::build_info::{BUILD_COMMIT, BUILD_DATE};
     let now = Utc::now();
@@ -294,6 +296,12 @@ fn build_startup_splash_text(
     if !badges.is_empty() {
         badges.insert(0, Span::styled("  ", Style::default()));
         text.push(Line::from(badges));
+        if vault_needs_attention {
+            text.push(Line::from(Span::styled(
+                "  \u{26a0} Something happened to your snapshots. Press T to read about it.",
+                Style::default().fg(Color::Red),
+            )));
+        }
         text.push(Line::from(""));
     }
 
@@ -836,7 +844,11 @@ pub fn show_startup_splash_screen(
                 match next {
                     NextStep::Quit => {
                         let linked = cloud_config.is_some();
-                        let note = unsaved_note.or(unsent_note(quest_dir, linked, cloud_status));
+                        let news = history_repo.and_then(|repo| repo.take_news());
+                        let unsent = unsent_note(quest_dir, linked, cloud_status);
+                        let notes = [news, unsaved_note.or(unsent)];
+                        let notes: Vec<String> = notes.into_iter().flatten().collect();
+                        let note = (!notes.is_empty()).then(|| notes.join("\n"));
                         break StartupSplashResult::Quit { note };
                     }
                     NextStep::Create if characters.len() < 3 => {
@@ -888,6 +900,7 @@ pub fn show_startup_splash_screen(
             haven,
             enhancement,
             deep_state,
+            history_repo.is_some_and(|repo| repo.needs_attention()),
         );
         // Achievement browser act/section switches request a full repaint
         // (emoji-wide cells can desync the terminal from ratatui's diff
@@ -1339,7 +1352,8 @@ fn poll_cloud(
     let was_cloud_restore = select_screen.cloud_restore_in_flight;
     select_screen.cloud_restore_in_flight = false;
     let mut downloaded = false;
-    match result {
+    match report_replaced(result, history_repo, browser.as_deref_mut()) {
+        CloudOpResult::Replaced { .. } => {} // Reported above.
         CloudOpResult::TokenValidated {
             username,
             token,
@@ -1619,26 +1633,8 @@ fn handle_time_vault_action(
             if !*cloud_op_in_flight {
                 if let Some(ref config) = cloud_config {
                     *cloud_status = CloudStatus::Syncing;
-                    *cloud_op_in_flight = true;
                     browser.cloud_status = cloud_status.clone();
-                    let tx = cloud_tx.clone();
-                    let dir = quest_dir.to_path_buf();
-                    let tok = config.token.clone();
-                    std::thread::spawn(move || {
-                        let tx2 = tx.clone();
-                        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                            let res = match crate::history::cloud::push_all_branches(&dir, &tok) {
-                                Ok(()) => CloudOpResult::Pushed,
-                                Err(e) => CloudOpResult::Failed(e),
-                            };
-                            let _ = tx.send(res);
-                        }));
-                        if result.is_err() {
-                            let _ = tx2.send(CloudOpResult::Failed(
-                                "Cloud operation failed unexpectedly".to_string(),
-                            ));
-                        }
-                    });
+                    spawn_cloud_push(cloud_op_in_flight, cloud_tx, quest_dir, &config.token);
                 }
             }
         }

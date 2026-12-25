@@ -479,7 +479,9 @@ Known gap (#878): with a linked cloud, a deleted timeline comes back with the ne
 
 The system SHALL retain snapshots indefinitely and SHALL NOT automatically prune or cap the number of snapshots on a timeline. A restore SHALL NOT remove any snapshot. There is one exception: when GitHub refuses an upload because an old snapshot holds the access token, the system SHALL replace that timeline, here and in the cloud, with a single snapshot of its newest saves.
 
-Known gap: this happens without a word today, and also when GitHub refuses the upload because of any other rule of the repository.
+The system SHALL do this only if GitHub names a secret as the reason and a snapshot that the cloud lacks holds the cloud-configuration file. The cloud SHALL come first: the local snapshots SHALL stay until GitHub has accepted the single one. The system SHALL NOT replace a version that another computer has uploaded in the meantime, and SHALL keep the progress of a snapshot made during the upload. The label of the single snapshot SHALL say why the others are gone. The game and the start screen SHALL point the player to the Time Vault, which SHALL name the timelines and the reason. If the player closes the game first, it SHALL say so then.
+
+When GitHub refuses an upload for any other reason, or gives none, the system SHALL leave every timeline as it is and show what GitHub said.
 
 #### Scenario: History is not auto-trimmed
 
@@ -490,6 +492,22 @@ Known gap: this happens without a word today, and also when GitHub refuses the u
 
 - **WHEN** the player restores a snapshot that has later snapshots after it
 - **THEN** the later snapshots stay in the timeline's list, below the new "Restored" snapshot
+
+#### Scenario: An old snapshot holds the token
+
+- **WHEN** GitHub refuses an upload of "main" because it contains a secret, and an old snapshot holds the cloud-configuration file
+- **THEN** "main" has one snapshot with the newest saves, here and in the cloud, and other timelines keep theirs
+- **AND** the player is told that the older snapshots of "main" are gone, and why
+
+#### Scenario: Another rule refuses the upload
+
+- **WHEN** GitHub refuses an upload because the repository only takes changes through a pull request
+- **THEN** every timeline keeps its snapshots, and the status shows the error
+
+#### Scenario: Removing the old snapshots does not help
+
+- **WHEN** GitHub refuses the single snapshot too
+- **THEN** the timeline keeps all its snapshots, and the status shows the error
 
 ### Requirement: Cloud Operations Always End
 

@@ -1171,6 +1171,9 @@ fn main() -> io::Result<()> {
                                     last_push_time,
                                     has_history_repo: history_repo.is_some(),
                                     has_cloud_config: cloud.config.is_some(),
+                                    vault_needs_attention: history_repo
+                                        .as_ref()
+                                        .is_some_and(|repo| repo.needs_attention()),
                                     chrono_surge: chrono_surge.as_ref(),
                                     chrono_summary: chrono_summary.as_ref(),
                                     layout_ctx: &ctx,

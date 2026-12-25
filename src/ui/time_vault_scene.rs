@@ -131,6 +131,9 @@ pub struct TimeVaultState {
     pub conflict_waiting: bool,
     /// Why the last action failed. Shown until the next key.
     pub error: Option<String>,
+    /// What happened to the snapshots without the player's doing. Shown until
+    /// the vault is closed.
+    pub news: Option<String>,
     /// A cloud operation is running. A conflict can't be settled meanwhile,
     /// because the versions may be about to change.
     pub cloud_busy: bool,
@@ -168,6 +171,7 @@ impl TimeVaultState {
             cloud_divergence: None,
             conflict_waiting: false,
             error: None,
+            news: None,
             cloud_busy: false,
             conflict_keys_since: 0,
             cloud_current_repo: None,
@@ -509,8 +513,11 @@ fn notice_lines(
     height: usize,
 ) -> Vec<String> {
     use crate::history::cloud::{sanitize_cloud_error, CloudStatus};
-    let message = match (&state.error, &state.cloud_status) {
-        (Some(error), _) => error.clone(),
+    let message = match (
+        state.error.as_ref().or(state.news.as_ref()),
+        &state.cloud_status,
+    ) {
+        (Some(text), _) => text.clone(),
         // Nothing to add if the message fits next to the title.
         (None, CloudStatus::Error(_)) if cloud_status_fits(state, snapshot_width) => String::new(),
         (None, CloudStatus::Error(error)) => sanitize_cloud_error(error),
@@ -1951,6 +1958,19 @@ mod tests {
         let rows = rows.iter().map(|row| row.trim().trim_matches('\u{2551}'));
         let words: Vec<&str> = rows.flat_map(str::split_whitespace).collect();
         words.join(" ")
+    }
+
+    #[test]
+    fn the_news_can_be_read_in_full_before_a_cloud_error() {
+        use crate::history::cloud::{replaced_note, CloudStatus};
+        let news = replaced_note(&["main".to_string()]);
+        for (width, height) in [(120, 40), (80, 24), (40, 16)] {
+            let mut state = vault_with(&["main"], 0);
+            state.cloud_status = CloudStatus::Error("status code 503".to_string());
+            state.news = Some(news.clone());
+            let shown = words(&screen_rows(&state, width, height));
+            assert!(shown.contains(&news), "{width}x{height}: {shown}");
+        }
     }
 
     /// #879: only a part of a message fits next to the title.
