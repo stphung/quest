@@ -113,7 +113,7 @@ pub fn paint_zone_scene(buffer: &mut [Vec<SceneCell>], zone_id: u32) {
     let millis = current_millis() as f64;
 
     // Layer 1: sky gradient
-    paint_sky_gradient(buffer, &config, millis);
+    paint_sky_gradient(buffer, &config, millis, 1.0);
 
     // Layer 2: celestial elements
     paint_celestial(buffer, &config, millis);
@@ -150,7 +150,7 @@ pub fn paint_zone_track_bg(buffer: &mut [Vec<SceneCell>], zone_id: u32, dim_fact
     let millis = current_millis() as f64;
 
     // Layer 1: dimmed sky gradient
-    paint_sky_gradient_dimmed(buffer, &config, millis, dim_factor);
+    paint_sky_gradient(buffer, &config, millis, dim_factor);
 
     // Layer 6: weather at reduced intensity
     const WEATHER_SCALE: f64 = 0.3;
@@ -162,33 +162,8 @@ pub fn paint_zone_track_bg(buffer: &mut [Vec<SceneCell>], zone_id: u32, dim_fact
 // Layer 1: Sky Gradient
 // ---------------------------------------------------------------------------
 
-fn paint_sky_gradient(buffer: &mut [Vec<SceneCell>], config: &ZoneSceneConfig, millis: f64) {
-    let height = buffer.len();
-    let width = buffer[0].len();
-
-    for (row, row_cells) in buffer.iter_mut().enumerate() {
-        let t = if height <= 1 {
-            0.0
-        } else {
-            row as f64 / (height - 1) as f64
-        };
-        let base = lerp_rgb(config.sky_top, config.sky_bottom, t.powf(0.85));
-
-        for (col, cell) in row_cells.iter_mut().enumerate().take(width) {
-            // Per-cell noise for subtle variation
-            let drift = (col as f64 * 0.13 + millis * 0.00038 + row as f64 * 0.09).sin()
-                + (row as f64 * 0.17 - millis * 0.00027 + col as f64 * 0.07).cos();
-            let jitter = (drift * 2.8).round() as i16;
-            let r = clamp_u8(base.0 as i16 + jitter);
-            let g = clamp_u8(base.1 as i16 + jitter);
-            let b = clamp_u8(base.2 as i16 + jitter);
-            cell.bg = Color::Rgb(r, g, b);
-        }
-    }
-}
-
-/// Sky gradient with a brightness dim factor applied after noise jitter.
-fn paint_sky_gradient_dimmed(
+/// `dim_factor` scales the brightness after the noise jitter; 1.0 keeps it as it is.
+fn paint_sky_gradient(
     buffer: &mut [Vec<SceneCell>],
     config: &ZoneSceneConfig,
     millis: f64,
@@ -206,6 +181,7 @@ fn paint_sky_gradient_dimmed(
         let base = lerp_rgb(config.sky_top, config.sky_bottom, t.powf(0.85));
 
         for (col, cell) in row_cells.iter_mut().enumerate().take(width) {
+            // Per-cell noise for subtle variation
             let drift = (col as f64 * 0.13 + millis * 0.00038 + row as f64 * 0.09).sin()
                 + (row as f64 * 0.17 - millis * 0.00027 + col as f64 * 0.07).cos();
             let jitter = (drift * 2.8).round() as i16;
