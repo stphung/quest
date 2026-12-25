@@ -83,14 +83,11 @@ mod tests {
 
     /// Asserts XP is within the expected combat kill range for the given state.
     fn assert_xp_in_combat_range(state: &GameState, xp: u64, label: &str) {
+        let derived = default_derived(state);
         let xp_per_tick = crate::core::game_logic::xp_gain_per_tick(
             state.prestige_rank,
-            state
-                .attributes
-                .modifier(crate::character::attributes::AttributeType::Wisdom),
-            state
-                .attributes
-                .modifier(crate::character::attributes::AttributeType::Charisma),
+            derived.xp_multiplier,
+            derived.charisma_modifier,
         );
         let min_xp = (xp_per_tick * COMBAT_XP_MIN_TICKS as f64) as u64;
         let max_xp = (xp_per_tick * COMBAT_XP_MAX_TICKS as f64) as u64;
@@ -933,7 +930,7 @@ mod tests {
     fn test_combat_kill_xp_within_expected_range() {
         let mut rng = seeded_rng();
         // combat_kill_xp returns xp_per_tick * random(200..400)
-        let xp_per_tick = crate::core::game_logic::xp_gain_per_tick(0, 0, 0);
+        let xp_per_tick = crate::core::game_logic::xp_gain_per_tick(0, 1.0, 0);
         let min_expected = xp_per_tick * COMBAT_XP_MIN_TICKS as f64;
         let max_expected = xp_per_tick * COMBAT_XP_MAX_TICKS as f64;
 
@@ -981,7 +978,7 @@ mod tests {
         assert!(xp_gained > 0, "XP gained should be positive");
 
         // XP should be in the combat kill range
-        let xp_per_tick = crate::core::game_logic::xp_gain_per_tick(0, 0, 0);
+        let xp_per_tick = crate::core::game_logic::xp_gain_per_tick(0, 1.0, 0);
         let min_xp = (xp_per_tick * COMBAT_XP_MIN_TICKS as f64) as u64;
         let max_xp = (xp_per_tick * COMBAT_XP_MAX_TICKS as f64) as u64;
         assert!(
@@ -1134,7 +1131,7 @@ mod tests {
             .attributes
             .set(crate::character::attributes::AttributeType::Dexterity, 210);
 
-        // Add weapon with +100% crit multiplier (2.0 -> 3.0x)
+        // Add weapon with +1.0 crit multiplier (2.0 -> 3.0x)
         let weapon = Item {
             slot: EquipmentSlot::Weapon,
             rarity: Rarity::Legendary,
@@ -1145,7 +1142,7 @@ mod tests {
             attributes: AttributeBonuses::new(),
             affixes: vec![Affix {
                 affix_type: AffixType::CritMultiplier,
-                value: 100.0,
+                value: 1.0,
             }],
             god_item_id: None,
         };
@@ -1154,7 +1151,7 @@ mod tests {
         let derived =
             DerivedStats::calculate_derived_stats(&state.attributes, &state.equipment, &[0; 7]);
         let base_damage = derived.total_damage();
-        let expected_crit_damage = (base_damage as f64 * 3.0) as u64; // 3x with +100%
+        let expected_crit_damage = (base_damage as f64 * 3.0) as u64; // 3x with +1.0
 
         state.combat_state.current_enemy = Some(Enemy::new("Dummy".to_string(), 10000, 0));
         state.combat_state.player_attack_timer = ATTACK_INTERVAL_SECONDS;

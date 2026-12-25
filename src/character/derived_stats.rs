@@ -13,8 +13,10 @@ pub struct DerivedStats {
     pub attack_speed_multiplier: f64,
     pub hp_regen_multiplier: f64,
     pub damage_reflection_percent: f64,
-    #[allow(dead_code)]
+    /// What Wisdom and XP Gain affixes make of the XP from kills and time away
     pub xp_multiplier: f64,
+    /// Charisma modifier with equipment. It raises the prestige XP multiplier.
+    pub charisma_modifier: i32,
 }
 
 impl Default for DerivedStats {
@@ -375,7 +377,7 @@ mod tests {
         let attrs = Attributes::new();
         let mut equipment = Equipment::new();
 
-        // Create weapon with +50% crit multiplier affix
+        // Create weapon with a +0.5 crit multiplier affix
         let weapon = Item {
             slot: EquipmentSlot::Weapon,
             rarity: Rarity::Rare,
@@ -386,7 +388,7 @@ mod tests {
             attributes: AttributeBonuses::new(),
             affixes: vec![Affix {
                 affix_type: AffixType::CritMultiplier,
-                value: 50.0,
+                value: 0.5,
             }],
             god_item_id: None,
         };
@@ -396,7 +398,7 @@ mod tests {
         let stats = DerivedStats::calculate_derived_stats(&attrs, &equipment, &[0; 7]);
 
         // Base crit multiplier: 2.0
-        // With +50%: 2.0 + 0.5 = 2.5
+        // With the affix: 2.0 + 0.5 = 2.5
         assert!((stats.crit_multiplier - 2.5).abs() < f64::EPSILON);
     }
 
@@ -415,7 +417,7 @@ mod tests {
             attributes: AttributeBonuses::new(),
             affixes: vec![Affix {
                 affix_type: AffixType::CritMultiplier,
-                value: 25.0,
+                value: 0.25,
             }],
             god_item_id: None,
         };
@@ -430,7 +432,7 @@ mod tests {
             attributes: AttributeBonuses::new(),
             affixes: vec![Affix {
                 affix_type: AffixType::CritMultiplier,
-                value: 25.0,
+                value: 0.25,
             }],
             god_item_id: None,
         };
@@ -440,7 +442,7 @@ mod tests {
 
         let stats = DerivedStats::calculate_derived_stats(&attrs, &equipment, &[0; 7]);
 
-        // Base: 2.0, +25% + 25% = 2.5
+        // Base: 2.0, + 0.25 + 0.25 = 2.5
         assert!((stats.crit_multiplier - 2.5).abs() < f64::EPSILON);
     }
 

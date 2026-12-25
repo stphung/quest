@@ -45,7 +45,7 @@ Combat stats calculated from attributes, equipment, and enhancement levels. Reca
 - `calculate_derived_stats(attrs, equipment, enhancement_levels: &[u8; 7])` takes per-slot enhancement levels
 - Enhancement multipliers scale equipment attribute bonuses and affix values per slot
 - Max HP, damage (physical + magic), defense, crit chance, crit multiplier
-- `xp_multiplier` (WIS and XP affixes) is computed but nothing in the game reads it. Kill XP comes from `core::xp::xp_gain_per_tick()`, which uses the hero's own WIS and CHA, so WIS, CHA, and XP affixes on equipment have no effect on XP today
+- `xp_multiplier` (WIS and XP Gain affixes) and `charisma_modifier`, both with equipment. Kill and offline XP read them through `core::xp::xp_gain_per_tick()`
 
 ### `PrestigeTier` (`tiers.rs`)
 Named tiers from Bronze through Eternal with diminishing-returns XP multipliers.

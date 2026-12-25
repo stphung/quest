@@ -14,11 +14,12 @@ pub fn prestige_multiplier(rank: u32, cha_modifier: i32) -> f64 {
     base + (cha_modifier as f64 * PRESTIGE_MULT_PER_CHA_MODIFIER)
 }
 
-/// Calculates the XP gained per tick based on prestige rank and WIS
-pub fn xp_gain_per_tick(prestige_rank: u32, wis_modifier: i32, cha_modifier: i32) -> f64 {
-    let prestige_mult = prestige_multiplier(prestige_rank, cha_modifier);
-    let wis_mult = 1.0 + (wis_modifier as f64 * XP_MULT_PER_WIS_MODIFIER);
-    BASE_XP_PER_TICK * prestige_mult * wis_mult
+/// The per-tick XP rate that kills and time away are worth.
+///
+/// `xp_multiplier` (WIS and XP Gain affixes) and `cha_modifier` come from the
+/// hero's `DerivedStats`, so that equipment counts.
+pub fn xp_gain_per_tick(prestige_rank: u32, xp_multiplier: f64, cha_modifier: i32) -> f64 {
+    BASE_XP_PER_TICK * prestige_multiplier(prestige_rank, cha_modifier) * xp_multiplier
 }
 
 /// Distributes 3 attribute points randomly among non-capped attributes
@@ -137,10 +138,10 @@ mod tests {
     #[test]
     fn test_xp_gain_per_tick() {
         // Rank 0, WIS 10 (+0), CHA 10 (+0): 1.0 * 1.0 * 1.0 = 1.0
-        assert_eq!(xp_gain_per_tick(0, 0, 0), 1.0);
+        assert_eq!(xp_gain_per_tick(0, 1.0, 0), 1.0);
 
         // Rank 1, WIS 20 (+5), CHA 16 (+3): 1.8 * 1.25 = 2.25
-        assert_eq!(xp_gain_per_tick(1, 5, 3), 2.25);
+        assert_eq!(xp_gain_per_tick(1, 1.25, 3), 2.25);
     }
 
     #[test]

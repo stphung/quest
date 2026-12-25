@@ -197,7 +197,7 @@ Haven bonuses are passed as explicit parameters rather than accessed globally. T
 - **HP regen after kill**: 2.5s
 - **Autosave**: every 30s
 - **Update check**: every 15min +/-5min jitter
-- **XP gain**: Mostly from defeating enemies (200-400 ticks of passive XP per kill, scaled by the prestige multiplier, WIS, CHA, and the Haven + Storm Sigil XP bonus). Fish, the dungeon boss bonus, and challenge wins before Stormglass is discovered give XP too
+- **XP gain**: Mostly from defeating enemies (200-400 ticks of passive XP per kill, scaled by the prestige multiplier, WIS and CHA (own and on items), XP Gain affixes, and the Haven + Storm Sigil XP bonus). Fish, the dungeon boss bonus, and challenge wins before Stormglass is discovered give XP too
 - **Offline XP**: 25% rate, max 7 days (simulates kills)
 - **Mob item drop rate**: 15% base + 1% per prestige rank (capped at 25%), max rarity Epic
 - **Boss item drops**: Guaranteed, can include Legendary (2% normal boss, 5% every boss in Zone 10)

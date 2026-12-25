@@ -76,7 +76,7 @@ Unit tests are built without those two. They get the stand-ins in `bug_report::t
 
 ## Integration Points
 
-- **build_info.rs**: Referenced by `updater.rs`, `bug_report.rs`, `perf_log.rs`, `main.rs` (`--version`), `main_helpers/update.rs` (start screen), and `ui/stats_panel.rs` (footer)
+- **build_info.rs**: Referenced by `updater.rs`, `bug_report.rs`, `perf_log.rs`, `main.rs` (`--version`), `main_helpers/update.rs` (start screen), and `ui/key_hints.rs`
 - **updater.rs**: `check_update_info()` is spawned in a background thread directly from `main.rs` for update checks; `main_helpers/update.rs` supplies the jittered check interval and renders the result on the splash screen; `run_update_command()` handles the CLI `quest update`
 - **bug_report.rs**: Called from `input/mod.rs` (! hotkey) for overlay generation and browser launch; `open_browser()` also opens the wiki, from the game and the start screen
 - **debug_menu.rs**: State managed by `main.rs`; input handled in `input/mod.rs`; rendered by `ui/debug_menu_scene.rs`
