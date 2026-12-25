@@ -620,7 +620,9 @@ impl RateTracker {
         if self.samples.is_empty() {
             return 0.0;
         }
-        self.amount / self.seconds * 3600.0
+        // Without the noise in the last digits, a steady 37.5/hr would flicker
+        // between 37 and 38 on screen.
+        (self.amount / self.seconds * 3600.0 * 1e6).round() / 1e6
     }
 }
 

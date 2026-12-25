@@ -415,6 +415,7 @@ mod tests {
         for i in 0..20_000 {
             now += 100 + (i * 7919) % 53;
             advance_to(&mut loom, now);
+            assert_eq!(loom.rate_trackers[&Resource::Ember].rate_per_hour(), 25.0);
         }
         let sustained = loom.persistent.patterns[0].requirements[0].sustained_secs;
         assert!(
