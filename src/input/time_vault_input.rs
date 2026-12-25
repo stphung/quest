@@ -623,6 +623,9 @@ fn handle_divergence_resolution(key: KeyEvent, state: &mut TimeVaultState) -> Ti
         KeyCode::Esc => None,
         _ => return TimeVaultAction::Continue,
     };
+    if choice.is_some() && state.cloud_busy {
+        return TimeVaultAction::Continue;
+    }
     state.mode = BrowserMode::Browse;
     match (choice, state.cloud_divergence.take()) {
         (Some(choice), Some(divergence)) => TimeVaultAction::ResolveConflict {
@@ -1365,12 +1368,8 @@ mod tests {
     fn divergence() -> BranchDivergence {
         BranchDivergence {
             branch_name: "side".to_string(),
-            local_level: 45,
-            local_prestige: 5,
-            local_playtime: 0,
-            remote_level: 60,
-            remote_prestige: 5,
-            remote_playtime: 0,
+            local: vec![],
+            cloud: vec![],
         }
     }
 
@@ -1429,6 +1428,21 @@ mod tests {
         let result = handle_time_vault_input(key(KeyCode::Esc), &mut state);
         assert!(matches!(result, TimeVaultAction::Continue));
         assert_eq!(state.mode, BrowserMode::Browse);
+    }
+
+    /// The versions may be about to change, so the answer can't be carried out.
+    #[test]
+    fn a_conflict_is_not_settled_while_the_cloud_is_busy() {
+        for pressed in ['k', 'c', 'b'] {
+            let mut state = diverged_state();
+            state.cloud_busy = true;
+            let result = handle_time_vault_input(key(KeyCode::Char(pressed)), &mut state);
+            assert!(matches!(result, TimeVaultAction::Continue));
+            assert_eq!(state.mode, BrowserMode::DivergenceResolution);
+            assert!(state.cloud_divergence.is_some());
+            handle_time_vault_input(key(KeyCode::Esc), &mut state);
+            assert_eq!(state.mode, BrowserMode::Browse);
+        }
     }
 
     #[test]

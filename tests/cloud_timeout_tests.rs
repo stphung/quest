@@ -127,7 +127,7 @@ fn a_server_that_never_answers_ends_every_operation() {
 fn a_restore_that_gets_no_answer_can_be_tried_again() {
     let dir = save_folder();
     let silent = config(&format!("http://{}/saves.git", server(|_| {})));
-    let restore = |config| move |dir: &Path| cloud::link_and_restore(dir, &config);
+    let restore = |config| move |dir: &Path| cloud::link_and_fetch(dir, &config);
     assert_timed_out(run(dir.path(), restore(silent)));
     assert!(cloud::load_config(dir.path()).is_none());
 
