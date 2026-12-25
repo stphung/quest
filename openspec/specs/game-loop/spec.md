@@ -187,7 +187,7 @@ When a hero is opened, the system SHALL also bring the systems that follow the r
 
 ### Requirement: Time the computer spends asleep
 
-While a hero is in play, the system SHALL notice when the computer has slept or the operating system has suspended the program: more than 60 seconds have then passed since the last autosave. It SHALL credit that time as offline experience by the rules above, show the welcome-back message, and save at once. Power Cores and Deep missions follow the real clock and catch up with the next tick, and `loom` says what the Loom gains. An Act 2 voyage follows the real clock and needs none of this.
+While a hero is in play, the system SHALL notice when the computer has slept or the operating system has suspended the program: more than 60 seconds have then passed since the last autosave. It SHALL credit that time as offline experience by the rules above, show the welcome-back message (after the minigame if one runs in real time, see `terminal-interface`), and save at once. Power Cores and Deep missions follow the real clock and catch up with the next tick, and `loom` says what the Loom gains. An Act 2 voyage follows the real clock and needs none of this.
 
 Time asleep that is noticed while the welcome-back message or the Time Vault is open SHALL be credited when it closes.
 

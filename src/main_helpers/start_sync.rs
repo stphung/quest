@@ -308,8 +308,7 @@ mod tests {
             check_divergence(self.dir.path()).unwrap().unwrap()
         }
 
-        /// One frame of the start screen, up to the choice.
-        fn frame(&mut self, sync: &mut StartSync) -> Option<Ready> {
+        fn start_next(&mut self, sync: &mut StartSync) {
             sync.start_next(
                 self.dir.path(),
                 self.config.as_ref(),
@@ -317,6 +316,11 @@ mod tests {
                 &mut self.in_flight,
                 &self.tx,
             );
+        }
+
+        /// One frame of the start screen, up to the choice.
+        fn frame(&mut self, sync: &mut StartSync) -> Option<Ready> {
+            self.start_next(sync);
             sync.take_ready(self.dir.path(), self.in_flight)
         }
 
@@ -631,7 +635,12 @@ mod tests {
         sync.choose(NextStep::Quit);
         assert_eq!(computer.frame(&mut sync), None);
         computer.finish(CloudStatus::Linked);
+        // An upload that has sent nothing yet. A real one could be done before
+        // `frame` looks, and then there is nothing left to wait for.
+        computer.in_flight = true;
         assert_eq!(computer.frame(&mut sync), None);
+        computer.in_flight = false;
+        computer.start_next(&mut sync);
         computer.finish(CloudStatus::Linked);
         assert_eq!(computer.frame(&mut sync), Some(Ready::Go(NextStep::Quit)));
         assert!(computer.is_uploaded("main"));

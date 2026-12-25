@@ -114,7 +114,7 @@ fn build_startup_splash_text(
     vault_needs_attention: bool,
 ) -> Vec<Line<'static>> {
     use crate::utils::build_info::{BUILD_COMMIT, BUILD_DATE};
-    let now = Utc::now();
+    let now = ui::clock::now_utc();
 
     let q = Style::default()
         .fg(Color::Rgb(78, 217, 255))
@@ -1888,6 +1888,53 @@ mod tests {
         assert!(screen.contains("2026-02-02 (2222222)"), "{screen}");
         assert!(screen.contains("Run 'quest update'"), "{screen}");
         assert!(!screen.contains("up to date"), "{screen}");
+    }
+
+    /// The ages and the spinner on the start screen follow the clock that
+    /// tests can stop.
+    #[test]
+    fn start_screen_takes_the_time_from_the_ui_clock() {
+        use crate::utils::updater::UpdateInfo;
+        let release = Utc.with_ymd_and_hms(2025, 6, 10, 12, 0, 0).unwrap();
+        let draw = |age: chrono::Duration| {
+            let now = (release + age).timestamp_millis() as u64;
+            let _clock = ui::clock::freeze_at_millis(now);
+            let update = UpdateInfoStatus::UpdateAvailable(UpdateInfo {
+                current_version: "2025-06-01".to_string(),
+                current_commit: "aaaaaaa".to_string(),
+                new_version: "2025-06-10".to_string(),
+                new_commit: "bbbbbbb".to_string(),
+                changelog: vec!["Fix a bug".to_string()],
+                changelog_times: vec![Some(release.to_rfc3339())],
+                changelog_total: 1,
+                current_and_previous: Vec::new(),
+                current_and_previous_times: Vec::new(),
+            });
+            let text = build_startup_splash_text(
+                Some(&update),
+                false,
+                &[],
+                0,
+                &achievements::Achievements::default(),
+                &CloudStatus::Syncing,
+                None,
+                &haven::Haven::new(),
+                &enhancement::EnhancementProgress::default(),
+                &crate::deep::DeepState::new(),
+                false,
+            );
+            text.iter()
+                .map(|line| format!("{line}\n"))
+                .collect::<String>()
+        };
+        let days = chrono::Duration::days;
+        assert!(
+            draw(days(3)).contains("[-3d] Fix a bug"),
+            "{}",
+            draw(days(3))
+        );
+        assert!(draw(days(400)).contains("[-1y] Fix a bug"));
+        assert_eq!(draw(days(3)), draw(days(3)));
     }
 
     #[test]

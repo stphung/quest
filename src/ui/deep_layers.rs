@@ -112,6 +112,16 @@ fn render_infra_slots(
 /// Total display width consumed by infra slots (4 slots x 2 cols each, minus trailing space).
 const INFRA_SLOTS_WIDTH: i32 = 7;
 
+/// Column of a layer's tier name in the list of Layers.
+const LAYER_NAME_COL: i32 = 10;
+
+/// Where the marks for buildings start in a list with columns up to
+/// `list_width`. A narrow list cuts the names of the tiers, which its
+/// headers show in full, so that the marks stay inside.
+fn infra_slots_col(list_width: usize) -> i32 {
+    32.min(list_width as i32 - INFRA_SLOTS_WIDTH)
+}
+
 /// Symbol + color for layer progression state in the descent shaft.
 fn shaft_status(layer_index: u32, frontier: u32, cleared: bool) -> (&'static str, Color) {
     if cleared {
@@ -149,11 +159,13 @@ fn format_hours(secs: u64) -> String {
 /// Render a vertical depth gauge at column 0.
 ///
 /// Filled blocks for explored depth, empty blocks for unexplored.
-/// Color follows tier color of each depth position.
+/// Color follows tier color of each depth position. The label at its end is
+/// left out where the list, which ends above `list_bottom`, needs the row.
 fn render_depth_gauge(
     buffer: &mut [Vec<SceneCell>],
     content_top: i32,
     content_bottom: i32,
+    list_bottom: i32,
     deepest_layer: u32,
 ) {
     const VOID_START: u32 = 26;
@@ -183,7 +195,7 @@ fn render_depth_gauge(
         .min(100.0) as u32;
     let depth_label = format!("{}% to Void", pct);
     let summary_row = content_top + gauge_height as i32;
-    if summary_row < content_bottom {
+    if (list_bottom..content_bottom).contains(&summary_row) {
         put_text(buffer, summary_row, 0, &depth_label, Color::DarkGray);
     }
 }
@@ -546,12 +558,14 @@ fn render_layers_compact(
             Color::Rgb(30, 45, 70)
         };
 
-        let tier_name: String = tier.display_name().chars().take(16).collect();
+        let infra_col = infra_slots_col(width);
+        let name_width = (infra_col - LAYER_NAME_COL - 1).clamp(0, 16) as usize;
         let prefix = format!(
-            "\u{2502} {} L{:02}  {:16}  ",
-            status_glyph, layer.index, tier_name,
+            "\u{2502} {} L{:02}  {}",
+            status_glyph,
+            layer.index,
+            truncate_text(tier.display_name(), name_width),
         );
-        let infra_col = 1 + prefix.len() as i32;
 
         if is_sel {
             for c in 1..width.saturating_sub(1) {
@@ -603,6 +617,7 @@ fn render_layers_compact(
             "\u{2514}\u{2500} deeper darkness below...",
             Color::Rgb(45, 65, 95),
         );
+        row += 1;
     }
 
     // Depth gauge at column 0
@@ -610,6 +625,7 @@ fn render_layers_compact(
         buffer,
         content_top,
         content_bottom,
+        row,
         deep.persistent.deepest_layer_reached,
     );
 }
@@ -676,12 +692,14 @@ fn render_layers_split(
             Color::Rgb(30, 45, 70)
         };
 
-        let tier_name: String = tier.display_name().chars().take(16).collect();
+        let infra_col = infra_slots_col(list_width);
+        let name_width = (infra_col - LAYER_NAME_COL - 1).clamp(0, 16) as usize;
         let prefix = format!(
-            "\u{2502} {} L{:02}  {:16}  ",
-            status_glyph, layer.index, tier_name,
+            "\u{2502} {} L{:02}  {}",
+            status_glyph,
+            layer.index,
+            truncate_text(tier.display_name(), name_width),
         );
-        let infra_col = 1 + prefix.len() as i32;
 
         if is_sel {
             for c in 1..(list_width.saturating_sub(1)) {
@@ -704,7 +722,7 @@ fn render_layers_split(
         // Frontier tag
         if layer.index == frontier && !layer.cleared {
             let front_col = infra_col + INFRA_SLOTS_WIDTH + 1;
-            if front_col < list_width as i32 - 2 {
+            if front_col + "FRONT".len() as i32 <= list_width as i32 {
                 put_text(buffer, row, front_col, "FRONT", Color::Yellow);
             }
         }
@@ -715,7 +733,7 @@ fn render_layers_split(
                     let marker = format!("\u{2605} Rank {}", next_rank.0);
                     let marker_col = (list_width as i32 - marker.len() as i32 - 1)
                         .max(infra_col + INFRA_SLOTS_WIDTH + 1);
-                    if marker_col < list_width as i32 {
+                    if marker_col + display_width(&marker) as i32 <= list_width as i32 {
                         put_text(buffer, row, marker_col, &marker, Color::Rgb(255, 215, 0));
                     }
                 }
@@ -745,9 +763,13 @@ fn render_layers_split(
             buffer,
             row,
             1,
-            "\u{2514}\u{2500} deeper darkness below...",
+            &truncate_text(
+                "\u{2514}\u{2500} deeper darkness below...",
+                list_width.saturating_sub(1),
+            ),
             Color::Rgb(45, 65, 95),
         );
+        row += 1;
     }
 
     // Depth gauge at column 0
@@ -755,6 +777,7 @@ fn render_layers_split(
         buffer,
         content_top,
         content_bottom,
+        row,
         deep.persistent.deepest_layer_reached,
     );
 

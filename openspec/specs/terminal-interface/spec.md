@@ -255,18 +255,21 @@ Esc SHALL go back one step: from a question or a detail page to its screen, from
 
 The system SHALL open a message for the discovery of the Haven, the Soulforge, Stormglass, The Deep, the Loom, and the Vessel's signal (see `vessel-act2`), for a Fracture region that opens, for a Woven Pattern milestone (see `loom`), and for new achievements (see `achievements`). The message about a discovery SHALL name the key that opens the new screen.
 
-Only one message SHALL be open at a time. The others SHALL wait, in the order of the events, until no message, question, or screen is open. Events of the same tick SHALL come in this order: Storm Leviathan, discoveries, region, milestone, achievements.
+Only one message SHALL be open at a time. The others SHALL wait, in the order of the events, until no message, question, or screen is open. They SHALL also wait while Skyward Gauntlet, Containment Breach, Serpent's Path, or Sigil Surge is open, because these run in real time and a message would take the keys. Events of the same tick SHALL come in this order: Storm Leviathan, discoveries, region, milestone, achievements.
 
 Messages about achievements that wait one after the other SHALL be joined. The joined message SHALL list up to 12 names, how many more there are, and the points of all together.
 
 Messages still waiting when the player leaves the hero SHALL be dropped; the discoveries and achievements themselves are kept. A Chrono Surge opens no messages (see `stormglass`).
 
-Known gap: a minigame does not hold a message back today. In the four minigames that run in real time, the message takes the keys while the minigame runs on behind it.
-
 #### Scenario: Discovery behind an open screen
 
 - **WHEN** the Soulforge is discovered while the Haven is open
 - **THEN** its message opens after the player closes the Haven
+
+#### Scenario: Discovery during a minigame in real time
+
+- **WHEN** the Haven is discovered while the player plays Serpent's Path
+- **THEN** the keys keep steering the serpent, and the message opens after the player closes the result
 
 #### Scenario: Many achievements at once
 
@@ -335,21 +338,17 @@ When the size of the terminal changes, the system SHALL clear the screen and dra
 
 Text that is too long SHALL be cut at the edge of its panel, or continue on the next line where the panel is made for that. It SHALL NOT break a frame or move other panels. A wide character, such as an emoji, fills two columns. It SHALL NOT be cut in half, and SHALL NOT push the text or the frame next to it out of line.
 
-The lists of achievements, titles, snapshots, and Deep Layers SHALL scroll so that the highlighted entry stays in sight.
-
-Known gaps: these lists do not scroll today, so what does not fit cannot be seen:
-
-- the Haven, which shows all of its 14 rooms only from 21 rows
-- the challenge menu, which shows all of its up to 14 challenges only from 19 rows, and in the large layout only from 35
-- in The Deep, the mission offers (up to 18, all in sight only from 31 rows), the running missions, and the mercenaries, both in their list (8 at 24 rows, none at 16) and when a squad is chosen
-- the timelines of the Time Vault (15 at 24 rows)
-
-Two panels also break their frame today. Below 75 columns, long room names in the Haven run into the panel beside the list. From 62 to 94 columns, so do the marks for buildings in The Deep's list of Layers.
+The lists of achievements, titles, challenges, Haven rooms, timelines, and snapshots, and in The Deep those of Layers, mission offers, running missions, and mercenaries, SHALL scroll so that the highlighted entry stays in sight.
 
 #### Scenario: Long name and title
 
 - **WHEN** a hero's name and title leave no room for the zone on the one line of a 40x16 terminal
 - **THEN** the line ends at the right edge, and the lines below it stay in place
+
+#### Scenario: Haven in a small window
+
+- **WHEN** the player moves down to the last room of the Haven in a window of 16 rows
+- **THEN** the list scrolls, and that room is in sight and highlighted
 
 #### Scenario: Wide character at the edge
 
@@ -359,8 +358,6 @@ Two panels also break their frame today. Below 75 columns, long room names in th
 ### Requirement: Run every animation from one clock
 
 Everything that moves or counts down on the screen SHALL take the time from one clock that tests can stop, and drawing SHALL NOT use random numbers. Drawing the same state twice with a stopped clock SHALL give the same picture, so that a test can compare whole screens with saved copies and find every unintended change.
-
-Known gaps: these parts do not use the clock today, and those tests leave them out: the start screen, the animations of the Stormglass Exchange and of the Chrono Surge, the save status in the corner, and the last hint on the result screen of a minigame. The order of the mercenaries in The Deep also differs from one start of the game to the next.
 
 #### Scenario: Same state, same picture
 

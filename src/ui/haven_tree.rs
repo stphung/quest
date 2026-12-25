@@ -4,7 +4,43 @@
 use crate::haven::{Haven, HavenRoomId};
 use ratatui::style::Color;
 
-use super::scene_fx::{put_cell, put_text, SceneCell};
+use super::list_scroll::{put_scroll_arrows, scroll_offset};
+use super::scene_fx::{put_cell, put_text, put_text_until, SceneCell};
+
+/// How far below the Hearthstone a room is in the tree.
+fn room_depth(room: HavenRoomId) -> usize {
+    match room {
+        HavenRoomId::Hearthstone => 0,
+        HavenRoomId::Armory | HavenRoomId::Bedroom => 1,
+        HavenRoomId::TrainingYard
+        | HavenRoomId::TrophyHall
+        | HavenRoomId::Garden
+        | HavenRoomId::Library => 2,
+        HavenRoomId::Watchtower
+        | HavenRoomId::AlchemyLab
+        | HavenRoomId::FishingDock
+        | HavenRoomId::Workshop => 3,
+        HavenRoomId::WarRoom | HavenRoomId::Vault => 4,
+        HavenRoomId::StormForge => 5,
+    }
+}
+
+/// Columns before the indent: the cursor, a star for each tier, and a space.
+fn stars_width(room: HavenRoomId) -> usize {
+    2 + room.max_tier() as usize + 1
+}
+
+/// Columns to indent each level of the tree. A narrow panel gives them up
+/// before it cuts names.
+fn indent_step(haven: &Haven, width: usize) -> usize {
+    let fits = |step: usize| {
+        HavenRoomId::ALL.iter().all(|room| {
+            let lock = if haven.is_room_unlocked(*room) { 0 } else { 2 };
+            stars_width(*room) + step * room_depth(*room) + lock + room.name().len() <= width
+        })
+    };
+    [2, 1].into_iter().find(|step| fits(*step)).unwrap_or(0)
+}
 
 /// Render the skill tree panel into a scene buffer.
 pub(super) fn render_skill_tree(
@@ -39,12 +75,15 @@ pub(super) fn render_skill_tree(
     let inner_left = left + 1;
     let content_top = top + 1;
 
-    for (i, room) in HavenRoomId::ALL.iter().enumerate() {
-        let row = content_top + i as i32;
-        if row >= bottom {
-            break;
-        }
+    let total = HavenRoomId::ALL.len();
+    let visible = (bottom - content_top).max(0) as usize;
+    let offset = scroll_offset(total, visible, selected_room);
+    // The arrows of a list that scrolls take the last column.
+    let text_right = if visible < total { right - 1 } else { right };
+    let step = indent_step(haven, (text_right - inner_left).max(0) as usize);
 
+    let rooms = HavenRoomId::ALL.iter().enumerate();
+    for (row, (i, room)) in (content_top..bottom).zip(rooms.skip(offset)) {
         let tier = haven.room_tier(*room);
         let unlocked = haven.is_room_unlocked(*room);
         let is_selected = i == selected_room;
@@ -56,21 +95,6 @@ pub(super) fn render_skill_tree(
             .join("");
 
         let prefix = if is_selected { "\u{25b6} " } else { "  " };
-
-        let indent = match room {
-            HavenRoomId::Hearthstone => "",
-            HavenRoomId::Armory | HavenRoomId::Bedroom => "  ",
-            HavenRoomId::TrainingYard
-            | HavenRoomId::TrophyHall
-            | HavenRoomId::Garden
-            | HavenRoomId::Library => "    ",
-            HavenRoomId::Watchtower
-            | HavenRoomId::AlchemyLab
-            | HavenRoomId::FishingDock
-            | HavenRoomId::Workshop => "      ",
-            HavenRoomId::WarRoom | HavenRoomId::Vault => "        ",
-            HavenRoomId::StormForge => "          ",
-        };
 
         let style_fg = if !unlocked {
             Color::DarkGray
@@ -97,11 +121,12 @@ pub(super) fn render_skill_tree(
         col += tier_str.chars().count() as i32;
         put_text(buffer, row, col, " ", style_fg);
         col += 1;
-        put_text(buffer, row, col, indent, style_fg);
-        col += indent.chars().count() as i32;
+        let indent = " ".repeat(step * room_depth(*room));
+        put_text(buffer, row, col, &indent, style_fg);
+        col += indent.len() as i32;
         put_text(buffer, row, col, lock_indicator, Color::DarkGray);
         col += lock_indicator.chars().count() as i32;
-        put_text(buffer, row, col, room.name(), style_fg);
+        put_text_until(buffer, row, col, text_right, room.name(), style_fg);
 
         // Highlight selected row background
         if is_selected {
@@ -116,6 +141,15 @@ pub(super) fn render_skill_tree(
             }
         }
     }
+    let more_below = offset + visible < total;
+    put_scroll_arrows(
+        buffer,
+        right - 1,
+        content_top,
+        bottom,
+        offset > 0,
+        more_below,
+    );
 }
 
 /// Simple word-wrap: break text into lines that fit within `max_width` characters.
