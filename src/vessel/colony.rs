@@ -28,9 +28,8 @@ pub const BASE_CAPACITY: u32 = 180;
 
 /// Each Shipwright level multiplies the hold by this — a compounding widen,
 /// so late loads climb into the tens of thousands. Paid for with Salvage.
-/// Tuned (1.36 → 1.46, 2026-07-12) so the balanced campaign completes in
-/// fewer, fuller crossings — ~22 crossings / ~3.1 real months — enforced by
-/// `strategy_sweep_holds_the_campaign_envelope`.
+/// The balanced campaign takes ~20 crossings / ~3.1 real months, enforced
+/// by `strategy_sweep_holds_the_campaign_envelope`.
 pub const CAP_GROWTH: f64 = 1.46;
 
 /// Each Drive level multiplies the crossing's sail-time by this (0.70 =
@@ -46,8 +45,11 @@ pub const DRIVE_FLOOR: f64 = 0.05;
 /// base plus a share of the souls carried, so a fuller hold funds faster
 /// upgrades. This is the loop's economy: carry more → build more.
 pub const SALVAGE_AT_LANDFALL: u64 = 3;
-/// One Salvage for every this-many souls delivered in a crossing.
-pub const SOULS_PER_SALVAGE: u64 = 30;
+/// One Salvage for every this-many souls delivered in a crossing. The full
+/// holds late in the era pay most of it, so this sets how soon the last
+/// crossings come (30 → 60, 2026-12-25: at 30 a player who spends it all
+/// was done in 2.4 months).
+pub const SOULS_PER_SALVAGE: u64 = 60;
 /// The founding grant — enough Salvage after the maiden voyage that the early
 /// yard choices bite at once and the ramp takes hold from the second crossing.
 pub const STARTING_SALVAGE: u64 = 40;
@@ -68,7 +70,7 @@ pub const CAP_COST_GROWTH: f64 = 1.42;
 /// toll, and the slow maiden voyage is the costliest crossing there is.
 /// Raised (0.0006 → 0.0007, 2026-07-12) alongside `CAP_GROWTH` so the
 /// naive extremes stay traps with the wider holds: drive-only ~67%,
-/// cap-only ~78%, against ~89% for the balanced line.
+/// cap-only ~74%, against ~87% for the balanced line.
 pub const DARK_TAKES_PER_DAY: f64 = 0.0007;
 
 /// The Ward yard — the third Salvage track (speed / capacity / **attrition**).
@@ -160,9 +162,9 @@ impl District {
         match self {
             District::Quay => "room at last for a proper expedition",
             District::Granary => "stores to victual a fuller ship",
-            District::Hearth => "warmth enough to carry more, and rest heals fully",
+            District::Hearth => "warmth enough to carry more, and a rest stop heals fully",
             District::Shipyard => {
-                "the great slips; the largest expeditions, and the hull mends at the Tree"
+                "the great slips; larger expeditions, and the hull mends at the Tree"
             }
             District::Beacon => "a light the far shore steers by; each crossing builds more drive",
             District::Charthouse => "the whole colony behind each sailing",
@@ -264,6 +266,8 @@ pub struct CrossingRecords {
 pub struct CrossingDelivery {
     pub new_districts: Vec<District>,
     pub new_world_milestones: Vec<WorldMilestone>,
+    /// The Beacon raised the Drive by a level.
+    pub beacon_built_drive: bool,
 }
 
 /// The Colony's real-time management phase between crossings: Riftglass
@@ -608,6 +612,13 @@ impl ColonyState {
         let districts_before = self.districts();
         let milestones_before = self.world_milestones();
 
+        // A crossing that steered by the Beacon builds the Drive one level.
+        let beacon_built_drive =
+            districts_before.contains(&District::Beacon) && !self.drive_maxed();
+        if beacon_built_drive {
+            self.drive_level += 1;
+        }
+
         let carried = (passengers as u64).min(self.souls_remaining);
         self.souls_delivered += carried;
         self.souls_remaining -= carried;
@@ -630,6 +641,7 @@ impl ColonyState {
         self.dimmed_ports = self.dark_ports();
 
         CrossingDelivery {
+            beacon_built_drive,
             new_districts: District::ALL
                 .into_iter()
                 .filter(|d| !districts_before.contains(d) && self.districts().contains(d))

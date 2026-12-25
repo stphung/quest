@@ -63,8 +63,8 @@ pub struct WeatherObj {
 
 /// At most this many weather objects may affect the player's current leg.
 pub const MAX_ON_LEG: usize = 2;
-/// At most this many render on the chart; the rest of the void's weather
-/// is simply not shown.
+/// At most this many render on the chart, the ones nearest to the ship. A
+/// limit of the picture only: what is not drawn still acts on its road.
 pub const MAX_VISIBLE: usize = 4;
 
 /// Weather spawn cadence: one draw per chapter every this many hours.
@@ -158,58 +158,84 @@ fn draw(seed: u64, salt: u64, n: u64) -> u64 {
     mix(seed ^ mix(salt.wrapping_mul(0x517c_c1b7).wrapping_add(n)))
 }
 
-/// All weather objects alive at `hour` (game hours since launch), capped at
-/// [`MAX_VISIBLE`] in stable id order.
+const CHAPTERS: [Chapter; 4] = [
+    Chapter::Shallows,
+    Chapter::DriftRoads,
+    Chapter::StarlessDeep,
+    Chapter::RootsOfLight,
+];
+
+/// All weather objects alive at `hour` (game hours since launch), in stable
+/// id order.
 pub fn weather_at(seed: u64, hour: u64) -> Vec<WeatherObj> {
-    let chapters = [
-        Chapter::Shallows,
-        Chapter::DriftRoads,
-        Chapter::StarlessDeep,
-        Chapter::RootsOfLight,
-    ];
+    CHAPTERS
+        .into_iter()
+        .flat_map(|chapter| chapter_weather(seed, hour, chapter))
+        .collect()
+}
+
+/// The weather alive in one chapter's water at `hour`, in stable id order.
+fn chapter_weather(seed: u64, hour: u64, chapter: Chapter) -> Vec<WeatherObj> {
+    let ci = chapter_index(chapter);
+    let roads = chapter_roads(chapter);
     let mut objs = Vec::new();
-    for (ci, chapter) in chapters.into_iter().enumerate() {
-        let roads = chapter_roads(chapter);
-        if roads.is_empty() {
+    let (kinds, names) = deck(chapter);
+    // Spawn slots: slot n spawns at a jittered hour inside its period.
+    // Only the last few slots can still be alive at `hour`.
+    let cur_slot = hour / SPAWN_PERIOD_HOURS;
+    let first = cur_slot.saturating_sub(4); // 5 days back covers max life
+    for slot in first..=cur_slot {
+        let salt = (ci as u64) << 32 | slot;
+        let jitter = draw(seed, salt, 0) % SPAWN_PERIOD_HOURS;
+        let spawn = slot * SPAWN_PERIOD_HOURS + jitter;
+        let life = LIFE_MIN_HOURS + draw(seed, salt, 1) % LIFE_SPAN_HOURS;
+        if hour < spawn || hour >= spawn + life {
             continue;
         }
-        let (kinds, names) = deck(chapter);
-        // Spawn slots: slot n spawns at a jittered hour inside its period.
-        // Only the last few slots can still be alive at `hour`.
-        let cur_slot = hour / SPAWN_PERIOD_HOURS;
-        let first = cur_slot.saturating_sub(4); // 5 days back covers max life
-        for slot in first..=cur_slot {
-            let salt = (ci as u64) << 32 | slot;
-            let jitter = draw(seed, salt, 0) % SPAWN_PERIOD_HOURS;
-            let spawn = slot * SPAWN_PERIOD_HOURS + jitter;
-            let life = LIFE_MIN_HOURS + draw(seed, salt, 1) % LIFE_SPAN_HOURS;
-            if hour < spawn || hour >= spawn + life {
-                continue;
-            }
-            let kind = kinds[(draw(seed, salt, 2) % 8) as usize];
-            let name = names[(draw(seed, salt, 3) % names.len() as u64) as usize];
-            // Drift: a deterministic walk over the chapter's roads, one
-            // step per day of life.
-            let day_of_life = (hour - spawn) / 24;
-            let road = roads[(draw(seed, salt, 4 + day_of_life) % roads.len() as u64) as usize];
-            objs.push(WeatherObj {
-                id: ((ci as u32) << 16) | (slot as u32 & 0xffff),
-                kind,
-                road,
-                with_bearing: draw(seed, salt, 99).is_multiple_of(2),
-                name,
-                hours_left: (spawn + life - hour) as u32,
-            });
-        }
+        let kind = kinds[(draw(seed, salt, 2) % 8) as usize];
+        let name = names[(draw(seed, salt, 3) % names.len() as u64) as usize];
+        // Drift: a deterministic walk over the chapter's roads, one
+        // step per day of life.
+        let day_of_life = (hour - spawn) / 24;
+        let road = roads[(draw(seed, salt, 4 + day_of_life) % roads.len() as u64) as usize];
+        objs.push(WeatherObj {
+            id: ((ci as u32) << 16) | (slot as u32 & 0xffff),
+            kind,
+            road,
+            with_bearing: draw(seed, salt, 99).is_multiple_of(2),
+            name,
+            hours_left: (spawn + life - hour) as u32,
+        });
     }
-    objs.sort_by_key(|o| o.id);
+    objs
+}
+
+fn chapter_index(chapter: Chapter) -> usize {
+    CHAPTERS.iter().position(|c| *c == chapter).unwrap_or(0)
+}
+
+/// What the chart draws at `hour`: at most [`MAX_VISIBLE`] objects, the road
+/// under the ship first, then the chapters nearest to her.
+pub fn weather_on_chart(
+    seed: u64,
+    hour: u64,
+    ship_chapter: Chapter,
+    ship_road: Option<RoadId>,
+) -> Vec<WeatherObj> {
+    let here = chapter_index(ship_chapter);
+    let mut objs = weather_at(seed, hour);
+    objs.sort_by_key(|o| {
+        let chapter = chapter_index(route::waypoint(route::road(o.road).from).chapter);
+        (Some(o.road) != ship_road, chapter.abs_diff(here), o.id)
+    });
     objs.truncate(MAX_VISIBLE);
     objs
 }
 
 /// Weather sitting on a specific road at `hour`, capped at [`MAX_ON_LEG`].
 pub fn weather_on_road(seed: u64, hour: u64, road: RoadId) -> Vec<WeatherObj> {
-    let mut objs: Vec<WeatherObj> = weather_at(seed, hour)
+    let chapter = route::waypoint(route::road(road).from).chapter;
+    let mut objs: Vec<WeatherObj> = chapter_weather(seed, hour, chapter)
         .into_iter()
         .filter(|o| o.road == road)
         .collect();
@@ -234,9 +260,10 @@ mod tests {
     #[test]
     fn caps_hold_at_every_sampled_hour() {
         for hour in 0..2000u64 {
-            let objs = weather_at(7, hour * 3);
-            assert!(objs.len() <= MAX_VISIBLE);
-            for road in objs.iter().map(|o| o.road) {
+            for chapter in CHAPTERS {
+                assert!(weather_on_chart(7, hour * 3, chapter, None).len() <= MAX_VISIBLE);
+            }
+            for road in weather_at(7, hour * 3).iter().map(|o| o.road) {
                 assert!(weather_on_road(7, hour * 3, road).len() <= MAX_ON_LEG);
             }
         }
@@ -271,6 +298,37 @@ mod tests {
             }
         }
         assert_eq!(seen, [true; 4], "every chapter's deck should deal");
+    }
+
+    #[test]
+    fn the_later_chapters_get_as_much_weather_as_the_first() {
+        // Hours of weather on the roads of each chapter, days 10 to 40 of
+        // ten crossings: every chapter deals one object per 30 hours.
+        let mut hours = [0u32; 4];
+        for seed in 0..10u64 {
+            for hour in 240..960u64 {
+                for road in &route::ROADS {
+                    let ci = chapter_index(route::waypoint(road.from).chapter);
+                    hours[ci] += weather_on_road(seed, hour, road.id).len() as u32;
+                }
+            }
+        }
+        for h in hours {
+            assert!(h * 4 > hours[0] * 3, "one chapter is starved: {hours:?}");
+        }
+    }
+
+    #[test]
+    fn the_chart_draws_the_weather_the_ship_is_in() {
+        for hour in 0..1000u64 {
+            for road in &route::ROADS {
+                let chapter = route::waypoint(road.from).chapter;
+                let drawn = weather_on_chart(5, hour, chapter, Some(road.id));
+                for wx in weather_on_road(5, hour, road.id) {
+                    assert!(drawn.contains(&wx), "{} acts but is not drawn", wx.name);
+                }
+            }
+        }
     }
 
     #[test]

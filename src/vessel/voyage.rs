@@ -30,6 +30,8 @@ pub const MINUTES_PER_DAY: u64 = 24 * 60;
 /// One bar. (150 with the Long Hold refit, a spec-4 shipyard scene.)
 pub const PROVISIONS_CAP: f64 = 100.0;
 pub const LONG_HOLD_PROVISIONS_CAP: f64 = 150.0;
+/// What the colony's Granary adds to the hold of every ferry run.
+pub const GRANARY_PROVISIONS: f64 = 25.0;
 /// The hold is full at launch.
 pub const LAUNCH_PROVISIONS: f64 = 100.0;
 /// Provisions restored when a drift ends — also the affordability floor:
@@ -283,7 +285,7 @@ pub enum WearCause {
 impl WearCause {
     pub fn text(&self) -> &'static str {
         match self {
-            WearCause::RunHard => "a whole leg driven at the Grueling pace, start to finish",
+            WearCause::RunHard => "most of a leg driven at the Grueling pace",
             WearCause::SquallAtRun => "a squall taken at the Grueling pace",
             WearCause::ThreatRoad => "the road took its price from her skin",
         }
@@ -485,9 +487,20 @@ pub struct VoyageState {
     /// tells it. Absent in saves from before it was settled on arrival.
     #[serde(default)]
     pub threat_outcome: Option<ThreatOutcome>,
-    /// Every minute sailed on this road so far was at the Grueling pace.
+    /// How much of this road was sailed at the Grueling pace, in base days
+    /// like `progress_days`.
     #[serde(default)]
-    pub grueling_all_leg: bool,
+    pub grueling_days: f64,
+    /// Souls lost on earlier crossings: their names stay carved in the hull.
+    /// Those lost on this crossing are in `souls`.
+    #[serde(default)]
+    pub carved_before: Vec<SoulId>,
+    /// Ports visited on earlier crossings: the chart keeps their names.
+    #[serde(default)]
+    pub charted: Vec<WaypointId>,
+    /// The colony's Hearth stood at the launch: a rest stop heals fully.
+    #[serde(default)]
+    pub hearth: bool,
 }
 
 fn default_provisions_cap() -> f64 {
@@ -500,6 +513,14 @@ fn default_crossing_number() -> u32 {
 
 fn default_one() -> f64 {
     1.0
+}
+
+/// The hold and the hull a wormhole jump starts with.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct JumpStart {
+    pub provisions_cap: f64,
+    pub provisions: f64,
+    pub hull_wear: u8,
 }
 
 /// Why a departure was refused.
@@ -570,7 +591,10 @@ impl VoyageState {
             unread_scenes: Vec::new(),
             pages: super::Pages::default(),
             threat_outcome: None,
-            grueling_all_leg: false,
+            grueling_days: 0.0,
+            carved_before: Vec::new(),
+            charted: Vec::new(),
+            hearth: false,
         }
     }
 
@@ -584,17 +608,16 @@ impl VoyageState {
     /// committed at (Dock/Wormhole, spec 9 addendum): `1.0` (full charge)
     /// begins the crossing exactly as before; anything less pre-applies a
     /// deterministic provisions/hull-wear deficit via
-    /// `apply_partial_charge_penalty` (design.md Decision 4).
+    /// `jump_start` (design.md Decision 4).
     pub fn begin_ferry(
-        character_id: String,
+        before: &VoyageState,
         voyage_seed: u64,
         now: UtcTime,
         colony: &crate::vessel::colony::ColonyState,
-        crew: Vec<SoulState>,
         charge: f64,
     ) -> Self {
         use crate::vessel::colony::District;
-        let mut v = VoyageState::begin(character_id, voyage_seed, now);
+        let mut v = VoyageState::begin(before.character_id.clone(), voyage_seed, now);
         v.intro_pending = false;
         v.crossing_number = colony.crossings_completed + 2;
         v.passengers = colony.next_expedition();
@@ -602,9 +625,9 @@ impl VoyageState {
 
         // Coming home was rest: the crew sail sound, their stations kept
         // where they can be, arcs already told.
-        v.souls = crew
-            .into_iter()
-            .filter(|s| s.status == SoulStatus::Aboard)
+        v.souls = before
+            .aboard()
+            .copied()
             .map(|mut s| {
                 s.strain = 0;
                 s.consecutive_watches = 0;
@@ -613,31 +636,59 @@ impl VoyageState {
             })
             .collect();
 
+        // She is still the same ship: what the yards fitted, the names in
+        // her hull, and the names on her chart stay.
+        v.refits = before.refits.clone();
+        v.refit_doors_seen = before.refit_doors_seen;
+        v.carved_before = before.carved_souls().collect();
+        v.charted = before.charted.clone();
+        for port in &before.visited {
+            if !v.charted.contains(port) {
+                v.charted.push(*port);
+            }
+        }
+
         // The colony's standing bonuses (districts derive from population).
         // A ferry run does not manage rations — the crossing's length answers
         // to Drive, not to how full the hold is — so the passenger load never
         // deepens her burn (see `provisions_mult_with`), and the base hold
-        // (plus the Granary) always victuals her.
-        if colony.has_district(District::Granary) {
-            v.provisions_cap = PROVISIONS_CAP + 25.0;
-            v.provisions = v.provisions_cap;
-        }
-        v.apply_partial_charge_penalty(charge);
+        // (plus the Granary and the Long Hold) always victuals her.
+        v.hearth = colony.has_district(District::Hearth);
+        let start = before.jump_start(colony, charge);
+        v.provisions_cap = start.provisions_cap;
+        v.provisions = start.provisions;
+        v.hull_wear = start.hull_wear;
         v
     }
 
-    /// A wormhole jump committed at less than full Riftglass charge costs
-    /// the new crossing a deterministic provisions/hull-wear deficit,
-    /// scaled by how far short of full the charge was — no randomness, per
-    /// the "no dice anywhere" pillar. A no-op at `charge >= 1.0`.
-    fn apply_partial_charge_penalty(&mut self, charge: f64) {
-        let deficit = 1.0 - charge.clamp(0.0, 1.0);
-        if deficit <= 0.0 {
-            return;
+    /// What a wormhole jump at this Riftglass charge would start with. Short
+    /// of a full charge it costs a deterministic provisions/hull-wear
+    /// deficit, scaled by how far short — no randomness, per the "no dice
+    /// anywhere" pillar. The colony's Shipyard mends the scars at the Tree.
+    pub fn jump_start(
+        &self,
+        colony: &crate::vessel::colony::ColonyState,
+        charge: f64,
+    ) -> JumpStart {
+        use crate::vessel::colony::District;
+        let mut provisions_cap = if self.has_refit(RefitId::LongHold) {
+            LONG_HOLD_PROVISIONS_CAP
+        } else {
+            PROVISIONS_CAP
+        };
+        if colony.has_district(District::Granary) {
+            provisions_cap += GRANARY_PROVISIONS;
         }
-        self.provisions =
-            (self.provisions - MAX_PARTIAL_CHARGE_PROVISIONS_DEFICIT * deficit).max(0.0);
-        self.hull_wear = (f64::from(MAX_PARTIAL_CHARGE_HULL_WEAR) * deficit).round() as u8;
+        let deficit = 1.0 - charge.clamp(0.0, 1.0);
+        JumpStart {
+            provisions_cap,
+            provisions: provisions_cap - MAX_PARTIAL_CHARGE_PROVISIONS_DEFICIT * deficit,
+            hull_wear: if colony.has_district(District::Shipyard) {
+                0
+            } else {
+                (f64::from(MAX_PARTIAL_CHARGE_HULL_WEAR) * deficit).round() as u8
+            },
+        }
     }
 
     pub fn has_refit(&self, refit: RefitId) -> bool {
@@ -796,9 +847,6 @@ impl VoyageState {
                 departed_at_min,
                 progress_days,
             } => {
-                if self.trim != Trim::Run {
-                    self.grueling_all_leg = false;
-                }
                 let road = route::road(road_id);
                 let mut dp = (1.0 / MINUTES_PER_DAY as f64) / self.time_mult();
                 let mut burn = dp
@@ -885,6 +933,9 @@ impl VoyageState {
 
                 self.provisions -= burn;
 
+                if self.trim == Trim::Run {
+                    self.grueling_days += dp;
+                }
                 let new_progress = progress_days + dp;
                 if new_progress >= f64::from(road.base_days) {
                     self.arrive_at(road.to, Some(road_id));
@@ -931,28 +982,25 @@ impl VoyageState {
                 // exactly one road out, no ask, no refit — gets a brief port
                 // call, then she sails herself; the scene is kept to read on
                 // return. On a *ferry run* (crossing 2+) she also navigates
-                // junctions herself, taking the first road on: the return
+                // junctions herself, taking the first road she can pay for,
+                // or else the cheapest: the return
                 // crossings are hands-off, and the crossing's length answers
                 // to Drive, not to when the ferryman next looks in. The maiden
                 // voyage (crossing 1) still holds at junctions for the choice.
                 // `arrived_by: None` marks the pier (launch / Sail again):
                 // those departures are always the ferryman's.
                 let ferry_run = self.crossing_number > 1;
-                // No hands work a ferry run's yard — skip the refit so she
-                // does not stall on a decision no one is there to make.
-                if ferry_run && self.pending_refit.is_some() {
-                    self.pending_refit = None;
-                }
                 let mut roads = route::roads_from(waypoint);
-                let auto_road = match (roads.next(), roads.next()) {
-                    (Some(road), None) => Some(road.id),
-                    (Some(road), Some(_)) if ferry_run => Some(road.id),
-                    _ => None,
+                let first = roads.next();
+                let auto_road = if ferry_run || roads.next().is_none() {
+                    first
+                } else {
+                    None
                 };
                 // A ferry run launches herself from the pier too (arrived_by
                 // None); the maiden voyage waits there for the ferryman.
                 let launch_ok = arrived_by.is_some() || ferry_run;
-                if let (Some(road_id), true) = (auto_road, launch_ok) {
+                if let (Some(road), true) = (auto_road, launch_ok) {
                     if self.processed_minutes - arrived_at_min >= PORT_CALL_GAME_MINUTES
                         && self.pending_ask.is_none()
                         && self.pending_refit.is_none()
@@ -963,9 +1011,17 @@ impl VoyageState {
                         if let Some(playback) = self.play_arrival_scene() {
                             self.unread_scenes.push(playback);
                         }
-                        // Guards re-checked inside; a refused departure
-                        // simply keeps holding.
-                        let _ = self.depart(road_id);
+                        // The scene may have filled the hold, so the price
+                        // is checked only now. The cheapest road is open
+                        // whatever the hold has.
+                        let road = if self.road_selectable(road) {
+                            Some(road)
+                        } else {
+                            route::cheapest_road_from(waypoint)
+                        };
+                        if let Some(road) = road {
+                            let _ = self.depart(road.id);
+                        }
                     }
                 }
             }
@@ -977,21 +1033,25 @@ impl VoyageState {
         // The threat meets the ship as she comes in, not as she is once the
         // player has rearranged her in port.
         self.threat_outcome = arrived_by.and_then(|road| self.settle_threat(road));
-        // A leg made good at Run leaves a mark (spec 8): driving her hard
-        // is the choice that wears her. Squalls and threat roads add more.
-        if arrived_by.is_some() && self.grueling_all_leg {
+        // More than half a leg at Run leaves a mark (spec 8): driving her
+        // hard is the choice that wears her, and slowing down for the last
+        // mile doesn't undo it. Squalls and threat roads add more.
+        if arrived_by
+            .is_some_and(|r| self.grueling_days * 2.0 > f64::from(route::road(r).base_days))
+        {
             self.scar_hull(WearCause::RunHard);
         }
         self.visited.push(waypoint);
         self.rumor_bought_this_visit = false;
 
-        // Rest stops mend the off-post by one level (spec 8) — posts are
-        // not rest; relieving someone is the decision.
+        // Rest stops mend the off-post by one level (spec 8), or fully once
+        // the Hearth stands — posts are not rest; relieving someone is the
+        // decision.
         if route::waypoint(waypoint).has_feature(Feature::RestStop) {
             let mut healed = Vec::new();
             for s in &mut self.souls {
                 if s.status == SoulStatus::Aboard && s.station.is_none() && s.strain > 0 {
-                    s.strain -= 1;
+                    s.strain = if self.hearth { 0 } else { s.strain - 1 };
                     healed.push(s.soul);
                 }
             }
@@ -1039,8 +1099,10 @@ impl VoyageState {
             }
         }
 
-        // The first three distinct shipyards each open one refit door.
-        if route::waypoint(waypoint).has_feature(Feature::Shipyard)
+        // The maiden voyage's first three shipyards each open one refit door.
+        // Ferry runs keep what was fitted there, and no yard asks again.
+        if self.crossing_number == 1
+            && route::waypoint(waypoint).has_feature(Feature::Shipyard)
             && (self.refit_doors_seen as usize) < REFIT_PAIRS.len()
             && self.pending_refit.is_none()
         {
@@ -1510,7 +1572,7 @@ impl VoyageState {
         // A new leg: the strange-night cap resets, and stale watch
         // overrides (nights already past) are pruned.
         self.strange_seen_this_leg = false;
-        self.grueling_all_leg = true;
+        self.grueling_days = 0.0;
         let today = self.processed_minutes / MINUTES_PER_DAY;
         self.night_assignments.retain(|(d, _)| *d >= today);
         self.phase = VoyagePhase::Traveling {
@@ -1732,7 +1794,17 @@ impl VoyageState {
 
     /// Weather visible on the chart right now.
     pub fn weather_visible(&self) -> Vec<WeatherObj> {
-        weather::weather_at(self.voyage_seed, self.processed_minutes / 60)
+        let road = self.current_road();
+        let near = road
+            .map(|r| r.from)
+            .or_else(|| self.current_waypoint())
+            .unwrap_or(ROUTE_START);
+        weather::weather_on_chart(
+            self.voyage_seed,
+            self.processed_minutes / 60,
+            route::waypoint(near).chapter,
+            road.map(|r| r.id),
+        )
     }
 
     /// Weather on the road underway, if traveling.
@@ -1898,13 +1970,17 @@ impl VoyageState {
         true
     }
 
-    /// Names carved into the hull, in the order they were lost.
+    /// Names carved into the hull, the oldest crossing's first.
     pub fn carved_names(&self) -> Vec<&'static str> {
-        self.souls
+        self.carved_souls().map(|id| souls::soul(id).name).collect()
+    }
+
+    fn carved_souls(&self) -> impl Iterator<Item = SoulId> + '_ {
+        let lost = self.souls.iter().filter(|s| s.status == SoulStatus::Lost);
+        self.carved_before
             .iter()
-            .filter(|s| s.status == SoulStatus::Lost)
-            .map(|s| souls::soul(s.soul).name)
-            .collect()
+            .copied()
+            .chain(lost.map(|s| s.soul))
     }
 
     /// Drain arc moments queued for the log (possibly fired offline).

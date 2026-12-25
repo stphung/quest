@@ -1199,6 +1199,53 @@ fn keepsake_chart_never_reveals_the_fog() {
     }
 }
 
+/// Every line of the whole chart as one string.
+fn whole_chart(voyage: &crate::vessel::voyage::VoyageState) -> String {
+    let dark = std::collections::HashSet::new();
+    super::voyage_scene::chart_lines_centered(voyage, 160, 90, 60, 45, &dark)
+        .iter()
+        .flat_map(|l| l.spans.iter().map(|s| s.content.clone()))
+        .collect()
+}
+
+#[test]
+fn the_lantern_mast_names_one_road_further() {
+    use crate::vessel::route;
+    let _clock = clock::freeze_at_millis(FROZEN_MILLIS);
+    let mut voyage = fixtures::voyage_mid_leg(frozen_utc());
+    let next = voyage.current_road().unwrap().to;
+    let beyond: Vec<_> = route::roads_from(next)
+        .map(|r| route::waypoint(r.to))
+        .collect();
+    let after: Vec<_> = beyond
+        .iter()
+        .flat_map(|w| route::roads_from(w.id).map(|r| route::waypoint(r.to)))
+        .filter(|w| !beyond.iter().any(|b| b.id == w.id))
+        .collect();
+    let chart = whole_chart(&voyage);
+    assert!(beyond.iter().any(|w| !chart.contains(w.name)));
+    voyage
+        .refits
+        .push(crate::vessel::refits::RefitId::LanternMast);
+    let chart = whole_chart(&voyage);
+    assert!(beyond.iter().all(|w| chart.contains(w.name)));
+    assert!(after.iter().all(|w| !chart.contains(w.name)));
+}
+
+#[test]
+fn the_chart_keeps_the_names_of_earlier_crossings() {
+    let _clock = clock::freeze_at_millis(FROZEN_MILLIS);
+    let before = arrived_voyage();
+    let colony = crate::vessel::colony::ColonyState::found("chart".to_string());
+    let next =
+        crate::vessel::voyage::VoyageState::begin_ferry(&before, 5, frozen_utc(), &colony, 1.0);
+    let (old, new) = (whole_chart(&before), whole_chart(&next));
+    for port in &before.visited {
+        let name = crate::vessel::route::waypoint(*port).name;
+        assert!(!old.contains(name) || new.contains(name), "{name} is gone");
+    }
+}
+
 #[test]
 fn snapshot_voyage_watch_panel() {
     assert_overlay_snapshot("voyage_watch_xl_160x45", || {

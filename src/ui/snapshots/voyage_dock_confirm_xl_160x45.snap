@@ -12,7 +12,7 @@ Buffer {
         "│                                               0% charged  ·  20.0× charge rate (the Drive yard's speed, reused)                                              │",
         "│                                                                                                                                                              │",
         "│                                                    A jump before full charge is a shorter wait, at a cost:                                                   │",
-        "│                                 if you jump now: 85 provisions, 3 hull scars  ·  at 100% charge: 125 provisions, 0 hull scars                                │",
+        "│                                 if you jump now: 85 provisions, 0 hull scars  ·  at 100% charge: 125 provisions, 0 hull scars                                │",
         "│                                                                                                                                                              │",
         "│                                                       Jump through the wormhole? This cannot be undone.                                                      │",
         "│                                                       [J] / [Enter] confirm  ·  any other key backs off                                                      │",
