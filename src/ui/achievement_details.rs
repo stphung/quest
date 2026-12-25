@@ -18,7 +18,7 @@ use ratatui::{
 };
 
 use super::achievement_browser_scene::AchievementBrowserState;
-use super::game_common::format_number;
+use crate::utils::format::format_number;
 
 /// Create a stat line with dot-leaders: "  Label .... Value"
 fn stat_line(

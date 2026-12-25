@@ -18,11 +18,11 @@ use ratatui::{
     Frame,
 };
 
-use super::game_common::format_number;
 use super::scene_fx::{
     current_millis, display_width, hash2d, lerp_rgb, paint_vertical_gradient, put_cell, put_text,
     put_text_centered, render_buffer, SceneCell,
 };
+use crate::utils::format::format_number;
 
 /// Electric blue color used throughout Stormglass UI.
 const ELECTRIC_BLUE: Color = Color::Rgb(100, 180, 255);

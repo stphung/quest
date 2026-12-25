@@ -3,11 +3,11 @@
 //! Displays a browsable list of achievements organized by category,
 //! with a detail panel showing description and unlock status.
 
-use super::game_common::format_number;
 use crate::achievements::{
     get_achievement_def, AchievementCategory, AchievementId, Achievements, Act,
 };
 use crate::enhancement::EnhancementProgress;
+use crate::utils::format::format_number;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
@@ -396,16 +396,6 @@ mod tests {
         // Backward from Deep goes to Exploration
         state.prev_category();
         assert_eq!(state.selected_category, AchievementCategory::Exploration);
-    }
-
-    #[test]
-    fn test_format_number() {
-        use super::super::game_common::format_number;
-        assert_eq!(format_number(0), "0");
-        assert_eq!(format_number(999), "999");
-        assert_eq!(format_number(1000), "1,000");
-        assert_eq!(format_number(12847), "12,847");
-        assert_eq!(format_number(1000000), "1,000,000");
     }
 }
 

@@ -24,6 +24,7 @@ use super::vault_warden::{start_vault_warden_game, VaultWardenDifficulty};
 use super::ActiveMinigame;
 use crate::core::constants::CHALLENGE_DISCOVERY_CHANCE;
 use crate::core::game_state::GameState;
+use crate::utils::format::format_number;
 use rand::{Rng, RngExt};
 
 /// Input actions for the Challenge Menu (UI-agnostic).
@@ -159,21 +160,6 @@ pub struct ChallengeReward {
     pub fishing_ranks: u32,
 }
 
-fn format_with_commas(n: u64) -> String {
-    if n < 1000 {
-        return n.to_string();
-    }
-    let s = n.to_string();
-    let mut result = String::new();
-    for (i, c) in s.chars().rev().enumerate() {
-        if i > 0 && i % 3 == 0 {
-            result.push(',');
-        }
-        result.push(c);
-    }
-    result.chars().rev().collect()
-}
-
 impl ChallengeReward {
     /// Generate display text from structured data
     /// Order: Prestige -> Fishing -> Stormglass/XP
@@ -197,7 +183,7 @@ impl ChallengeReward {
             if stormglass_discovered {
                 parts.push(format!(
                     "\u{1F48E}+{} Stormglass",
-                    format_with_commas(self.stormglass)
+                    format_number(self.stormglass)
                 ));
             } else {
                 let xp_percent = self.stormglass / 10;
