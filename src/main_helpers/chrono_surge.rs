@@ -262,8 +262,9 @@ mod tests {
     #[test]
     fn surge_summary_counts_every_level_of_one_kill() {
         let mut s = Surge::new(3_000);
-        // A high Prestige Rank gives a new hero several levels for one kill.
-        s.state.prestige_rank = 500;
+        // The first XP gained turns the banked XP into hundreds of levels, far
+        // more than a new hero can win fights in five minutes.
+        s.state.character_xp = 1_000_000_000;
         let level_before = s.state.character_level;
 
         let (summary, _) = s.finish();
