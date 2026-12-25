@@ -37,8 +37,8 @@ With a linked cloud, playing, creating, renaming, or deleting a hero first waits
 
 #### Scenario: Start screen in a low window
 
-- **WHEN** the game starts in an 80x16 terminal and one hero is saved
-- **THEN** the hero is in sight, without the name of the game in big letters above it
+- **WHEN** the game starts in a 40x16 or 80x16 terminal and three heroes are saved
+- **THEN** all three are in sight, the highlighted one included, without the name of the game in big letters above it
 
 #### Scenario: Last played hero comes first
 
