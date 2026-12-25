@@ -13,8 +13,10 @@ pub struct DerivedStats {
     pub attack_speed_multiplier: f64,
     pub hp_regen_multiplier: f64,
     pub damage_reflection_percent: f64,
-    #[allow(dead_code)]
+    /// What Wisdom and XP Gain affixes make of the XP from kills and time away
     pub xp_multiplier: f64,
+    /// Charisma modifier with equipment. It raises the prestige XP multiplier.
+    pub charisma_modifier: i32,
 }
 
 impl Default for DerivedStats {

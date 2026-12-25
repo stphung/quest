@@ -664,9 +664,9 @@ fn test_calc_multiple_damage_reflection_affixes_add() {
 }
 
 #[test]
-fn test_calc_multiple_xp_gain_affixes_multiply() {
-    // XPGain 100.0 from two slots → xp_mult = 2.0 * 2.0 = 4.0
-    // xp_multiplier = 1.0 * 4.0 = 4.0
+fn test_calc_multiple_xp_gain_affixes_add_up() {
+    // XPGain 100.0 from two slots → +200%
+    // xp_multiplier = 1.0 * 3.0 = 3.0
     let attrs = make_attrs_all_ten();
     let mut equipment = make_equipment();
     equipment.set(
@@ -688,7 +688,7 @@ fn test_calc_multiple_xp_gain_affixes_multiply() {
 
     let stats = DerivedStats::calculate_derived_stats(&attrs, &equipment, &no_enhancement());
 
-    assert!((stats.xp_multiplier - 4.0).abs() < 1e-9);
+    assert!((stats.xp_multiplier - 3.0).abs() < 1e-9);
 }
 
 #[test]

@@ -279,11 +279,9 @@ Every equipped item SHALL add its attributes to the hero's own attributes before
 | Damage Reduction | Raises the defense the hero gets from Dexterity by its percentage, rounded down. It does not lower hits by a percentage, does not raise the flat prestige defense, and does nothing for a hero without a Dexterity bonus | Multiply |
 | HP Regen | Divides the recovery time after a kill by (1 + total ÷ 100) | Add up |
 | Damage Reflection | Deals its percentage of the damage the hero just took back to the attacker, rounded down; this can kill the attacker | Add up |
-| XP Gain | Raises the experience from kills and from time away by its percentage | Multiply |
+| XP Gain | Raises the experience from kills and from time away by its percentage | Add up |
 
 Wisdom and Charisma on items SHALL raise experience in the same way as the hero's own. Affix types that were removed from the game SHALL stay on items from old saves and do nothing.
-
-Known gap: XP Gain affixes, and Wisdom and Charisma on items, change nothing today. Experience depends only on the hero's own attributes.
 
 #### Scenario: Item attributes count in combat
 
@@ -309,6 +307,11 @@ Known gap: XP Gain affixes, and Wisdom and Charisma on items, change nothing tod
 
 - **WHEN** a hero equips an item with a 40% XP Gain affix and no attributes
 - **THEN** each kill gives 1.4× the experience it would give without the item
+
+#### Scenario: XP Gain affixes add up
+
+- **WHEN** a hero wears two items without attributes, one with a 40% and one with a 50% XP Gain affix
+- **THEN** each kill gives 1.9× the experience it would give without them
 
 ### Requirement: Score Item Power Intrinsically
 

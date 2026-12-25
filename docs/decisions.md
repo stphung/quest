@@ -233,6 +233,19 @@ items are never replaced automatically, so their number should say they are the 
 **Turned down**: fixing the weights in the old sum, since tiers still swapped places, and
 simulating each item on a sample hero, which would have to follow every change to combat.
 
+### XP Gain bonuses add up
+
+The XP Gain bonuses of all items are added together, then multiply the XP from kills and time
+away once. Wisdom and Charisma from items count like the hero's own (#881).
+
+**Why**: these bonuses did nothing at first. When they were made to work, each one
+multiplied the last, as Damage % does. A hero has seven slots, and an item can hold the bonus more
+than once, so the total ran away. A typical full Legendary set from Zone 50 gave 7.7 times the XP,
+and one set in ten gave more than 28 times. In the simulator, an endgame hero reached level 300 in
+about a quarter of the time.
+
+**Turned down**: letting them multiply, for that reason.
+
 ### The Soulforge improves the slot, not the item
 
 Improvements belong to a slot, stay through prestige, and count for every hero on the account.
