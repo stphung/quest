@@ -7,7 +7,7 @@ tool on the machine.
 |--------|--------------|-------|
 | `ci-checks.sh` | The PR checks (`make check`, and the pre-commit hook). Skips a check whose tool is missing and lists it at the end | Rust. Optional: rustfmt, clippy, cargo-audit, cargo-llvm-cov, Python 3 |
 | `coverage-check.sh` | The coverage minimums, for game logic and for input and saving. The only copy of those settings | cargo-llvm-cov |
-| `drive.py` | Plays the real game: presses keys, checks the screen, takes screenshots | Python 3. PNGs need Chrome or Chromium |
+| `drive.py` | Plays the real game: presses keys, checks the screen and the links it opens, takes screenshots. Never touches real saves, the browser or the clipboard | Python 3. PNGs need Chrome or Chromium |
 | `screenshot.sh` | Turns a captured screen into a PNG | Python 3, Chrome or Chromium. tmux only to capture a tmux pane |
 | `record.sh` | Records a tmux pane as a video | tmux, ffmpeg, Python 3, Chromium |
 | `ansi2html.py` | Converts a captured screen to HTML, for the two above | Python 3 |

@@ -10,11 +10,6 @@
 //! thought to script — the same value a `drive-game` session gets from a
 //! human mashing keys, except exhaustive and reproducible from a seed. A
 //! failure prints the scenario and seed needed to reproduce it deterministically.
-//!
-//! `w`/`W` and `!` are deliberately excluded from the key pool: they shell
-//! out to a real browser/clipboard process
-//! (`bug_report::open_browser`/`copy_to_clipboard`) and have no place in a
-//! hermetic fuzz loop.
 
 use super::harness::InputHarness;
 use crate::fixtures;
@@ -31,7 +26,7 @@ const SEEDS_PER_MINIGAME: u64 = 3;
 /// Key universe fed to the dispatcher. Navigation keys are repeated so they
 /// dominate the distribution — that's what actually drives menus, overlays,
 /// and minigames deep enough to matter, rather than bouncing off the base
-/// game's hotkey gate every time. Excludes `w`/`W`/`!` (see module docs).
+/// game's hotkey gate every time.
 fn key_pool() -> Vec<KeyCode> {
     let mut pool = Vec::new();
     for _ in 0..6 {
@@ -52,10 +47,8 @@ fn key_pool() -> Vec<KeyCode> {
     for c in "0123456789".chars() {
         pool.push(KeyCode::Char(c));
     }
-    for c in ('a'..='z').chain('A'..='Z') {
-        if c != 'w' && c != 'W' {
-            pool.push(KeyCode::Char(c));
-        }
+    for c in ('a'..='z').chain('A'..='Z').chain(['!']) {
+        pool.push(KeyCode::Char(c));
     }
     pool.extend([
         KeyCode::Backspace,
