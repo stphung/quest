@@ -373,6 +373,15 @@ fn shorten_end(text: &str, max: usize) -> String {
     }
 }
 
+/// A GitHub token with only its last four characters readable.
+pub fn mask_token(token: &str) -> String {
+    // Counted in characters: players can type any letter, and cutting one in
+    // the middle panics.
+    let hidden = token.chars().count().saturating_sub(4);
+    let end = token.chars().skip(hidden);
+    std::iter::repeat_n('\u{2022}', hidden).chain(end).collect()
+}
+
 /// Break a timeline name into lines of at most `max` columns, after a separator
 /// if possible.
 fn wrap_name(name: &str, max: usize) -> Vec<String> {
@@ -1201,13 +1210,7 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
             );
 
             put_text(buffer, cy + 4, cx, "Token:", Color::DarkGray);
-            let raw = &state.cloud_token_input;
-            let masked = if raw.len() <= 4 {
-                format!("{}_", raw)
-            } else {
-                let dots: String = "\u{2022}".repeat(raw.len() - 4);
-                format!("{}{}_", dots, &raw[raw.len() - 4..])
-            };
+            let masked = mask_token(&state.cloud_token_input) + "_";
             put_text(buffer, cy + 4, cx + 7, &masked, Color::Yellow);
 
             if let Some(ref err) = state.cloud_token_error {
@@ -1245,13 +1248,7 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
 
             // Token input.
             put_text(buffer, cy + 7, cx, "Token:", Color::DarkGray);
-            let raw = &state.cloud_token_input;
-            let masked = if raw.len() <= 4 {
-                format!("{}_", raw)
-            } else {
-                let dots: String = "\u{2022}".repeat(raw.len() - 4);
-                format!("{}{}_", dots, &raw[raw.len() - 4..])
-            };
+            let masked = mask_token(&state.cloud_token_input) + "_";
             put_text(buffer, cy + 7, cx + 7, &masked, Color::Yellow);
 
             let mut ctrl_row = cy + 9;

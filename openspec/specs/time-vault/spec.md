@@ -146,7 +146,10 @@ The player SHALL be able to link the save history to one repository in their own
 
 The player SHALL be able to change the repository, replace the token, and unlink the cloud. Unlinking SHALL ask for confirmation. The system SHALL show only the last four characters of a token, and SHALL NOT include it in any snapshot.
 
-Known gap: typing a letter outside plain English, such as é, into a token field can crash the game today.
+#### Scenario: A letter that no token has
+
+- **WHEN** the player types or pastes a letter such as é into a token field
+- **THEN** the game goes on, and the field shows only the last four characters
 
 #### Scenario: Create a repository
 
