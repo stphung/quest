@@ -26,8 +26,8 @@ Buffer {
         "│  · Day 33 — Drift's End                                  │",
         "│  · Day 35 — The Threshold                                │",
         "│  · Day 37 — The Last Lantern                             │",
-        "│  · Day 40 — The Silence                                  │",
-        "│  · Day 42 — The Choir of Bones                           │",
+        "│  · Day 40 — The Silence                                  ▼",
+        "│↑↓ scroll  ·  [Esc] the harbor                            │",
         "└──────────────────────────────────────────────────────────┘",
     ],
     styles: [
@@ -93,9 +93,10 @@ Buffer {
         x: 59, y: 20, fg: Rgb(255, 215, 0), bg: Reset, underline: Reset, modifier: NONE,
         x: 1, y: 21, fg: Gray, bg: Reset, underline: Reset, modifier: NONE,
         x: 25, y: 21, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
-        x: 59, y: 21, fg: Rgb(255, 215, 0), bg: Reset, underline: Reset, modifier: NONE,
-        x: 1, y: 22, fg: Gray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 32, y: 22, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 59, y: 21, fg: White, bg: Reset, underline: Reset, modifier: NONE,
+        x: 0, y: 22, fg: Rgb(255, 215, 0), bg: Reset, underline: Reset, modifier: NONE,
+        x: 1, y: 22, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
+        x: 31, y: 22, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 59, y: 22, fg: Rgb(255, 215, 0), bg: Reset, underline: Reset, modifier: NONE,
     ]
 }

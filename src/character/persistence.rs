@@ -254,9 +254,22 @@ impl CharacterManager {
         Ok(characters)
     }
 
+    /// Delete a hero, with the crossing and the colony it has in Act 2.
     pub fn delete_character(&self, filename: &str) -> io::Result<()> {
-        let filepath = self.quest_dir.join(filename);
-        fs::remove_file(filepath)?;
+        let id = match self.load_character_header(filename) {
+            Ok(Some(header)) => Some(header.character_id),
+            // Nobody can tell whose crossing goes with a file this damaged.
+            Ok(None) | Err(_) => None,
+        };
+        fs::remove_file(self.quest_dir.join(filename))?;
+
+        // A copy of the file, or a rename that was cut short, is the same hero.
+        if let Some(id) = id {
+            let heroes = self.list_characters().ok();
+            if heroes.is_some_and(|heroes| heroes.iter().all(|h| h.character_id != id)) {
+                crate::vessel::persistence::delete_hero_files(&self.quest_dir, &id);
+            }
+        }
         Ok(())
     }
 

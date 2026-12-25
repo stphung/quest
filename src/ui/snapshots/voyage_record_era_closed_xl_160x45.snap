@@ -47,8 +47,8 @@ Buffer {
         "│  The rooms stand. I have kept your bunk made, which the committee calls sentimental and I call readiness. The hearth draws well. Everything you built is     │",
         "│doing what you built it to do.                                                                                                                                │",
         "│                                                                                                                                                              │",
-        "│From the Deep guild:                                                                                                                                          │",
-        "│  Layer 30 holds. Dues collected, ale drunk, nobody dead who didn't sign for it. The lift you paid for runs sweet.                                            │",
+        "│From the Deep guild:                                                                                                                                          ▼",
+        "│↑↓ scroll  ·  [Esc] the harbor                                                                                                                                │",
         "└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘",
     ],
     styles: [
@@ -173,9 +173,10 @@ Buffer {
         x: 159, y: 41, fg: Rgb(255, 215, 0), bg: Reset, underline: Reset, modifier: NONE,
         x: 1, y: 42, fg: White, bg: Reset, underline: Reset, modifier: NONE,
         x: 21, y: 42, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
-        x: 159, y: 42, fg: Rgb(255, 215, 0), bg: Reset, underline: Reset, modifier: NONE,
-        x: 1, y: 43, fg: Gray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 115, y: 43, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 159, y: 42, fg: White, bg: Reset, underline: Reset, modifier: NONE,
+        x: 0, y: 43, fg: Rgb(255, 215, 0), bg: Reset, underline: Reset, modifier: NONE,
+        x: 1, y: 43, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
+        x: 31, y: 43, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 159, y: 43, fg: Rgb(255, 215, 0), bg: Reset, underline: Reset, modifier: NONE,
     ]
 }

@@ -1902,6 +1902,60 @@ mod tests {
         assert_eq!(other.character_name, "Other");
     }
 
+    /// #888: the crossing goes by the hero's ID, so a name never decides.
+    #[test]
+    fn a_crossing_stays_with_its_hero_through_rename_and_delete() {
+        use crate::vessel::colony::ColonyState;
+        use crate::vessel::persistence::*;
+        use crate::vessel::voyage::VoyageState;
+        let (manager, _dir) = temp_manager();
+        let now = crate::core::clock::UtcTime::now();
+        let dir = manager.quest_dir.clone();
+        let launch = |name: &str, seed: u64| {
+            let mut state = make_test_state(name);
+            state.character_id = uuid::Uuid::new_v4().to_string();
+            manager.create_character(&state).unwrap();
+            let id = state.character_id;
+            save_voyage_in(&dir, &VoyageState::begin(id.clone(), seed, now)).unwrap();
+            save_colony_in(&dir, &ColonyState::found(id.clone())).unwrap();
+            id
+        };
+        let seed = |id: &str| load_voyage_in(&dir, id).map(|voyage| voyage.voyage_seed);
+        let first = launch("My Hero", 1);
+        let second = launch("My-Hero", 2);
+
+        // The second hero takes the name that the first one gives up.
+        manager
+            .rename_character("my_hero.json", "Other".to_string())
+            .unwrap();
+        manager
+            .rename_character("my-hero.json", "my_hero".to_string())
+            .unwrap();
+        assert_eq!((seed(&first), seed(&second)), (Some(1), Some(2)));
+
+        // A rename that was cut short leaves the same hero under two names.
+        fs::copy(dir.join("other.json"), dir.join("my-hero.json")).unwrap();
+        manager.delete_character("other.json").unwrap();
+        assert_eq!(seed(&first), Some(1));
+
+        manager.delete_character("my-hero.json").unwrap();
+        assert_eq!((seed(&first), seed(&second)), (None, Some(2)));
+        assert!(load_colony_in(&dir, &first).is_none());
+        assert!(load_colony_in(&dir, &second).is_some());
+
+        // A file from an older version belongs to the hero in it, too.
+        fs::remove_file(dir.join(format!("voyage-{second}.json"))).unwrap();
+        let shared = dir.join("voyage.json");
+        let voyage = VoyageState::begin(second.clone(), 3, now);
+        save_voyage_to_path(&voyage, &shared).unwrap();
+        let third = launch("Third", 4);
+        manager.delete_character("third.json").unwrap();
+        assert_eq!((seed(&second), seed(&third)), (Some(3), None));
+        manager.delete_character("my_hero.json").unwrap();
+        assert!(!shared.exists());
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+    }
+
     /// A rename used to count as a save, so the time away earned nothing.
     #[test]
     fn a_rename_keeps_the_time_away() {

@@ -22,6 +22,7 @@
 //! (haven.json, deep.json, loom, enhancement) is not generated yet — the game
 //! treats those systems as undiscovered, which is a valid state.
 
+use quest::character::name_validation::sanitize_name;
 use quest::character::CharacterManager;
 use quest::core::GameState;
 use quest::core::KILLS_FOR_BOSS;
@@ -120,13 +121,13 @@ fn usage() -> ! {
          \x20 --vessel-signal      Vessel signal discovered (Z50 boss fallen)\n\
          \x20 --vessel-launched    Vessel already launched (250k PR burned)\n\
          \x20 --loom-patterns <n>  Write loom.json with n completed patterns\n\
-         \x20 --voyage <waypoint>  Write voyage.json holding at waypoint 0-37\n\
+         \x20 --voyage <waypoint>  Write a voyage file holding at waypoint 0-37\n\
          \x20                      (implies --vessel-launched; needs QUEST_ACT2=1 to see)\n\
          \x20 --voyage-day <n>     Days since launch (default 2x path length)\n\
          \x20 --voyage-provisions <n>  Provisions in the hold (default 80)\n\
-         \x20 --voyage-arrived     Write voyage.json moored at the Tree (spec 7\n\
+         \x20 --voyage-arrived     Write a voyage file moored at the Tree (spec 7\n\
          \x20                      harbor: manifest, keepsake chart, record)\n\
-         \x20 --colony             Write colony.json mid-era (spec 9 Reckoning [L])\n\
+         \x20 --colony             Write a colony file mid-era (spec 9 Reckoning [L])\n\
          \nSet QUEST_DIR to write into an isolated directory."
     );
     std::process::exit(1);
@@ -273,7 +274,7 @@ fn apply_overrides(state: &mut GameState, o: &Overrides) {
     }
 }
 
-/// Writes voyage.json holding station at the given waypoint.
+/// Writes the hero's voyage file, holding station at the given waypoint.
 fn write_voyage_state(state: &GameState, o: &Overrides) {
     let waypoint = o.voyage.expect("checked by caller");
     if waypoint as usize >= quest::vessel::route::WAYPOINTS.len() {
@@ -293,9 +294,9 @@ fn write_voyage_state(state: &GameState, o: &Overrides) {
         o.voyage_provisions.unwrap_or(80.0),
         UtcTime::now(),
     );
-    quest::vessel::persistence::save_voyage(&voyage).expect("failed to write voyage.json");
+    quest::vessel::persistence::save_voyage(&voyage).expect("failed to write the voyage file");
     println!(
-        "Wrote voyage.json (holding at {}, day {}, {} provisions)",
+        "Wrote the voyage file (holding at {}, day {}, {} provisions)",
         quest::vessel::route::waypoint(waypoint).name,
         day,
         voyage.provisions_display()
@@ -343,6 +344,8 @@ fn main() {
     apply_overrides(&mut state, &overrides);
 
     let manager = CharacterManager::new().expect("failed to open quest dir");
+    // A hero from an earlier run goes, along with its crossing and colony.
+    let _ = manager.delete_character(&format!("{}.json", sanitize_name(&char_name)));
     manager
         .save_character(&state)
         .expect("failed to write save file");
@@ -354,16 +357,16 @@ fn main() {
     if overrides.colony {
         let mut colony = fixtures::colony_midera();
         colony.character_id = state.character_id.clone();
-        quest::vessel::persistence::save_colony(&colony).expect("failed to write colony.json");
+        quest::vessel::persistence::save_colony(&colony).expect("failed to write the colony file");
         println!(
-            "Wrote colony.json ({} souls delivered)",
+            "Wrote the colony file ({} souls delivered)",
             colony.souls_delivered
         );
     }
     if overrides.voyage_arrived {
         let voyage = fixtures::voyage_arrived(state.character_id.clone(), UtcTime::now());
-        quest::vessel::persistence::save_voyage(&voyage).expect("failed to write voyage.json");
-        println!("Wrote voyage.json (arrived at the Tree, finale read)");
+        quest::vessel::persistence::save_voyage(&voyage).expect("failed to write the voyage file");
+        println!("Wrote the voyage file (arrived at the Tree, finale read)");
     } else if overrides.voyage.is_some() {
         write_voyage_state(&state, &overrides);
     }

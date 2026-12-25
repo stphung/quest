@@ -752,6 +752,28 @@ mod tests {
         assert_eq!(short_commit("abc"), "abc");
     }
 
+    /// #888: a hero's crossing has its own file, beside the hero's.
+    #[test]
+    fn a_backup_holds_the_crossing_and_colony_of_every_hero() {
+        use crate::vessel::{colony::ColonyState, persistence::*, voyage::VoyageState};
+        let dir = crate::core::paths::test_support::QuestDirGuard::new();
+        for id in ["a", "b"] {
+            save_voyage(&VoyageState::begin(
+                id.into(),
+                1,
+                crate::core::clock::UtcTime::now(),
+            ))
+            .unwrap();
+            save_colony(&ColonyState::found(id.into())).unwrap();
+        }
+        let backup = backup_saves().unwrap().expect("a backup");
+        assert!(backup.starts_with(dir.path()));
+        for id in ["a", "b"] {
+            assert!(load_voyage_in(&backup, id).is_some(), "{id}");
+            assert!(load_colony_in(&backup, id).is_some(), "{id}");
+        }
+    }
+
     #[test]
     fn test_parse_release_date() {
         assert_eq!(parse_release_date("2026-02-02T18:30:13Z"), "2026-02-02");

@@ -356,7 +356,7 @@ fn default_true() -> bool {
 }
 
 /// The whole crossing: two gauges, a phase, a chart's worth of memory.
-/// Persisted to `voyage.json` (see `vessel::persistence`).
+/// Each hero has one, in its own file (see `vessel::persistence`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VoyageState {
     /// Which character this voyage belongs to.
