@@ -73,6 +73,7 @@ macro_rules! impl_apply_game_result {
     ) => {
         pub fn $fn_name(
             $state_var: &mut crate::core::game_state::GameState,
+            max_fishing_rank: u32,
         ) -> Option<crate::challenges::MinigameWinInfo> {
             use crate::challenges::menu::DifficultyInfo;
             use crate::challenges::{apply_challenge_rewards, ActiveMinigame, GameResultInfo};
@@ -97,6 +98,7 @@ macro_rules! impl_apply_game_result {
                     win_message: $win_msg,
                     loss_message,
                 },
+                max_fishing_rank,
             )
         }
     };
@@ -233,10 +235,13 @@ pub struct GameResultInfo {
 
 /// Apply challenge rewards to game state, clear active_minigame, and log results.
 /// Returns `Some(MinigameWinInfo)` if the player won, `None` otherwise.
+///
+/// `max_fishing_rank` is the hero's own maximum, from `get_max_fishing_rank()`.
 #[allow(clippy::needless_pass_by_value)]
 pub fn apply_challenge_rewards(
     state: &mut crate::core::game_state::GameState,
     info: GameResultInfo,
+    max_fishing_rank: u32,
 ) -> Option<MinigameWinInfo> {
     if info.won {
         let old_prestige = state.prestige_rank;
@@ -262,10 +267,11 @@ pub fn apply_challenge_rewards(
         // Prestige reward
         state.prestige_rank += info.reward.prestige_ranks;
 
-        // Fishing rank reward (capped at absolute max)
-        let max_rank = crate::core::constants::MAX_FISHING_RANK;
-        let fishing_rank_up = if info.reward.fishing_ranks > 0 && state.fishing.rank < max_rank {
-            state.fishing.rank = (state.fishing.rank + info.reward.fishing_ranks).min(max_rank);
+        // Fishing rank reward (capped at the hero's maximum)
+        let can_rank_up = state.fishing.rank < max_fishing_rank;
+        let fishing_rank_up = if info.reward.fishing_ranks > 0 && can_rank_up {
+            state.fishing.rank =
+                (state.fishing.rank + info.reward.fishing_ranks).min(max_fishing_rank);
             true
         } else {
             false
@@ -361,6 +367,7 @@ pub fn cancel_forfeit_if_pending(forfeit_pending: &mut bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::constants::MAX_FISHING_RANK;
     use crate::core::game_state::GameState;
 
     fn make_info(won: bool, reward: menu::ChallengeReward) -> GameResultInfo {
@@ -383,7 +390,7 @@ mod tests {
             ..Default::default()
         };
 
-        let result = apply_challenge_rewards(&mut state, make_info(true, reward));
+        let result = apply_challenge_rewards(&mut state, make_info(true, reward), MAX_FISHING_RANK);
 
         assert!(result.is_some());
         let info = result.unwrap();
@@ -399,7 +406,8 @@ mod tests {
         let mut state = GameState::new("Test".to_string(), 0);
         let reward = menu::ChallengeReward::default();
 
-        let result = apply_challenge_rewards(&mut state, make_info(false, reward));
+        let result =
+            apply_challenge_rewards(&mut state, make_info(false, reward), MAX_FISHING_RANK);
 
         assert!(result.is_none());
     }
@@ -410,7 +418,7 @@ mod tests {
         state.active_minigame = Some(ActiveMinigame::Rune(RuneGame::new(RuneDifficulty::Novice)));
         let reward = menu::ChallengeReward::default();
 
-        apply_challenge_rewards(&mut state, make_info(false, reward));
+        apply_challenge_rewards(&mut state, make_info(false, reward), MAX_FISHING_RANK);
 
         assert!(state.active_minigame.is_none());
     }
@@ -426,7 +434,7 @@ mod tests {
             ..Default::default()
         };
 
-        apply_challenge_rewards(&mut state, make_info(true, reward));
+        apply_challenge_rewards(&mut state, make_info(true, reward), MAX_FISHING_RANK);
 
         assert!(state.character_xp > old_xp);
     }
@@ -442,7 +450,7 @@ mod tests {
             ..Default::default()
         };
 
-        apply_challenge_rewards(&mut state, make_info(true, reward));
+        apply_challenge_rewards(&mut state, make_info(true, reward), MAX_FISHING_RANK);
 
         assert_eq!(state.character_xp, old_xp);
     }
@@ -456,7 +464,7 @@ mod tests {
             ..Default::default()
         };
 
-        apply_challenge_rewards(&mut state, make_info(true, reward));
+        apply_challenge_rewards(&mut state, make_info(true, reward), MAX_FISHING_RANK);
 
         assert_eq!(state.prestige_rank, 8);
     }
@@ -470,7 +478,7 @@ mod tests {
             ..Default::default()
         };
 
-        apply_challenge_rewards(&mut state, make_info(true, reward));
+        apply_challenge_rewards(&mut state, make_info(true, reward), MAX_FISHING_RANK);
 
         assert_eq!(state.fishing.rank, 12);
     }
@@ -484,23 +492,23 @@ mod tests {
             ..Default::default()
         };
 
-        apply_challenge_rewards(&mut state, make_info(true, reward));
+        apply_challenge_rewards(&mut state, make_info(true, reward), MAX_FISHING_RANK);
 
-        assert_eq!(state.fishing.rank, crate::core::constants::MAX_FISHING_RANK);
+        assert_eq!(state.fishing.rank, MAX_FISHING_RANK);
     }
 
     #[test]
     fn test_apply_rewards_fishing_rank_not_granted_at_cap() {
         let mut state = GameState::new("Test".to_string(), 0);
-        state.fishing.rank = crate::core::constants::MAX_FISHING_RANK;
+        state.fishing.rank = MAX_FISHING_RANK;
         let reward = menu::ChallengeReward {
             fishing_ranks: 1,
             ..Default::default()
         };
 
-        apply_challenge_rewards(&mut state, make_info(true, reward));
+        apply_challenge_rewards(&mut state, make_info(true, reward), MAX_FISHING_RANK);
 
-        assert_eq!(state.fishing.rank, crate::core::constants::MAX_FISHING_RANK);
+        assert_eq!(state.fishing.rank, MAX_FISHING_RANK);
     }
 
     #[test]
@@ -512,7 +520,7 @@ mod tests {
             ..Default::default()
         };
 
-        apply_challenge_rewards(&mut state, make_info(true, reward));
+        apply_challenge_rewards(&mut state, make_info(true, reward), MAX_FISHING_RANK);
 
         assert_eq!(state.fishing.rank, 36);
     }
@@ -530,7 +538,7 @@ mod tests {
             fishing_ranks: 2,
         };
 
-        apply_challenge_rewards(&mut state, make_info(false, reward));
+        apply_challenge_rewards(&mut state, make_info(false, reward), MAX_FISHING_RANK);
 
         assert_eq!(state.prestige_rank, 5);
         assert_eq!(state.character_xp, old_xp);
@@ -547,7 +555,7 @@ mod tests {
             ..Default::default()
         };
 
-        apply_challenge_rewards(&mut state, make_info(true, reward));
+        apply_challenge_rewards(&mut state, make_info(true, reward), MAX_FISHING_RANK);
 
         // Should have win message + prestige + SG/XP entries
         assert!(state.combat_state.combat_log.len() >= 2);
@@ -562,7 +570,7 @@ mod tests {
         state.combat_state.combat_log.clear();
         let reward = menu::ChallengeReward::default();
 
-        apply_challenge_rewards(&mut state, make_info(false, reward));
+        apply_challenge_rewards(&mut state, make_info(false, reward), MAX_FISHING_RANK);
 
         assert_eq!(state.combat_state.combat_log.len(), 1);
         assert!(state.combat_state.combat_log[0]
@@ -580,7 +588,7 @@ mod tests {
             stormglass: 1000,
             ..Default::default()
         };
-        apply_challenge_rewards(&mut state, make_info(true, reward));
+        apply_challenge_rewards(&mut state, make_info(true, reward), MAX_FISHING_RANK);
         assert_eq!(state.stormglass, 1100);
         assert_eq!(state.character_xp, old_xp);
     }
@@ -596,7 +604,7 @@ mod tests {
             stormglass: 1000,
             ..Default::default()
         };
-        apply_challenge_rewards(&mut state, make_info(true, reward));
+        apply_challenge_rewards(&mut state, make_info(true, reward), MAX_FISHING_RANK);
         assert!(state.character_xp > old_xp);
         assert_eq!(state.stormglass, old_sg);
     }

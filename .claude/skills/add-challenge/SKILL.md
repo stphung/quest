@@ -123,7 +123,7 @@ Add match arm in `handle_minigame()`:
 ```rust
 ActiveMinigame::<Game>(game) => {
     if game.game_result.is_some() {
-        apply_<game>_result(state);
+        apply_<game>_result(state, max_fishing_rank);
         return InputResult::Continue;
     }
     let input = match key.code {

@@ -259,6 +259,7 @@ impl_apply_game_result! {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::constants::MAX_FISHING_RANK;
 
     /// Create a game that has already been started (skips the "Press Space" screen).
     fn started_game(difficulty: FlappyBirdDifficulty) -> FlappyBirdGame {
@@ -598,7 +599,7 @@ mod tests {
         game.score = 15;
         state.active_minigame = Some(ActiveMinigame::FlappyBird(game));
 
-        let result = apply_game_result(&mut state);
+        let result = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(result.is_some());
         let info = result.unwrap();
         assert_eq!(
@@ -622,7 +623,7 @@ mod tests {
         game.game_result = Some(FlappyBirdResult::Loss);
         state.active_minigame = Some(ActiveMinigame::FlappyBird(game));
 
-        let result = apply_game_result(&mut state);
+        let result = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(result.is_none());
         assert_eq!(state.character_xp, initial_xp);
         assert!(state.active_minigame.is_none());
@@ -633,7 +634,7 @@ mod tests {
         let mut state = GameState::new("Test".to_string(), 0);
         state.active_minigame = None;
 
-        let result = apply_game_result(&mut state);
+        let result = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(result.is_none());
     }
 

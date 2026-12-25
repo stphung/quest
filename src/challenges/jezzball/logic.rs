@@ -545,6 +545,7 @@ impl_apply_game_result! {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::constants::MAX_FISHING_RANK;
 
     fn seeded_rng(seed: u64) -> rand_chacha::ChaCha8Rng {
         rand::SeedableRng::seed_from_u64(seed)
@@ -740,7 +741,7 @@ mod tests {
         game.captured_percent = 62.0;
         state.active_minigame = Some(ActiveMinigame::Jezzball(game));
 
-        let info = apply_game_result(&mut state);
+        let info = apply_game_result(&mut state, MAX_FISHING_RANK);
 
         assert!(info.is_some());
         let info = info.unwrap();
@@ -760,7 +761,7 @@ mod tests {
         game.captured_percent = 23.0;
         state.active_minigame = Some(ActiveMinigame::Jezzball(game));
 
-        let info = apply_game_result(&mut state);
+        let info = apply_game_result(&mut state, MAX_FISHING_RANK);
 
         assert!(info.is_none());
         assert!(state.active_minigame.is_none());

@@ -34,6 +34,7 @@ use crate::character::prestige::can_prestige;
 use crate::core::game_state::GameState;
 use crate::deep::types::{DeepState, DeepUiState};
 use crate::enhancement;
+use crate::fishing::rank::get_max_fishing_rank;
 use crate::haven::Haven;
 use crate::main_helpers::game_context::GameContext;
 use crate::stormglass::types::ExchangeUiState;
@@ -331,7 +332,8 @@ pub fn handle_game_input(key: KeyEvent, ctx: &mut GameContext<'_>) -> InputResul
 
     // 6. Active minigame
     if state.active_minigame.is_some() {
-        return handle_minigame(key, state);
+        let max_fishing_rank = get_max_fishing_rank(haven.fishing_rank_bonus());
+        return handle_minigame(key, state, max_fishing_rank);
     }
 
     // 7. Challenge menu

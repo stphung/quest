@@ -171,7 +171,7 @@ Progressive 10-encounter hunt, only available at rank 40 on legendary fish catch
 - **Items** (`items/generation.rs`, `items/drops.rs`): Item generation for fishing item drops
 - **Haven** (`haven/bonus.rs`, `haven/room_defs.rs`): Garden (timer reduction), Fishing Dock (double fish, max rank bonus), Storm Forge (Stormbreaker)
 - **Stormglass** (`stormglass/sigils.rs`, `input/stormglass_input.rs`): Fishing-speed sigils, buying a Storm Lure
-- **Challenges** (`challenges/mod.rs`): Some wins add fishing ranks, up to `MAX_FISHING_RANK`, without checking the Fishing Dock
+- **Challenges** (`challenges/mod.rs`): Some wins add fishing ranks, up to the hero's own maximum. The input handler passes it in from `get_max_fishing_rank()`
 - **Achievements**: Tracks fishing rank milestones, fish caught, Leviathan catch
 - **UI** (`ui/fishing_scene.rs`): Fishing session display with phase indicator
 - **Debug** (`utils/debug_menu.rs`): Can trigger fishing sessions for testing

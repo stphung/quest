@@ -210,7 +210,7 @@ Add case to `handle_minigame()`:
 ActiveMinigame::NewGame(game) => {
     // handle_minigame() has already made the player wait on the result screen
     if game.game_result.is_some() {
-        state.last_minigame_win = apply_newgame_result(state);
+        state.last_minigame_win = apply_newgame_result(state, max_fishing_rank);
         return result_for_challenge(&state.last_minigame_win); // saves a win
     }
     let input = match key.code {

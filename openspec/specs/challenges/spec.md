@@ -144,8 +144,6 @@ A discovered challenge SHALL wait in the menu with no time limit. It SHALL stay 
 
 The system SHALL grant a reward only when the player wins the active minigame, applying the reward defined for that minigame's chosen difficulty. A reward SHALL be composed of Prestige Ranks, a Stormglass currency amount, and Fishing Ranks, any of which may be zero. Stormglass SHALL be paid as Stormglass currency when Stormglass has been discovered; when it has not, the Stormglass amount SHALL instead be converted to experience equal to (Stormglass / 10) percent of the experience required for the character's next level. Prestige Ranks SHALL be added to the hero's current rank without resetting anything. Fishing Rank rewards SHALL stop at the hero's maximum fishing rank (see `fishing`), and SHALL grant nothing to a hero already there. A loss, draw, or forfeit SHALL grant no reward of any kind, and SHALL cost nothing but the challenge itself.
 
-Known gap: a win raises the fishing rank past the hero's maximum today, up to 40, so a hero without the Fishing Dock can reach the Storm Leviathan.
-
 #### Scenario: Win grants the difficulty's reward
 
 - **WHEN** the player wins a minigame at a given difficulty

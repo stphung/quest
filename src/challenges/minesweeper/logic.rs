@@ -309,6 +309,7 @@ impl_apply_game_result! {
 mod tests {
     use super::super::MinesweeperDifficulty;
     use super::*;
+    use crate::core::constants::MAX_FISHING_RANK;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
@@ -788,7 +789,7 @@ mod tests {
         game.game_result = Some(MinesweeperResult::Win);
         state.active_minigame = Some(ActiveMinigame::Minesweeper(game));
 
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(processed.is_some()); // Win returns Some(MinigameWinInfo)
         assert!(state.character_xp > initial_xp); // Master gives XP
         assert!(state.prestige_rank > 5); // Master gives prestige
@@ -807,7 +808,7 @@ mod tests {
         game.game_result = Some(MinesweeperResult::Loss);
         state.active_minigame = Some(ActiveMinigame::Minesweeper(game));
 
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(processed.is_none()); // Loss returns None
         assert_eq!(state.character_xp, initial_xp); // XP unchanged
         assert_eq!(state.prestige_rank, 5); // Prestige unchanged
@@ -821,7 +822,7 @@ mod tests {
         let mut state = GameState::new("Test".to_string(), 0);
         state.active_minigame = None;
 
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(processed.is_none());
     }
 
@@ -834,7 +835,7 @@ mod tests {
         // game.game_result is None
         state.active_minigame = Some(ActiveMinigame::Minesweeper(game));
 
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(processed.is_none());
         // Game should still be active
         assert!(matches!(

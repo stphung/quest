@@ -63,7 +63,11 @@ fn result_for_challenge(win_info: &Option<MinigameWinInfo>) -> InputResult {
     }
 }
 
-pub(super) fn handle_minigame(key: KeyEvent, state: &mut GameState) -> InputResult {
+pub(super) fn handle_minigame(
+    key: KeyEvent,
+    state: &mut GameState,
+    max_fishing_rank: u32,
+) -> InputResult {
     if let Some(ref minigame) = state.active_minigame {
         if minigame.has_game_result() {
             let now = std::time::Instant::now();
@@ -89,7 +93,7 @@ pub(super) fn handle_minigame(key: KeyEvent, state: &mut GameState) -> InputResu
         match minigame {
             ActiveMinigame::Rune(rune_game) => {
                 if rune_game.game_result.is_some() {
-                    state.last_minigame_win = apply_rune_result(state);
+                    state.last_minigame_win = apply_rune_result(state, max_fishing_rank);
                     return result_for_challenge(&state.last_minigame_win);
                 }
                 let input = match key.code {
@@ -107,7 +111,7 @@ pub(super) fn handle_minigame(key: KeyEvent, state: &mut GameState) -> InputResu
             }
             ActiveMinigame::Minesweeper(minesweeper_game) => {
                 if minesweeper_game.game_result.is_some() {
-                    state.last_minigame_win = apply_minesweeper_result(state);
+                    state.last_minigame_win = apply_minesweeper_result(state, max_fishing_rank);
                     return result_for_challenge(&state.last_minigame_win);
                 }
                 let input = match key.code {
@@ -125,7 +129,7 @@ pub(super) fn handle_minigame(key: KeyEvent, state: &mut GameState) -> InputResu
             }
             ActiveMinigame::Gomoku(gomoku_game) => {
                 if gomoku_game.game_result.is_some() {
-                    state.last_minigame_win = apply_gomoku_result(state);
+                    state.last_minigame_win = apply_gomoku_result(state, max_fishing_rank);
                     return result_for_challenge(&state.last_minigame_win);
                 }
                 let input = match key.code {
@@ -141,7 +145,7 @@ pub(super) fn handle_minigame(key: KeyEvent, state: &mut GameState) -> InputResu
             }
             ActiveMinigame::Chess(chess_game) => {
                 if chess_game.game_result.is_some() {
-                    state.last_minigame_win = apply_chess_result(state);
+                    state.last_minigame_win = apply_chess_result(state, max_fishing_rank);
                     return result_for_challenge(&state.last_minigame_win);
                 }
                 let input = match key.code {
@@ -157,7 +161,7 @@ pub(super) fn handle_minigame(key: KeyEvent, state: &mut GameState) -> InputResu
             }
             ActiveMinigame::Morris(morris_game) => {
                 if morris_game.game_result.is_some() {
-                    state.last_minigame_win = apply_morris_result(state);
+                    state.last_minigame_win = apply_morris_result(state, max_fishing_rank);
                     return result_for_challenge(&state.last_minigame_win);
                 }
                 let input = match key.code {
@@ -173,7 +177,7 @@ pub(super) fn handle_minigame(key: KeyEvent, state: &mut GameState) -> InputResu
             }
             ActiveMinigame::Go(go_game) => {
                 if go_game.game_result.is_some() {
-                    state.last_minigame_win = apply_go_result(state);
+                    state.last_minigame_win = apply_go_result(state, max_fishing_rank);
                     return result_for_challenge(&state.last_minigame_win);
                 }
                 let input = match key.code {
@@ -190,7 +194,7 @@ pub(super) fn handle_minigame(key: KeyEvent, state: &mut GameState) -> InputResu
             }
             ActiveMinigame::FlappyBird(flappy_game) => {
                 if flappy_game.game_result.is_some() {
-                    state.last_minigame_win = apply_flappy_result(state);
+                    state.last_minigame_win = apply_flappy_result(state, max_fishing_rank);
                     return result_for_challenge(&state.last_minigame_win);
                 }
                 let input = match key.code {
@@ -202,7 +206,7 @@ pub(super) fn handle_minigame(key: KeyEvent, state: &mut GameState) -> InputResu
             }
             ActiveMinigame::Jezzball(jezzball_game) => {
                 if jezzball_game.game_result.is_some() {
-                    state.last_minigame_win = apply_jezzball_result(state);
+                    state.last_minigame_win = apply_jezzball_result(state, max_fishing_rank);
                     return result_for_challenge(&state.last_minigame_win);
                 }
                 let input = match key.code {
@@ -219,7 +223,7 @@ pub(super) fn handle_minigame(key: KeyEvent, state: &mut GameState) -> InputResu
             }
             ActiveMinigame::Snake(snake_game) => {
                 if snake_game.game_result.is_some() {
-                    state.last_minigame_win = apply_snake_result(state);
+                    state.last_minigame_win = apply_snake_result(state, max_fishing_rank);
                     return result_for_challenge(&state.last_minigame_win);
                 }
                 let input = match key.code {
@@ -235,7 +239,7 @@ pub(super) fn handle_minigame(key: KeyEvent, state: &mut GameState) -> InputResu
             }
             ActiveMinigame::RunicShift(runic_shift_game) => {
                 if runic_shift_game.game_result.is_some() {
-                    state.last_minigame_win = apply_runic_shift_result(state);
+                    state.last_minigame_win = apply_runic_shift_result(state, max_fishing_rank);
                     return result_for_challenge(&state.last_minigame_win);
                 }
                 let input = match key.code {
@@ -252,7 +256,7 @@ pub(super) fn handle_minigame(key: KeyEvent, state: &mut GameState) -> InputResu
             }
             ActiveMinigame::Sudoku(sudoku_game) => {
                 if sudoku_game.game_result.is_some() {
-                    state.last_minigame_win = apply_sudoku_result(state);
+                    state.last_minigame_win = apply_sudoku_result(state, max_fishing_rank);
                     return result_for_challenge(&state.last_minigame_win);
                 }
                 let input = match key.code {
@@ -269,7 +273,7 @@ pub(super) fn handle_minigame(key: KeyEvent, state: &mut GameState) -> InputResu
             }
             ActiveMinigame::ShardFusion(shard_fusion_game) => {
                 if shard_fusion_game.game_result.is_some() {
-                    state.last_minigame_win = apply_shard_fusion_result(state);
+                    state.last_minigame_win = apply_shard_fusion_result(state, max_fishing_rank);
                     return result_for_challenge(&state.last_minigame_win);
                 }
                 let input = match key.code {
@@ -285,7 +289,7 @@ pub(super) fn handle_minigame(key: KeyEvent, state: &mut GameState) -> InputResu
             }
             ActiveMinigame::RunicLights(game) => {
                 if game.game_result.is_some() {
-                    state.last_minigame_win = apply_runic_lights_result(state);
+                    state.last_minigame_win = apply_runic_lights_result(state, max_fishing_rank);
                     return result_for_challenge(&state.last_minigame_win);
                 }
                 let input = match key.code {
@@ -301,7 +305,7 @@ pub(super) fn handle_minigame(key: KeyEvent, state: &mut GameState) -> InputResu
             }
             ActiveMinigame::VaultWarden(game) => {
                 if game.game_result.is_some() {
-                    state.last_minigame_win = apply_vault_warden_result(state);
+                    state.last_minigame_win = apply_vault_warden_result(state, max_fishing_rank);
                     return result_for_challenge(&state.last_minigame_win);
                 }
                 let input = match key.code {
@@ -461,6 +465,35 @@ mod tests {
         assert_eq!(h.state.game_over_shown_at, Some(shown));
         assert!(h.state.active_minigame.is_some());
         assert!(h.state.last_minigame_win.is_none());
+    }
+
+    #[test]
+    fn a_win_raises_the_fishing_rank_only_to_the_heros_maximum() {
+        use crate::haven::HavenRoomId;
+
+        // Rune Deciphering at Master pays 2 Fishing Ranks.
+        for (dock_tier, rank, expected) in [
+            (0, 10, 12),
+            (3, 29, 30),
+            (3, 30, 30),
+            // Ranks from before the limit held are kept.
+            (3, 35, 35),
+            (4, 30, 32),
+            (4, 35, 37),
+            (4, 39, 40),
+        ] {
+            let mut h = harness("rune");
+            h.haven.rooms.insert(HavenRoomId::FishingDock, dock_tier);
+            h.state.fishing.rank = rank;
+            game!(h, Rune).difficulty = RuneDifficulty::Master;
+            finish(&mut h, true);
+            expire_cooldown(&mut h);
+            h.replay("Enter");
+            assert_eq!(
+                h.state.fishing.rank, expected,
+                "dock {dock_tier}, rank {rank}"
+            );
+        }
     }
 
     #[test]

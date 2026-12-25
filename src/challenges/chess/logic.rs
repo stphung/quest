@@ -240,6 +240,7 @@ impl_apply_game_result! {
 mod tests {
     use super::*;
     use crate::challenges::menu::{ChallengeType, PendingChallenge};
+    use crate::core::constants::MAX_FISHING_RANK;
     use rand::SeedableRng;
     use rand_chacha::ChaCha8Rng;
 
@@ -272,7 +273,7 @@ mod tests {
         game.game_result = Some(ChessResult::Win);
         state.active_minigame = Some(ActiveMinigame::Chess(Box::new(game)));
 
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(processed.is_some()); // Win returns Some(MinigameWinInfo)
         assert_eq!(state.prestige_rank, 10); // 5 + 5 (Master reward)
         assert_eq!(state.chess_stats.games_won, 1);
@@ -287,7 +288,7 @@ mod tests {
         game.game_result = Some(ChessResult::Loss);
         state.active_minigame = Some(ActiveMinigame::Chess(Box::new(game)));
 
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(processed.is_none()); // Loss returns None
         assert_eq!(state.prestige_rank, 5); // Unchanged
         assert_eq!(state.chess_stats.games_lost, 1);
@@ -461,7 +462,7 @@ mod tests {
         game.game_result = Some(ChessResult::Loss);
         state.active_minigame = Some(ActiveMinigame::Chess(Box::new(game)));
 
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(processed.is_none()); // Forfeit counts as loss, returns None
         assert_eq!(state.chess_stats.games_lost, 1); // Counts as loss
         assert_eq!(state.chess_stats.games_won, 0);
@@ -477,7 +478,7 @@ mod tests {
         game.game_result = Some(ChessResult::Draw);
         state.active_minigame = Some(ActiveMinigame::Chess(Box::new(game)));
 
-        let processed = apply_game_result(&mut state);
+        let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(processed.is_none()); // Draw returns None
         assert_eq!(state.chess_stats.games_drawn, 1);
         assert_eq!(state.prestige_rank, 5); // Unchanged
