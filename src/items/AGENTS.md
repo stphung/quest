@@ -159,7 +159,7 @@ Fish catches can also drop items based on fish rarity:
 - Epic: 35% drop chance
 - Legendary: 75% drop chance
 
-Item rarity matches the fish rarity. Item ilvl is based on the current zone. The find is only announced: it goes into the session's `items_found`, which nothing reads, so it is never equipped or salvaged.
+Item rarity matches the fish rarity. Item ilvl is based on the current zone. `process_fishing_tick()` equips or salvages the find like any other drop, and announces it by name only.
 
 ## Adding a New Affix Type
 

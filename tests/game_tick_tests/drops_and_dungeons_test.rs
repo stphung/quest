@@ -8,8 +8,9 @@ use quest::core::tick_context::TickContext;
 use quest::deep::DeepState;
 use quest::dungeon::{Dungeon, DungeonSize, Room, RoomState, RoomType};
 use quest::dungeon::{DIR_DOWN, DIR_LEFT, DIR_RIGHT, DIR_UP};
+use quest::fishing::{FishingPhase, FishingSession};
 use quest::god_items::{asprika_definition, megingjord_definition, sleipnir_definition};
-use quest::items::EquipmentSlot;
+use quest::items::{generate_item_with_rng, EquipmentSlot, Rarity};
 use quest::loom::LoomState;
 use quest::{Enemy, EnhancementProgress, GameState, Haven};
 use rand::SeedableRng;
@@ -107,6 +108,18 @@ fn dungeon_with_treasure_on_the_way() -> Dungeon {
     dungeon.player_position = (0, 0);
     dungeon.current_room_cleared = true;
     dungeon
+}
+
+fn all_slots() -> [EquipmentSlot; 7] {
+    [
+        EquipmentSlot::Weapon,
+        EquipmentSlot::Armor,
+        EquipmentSlot::Helmet,
+        EquipmentSlot::Gloves,
+        EquipmentSlot::Boots,
+        EquipmentSlot::Amulet,
+        EquipmentSlot::Ring,
+    ]
 }
 
 /// Checks that the hero's stats are those of the equipment worn right now.
@@ -329,4 +342,82 @@ fn god_item_bonuses_count_right_after_loading() {
     assert_eq!(bonuses.regen_reduction_percent, 50.0);
     assert_eq!(bonuses.dungeon_speed_percent, 50.0);
     assert_eq!(bonuses.fishing_reduction_percent, 50.0);
+}
+
+// ── Fishing finds ───────────────────────────────────────────────────────────
+
+/// Fishes until an item turns up, and returns the tick that brought it.
+fn fish_until_item(state: &mut GameState, rng: &mut ChaCha8Rng) -> TickResult {
+    let mut achievements = Achievements::default();
+    for _ in 0..2_000 {
+        state.active_fishing = Some(FishingSession {
+            spot_name: "Test Lake".to_string(),
+            total_fish: 8,
+            fish_caught: Vec::new(),
+            items_found: Vec::new(),
+            ticks_remaining: 1,
+            phase: FishingPhase::Reeling,
+        });
+        let result = tick(state, &mut achievements, rng);
+        if result
+            .events
+            .iter()
+            .any(|event| matches!(event, TickEvent::FishingItemFound { .. }))
+        {
+            return result;
+        }
+    }
+    panic!("no item in 2,000 catches");
+}
+
+#[test]
+fn fishing_find_is_worn_when_its_slot_is_empty() {
+    let mut rng = ChaCha8Rng::seed_from_u64(1);
+    let mut state = hero_in(10, 1);
+
+    let result = fish_until_item(&mut state, &mut rng);
+
+    let worn: Vec<_> = all_slots()
+        .into_iter()
+        .filter_map(|slot| state.equipment.get(slot).as_ref())
+        .collect();
+    assert_eq!(worn.len(), 1);
+    assert_eq!(worn[0].ilvl, 100);
+    let worn_name = worn[0].display_name.clone();
+    assert!(result.events.iter().any(|event| matches!(
+        event,
+        TickEvent::FishingItemFound { item_name, equipped: true, .. } if *item_name == worn_name
+    )));
+
+    tick(&mut state, &mut Achievements::default(), &mut rng);
+    assert_stats_match_equipment(&state);
+}
+
+#[test]
+fn weaker_fishing_find_is_salvaged() {
+    for (prestige_rank, earns_stormglass) in [(15, true), (0, false)] {
+        let mut rng = ChaCha8Rng::seed_from_u64(1);
+        let mut state = hero_in(1, 1);
+        state.prestige_rank = prestige_rank;
+        for slot in all_slots() {
+            let guard = generate_item_with_rng(slot, Rarity::Mythic, 500, &mut rng);
+            state.equipment.set(slot, Some(guard));
+        }
+        let worn_before = format!("{:?}", state.equipment);
+
+        let result = fish_until_item(&mut state, &mut rng);
+
+        assert_eq!(format!("{:?}", state.equipment), worn_before);
+        let salvaged: u64 = result
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                TickEvent::StormglassSalvaged { amount, .. } => Some(*amount),
+                _ => None,
+            })
+            .sum();
+        assert_eq!(state.stormglass, salvaged);
+        assert_eq!(salvaged > 0, earns_stormglass);
+        assert_eq!(state.stormglass_discovered, earns_stormglass);
+    }
 }

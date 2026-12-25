@@ -360,7 +360,7 @@ Roll quality SHALL range from 0 to 1. It is the sum of the item's attribute tota
 
 ### Requirement: Auto-Equip Higher-Power Items
 
-The system SHALL automatically equip a newly acquired item into its slot when the item's intrinsic power is strictly greater than the currently equipped item's power (treating an empty slot as power 0); on equal power it SHALL keep the incumbent. Only power SHALL count, so an upgrade can still lower the hero's damage. An item found while fishing is the exception today (see "Keep no spare items"). A Mythic ("God") item SHALL never be auto-replaced by an item of any lower rarity.
+The system SHALL automatically equip a newly acquired item into its slot when the item's intrinsic power is strictly greater than the currently equipped item's power (treating an empty slot as power 0); on equal power it SHALL keep the incumbent. Only power SHALL count, so an upgrade can still lower the hero's damage. A Mythic ("God") item SHALL never be auto-replaced by an item of any lower rarity.
 
 #### Scenario: Upgrade replaces incumbent
 
@@ -380,8 +380,6 @@ The system SHALL automatically equip a newly acquired item into its slot when th
 ### Requirement: Keep no spare items
 
 The system SHALL have no inventory, and the player SHALL NOT be able to equip or remove an item by hand. An item that is not equipped, whether from an enemy, a Treasure room, or a fish, SHALL be gone at once, and SHALL be salvaged for Stormglass if the hero can earn it (see `stormglass`). An item that an upgrade replaces SHALL be gone as well, without any Stormglass.
-
-Known gap: an item found while fishing is only announced today. It is never equipped or salvaged, even when its slot is empty.
 
 #### Scenario: Weaker drop is salvaged
 

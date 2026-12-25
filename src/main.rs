@@ -121,7 +121,8 @@ fn tally_chrono_surge_events(surge: &mut ChronoSurgeState, events: &[core::tick:
                 surge.kills += 1;
             }
             core::tick::TickEvent::ItemDropped { equipped: true, .. }
-            | core::tick::TickEvent::DungeonTreasureFound { equipped: true, .. } => {
+            | core::tick::TickEvent::DungeonTreasureFound { equipped: true, .. }
+            | core::tick::TickEvent::FishingItemFound { equipped: true, .. } => {
                 surge.items_equipped += 1;
             }
             core::tick::TickEvent::LeveledUp { .. } => {

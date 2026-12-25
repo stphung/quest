@@ -229,6 +229,7 @@ The old `game_tick()` function with individual parameters is `#[deprecated]` —
 - `process_fishing_tick(state, tick_counter, dt, haven, achievements, debug, result, rng)` -- Stage 5: fishing tick processing
 - `process_combat_events(state, events, haven, achievements, deep, debug_mode, result, rng)` -- Stage 6: combat event mapping + Deep discovery trigger
 - `process_item_drop(state, boss_zone_id, haven, result, rng)` -- Runs after an ordinary enemy or a subzone boss dies: rolls the drop (from the boss table for `Some(zone of the boss)`), auto-equips, salvages the rest for Stormglass, adds to recent drops
+- `salvage_item(state, item_name, rarity, result)` -- Turns an item that wasn't equipped into Stormglass, if the hero can earn it. Enemy drops, Treasure rooms, and fishing finds all use it
 - `process_discoveries(state, rng, result)` -- Rolls dungeon and fishing spot discovery after kills
 - `process_zone_achievements(defeat_result, achievements, name)` -- Tracks zone completion achievements
 - `collect_achievement_events(achievements, result)` -- Drains unlock queue into TickResult events

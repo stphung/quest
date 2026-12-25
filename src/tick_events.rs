@@ -506,7 +506,9 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     .combat_state
                     .add_log_entry(message.clone(), false, true);
             }
-            TickEvent::FishingItemFound { item_name, message } => {
+            TickEvent::FishingItemFound {
+                item_name, message, ..
+            } => {
                 game_state
                     .combat_state
                     .add_log_entry(message.clone(), false, true);
