@@ -23,14 +23,6 @@ pub(super) fn handle_deep(
     game_state: &mut GameState,
     achievements: &mut crate::achievements::Achievements,
 ) -> InputResult {
-    // Farewell modal: dismiss with Enter
-    if !deep_ui.farewell_mercs.is_empty() {
-        if matches!(key.code, KeyCode::Enter) {
-            deep_ui.farewell_mercs.clear();
-        }
-        return InputResult::Continue;
-    }
-
     // Mission-complete modal: capture Enter and block background input.
     if !deep_state.session.pending_results.is_empty() {
         if matches!(key.code, KeyCode::Enter)

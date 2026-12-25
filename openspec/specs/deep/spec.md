@@ -30,8 +30,6 @@ The system SHALL keep The Deep undiscovered and inaccessible until the player de
 
 The system SHALL keep all Deep state across prestige resets: mercenaries, active missions, uncollected results, mission offers, recruits, Warband Marks, guild rank, Layer clears, familiarity (how well each Layer is known), and infrastructure. None of it is wiped when the player prestiges. All of it SHALL belong to the account and be saved in one file, `deep.json`. Every hero therefore uses the same guild, and once The Deep is discovered any hero can open it, whatever their prestige rank. On each prestige the system SHALL only advance the generation counter and add a generation record to that file. A record holds the account's totals up to that moment, because the totals are never reset. Records are not shown in the game.
 
-Known gap: after a prestige, The Deep opens with a farewell window today that lists every mercenary as fallen or retired. They are all still there.
-
 #### Scenario: Prestige preserves operational state
 
 - **WHEN** the player prestiges after building up mercenaries, marks, and cleared Layers
