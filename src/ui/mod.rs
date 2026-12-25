@@ -1293,7 +1293,7 @@ fn draw_right_content(
     // Show "[Press any key]" only after the game-over dismiss cooldown expires
     let show_dismiss_hint = game_state
         .game_over_shown_at
-        .is_some_and(|t| t.elapsed() >= std::time::Duration::from_secs(2));
+        .is_some_and(|t| clock::elapsed(t) >= std::time::Duration::from_secs(2));
 
     let sg_discovered = game_state.stormglass_discovered;
 
