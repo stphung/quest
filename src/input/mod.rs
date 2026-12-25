@@ -232,6 +232,14 @@ pub fn handle_game_input(key: KeyEvent, ctx: &mut GameContext<'_>) -> InputResul
         return InputResult::Continue;
     }
 
+    // 0.9. The Vessel signal says to press [V], so [V] leads on from here too.
+    if matches!(overlay, GameOverlay::VesselDiscovery)
+        && matches!(key.code, KeyCode::Char('v') | KeyCode::Char('V'))
+    {
+        open_vessel(state, overlay);
+        return InputResult::Continue;
+    }
+
     // 1. Discovery/unlock modals (Enter or Esc dismisses; blocks all other input)
     if matches!(
         overlay,
@@ -376,6 +384,15 @@ fn handle_dismiss_overlay(key: KeyEvent, overlay: &mut GameOverlay) -> InputResu
         *overlay = GameOverlay::None;
     }
     InputResult::Continue
+}
+
+/// Open the Vessel screen, if this hero has found the signal and Act 2 is on.
+fn open_vessel(state: &GameState, overlay: &mut GameOverlay) {
+    if state.vessel_signal_discovered && crate::vessel::act2_enabled() {
+        *overlay = GameOverlay::Vessel {
+            confirm_pending: false,
+        };
+    }
 }
 
 /// The Vessel construction overlay: Enter opens/answers the all-or-nothing
@@ -693,11 +710,7 @@ fn handle_base_game(
             InputResult::Continue
         }
         KeyCode::Char('v') | KeyCode::Char('V') => {
-            if state.vessel_signal_discovered && crate::vessel::act2_enabled() {
-                *overlay = GameOverlay::Vessel {
-                    confirm_pending: false,
-                };
-            }
+            open_vessel(state, overlay);
             InputResult::Continue
         }
         KeyCode::Char('w') | KeyCode::Char('W') => {
