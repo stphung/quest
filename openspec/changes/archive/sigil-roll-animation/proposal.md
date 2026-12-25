@@ -15,4 +15,4 @@ Add a rune inscription ritual animation when rolling for three sigils in the Sto
 
 ## Impact
 
-Historical feature work. See `design.md` for the full design record and `tasks.md` for the implementation plan (where one was recorded).
+Historical feature work. See `design.md` for the full design record.

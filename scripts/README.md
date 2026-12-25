@@ -11,7 +11,6 @@ tool on the machine.
 | `screenshot.sh` | Turns a captured screen into a PNG | Python 3, Chrome or Chromium. tmux only to capture a tmux pane |
 | `record.sh` | Records a tmux pane as a video | tmux, ffmpeg, Python 3, Chromium |
 | `ansi2html.py` | Converts a captured screen to HTML, for the two above | Python 3 |
-| `coverage.sh` | Older HTML coverage report. Not used by make or CI | cargo-tarpaulin |
 
 `make check-full` runs every check in `ci-checks.sh` with its own copies of the
 tools, kept in `target/check-tools`. It needs rustup.

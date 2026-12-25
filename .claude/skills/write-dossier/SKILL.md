@@ -66,12 +66,12 @@ otherwise have no home, refreshed manually as the system evolves.
   flags dossiers whose `Last refreshed` sha is far behind HEAD, but does
   not itself deep-refresh them — that's this skill's job)
 
-Two existing dossiers are the reference implementation for structure and
-tone: [`act1-ascent.md`](../../../docs/dossiers/act1-ascent.md) (single-pass,
-freshly written) and [`act2-pilgrimage.md`](../../../docs/dossiers/act2-pilgrimage.md)
-(living, refreshed across many sessions — read its `Refresh History` section
-to see how a dossier accumulates history without cluttering its current-state
-sections). When in doubt about format, match those two, not this skill's prose.
+[`act1-ascent.md`](../../../docs/dossiers/act1-ascent.md) is the reference
+implementation for structure and tone. When in doubt about format, match it,
+not this skill's prose.
+
+Only write a dossier for something being worked on. When work goes on hold, its
+dossier is deleted and git history keeps it (see `docs/README.md`).
 
 ## The Dossier Shape
 
@@ -122,11 +122,8 @@ comparable set, not N one-off documents.
 
 These originated in `docs/dossiers/world-and-narrative.md`'s "Design
 guardrails" section (Act 1's own benchmarks) and are reused verbatim so
-dossiers can be read side by side as a deliberate comparison — e.g.
-`act1-ascent.md` and `act2-pilgrimage.md` each explicitly note where the
-two Acts are *scored differently on purpose* (Act 1 optimizes braiding and
-discovery; Act 2 optimizes anticipation and stakes) rather than treating a
-low score as an unfixed gap.
+dossiers can be read side by side. A low score can be deliberate: say so where
+it is, rather than treating every low score as a gap to fix.
 
 ## Writing a New Dossier
 
@@ -148,8 +145,8 @@ side systems / meta systems, as four separate agents). Each agent's brief
 must demand:
 
 - Exact `file:line` citations for every fact, read from source directly
-- Cross-checking `openspec/README.md`'s "Known code-vs-docs discrepancies"
-  list for the area, and flagging any *new* discrepancy found beyond it
+- Checking what the area's spec in `openspec/specs/` says against the code, and
+  flagging every place where the two disagree
 - A short "most interesting/surprising design fact" per subsystem, to seed
   Player's Experience and Design Intent prose later
 
@@ -236,8 +233,7 @@ generic and doesn't enumerate files by name.
 2. If only doc/path structure moved (a migration, a rename) with no
    mechanics change, that's a **housekeeping pass**: fix references, add a
    short `Refresh History` entry explaining what moved and why, leave
-   Mechanics & Constants alone. (Precedent: the OpenSpec-migration fix to
-   `act2-pilgrimage.md`'s citations.)
+   Mechanics & Constants alone.
 3. If real mechanics changed, re-run Phases 2-6 above scoped to just the
    changed area, update the affected sections in place (Mechanics &
    Constants, Interrelations, Balance Evidence, Fun Assessment as needed),
@@ -246,8 +242,8 @@ generic and doesn't enumerate files by name.
 4. If a specific concept was flagged missing (by a reviewer or a `/goal`),
    don't only fix that one thing — it's a signal a full Phase 5
    completeness audit is due, since if one named concept slipped through,
-   others likely did too. Both real refreshes in this skill's own history
-   found multiple gaps once triggered by a single reported one.
+   others likely did too. Past refreshes found several gaps once a single
+   one was reported.
 
 ## Anti-Patterns
 
@@ -273,8 +269,7 @@ generic and doesn't enumerate files by name.
   than a short intro sentence plus a bullet list of the same content.
 - **Citing a design doc's intent as if it shipped.** Always state what's
   *live in source today*; when a design doc's numbers were superseded,
-  say so and cite the follow-up that superseded them (both dossiers do
-  this for retired mechanics — follow the same pattern).
+  say so and cite the follow-up that superseded them.
 - **Silently fixing a discrepancy that spans normative docs.** If a gap
   reaches into `openspec/specs/*/spec.md` or a module `AGENTS.md` (not just
   the dossier itself), log it as an Open Question rather than editing those

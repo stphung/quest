@@ -15,4 +15,4 @@ Upgrade the Time Vault overlay from a plain two-panel browser to a visually poli
 
 ## Impact
 
-Historical feature work. See `design.md` for the full design record and `tasks.md` for the implementation plan (where one was recorded).
+Historical feature work. See `design.md` for the full design record.

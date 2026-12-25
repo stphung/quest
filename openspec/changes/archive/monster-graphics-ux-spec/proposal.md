@@ -15,4 +15,4 @@ This document defines the visual design system for enemy monsters in Quest's ter
 
 ## Impact
 
-Historical feature work. See `design.md` for the full design record and `tasks.md` for the implementation plan (where one was recorded).
+Historical feature work. See `design.md` for the full design record.

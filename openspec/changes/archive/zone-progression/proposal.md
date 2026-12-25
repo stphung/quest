@@ -15,4 +15,4 @@ A comprehensive zone progression system that gives players a sense of advancing 
 
 ## Impact
 
-Historical feature work. See `design.md` for the full design record and `tasks.md` for the implementation plan (where one was recorded).
+Historical feature work. See `design.md` for the full design record.

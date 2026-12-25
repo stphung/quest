@@ -1,158 +1,165 @@
-# Archived Changes — backported design history
+# Archived changes
 
-This directory is the **durable design-rationale trail** for Quest: 82 archived
-changes reconstructed from the 187 pre-OpenSpec design/plan documents that used
-to live under `docs/design/`, `docs/plans/`, `docs/archive/`, and
-`docs/superpowers/`. Each change preserves the original design thinking inside
-OpenSpec's native structure:
+The record of why Quest is built the way it is. What each system does now is in
+[`openspec/specs/`](../../specs/). Read these for the reasons behind it.
 
-- `proposal.md` — a short backport header (why/what + the capability it relates to)
-- `design.md` — the original design doc(s), **verbatim**
-- `tasks.md` — the original implementation plan(s), verbatim (or a note if none was recorded)
-- `.openspec.yaml` — `backported: true`, dated to the earliest source doc
+There are two kinds of folder here:
 
-These are **archived** (not active) changes: they are excluded from `openspec list`
-and `openspec validate`. They are history — read them for *how and why* a system
-was built. What each system *does now* lives in `openspec/specs/`. **Do not delete
-this directory.** Where an older doc names a `CLAUDE.md`, read the `AGENTS.md` in the
-same folder.
+- **Dated folders** (`2026-*`) are changes made with OpenSpec. Each has a `proposal.md`, a
+  `design.md`, the spec changes it made and its build plan.
+- **The other 82** were put together from the 187 design and plan documents that existed
+  before OpenSpec. `design.md` holds the original text, and `proposal.md` says which
+  capability it belongs to. Each big system is one folder with many documents in its
+  `design.md`, such as `the-deep/`, `the-vessel-act2/` and `loom/`.
 
-The big systems are grouped so each is one rich change (e.g. `the-deep/` carries
-21 source docs, `the-vessel-act2/` 16, `loom/` 15). Distinct decisions mined from
-these docs were curated into `docs/decisions.md`.
+**Never delete a `design.md` or `proposal.md` here.** Build plans (`tasks.md`) can go once
+their change has shipped. The plans of the 82 older folders were removed on 2026-12-24, and
+their last versions are in commit
+[`4f2134f`](https://github.com/stphung/quest/tree/4f2134f/openspec/changes/archive).
 
-## Index (by related capability)
+OpenSpec does not list or validate these changes. Older documents name files that have since
+moved or gone. Where one names a `CLAUDE.md`, read the `AGENTS.md` in the same folder. The
+main decisions are collected in [`docs/decisions.md`](../../../docs/decisions.md).
 
+## Index by capability
 
 ### `achievements`
 
+- [`2026-07-14-achievement-browser-acts/`](2026-07-14-achievement-browser-acts/)
+- [`2026-07-14-act2-collection-achievements/`](2026-07-14-act2-collection-achievements/)
 - [`achievement-new-badges/`](achievement-new-badges/)
-- [`character-titles/`](character-titles/) (2 docs)
+- [`character-titles/`](character-titles/)
 - [`extended-combat-milestones/`](extended-combat-milestones/)
 - [`fishing-dungeon-milestones/`](fishing-dungeon-milestones/)
 - [`sys-arch-2-analysis/`](sys-arch-2-analysis/)
 
 ### `challenges`
 
-- [`chess-minigame/`](chess-minigame/) (2 docs)
-- [`flappy-bird/`](flappy-bird/) (2 docs)
-- [`go-challenge/`](go-challenge/) (2 docs)
-- [`gomoku/`](gomoku/) (2 docs)
-- [`minesweeper/`](minesweeper/) (2 docs)
+- [`chess-minigame/`](chess-minigame/)
+- [`flappy-bird/`](flappy-bird/)
+- [`go-challenge/`](go-challenge/)
+- [`gomoku/`](gomoku/)
+- [`minesweeper/`](minesweeper/)
 - [`minesweeper-visuals/`](minesweeper-visuals/)
-- [`nine-mens-morris/`](nine-mens-morris/) (2 docs)
-- [`rune-deciphering/`](rune-deciphering/) (2 docs)
-- [`runic-lights/`](runic-lights/) (2 docs)
-- [`shard-fusion/`](shard-fusion/) (2 docs)
+- [`nine-mens-morris/`](nine-mens-morris/)
+- [`rune-deciphering/`](rune-deciphering/)
+- [`runic-lights/`](runic-lights/)
+- [`shard-fusion/`](shard-fusion/)
 - [`snake-challenge/`](snake-challenge/)
-- [`vault-warden/`](vault-warden/) (2 docs)
+- [`vault-warden/`](vault-warden/)
 
 ### `character-progression`
 
-- [`character-system/`](character-system/) (2 docs)
+- [`character-system/`](character-system/)
 - [`prestige-multiplier-rebalance/`](prestige-multiplier-rebalance/)
-- [`stat-system/`](stat-system/) (2 docs)
+- [`stat-system/`](stat-system/)
 
 ### `combat`
 
 - [`3d-ascii-combat/`](3d-ascii-combat/)
-- [`combat-balance/`](combat-balance/) (3 docs)
-- [`combat-fitness/`](combat-fitness/) (2 docs)
+- [`combat-balance/`](combat-balance/)
+- [`combat-fitness/`](combat-fitness/)
 - [`monster-graphics-ux-spec/`](monster-graphics-ux-spec/)
 
 ### `deep`
 
-- [`the-deep/`](the-deep/) (21 docs)
+- [`the-deep/`](the-deep/)
 
 ### `enhancement`
 
-- [`enhancement-system/`](enhancement-system/) (2 docs)
-- [`soulforge-scene-fx/`](soulforge-scene-fx/) (2 docs)
+- [`enhancement-system/`](enhancement-system/)
+- [`soulforge-scene-fx/`](soulforge-scene-fx/)
 
 ### `fishing`
 
-- [`fishing-scene-atmosphere/`](fishing-scene-atmosphere/) (2 docs)
+- [`fishing-scene-atmosphere/`](fishing-scene-atmosphere/)
 - [`fishing-system/`](fishing-system/)
 - [`halfblock-fishing-boat/`](halfblock-fishing-boat/)
 - [`sys-arch-1-analysis/`](sys-arch-1-analysis/)
 
 ### `game-loop`
 
-- [`decoupled-timers/`](decoupled-timers/) (3 docs)
-- [`improve-time-estimates/`](improve-time-estimates/) (2 docs)
+- [`decoupled-timers/`](decoupled-timers/)
+- [`improve-time-estimates/`](improve-time-estimates/)
 
 ### `god-items`
 
-- [`god-items/`](god-items/) (2 docs)
-- [`sleipnir-speed-bonuses/`](sleipnir-speed-bonuses/) (2 docs)
+- [`god-items/`](god-items/)
+- [`sleipnir-speed-bonuses/`](sleipnir-speed-bonuses/)
 
 ### `haven`
 
-- [`haven/`](haven/) (2 docs)
-- [`haven-scene-fx/`](haven-scene-fx/) (2 docs)
+- [`haven/`](haven/)
+- [`haven-scene-fx/`](haven-scene-fx/)
 
 ### `items`
 
+- [`2026-12-24-item-power-roll-quality/`](2026-12-24-item-power-roll-quality/)
 - [`auto-equip-power/`](auto-equip-power/)
 - [`item-power/`](item-power/)
-- [`item-system/`](item-system/) (2 docs)
+- [`item-system/`](item-system/)
 - [`item-tier-system/`](item-tier-system/)
 - [`legacy-runes/`](legacy-runes/)
 
 ### `loom`
 
-- [`loom/`](loom/) (15 docs)
+- [`loom/`](loom/)
 
 ### `stormglass`
 
-- [`chrono-surge-mission-acceleration/`](chrono-surge-mission-acceleration/) (2 docs)
-- [`sigil-matrix/`](sigil-matrix/) (2 docs)
-- [`sigil-panel-layout/`](sigil-panel-layout/) (2 docs)
-- [`sigil-roll-animation/`](sigil-roll-animation/) (2 docs)
+- [`chrono-surge-mission-acceleration/`](chrono-surge-mission-acceleration/)
+- [`sigil-matrix/`](sigil-matrix/)
+- [`sigil-panel-layout/`](sigil-panel-layout/)
+- [`sigil-roll-animation/`](sigil-roll-animation/)
 - [`sigils-in-equipment/`](sigils-in-equipment/)
-- [`storm-leviathan-timing/`](storm-leviathan-timing/) (2 docs)
+- [`storm-leviathan-timing/`](storm-leviathan-timing/)
 
 ### `time-vault`
 
-- [`cloud-sync/`](cloud-sync/) (2 docs)
-- [`git-history-persistence/`](git-history-persistence/) (2 docs)
-- [`time-vault-ux/`](time-vault-ux/) (2 docs)
+- [`cloud-sync/`](cloud-sync/)
+- [`git-history-persistence/`](git-history-persistence/)
+- [`time-vault-ux/`](time-vault-ux/)
 - [`vault-remember-picks/`](vault-remember-picks/)
 
 ### `vessel-act2`
 
-- [`the-vessel-act2/`](the-vessel-act2/) (16 docs)
+- [`2026-07-05-act2-dock-wormhole-crossing/`](2026-07-05-act2-dock-wormhole-crossing/)
+- [`2026-07-12-act2-era-pacing-3mo/`](2026-07-12-act2-era-pacing-3mo/)
+- [`2026-07-12-act2-release-hardening/`](2026-07-12-act2-release-hardening/)
+- [`2026-07-13-act2-era-epilogue/`](2026-07-13-act2-era-epilogue/)
+- [`2026-07-13-act2-release-polish/`](2026-07-13-act2-release-polish/)
+- [`the-vessel-act2/`](the-vessel-act2/)
 
 ### `zones`
 
-- [`fracture-zone-backgrounds/`](fracture-zone-backgrounds/) (2 docs)
-- [`postgame-zones/`](postgame-zones/) (2 docs)
-- [`six-fracture-chapters/`](six-fracture-chapters/) (2 docs)
-- [`zone-background-scenes/`](zone-background-scenes/) (2 docs)
+- [`fracture-zone-backgrounds/`](fracture-zone-backgrounds/)
+- [`postgame-zones/`](postgame-zones/)
+- [`six-fracture-chapters/`](six-fracture-chapters/)
+- [`zone-background-scenes/`](zone-background-scenes/)
 - [`zone-progression/`](zone-progression/)
-- [`zone-system/`](zone-system/) (2 docs)
+- [`zone-system/`](zone-system/)
 
-### Tooling / UI / architecture (no single capability)
+### Tooling, interface and architecture
 
-- [`auto-update/`](auto-update/) (2 docs)
-- [`balance-simulator/`](balance-simulator/) (2 docs)
-- [`balance-tuning/`](balance-tuning/) (2 docs)
+- [`auto-update/`](auto-update/)
+- [`balance-simulator/`](balance-simulator/)
+- [`balance-tuning/`](balance-tuning/)
 - [`credits-screen/`](credits-screen/)
 - [`debug-menu/`](debug-menu/)
-- [`debug-menu-character-tab/`](debug-menu-character-tab/) (2 docs)
+- [`debug-menu-character-tab/`](debug-menu-character-tab/)
 - [`debug-menu-shortening-mockups/`](debug-menu-shortening-mockups/)
-- [`loot-ticker/`](loot-ticker/) (2 docs)
-- [`meta-audit-skill/`](meta-audit-skill/) (2 docs)
-- [`pat-update-flow/`](pat-update-flow/) (2 docs)
-- [`perf-audit-skill/`](perf-audit-skill/) (2 docs)
+- [`loot-ticker/`](loot-ticker/)
+- [`meta-audit-skill/`](meta-audit-skill/)
+- [`pat-update-flow/`](pat-update-flow/)
+- [`perf-audit-skill/`](perf-audit-skill/)
 - [`pr-checks/`](pr-checks/)
-- [`responsive-ui/`](responsive-ui/) (5 docs)
-- [`scaffold-wiring/`](scaffold-wiring/) (2 docs)
-- [`structural-overhaul/`](structural-overhaul/) (2 docs)
+- [`responsive-ui/`](responsive-ui/)
+- [`scaffold-wiring/`](scaffold-wiring/)
+- [`structural-overhaul/`](structural-overhaul/)
 - [`terminal-idle-rpg/`](terminal-idle-rpg/)
 - [`ticker-m-s-only/`](ticker-m-s-only/)
 - [`ticker-slo-speed/`](ticker-slo-speed/)
 - [`title-screen-stats/`](title-screen-stats/)
 - [`unified-right-panel/`](unified-right-panel/)
-- [`unified-status-strip/`](unified-status-strip/) (2 docs)
-- [`wiki-link-feature/`](wiki-link-feature/) (2 docs)
+- [`unified-status-strip/`](unified-status-strip/)
+- [`wiki-link-feature/`](wiki-link-feature/)

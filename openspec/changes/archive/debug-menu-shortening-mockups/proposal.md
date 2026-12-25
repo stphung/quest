@@ -15,4 +15,4 @@ Date: 2026-02-22 Current menu: 22 flat options in one scroll list (`src/utils/de
 
 ## Impact
 
-Historical feature work. See `design.md` for the full design record and `tasks.md` for the implementation plan (where one was recorded).
+Historical feature work. See `design.md` for the full design record.

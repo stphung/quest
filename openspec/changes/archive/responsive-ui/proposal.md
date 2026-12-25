@@ -19,4 +19,4 @@ This document provides a concrete technical plan for implementing responsive ter
 
 ## Impact
 
-Historical feature work. See `design.md` for the full design record and `tasks.md` for the implementation plan (where one was recorded).
+Historical feature work. See `design.md` for the full design record.

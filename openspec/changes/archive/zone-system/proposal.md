@@ -15,4 +15,4 @@ A zone and subzone system that creates a sense of traveling from easy to difficu
 
 ## Impact
 
-Historical feature work. See `design.md` for the full design record and `tasks.md` for the implementation plan (where one was recorded).
+Historical feature work. See `design.md` for the full design record.

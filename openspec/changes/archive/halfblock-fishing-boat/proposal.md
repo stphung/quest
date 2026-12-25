@@ -15,4 +15,4 @@ Replace the current 7-char ASCII fishing boat with a ~13-char halfblock sailboat
 
 ## Impact
 
-Historical feature work. See `design.md` for the full design record and `tasks.md` for the implementation plan (where one was recorded).
+Historical feature work. See `design.md` for the full design record.

@@ -15,4 +15,4 @@ Extend the Fish Catcher (fish caught) series from tier IV to tier X and the Dung
 
 ## Impact
 
-Historical feature work. See `design.md` for the full design record and `tasks.md` for the implementation plan (where one was recorded).
+Historical feature work. See `design.md` for the full design record.

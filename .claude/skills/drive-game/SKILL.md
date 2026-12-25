@@ -148,24 +148,21 @@ for n in 1 2 3; do scripts/screenshot.sh --ansi "$FX/$n.ansi" 160x45 "$FX/$n.png
 
 ## Embedding screenshots (or recordings) in a PR
 
-GitHub's API cannot upload comment attachments, so commit the PNGs/videos to
-the PR branch and reference them by raw URL:
+GitHub's API can't upload attachments, so commit the files to the PR branch,
+link them by commit SHA, and remove them in the next commit:
 
 ```bash
 mkdir -p docs/screenshots
 scripts/drive.py --saves "$FX" ./target/debug/quest -- <steps> shot:docs/screenshots/<feature>-after.png
 scripts/record.sh quest docs/screenshots/<feature>-transition.webm 4 8
-git add docs/screenshots && git commit -m "docs: add UI screenshots"
-```
-
-Pin the link to the **commit SHA you just committed**, not the branch name —
-branch-name raw URLs (`.../raw/<branch>/...`) 404 once GitHub deletes the
-head branch after merge, since a branch ref stops existing while the
-content lives on forever in `main`'s history under its commit SHA:
-
-```bash
+git add docs/screenshots && git commit -m "Add UI screenshots for the PR"
 sha=$(git rev-parse HEAD)
+git rm -rq docs/screenshots && git commit -m "Remove UI screenshots (linked from the PR)"
 ```
+
+Push both commits together. Link to `$sha`, not the branch name: a branch link
+breaks when the branch is deleted, but GitHub keeps every commit of a PR, so a
+SHA link still works after a squash merge. `main` never collects the images.
 
 ```markdown
 ![combat after change](https://raw.githubusercontent.com/stphung/quest/<sha>/docs/screenshots/<feature>-after.png)
@@ -178,8 +175,7 @@ files uploaded via drag-and-drop; for files committed to the repo and linked
 by raw URL it may just show as a clickable download instead — check how it
 actually renders once posted, and fall back to a couple of `record.sh`
 frames as PNGs (via `screenshot.sh` or the `ffmpeg -vf select=...` trick
-above) if the video doesn't preview inline. Keep clips short (a few seconds)
-to keep the repo light.
+above) if the video doesn't preview inline. Keep clips to a few seconds.
 
 Capture before/after pairs when changing existing UI: screenshot/record
 `main`'s rendering first (`git stash` or a worktree), then your change, same

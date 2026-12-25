@@ -15,4 +15,4 @@ Add git-based versioning to the existing `~/.quest/` save directory so players c
 
 ## Impact
 
-Historical feature work. See `design.md` for the full design record and `tasks.md` for the implementation plan (where one was recorded).
+Historical feature work. See `design.md` for the full design record.
