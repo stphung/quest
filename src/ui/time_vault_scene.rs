@@ -3,6 +3,7 @@
 //! Displays a two-panel overlay for browsing save branches
 //! and their snapshots. Players can restore, fork, and manage saves.
 
+use crate::core::clock::UtcTime;
 use crate::history::cloud::HeroSummary;
 use crate::history::types::{CommitInfo, TimelineInfo};
 use crate::ui::responsive::LayoutContext;
@@ -341,6 +342,14 @@ fn event_icon_color(message: &str) -> (&'static str, Color) {
         ("\u{23e9}", Color::Cyan) // ⏩
     } else {
         ("\u{00b7}", Color::DarkGray) // ·
+    }
+}
+
+/// A snapshot's date and time, in the player's time zone.
+fn local_datetime(secs: i64) -> String {
+    match UtcTime::from_secs(secs) {
+        Some(time) => time.format_local("%b %d, %Y  %l:%M %p"),
+        None => "Unknown".to_string(),
     }
 }
 
@@ -814,13 +823,7 @@ fn paint_snapshot_panel(
         // Date line
         let connector = if is_last { " " } else { "\u{2502}" }; // vertical line
         put_text(buffer, row + 1, x + 2, connector, TIMELINE_DIM);
-        let datetime = chrono::DateTime::from_timestamp(commit.timestamp, 0)
-            .map(|dt| {
-                dt.with_timezone(&chrono::Local)
-                    .format("%b %d, %Y  %l:%M %p")
-                    .to_string()
-            })
-            .unwrap_or_else(|| "Unknown".to_string());
+        let datetime = local_datetime(commit.timestamp);
         put_text(buffer, row + 1, x + 6, &datetime, dim);
 
         // Stats line
@@ -1155,13 +1158,7 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
                 let iw = super::scene_fx::display_width(icon);
                 put_text(buffer, cy + 2, cx + iw as i32 + 1, desc, Color::Yellow);
 
-                let datetime = chrono::DateTime::from_timestamp(commit.timestamp, 0)
-                    .map(|dt| {
-                        dt.with_timezone(&chrono::Local)
-                            .format("%b %d, %Y  %l:%M %p")
-                            .to_string()
-                    })
-                    .unwrap_or_else(|| "Unknown".to_string());
+                let datetime = local_datetime(commit.timestamp);
                 put_text(buffer, cy + 3, cx, &datetime, Color::DarkGray);
 
                 let hours = commit.playtime / 3600;
@@ -1192,13 +1189,7 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
                 let iw = super::scene_fx::display_width(icon);
                 put_text(buffer, cy + 2, cx + iw as i32 + 1, desc, Color::Yellow);
 
-                let datetime = chrono::DateTime::from_timestamp(head.timestamp, 0)
-                    .map(|dt| {
-                        dt.with_timezone(&chrono::Local)
-                            .format("%b %d, %Y  %l:%M %p")
-                            .to_string()
-                    })
-                    .unwrap_or_else(|| "Unknown".to_string());
+                let datetime = local_datetime(head.timestamp);
                 put_text(buffer, cy + 3, cx, &datetime, Color::DarkGray);
 
                 let hours = head.playtime / 3600;
@@ -1258,13 +1249,7 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
                 let iw = super::scene_fx::display_width(icon);
                 put_text(buffer, cy + 3, cx + iw as i32 + 1, desc, Color::Yellow);
 
-                let datetime = chrono::DateTime::from_timestamp(source.commit.timestamp, 0)
-                    .map(|dt| {
-                        dt.with_timezone(&chrono::Local)
-                            .format("%b %d, %Y  %l:%M %p")
-                            .to_string()
-                    })
-                    .unwrap_or_else(|| "Unknown".to_string());
+                let datetime = local_datetime(source.commit.timestamp);
                 put_text(buffer, cy + 4, cx, &datetime, Color::DarkGray);
 
                 let hours = source.commit.playtime / 3600;

@@ -3,6 +3,7 @@
 //! Uses `ureq` for GitHub API calls and `git2` for remote operations.
 //! All functions return `Result<T, String>` for simplicity.
 
+use crate::core::clock::UtcTime;
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::time::Duration;
@@ -1489,8 +1490,8 @@ pub fn backup_and_reset(quest_dir: &Path, branch_name: &str) -> Result<bool, Str
         .map_err(|e| format!("Failed to find commit: {e}"))?;
 
     // Generate a timestamped backup name.
-    let now = chrono::Local::now();
-    let backup_name = format!("backup-{}-{}", branch_name, now.format("%Y%m%d-%H%M"));
+    let time = UtcTime::now().format_local("%Y%m%d-%H%M");
+    let backup_name = format!("backup-{branch_name}-{time}");
 
     // Create backup branch at local head.
     repo.branch(&backup_name, &local_commit, false)

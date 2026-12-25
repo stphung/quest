@@ -1,24 +1,24 @@
 //! Integration tests for The Price of Passage (spec 8): the strain ledger,
 //! hull wear, and the yard's third door.
 
-use chrono::{DateTime, Duration, Utc};
+use quest::core::clock::{SignedDuration, UtcTime};
 use quest::vessel::route::{roads_from, RoadId, WaypointId, ROUTE_START};
 use quest::vessel::souls::{SoulId, Station};
 use quest::vessel::voyage::{PassageEvent, SceneState, SoulStatus, Trim, VoyagePhase, VoyageState};
 
-fn t0() -> DateTime<Utc> {
+fn t0() -> UtcTime {
     "2026-07-03T12:00:00Z".parse().unwrap()
 }
 
 /// Real durations in which N game-days / -hours / -minutes pass under the
 /// voyage time scale — these tests assert exact points in *game* time.
-fn gd(d: i64) -> Duration {
+fn gd(d: i64) -> SignedDuration {
     quest::vessel::voyage::real_duration_for_game_minutes(d * 1440)
 }
-fn gh(h: i64) -> Duration {
+fn gh(h: i64) -> SignedDuration {
     quest::vessel::voyage::real_duration_for_game_minutes(h * 60)
 }
-fn gm(m: i64) -> Duration {
+fn gm(m: i64) -> SignedDuration {
     quest::vessel::voyage::real_duration_for_game_minutes(m)
 }
 

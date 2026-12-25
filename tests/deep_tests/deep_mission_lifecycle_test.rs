@@ -18,10 +18,10 @@
 //!
 //! Conventions:
 //!   - Seeded `ChaCha8Rng` for all randomness.
-//!   - Wall-clock time uses fixed `DateTime<Utc>` anchors — no dependency on system clock.
-//!   - Time is advanced by constructing `now = start + Duration::hours(N)`.
+//!   - Wall-clock time uses fixed `UtcTime` anchors — no dependency on system clock.
+//!   - Time is advanced by constructing `now = start + SignedDuration::from_hours(N)`.
 
-use chrono::{Duration, TimeZone, Utc};
+use quest::core::clock::{SignedDuration, UtcTime};
 use quest::deep::{
     available_mission_count, daily_supply_run_resets_at, generate_mission_pool,
     is_daily_supply_run_available, resolve_offline_missions, start_mission, tick_all_missions,
@@ -39,8 +39,8 @@ fn rng(seed: u64) -> ChaCha8Rng {
 }
 
 /// Fixed anchor time for all tests: 2024-01-15 12:00:00 UTC
-fn t0() -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(2024, 1, 15, 12, 0, 0).unwrap()
+fn t0() -> UtcTime {
+    "2024-01-15T12:00:00Z".parse::<UtcTime>().unwrap()
 }
 
 /// Build a minimal Mercenary with the specified archetype and power.
@@ -192,7 +192,7 @@ fn test_supply_run_full_lifecycle() {
     state.session.active_missions.push(mission);
 
     // Advance time past the mission end.
-    let now_after = now + Duration::hours(3); // Supply run is 2h
+    let now_after = now + SignedDuration::from_hours(3); // Supply run is 2h
     let summary = tick_all_missions(
         &mut state.session,
         &mut state.persistent,
@@ -260,7 +260,7 @@ fn test_supply_run_no_item_drop() {
     );
     state.session.active_missions.push(mission);
 
-    let now_after = t0() + Duration::hours(3);
+    let now_after = t0() + SignedDuration::from_hours(3);
     tick_all_missions(
         &mut state.session,
         &mut state.persistent,
@@ -306,7 +306,7 @@ fn test_recon_lifecycle_familiarity_gain() {
 
     // Recon fires an event at 50% progress (t0+2h). Advance to t0+5h to trigger it,
     // then advance 3 more hours (t0+8h) so the 2h auto-resolve window elapses.
-    let now_event_fires = now + Duration::hours(5); // past 50% and past 4h end
+    let now_event_fires = now + SignedDuration::from_hours(5); // past 50% and past 4h end
     tick_all_missions(
         &mut state.session,
         &mut state.persistent,
@@ -314,7 +314,7 @@ fn test_recon_lifecycle_familiarity_gain() {
         &mut rng,
     );
     // Event fired with fired_at=now_event_fires. Advance 3h past that.
-    let now_auto_resolve = now_event_fires + Duration::hours(3);
+    let now_auto_resolve = now_event_fires + SignedDuration::from_hours(3);
     tick_all_missions(
         &mut state.session,
         &mut state.persistent,
@@ -353,9 +353,9 @@ fn test_recon_no_item_drop() {
     state.session.active_missions.push(mission);
 
     // Two-tick pattern: first tick fires event, second tick (3h later) auto-resolves it.
-    let now1 = t0() + Duration::hours(5);
+    let now1 = t0() + SignedDuration::from_hours(5);
     tick_all_missions(&mut state.session, &mut state.persistent, now1, &mut rng);
-    let now2 = now1 + Duration::hours(3);
+    let now2 = now1 + SignedDuration::from_hours(3);
     tick_all_missions(&mut state.session, &mut state.persistent, now2, &mut rng);
 
     let result = state.session.pending_results[0].result.as_ref().unwrap();
@@ -391,13 +391,13 @@ fn test_expedition_can_drop_item() {
 
     // Expedition has 2 events at 33% and 66%. Use two-tick pattern per event.
     // Tick 1: advance past mission end (9h) — first event fires at 33% (2.6h).
-    let now1 = t0() + Duration::hours(9);
+    let now1 = t0() + SignedDuration::from_hours(9);
     tick_all_missions(&mut state.session, &mut state.persistent, now1, &mut rng);
     // Tick 2: 3h later — first event auto-resolves, second event fires.
-    let now2 = now1 + Duration::hours(3);
+    let now2 = now1 + SignedDuration::from_hours(3);
     tick_all_missions(&mut state.session, &mut state.persistent, now2, &mut rng);
     // Tick 3: 3h later — second event auto-resolves, mission completes.
-    let now3 = now2 + Duration::hours(3);
+    let now3 = now2 + SignedDuration::from_hours(3);
     tick_all_missions(&mut state.session, &mut state.persistent, now3, &mut rng);
 
     let result = state.session.pending_results[0].result.as_ref().unwrap();
@@ -472,13 +472,13 @@ fn test_breakthrough_success_clears_layer() {
         s.session.active_missions.push(m);
 
         // 4 ticks: fires 3 events and completes mission (each tick 3h apart to exceed 2h auto-resolve).
-        let now1 = t0() + Duration::hours(20);
+        let now1 = t0() + SignedDuration::from_hours(20);
         tick_all_missions(&mut s.session, &mut s.persistent, now1, &mut rng2);
-        let now2 = now1 + Duration::hours(3);
+        let now2 = now1 + SignedDuration::from_hours(3);
         tick_all_missions(&mut s.session, &mut s.persistent, now2, &mut rng2);
-        let now3 = now2 + Duration::hours(3);
+        let now3 = now2 + SignedDuration::from_hours(3);
         tick_all_missions(&mut s.session, &mut s.persistent, now3, &mut rng2);
-        let now4 = now3 + Duration::hours(3);
+        let now4 = now3 + SignedDuration::from_hours(3);
         tick_all_missions(&mut s.session, &mut s.persistent, now4, &mut rng2);
 
         if let Some(completed) = s.session.pending_results.first() {
@@ -547,13 +547,13 @@ fn test_breakthrough_failure_does_not_clear_layer() {
         s.session.active_missions.push(m);
 
         // Breakthrough (Shallows) has 3 events. Use 4 ticks at 3h intervals.
-        let now1 = t0() + Duration::hours(20);
+        let now1 = t0() + SignedDuration::from_hours(20);
         tick_all_missions(&mut s.session, &mut s.persistent, now1, &mut rng2);
-        let now2 = now1 + Duration::hours(3);
+        let now2 = now1 + SignedDuration::from_hours(3);
         tick_all_missions(&mut s.session, &mut s.persistent, now2, &mut rng2);
-        let now3 = now2 + Duration::hours(3);
+        let now3 = now2 + SignedDuration::from_hours(3);
         tick_all_missions(&mut s.session, &mut s.persistent, now3, &mut rng2);
-        let now4 = now3 + Duration::hours(3);
+        let now4 = now3 + SignedDuration::from_hours(3);
         tick_all_missions(&mut s.session, &mut s.persistent, now4, &mut rng2);
 
         if let Some(completed) = s.session.pending_results.first() {
@@ -606,13 +606,13 @@ fn test_breakthrough_item_ilvl() {
     state.session.active_missions.push(m);
 
     // Breakthrough (Shallows) has 3 events. Use 4 ticks at 3h intervals.
-    let now1 = t0() + Duration::hours(20);
+    let now1 = t0() + SignedDuration::from_hours(20);
     tick_all_missions(&mut state.session, &mut state.persistent, now1, &mut rng);
-    let now2 = now1 + Duration::hours(3);
+    let now2 = now1 + SignedDuration::from_hours(3);
     tick_all_missions(&mut state.session, &mut state.persistent, now2, &mut rng);
-    let now3 = now2 + Duration::hours(3);
+    let now3 = now2 + SignedDuration::from_hours(3);
     tick_all_missions(&mut state.session, &mut state.persistent, now3, &mut rng);
-    let now4 = now3 + Duration::hours(3);
+    let now4 = now3 + SignedDuration::from_hours(3);
     tick_all_missions(&mut state.session, &mut state.persistent, now4, &mut rng);
 
     let result = state.session.pending_results[0].result.as_ref().unwrap();
@@ -650,7 +650,7 @@ fn test_construction_always_succeeds_no_casualties() {
     tick_all_missions(
         &mut state.session,
         &mut state.persistent,
-        t0() + Duration::hours(5),
+        t0() + SignedDuration::from_hours(5),
         &mut rng,
     );
 
@@ -701,7 +701,7 @@ fn test_construction_no_item_drop() {
     tick_all_missions(
         &mut state.session,
         &mut state.persistent,
-        t0() + Duration::hours(5),
+        t0() + SignedDuration::from_hours(5),
         &mut rng,
     );
 
@@ -737,7 +737,7 @@ fn test_construction_builds_watchtower_on_layer() {
     tick_all_missions(
         &mut state.session,
         &mut state.persistent,
-        t0() + Duration::hours(5),
+        t0() + SignedDuration::from_hours(5),
         &mut rng,
     );
 
@@ -779,11 +779,11 @@ fn test_auto_resolve_used_when_no_player_response() {
 
     // Expedition has 2 events at 33% and 66%. Use 3 ticks at 3h intervals to
     // handle both events plus mission completion.
-    let now1 = t0() + Duration::hours(9);
+    let now1 = t0() + SignedDuration::from_hours(9);
     tick_all_missions(&mut state.session, &mut state.persistent, now1, &mut rng);
-    let now2 = now1 + Duration::hours(3);
+    let now2 = now1 + SignedDuration::from_hours(3);
     tick_all_missions(&mut state.session, &mut state.persistent, now2, &mut rng);
-    let now3 = now2 + Duration::hours(3);
+    let now3 = now2 + SignedDuration::from_hours(3);
     tick_all_missions(&mut state.session, &mut state.persistent, now3, &mut rng);
 
     // All events in the completed mission should be resolved.
@@ -1158,7 +1158,7 @@ fn test_merc_available_after_safe_mission() {
     tick_all_missions(
         &mut state.session,
         &mut state.persistent,
-        t0() + Duration::hours(3),
+        t0() + SignedDuration::from_hours(3),
         &mut rng,
     );
 
@@ -1205,7 +1205,7 @@ fn test_multiple_mercs_all_released_after_mission() {
     tick_all_missions(
         &mut state.session,
         &mut state.persistent,
-        t0() + Duration::hours(3),
+        t0() + SignedDuration::from_hours(3),
         &mut rng,
     );
 
@@ -1309,7 +1309,7 @@ fn test_mission_not_yet_complete_stays_active() {
     let summary = tick_all_missions(
         &mut state.session,
         &mut state.persistent,
-        now + Duration::minutes(10),
+        now + SignedDuration::from_mins(10),
         &mut rng,
     );
     assert_eq!(
@@ -1353,7 +1353,7 @@ fn test_supply_run_never_causes_casualties() {
         tick_all_missions(
             &mut state.session,
             &mut state.persistent,
-            t0() + Duration::hours(3),
+            t0() + SignedDuration::from_hours(3),
             &mut rng,
         );
 
@@ -1397,7 +1397,7 @@ fn test_construction_never_causes_casualties() {
         tick_all_missions(
             &mut state.session,
             &mut state.persistent,
-            t0() + Duration::hours(5),
+            t0() + SignedDuration::from_hours(5),
             &mut rng,
         );
 
@@ -1457,11 +1457,11 @@ fn test_underpowered_squad_higher_injury_rate() {
         state.session.active_missions.push(m);
 
         // Two events at 33% and 66%. Three ticks at 3h intervals to resolve both and complete.
-        let now1 = t0() + Duration::hours(9);
+        let now1 = t0() + SignedDuration::from_hours(9);
         tick_all_missions(&mut state.session, &mut state.persistent, now1, &mut r);
-        let now2 = now1 + Duration::hours(3);
+        let now2 = now1 + SignedDuration::from_hours(3);
         tick_all_missions(&mut state.session, &mut state.persistent, now2, &mut r);
-        let now3 = now2 + Duration::hours(3);
+        let now3 = now2 + SignedDuration::from_hours(3);
         tick_all_missions(&mut state.session, &mut state.persistent, now3, &mut r);
 
         if let Some(completed) = state.session.pending_results.first() {
@@ -1521,10 +1521,10 @@ fn test_merc_levels_up_after_milestone() {
             &mut state.session,
             &mut state.persistent,
             true,
-            t0() + Duration::hours(i as i64 * 3),
+            t0() + SignedDuration::from_hours(i as i64 * 3),
             &mut rng,
         );
-        let mission_ends = t0() + Duration::hours(i as i64 * 3 + 3);
+        let mission_ends = t0() + SignedDuration::from_hours(i as i64 * 3 + 3);
         state.session.active_missions.push(m);
         tick_all_missions(
             &mut state.session,
@@ -1566,10 +1566,10 @@ fn test_merc_missions_completed_increments() {
             &mut state.session,
             &mut state.persistent,
             true,
-            t0() + Duration::hours(i as i64 * 3),
+            t0() + SignedDuration::from_hours(i as i64 * 3),
             &mut rng,
         );
-        let ends = t0() + Duration::hours(i as i64 * 3 + 3);
+        let ends = t0() + SignedDuration::from_hours(i as i64 * 3 + 3);
         state.session.active_missions.push(m);
         tick_all_missions(&mut state.session, &mut state.persistent, ends, &mut rng);
         state.session.pending_results.clear();
@@ -1602,12 +1602,12 @@ fn test_daily_supply_run_resets_next_day() {
 
     // Still unavailable 1 hour later.
     assert!(
-        !is_daily_supply_run_available(Some(used_at), used_at + Duration::hours(1)),
+        !is_daily_supply_run_available(Some(used_at), used_at + SignedDuration::from_hours(1)),
         "Daily supply run should be unavailable 1h after use"
     );
 
     // Available at midnight UTC next day (2024-01-16 00:00:00 UTC).
-    let next_day_midnight = Utc.with_ymd_and_hms(2024, 1, 16, 0, 0, 0).unwrap();
+    let next_day_midnight = "2024-01-16T00:00:00Z".parse::<UtcTime>().unwrap();
     assert!(
         is_daily_supply_run_available(Some(used_at), next_day_midnight),
         "Daily supply run should be available at midnight UTC next day"
@@ -1617,10 +1617,10 @@ fn test_daily_supply_run_resets_next_day() {
 /// daily_supply_run_resets_at returns next-day midnight UTC.
 #[test]
 fn test_daily_supply_run_resets_at_midnight_utc() {
-    let used_at = Utc.with_ymd_and_hms(2024, 6, 15, 20, 30, 0).unwrap();
+    let used_at = "2024-06-15T20:30:00Z".parse::<UtcTime>().unwrap();
     let resets_at = daily_supply_run_resets_at(used_at);
 
-    let expected = Utc.with_ymd_and_hms(2024, 6, 16, 0, 0, 0).unwrap();
+    let expected = "2024-06-16T00:00:00Z".parse::<UtcTime>().unwrap();
     assert_eq!(
         resets_at, expected,
         "Supply run should reset at midnight UTC the next day"

@@ -3,6 +3,7 @@
 use crate::achievements;
 use crate::character::input::{process_select_input, SelectInput, SelectResult};
 use crate::character::manager::{CharacterInfo, CharacterManager};
+use crate::core::clock::{self, UtcTime};
 use crate::core::constants::{UPDATE_CHECK_INTERVAL_SECONDS, UPDATE_CHECK_JITTER_SECONDS};
 use crate::core::game_state::GameState;
 use crate::enhancement;
@@ -18,7 +19,6 @@ use crate::ui::throbber::block_spinner_char;
 use crate::ui::time_vault_scene::{BrowserMode, TimeVaultState};
 use crate::ui::title_browser_scene::TitleBrowserState;
 use crate::utils::updater::UpdateInfoStatus;
-use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use rand::RngExt;
 use ratatui::crossterm::event::{self, KeyCode, KeyEvent, KeyEventKind};
 use ratatui::style::{Color, Modifier, Style};
@@ -49,17 +49,14 @@ pub fn jittered_update_interval() -> Duration {
     Duration::from_secs(interval)
 }
 
-fn parse_timestamp_utc(timestamp: &str) -> Option<DateTime<Utc>> {
-    if let Ok(dt) = DateTime::parse_from_rfc3339(timestamp) {
-        return Some(dt.with_timezone(&Utc));
-    }
-
-    let date = NaiveDate::parse_from_str(timestamp, "%Y-%m-%d").ok()?;
-    let naive = date.and_hms_opt(0, 0, 0)?;
-    Some(Utc.from_utc_datetime(&naive))
+fn parse_timestamp_utc(timestamp: &str) -> Option<UtcTime> {
+    timestamp
+        .parse()
+        .ok()
+        .or_else(|| UtcTime::from_date(timestamp))
 }
 
-fn compact_relative_label(timestamp: &str, sign: char, now: &DateTime<Utc>) -> Option<String> {
+fn compact_relative_label(timestamp: &str, sign: char, now: UtcTime) -> Option<String> {
     const MINUTE: i64 = 60;
     const HOUR: i64 = 60 * MINUTE;
     const DAY: i64 = 24 * HOUR;
@@ -68,7 +65,7 @@ fn compact_relative_label(timestamp: &str, sign: char, now: &DateTime<Utc>) -> O
     const YEAR: i64 = 365 * DAY;
 
     let then = parse_timestamp_utc(timestamp)?;
-    let seconds = now.signed_duration_since(then).num_seconds().abs();
+    let seconds = (now - then).as_secs().abs();
     let (value, unit) = if seconds >= YEAR {
         (seconds / YEAR, "y")
     } else if seconds >= MONTH {
@@ -86,12 +83,7 @@ fn compact_relative_label(timestamp: &str, sign: char, now: &DateTime<Utc>) -> O
     Some(format!("[{}{}{}]", sign, value, unit))
 }
 
-fn with_relative_prefix(
-    item: &str,
-    timestamp: Option<&str>,
-    sign: char,
-    now: &DateTime<Utc>,
-) -> String {
+fn with_relative_prefix(item: &str, timestamp: Option<&str>, sign: char, now: UtcTime) -> String {
     if let Some(label) = timestamp.and_then(|ts| compact_relative_label(ts, sign, now)) {
         format!("{} {}", label, item)
     } else {
@@ -479,7 +471,7 @@ fn build_startup_splash_text(
                         item,
                         info.changelog_times.get(idx).and_then(|s| s.as_deref()),
                         '-',
-                        &now,
+                        now,
                     );
                     text.push(Line::from(vec![
                         Span::styled("  \u{2502} ", rail),
@@ -581,7 +573,7 @@ fn build_startup_splash_text(
                             .get(idx)
                             .and_then(|s| s.as_deref()),
                         '-',
-                        &now,
+                        now,
                     );
                     text.push(Line::from(vec![
                         Span::styled("  \u{2502} ", rail),
@@ -610,7 +602,7 @@ fn build_startup_splash_text(
                             .get(idx)
                             .and_then(|s| s.as_deref()),
                         '-',
-                        &now,
+                        now,
                     );
                     text.push(Line::from(vec![
                         Span::styled("  \u{2502} ", rail),
@@ -1803,12 +1795,12 @@ fn load_character_for_game(
             // Act 1 stands still for a hero on the Voyage: no time away. The
             // Loom goes by the report, so it gets none either.
             if crate::vessel::on_voyage(&state) {
-                state.last_save_time = chrono::Utc::now().timestamp();
+                state.last_save_time = clock::now_secs();
                 return Some((Box::new(state), None));
             }
 
             // Process offline progression
-            let current_time = chrono::Utc::now().timestamp();
+            let current_time = clock::now_secs();
             let elapsed_seconds = current_time - state.last_save_time;
 
             let mut offline_report = if elapsed_seconds > 60 {
@@ -1834,7 +1826,7 @@ fn load_character_for_game(
             }
 
             // Always sync last_save_time on load
-            state.last_save_time = chrono::Utc::now().timestamp();
+            state.last_save_time = clock::now_secs();
 
             Some((Box::new(state), offline_report))
         }
@@ -1913,10 +1905,11 @@ mod tests {
     /// tests can stop.
     #[test]
     fn start_screen_takes_the_time_from_the_ui_clock() {
+        use crate::core::clock::SignedDuration;
         use crate::utils::updater::UpdateInfo;
-        let release = Utc.with_ymd_and_hms(2025, 6, 10, 12, 0, 0).unwrap();
-        let draw = |age: chrono::Duration| {
-            let now = (release + age).timestamp_millis() as u64;
+        let release = "2025-06-10T12:00:00Z".parse::<UtcTime>().unwrap();
+        let draw = |age: SignedDuration| {
+            let now = (release + age).as_millis() as u64;
             let _clock = ui::clock::freeze_at_millis(now);
             let update = UpdateInfoStatus::UpdateAvailable(UpdateInfo {
                 current_version: "2025-06-01".to_string(),
@@ -1924,7 +1917,7 @@ mod tests {
                 new_version: "2025-06-10".to_string(),
                 new_commit: "bbbbbbb".to_string(),
                 changelog: vec!["Fix a bug".to_string()],
-                changelog_times: vec![Some(release.to_rfc3339())],
+                changelog_times: vec![Some(release.to_string())],
                 changelog_total: 1,
                 current_and_previous: Vec::new(),
                 current_and_previous_times: Vec::new(),
@@ -1947,7 +1940,7 @@ mod tests {
                 .map(|line| format!("{line}\n"))
                 .collect::<String>()
         };
-        let days = chrono::Duration::days;
+        let days = |days: i64| SignedDuration::from_hours(24 * days);
         assert!(
             draw(days(3)).contains("[-3d] Fix a bug"),
             "{}",
@@ -2065,7 +2058,7 @@ mod tests {
         let mut hero = crate::fixtures::fresh("Hero", 0);
         hero.vessel_launched = launched;
         manager.save_character(&hero).unwrap();
-        let now = chrono::Utc::now().timestamp();
+        let now = clock::now_secs();
         let day_ago = now - 24 * 3600;
         let path = dir.path().join("hero.json");
         let mut json: serde_json::Value =

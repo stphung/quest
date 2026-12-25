@@ -7,6 +7,7 @@ Central game state, game logic, balance constants, and the per-tick orchestratio
 ```
 src/core/
 ├── mod.rs           # Public re-exports (GameState, constants, TickEvent, TickResult)
+├── clock.rs         # Real-world time: `now_secs()`, `now_millis()`, `UtcTime` (saved times, the UTC day, local display). The only file that uses `jiff`
 ├── constants.rs     # All game balance constants (timing, XP, drops, discovery, zones)
 ├── discoveries.rs   # Dungeon discovery roll (try_discover_dungeon); fishing/Haven/Soulforge/Deep discovery live in their own modules
 ├── enemy_spawning.rs # Enemy generation and spawning logic

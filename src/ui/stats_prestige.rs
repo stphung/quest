@@ -288,7 +288,7 @@ pub(super) fn draw_deep_panel(
         deep.persistent.deepest_layer_reached,
     );
     let events = pending_event_count(&deep.session);
-    let now_chrono = super::clock::now_utc();
+    let now_utc = super::clock::now_utc();
     let nearest_mission = deep
         .session
         .active_missions
@@ -301,7 +301,7 @@ pub(super) fn draw_deep_panel(
         })
         .min_by_key(|m| m.ends_at);
     let eta = next_mission_eta_secs(&deep.session);
-    let mission_progress = nearest_mission.map(|m| m.progress(now_chrono));
+    let mission_progress = nearest_mission.map(|m| m.progress(now_utc));
 
     // Build right-side text for Row 2
     let row2_right = {
@@ -564,7 +564,7 @@ fn next_mission_eta_secs(session: &crate::deep::DeepSession) -> Option<i64> {
                 crate::deep::MissionStatus::Active | crate::deep::MissionStatus::EventPending
             )
         })
-        .map(|m| (m.ends_at - now).num_seconds().max(0))
+        .map(|m| (m.ends_at - now).as_secs().max(0))
         .min()
 }
 

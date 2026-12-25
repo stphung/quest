@@ -7,6 +7,7 @@
 
 use quest::achievements::types::*;
 use quest::achievements::{AchievementCategory, AchievementId, MinigameDifficulty, MinigameType};
+use quest::core::clock;
 use quest::haven::types::HavenRoomId;
 use std::collections::HashMap;
 
@@ -1475,9 +1476,9 @@ fn test_unlock_records_character_name() {
 #[test]
 fn test_unlock_records_timestamp() {
     let mut ach = Achievements::default();
-    let before = chrono::Utc::now().timestamp();
+    let before = clock::now_secs();
     ach.on_storms_end(Some("Hero"));
-    let after = chrono::Utc::now().timestamp();
+    let after = clock::now_secs();
     let record = ach.unlocked.get(&AchievementId::StormsEnd).unwrap();
     assert!(record.unlocked_at >= before);
     assert!(record.unlocked_at <= after + 1);

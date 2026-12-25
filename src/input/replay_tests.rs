@@ -12,6 +12,7 @@ use super::harness::InputHarness;
 use super::{GameOverlay, InputResult};
 use crate::achievements::{AchievementCategory, AchievementId};
 use crate::challenges::{create_challenge, ChallengeType};
+use crate::core::clock::UtcTime;
 use crate::core::offline::OfflineReport;
 use crate::fixtures;
 use crate::haven::HavenRoomId;
@@ -815,7 +816,7 @@ fn deep_mission_screen_does_not_announce_check_in_events() {
 
     let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
     // A running Expedition, launched the way the game does: without events.
-    h.deep_state = fixtures::deep_state_active(chrono::Utc::now());
+    h.deep_state = fixtures::deep_state_active(UtcTime::now());
     h.deep_ui.open = true;
     h.deep_ui.view = DeepView::Active;
 

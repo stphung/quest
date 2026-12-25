@@ -1,21 +1,21 @@
 //! Integration tests for the Act 2 souls engine (spec 3): the roster
 //! invariants, crew seats, arcs on rest days, and the covenant.
 
-use chrono::{DateTime, Duration, Utc};
+use quest::core::clock::{SignedDuration, UtcTime};
 use quest::vessel::route::{self, roads_from, WaypointId, ROUTE_START};
 use quest::vessel::souls::{self, SoulId, Station, ARC_BEAT_REST_DAYS, CREW, SOULS};
 use quest::vessel::voyage::{SoulStatus, Trim, VoyageState};
 
-fn t0() -> DateTime<Utc> {
+fn t0() -> UtcTime {
     "2026-07-03T12:00:00Z".parse().unwrap()
 }
 
 /// Real durations in which N game-days / -minutes pass under the voyage time
 /// scale — these tests assert exact points in *game* time.
-fn gd(d: i64) -> Duration {
+fn gd(d: i64) -> SignedDuration {
     quest::vessel::voyage::real_duration_for_game_minutes(d * 1440)
 }
-fn gm(m: i64) -> Duration {
+fn gm(m: i64) -> SignedDuration {
     quest::vessel::voyage::real_duration_for_game_minutes(m)
 }
 

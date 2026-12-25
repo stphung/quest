@@ -17,13 +17,13 @@
 //!
 //! Conventions:
 //!   - Seeded `ChaCha8Rng` for all random-dependent code paths.
-//!   - Wall-clock time is represented as `DateTime<Utc>` constructed from a fixed anchor
+//!   - Wall-clock time is represented as `UtcTime` constructed from a fixed anchor
 //!     so no test depends on the real system clock.
 //!   - Earlier drafts expected some cases to remain gated on
 //!     `src/deep/logic.rs` / `src/deep/generation.rs` (Task #10). Those paths
 //!     are now part of the active suite, so this file contains no ignored tests.
 
-use chrono::{Duration, TimeZone, Utc};
+use quest::core::clock::{SignedDuration, UtcTime};
 use quest::deep::{
     event_trigger_points, generate_mission_events, generate_mission_pool,
     is_daily_supply_run_available, resolve_event, resolve_mission, resolve_offline_missions,
@@ -40,8 +40,8 @@ use rand_chacha::ChaCha8Rng;
 
 /// Fixed wall-clock anchor so no test depends on the system clock.
 /// 2023-11-14 00:00:00 UTC
-fn base_time() -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(2023, 11, 14, 0, 0, 0).unwrap()
+fn base_time() -> UtcTime {
+    "2023-11-14T00:00:00Z".parse::<UtcTime>().unwrap()
 }
 
 /// Build a minimal `Mercenary` with the given archetype and power.
@@ -67,10 +67,10 @@ fn make_active_mission(
     mission_type: MissionType,
     layer: u32,
     squad: Vec<u64>,
-    started_at: chrono::DateTime<Utc>,
+    started_at: UtcTime,
     duration_secs: u64,
 ) -> Mission {
-    let ends_at = started_at + Duration::seconds(duration_secs as i64);
+    let ends_at = started_at + SignedDuration::from_secs(duration_secs as i64);
     Mission {
         id,
         mission_type,
@@ -350,7 +350,7 @@ fn test_merc_is_available_only_in_available_status() {
 
     let injured = Mercenary {
         status: MercStatus::Injured {
-            recover_at: chrono::Utc::now() + chrono::Duration::hours(6),
+            recover_at: UtcTime::now() + SignedDuration::from_hours(6),
         },
         ..base.clone()
     };
@@ -664,7 +664,7 @@ fn test_mission_progress_at_midpoint_is_half() {
     let t = base_time();
     let duration = 4 * 3600_i64;
     let m = make_active_mission(1, MissionType::SupplyRun, 2, vec![1], t, duration as u64);
-    let midpoint = t + Duration::seconds(duration / 2);
+    let midpoint = t + SignedDuration::from_secs(duration / 2);
     let progress = m.progress(midpoint);
     assert!(
         (progress - 0.5).abs() < 1e-3,
@@ -677,7 +677,7 @@ fn test_mission_progress_clamped_at_one_after_end() {
     let t = base_time();
     let duration = 4 * 3600_i64;
     let m = make_active_mission(1, MissionType::SupplyRun, 2, vec![1], t, duration as u64);
-    let way_after = t + Duration::seconds(duration * 10);
+    let way_after = t + SignedDuration::from_secs(duration * 10);
     let progress = m.progress(way_after);
     assert!(
         (progress - 1.0).abs() < 1e-6,
@@ -689,7 +689,7 @@ fn test_mission_progress_clamped_at_one_after_end() {
 fn test_mission_is_time_elapsed_before_end() {
     let t = base_time();
     let m = make_active_mission(1, MissionType::SupplyRun, 2, vec![1], t, 4 * 3600);
-    let before_end = t + Duration::seconds(3 * 3600);
+    let before_end = t + SignedDuration::from_secs(3 * 3600);
     assert!(!m.is_time_elapsed(before_end));
 }
 
@@ -697,7 +697,7 @@ fn test_mission_is_time_elapsed_before_end() {
 fn test_mission_is_time_elapsed_after_end() {
     let t = base_time();
     let m = make_active_mission(1, MissionType::SupplyRun, 2, vec![1], t, 4 * 3600);
-    let after_end = t + Duration::seconds(5 * 3600);
+    let after_end = t + SignedDuration::from_secs(5 * 3600);
     assert!(m.is_time_elapsed(after_end));
 }
 
@@ -706,7 +706,7 @@ fn test_mission_is_time_elapsed_exactly_at_end() {
     let t = base_time();
     let duration = 4 * 3600_i64;
     let m = make_active_mission(1, MissionType::SupplyRun, 2, vec![1], t, duration as u64);
-    let exact_end = t + Duration::seconds(duration);
+    let exact_end = t + SignedDuration::from_secs(duration);
     // At exactly ends_at, now >= ends_at is true.
     assert!(m.is_time_elapsed(exact_end));
 }
@@ -1186,7 +1186,7 @@ fn test_tick_mission_events_no_trigger_before_progress_point() {
     mission.events = generate_mission_events(MissionType::Recon, 1, &archetypes, &mut rng);
 
     // Check at 30% progress (1.2 hours in) — event should not fire yet.
-    let now = t + Duration::seconds((duration_secs as f64 * 0.30) as i64);
+    let now = t + SignedDuration::from_secs((duration_secs as f64 * 0.30) as i64);
     let result = tick_mission_events(&mut mission, &archetypes, now, &mut rng);
     assert!(
         result.newly_pending.is_empty(),
@@ -1205,7 +1205,7 @@ fn test_tick_mission_events_fires_when_past_trigger_point() {
     mission.events = generate_mission_events(MissionType::Recon, 1, &archetypes, &mut rng);
 
     // Check at 55% progress — event should fire.
-    let now = t + Duration::seconds((duration_secs as f64 * 0.55) as i64);
+    let now = t + SignedDuration::from_secs((duration_secs as f64 * 0.55) as i64);
     let result = tick_mission_events(&mut mission, &archetypes, now, &mut rng);
     assert_eq!(
         result.newly_pending.len(),
@@ -1225,13 +1225,14 @@ fn test_tick_mission_events_auto_resolves_after_timeout() {
     mission.events = generate_mission_events(MissionType::Recon, 1, archetypes, &mut rng);
 
     // First tick at 55% — fires event, sets EventPending.
-    let fire_time = t + Duration::seconds((duration_secs as f64 * 0.55) as i64);
+    let fire_time = t + SignedDuration::from_secs((duration_secs as f64 * 0.55) as i64);
     tick_mission_events(&mut mission, archetypes, fire_time, &mut rng);
     assert_eq!(mission.status, MissionStatus::EventPending);
 
     // Second tick after 2+ hours — auto-resolve should trigger.
-    let timeout_time =
-        fire_time + Duration::hours(AUTO_RESOLVE_TIMEOUT_HOURS) + Duration::seconds(1);
+    let timeout_time = fire_time
+        + SignedDuration::from_hours(AUTO_RESOLVE_TIMEOUT_HOURS)
+        + SignedDuration::from_secs(1);
     let result = tick_mission_events(&mut mission, archetypes, timeout_time, &mut rng);
     assert!(
         !result.auto_resolved.is_empty(),
@@ -1253,7 +1254,7 @@ fn test_tick_mission_events_no_action_on_completed_mission() {
     let archetypes: &[MercArchetype] = &[];
     mission.events = generate_mission_events(MissionType::Recon, 1, archetypes, &mut rng);
 
-    let way_later = t + Duration::hours(10);
+    let way_later = t + SignedDuration::from_hours(10);
     let result = tick_mission_events(&mut mission, archetypes, way_later, &mut rng);
     assert!(result.newly_pending.is_empty());
     assert!(result.auto_resolved.is_empty());
@@ -1436,7 +1437,7 @@ fn test_injured_merc_rejected_from_squad() {
     let persistent = DeepPersistent::new();
     let mut merc = make_merc(1, MercArchetype::Vanguard, 50);
     merc.status = MercStatus::Injured {
-        recover_at: chrono::Utc::now() + chrono::Duration::hours(6),
+        recover_at: UtcTime::now() + SignedDuration::from_hours(6),
     };
     let session = make_session_with_merc(merc);
     let available = make_available_mission_simple(MissionType::SupplyRun, 1);
@@ -1644,14 +1645,14 @@ fn test_supply_run_always_succeeds() {
             MissionType::SupplyRun,
             1,
             vec![1],
-            now - Duration::hours(3),
+            now - SignedDuration::from_hours(3),
             3 * 3600,
         );
         resolve_mission(
             &mut mission,
             &mut session,
             &mut persistent,
-            Utc::now(),
+            UtcTime::now(),
             &mut rng,
         );
 
@@ -1679,14 +1680,14 @@ fn test_supply_run_never_injures_mercs() {
         MissionType::SupplyRun,
         1,
         vec![1],
-        now - Duration::hours(3),
+        now - SignedDuration::from_hours(3),
         3 * 3600,
     );
     resolve_mission(
         &mut mission,
         &mut session,
         &mut persistent,
-        Utc::now(),
+        UtcTime::now(),
         &mut rng,
     );
 
@@ -1717,14 +1718,14 @@ fn test_resolve_mission_awards_marks() {
         MissionType::SupplyRun,
         1,
         vec![1],
-        now - Duration::hours(3),
+        now - SignedDuration::from_hours(3),
         3 * 3600,
     );
     resolve_mission(
         &mut mission,
         &mut session,
         &mut persistent,
-        Utc::now(),
+        UtcTime::now(),
         &mut rng,
     );
 
@@ -1754,14 +1755,14 @@ fn test_breakthrough_success_clears_layer() {
             MissionType::Breakthrough,
             1,
             vec![1],
-            now - Duration::hours(20),
+            now - SignedDuration::from_hours(20),
             20 * 3600,
         );
         resolve_mission(
             &mut mission,
             &mut session,
             &mut persistent,
-            Utc::now(),
+            UtcTime::now(),
             &mut rng,
         );
 
@@ -1800,14 +1801,14 @@ fn test_resolve_mission_merc_returns_available_after_safe_mission() {
         MissionType::SupplyRun,
         1,
         vec![1],
-        now - Duration::hours(3),
+        now - SignedDuration::from_hours(3),
         3 * 3600,
     );
     resolve_mission(
         &mut mission,
         &mut session,
         &mut persistent,
-        Utc::now(),
+        UtcTime::now(),
         &mut rng,
     );
 
@@ -1830,14 +1831,14 @@ fn test_free_supply_run_available_when_never_used() {
 #[test]
 fn test_free_supply_run_not_available_same_day() {
     let used = base_time();
-    let now = used + Duration::minutes(30);
+    let now = used + SignedDuration::from_mins(30);
     assert!(!is_daily_supply_run_available(Some(used), now));
 }
 
 #[test]
 fn test_free_supply_run_available_next_day() {
     let used = base_time();
-    let next_day = used + Duration::hours(25);
+    let next_day = used + SignedDuration::from_hours(25);
     assert!(is_daily_supply_run_available(Some(used), next_day));
 }
 
@@ -1857,7 +1858,7 @@ fn test_offline_resolution_completes_elapsed_mission() {
     session.active_missions.push(mission);
 
     // Simulate offline resolution with current time well past the end.
-    // We call resolve_offline_missions which uses Utc::now() internally;
+    // We call resolve_offline_missions which uses UtcTime::now() internally;
     // to make this deterministic, manually call resolve_mission on the elapsed mission.
     let elapsed_mission_id = 1u64;
     let idx = session
@@ -1870,7 +1871,7 @@ fn test_offline_resolution_completes_elapsed_mission() {
         &mut mission,
         &mut session,
         &mut persistent,
-        Utc::now(),
+        UtcTime::now(),
         &mut rng,
     );
     session.pending_results.push(mission);
@@ -1902,7 +1903,7 @@ fn test_offline_resolution_leaves_running_mission_active() {
     let summary = resolve_offline_missions(&mut session, &mut persistent, &mut rng);
 
     // The mission's end time is in the future (base_time() + 8h), so it won't be resolved.
-    // resolve_offline_missions uses Utc::now() which is way after base_time(),
+    // resolve_offline_missions uses UtcTime::now() which is way after base_time(),
     // so this mission WILL be resolved. This test validates the live system behavior.
     // Instead, test: summary has 1 resolved (the mission is old) OR still 1 active.
     assert!(
@@ -2040,14 +2041,14 @@ fn test_danger_bonus_xp_disabled_when_underpowered() {
         MissionType::Expedition,
         7,
         vec![1],
-        now - Duration::hours(12),
+        now - SignedDuration::from_hours(12),
         12 * 3600,
     );
     resolve_mission(
         &mut mission,
         &mut session,
         &mut persistent,
-        Utc::now(),
+        UtcTime::now(),
         &mut rng,
     );
 
@@ -2076,14 +2077,14 @@ fn test_no_danger_bonus_xp_when_overpowered() {
         MissionType::SupplyRun,
         1,
         vec![1],
-        now - Duration::hours(3),
+        now - SignedDuration::from_hours(3),
         3 * 3600,
     );
     resolve_mission(
         &mut mission,
         &mut session,
         &mut persistent,
-        Utc::now(),
+        UtcTime::now(),
         &mut rng,
     );
 

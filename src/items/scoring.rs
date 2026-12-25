@@ -113,7 +113,7 @@ mod tests {
     use super::super::generation::extreme_roll;
     use super::super::types::{AffixType, AttributeBonuses, EquipmentSlot};
     use super::*;
-    use chrono::Utc;
+    use crate::core::clock;
 
     fn create_test_item(slot: EquipmentSlot, rarity: Rarity, str_bonus: u32) -> Item {
         Item {
@@ -134,7 +134,7 @@ mod tests {
 
     #[test]
     fn test_auto_equip_empty_slot() {
-        let mut game_state = GameState::new("Test Hero".to_string(), Utc::now().timestamp());
+        let mut game_state = GameState::new("Test Hero".to_string(), clock::now_secs());
         let item = create_test_item(EquipmentSlot::Weapon, Rarity::Common, 2);
 
         let equipped = auto_equip_if_better(item, &mut game_state);
@@ -144,7 +144,7 @@ mod tests {
 
     #[test]
     fn test_auto_equip_higher_power_replaces() {
-        let mut game_state = GameState::new("Test Hero".to_string(), Utc::now().timestamp());
+        let mut game_state = GameState::new("Test Hero".to_string(), clock::now_secs());
 
         // Equip weak item
         let weak = create_test_item(EquipmentSlot::Weapon, Rarity::Common, 1);
@@ -169,7 +169,7 @@ mod tests {
 
     #[test]
     fn test_auto_equip_rejects_lower_power() {
-        let mut game_state = GameState::new("Test Hero".to_string(), Utc::now().timestamp());
+        let mut game_state = GameState::new("Test Hero".to_string(), clock::now_secs());
 
         // Equip strong item
         let strong = create_test_item(EquipmentSlot::Weapon, Rarity::Rare, 10);
@@ -310,7 +310,7 @@ mod tests {
 
     #[test]
     fn test_auto_equip_different_slots_independent() {
-        let mut game_state = GameState::new("Test Hero".to_string(), Utc::now().timestamp());
+        let mut game_state = GameState::new("Test Hero".to_string(), clock::now_secs());
 
         let weapon = create_test_item(EquipmentSlot::Weapon, Rarity::Common, 3);
         let armor = Item {
@@ -337,7 +337,7 @@ mod tests {
 
     #[test]
     fn test_mythic_item_never_auto_replaced() {
-        let mut game_state = GameState::new("Test Hero".to_string(), Utc::now().timestamp());
+        let mut game_state = GameState::new("Test Hero".to_string(), clock::now_secs());
 
         // Equip a Mythic item (weak stats)
         let mythic = Item {
@@ -393,7 +393,7 @@ mod tests {
 
     #[test]
     fn test_auto_equip_affix_item_beats_attribute_item() {
-        let mut game_state = GameState::new("Test Hero".to_string(), Utc::now().timestamp());
+        let mut game_state = GameState::new("Test Hero".to_string(), clock::now_secs());
 
         // Equip a small attribute-only item
         let weak = create_test_item(EquipmentSlot::Weapon, Rarity::Common, 1);

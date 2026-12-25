@@ -13,6 +13,7 @@
 
 use super::{clock, draw_ui_with_update};
 use crate::achievements::{AchievementId, Achievements};
+use crate::core::clock::UtcTime;
 use crate::core::GameState;
 use crate::deep::DeepState;
 use crate::fixtures;
@@ -34,10 +35,10 @@ fn gear_rng() -> ChaCha8Rng {
     ChaCha8Rng::seed_from_u64(GEAR_SEED)
 }
 
-/// The frozen instant as a chrono timestamp, for deriving fixture
+/// The frozen instant as a `UtcTime`, for deriving fixture
 /// timestamps (mission ETAs, core fill times) that must be time-relative.
-fn frozen_utc() -> chrono::DateTime<chrono::Utc> {
-    chrono::DateTime::from_timestamp_millis(FROZEN_MILLIS as i64).unwrap()
+fn frozen_utc() -> UtcTime {
+    UtcTime::from_millis(FROZEN_MILLIS as i64).unwrap()
 }
 
 /// Everything `draw_ui_with_update()` reads besides the character state.
@@ -211,7 +212,7 @@ fn snapshot_systems_discovered() {
     let state = fixtures::endgame("Systems", CREATED_AT, &mut gear_rng());
     let mut scene = Scene::new(&state);
     scene.deep = fixtures::deep_state_active(frozen_utc());
-    fixtures::unlock_power_cores(&mut scene.achievements, 2, frozen_utc().timestamp());
+    fixtures::unlock_power_cores(&mut scene.achievements, 2, frozen_utc().as_secs());
     scene.enhancement_levels = [7, 5, 4, 3, 3, 2, 1];
     scene.haven_discovered = true;
     scene.soulforge_discovered = true;

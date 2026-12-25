@@ -221,7 +221,7 @@ mod tests {
         manager.save_character(&char2).unwrap();
 
         // Set deterministic timestamps to avoid timing-dependent ordering.
-        // save_character() uses Utc::now() which can produce equal timestamps
+        // save_character() uses UtcTime::now() which can produce equal timestamps
         // when both saves happen within the same second.
         let path1 = dir.path().join("listtest1.json");
         let mut json1: serde_json::Value =
@@ -1909,7 +1909,7 @@ mod tests {
         use crate::vessel::persistence::*;
         use crate::vessel::voyage::VoyageState;
         let (manager, _dir) = temp_manager();
-        let now = chrono::Utc::now();
+        let now = crate::core::clock::UtcTime::now();
         let dir = manager.quest_dir.clone();
         let launch = |name: &str, seed: u64| {
             let mut state = make_test_state(name);

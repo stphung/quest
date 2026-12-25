@@ -30,7 +30,7 @@ use quest::fixtures;
 use quest::items::Rarity;
 use quest::zones::get_zone;
 
-use chrono::Utc;
+use quest::core::clock::{self, UtcTime};
 
 struct Scenario {
     name: &'static str,
@@ -296,7 +296,7 @@ fn write_voyage_state(state: &GameState, o: &Overrides) {
         waypoint,
         day,
         o.voyage_provisions.unwrap_or(80.0),
-        Utc::now(),
+        UtcTime::now(),
     );
     quest::vessel::persistence::save_voyage(&voyage).expect("failed to write the voyage file");
     println!(
@@ -373,7 +373,7 @@ fn main() {
         );
     }
     if overrides.voyage_arrived {
-        let voyage = fixtures::voyage_arrived(state.character_id.clone(), Utc::now());
+        let voyage = fixtures::voyage_arrived(state.character_id.clone(), UtcTime::now());
         quest::vessel::persistence::save_voyage(&voyage).expect("failed to write the voyage file");
         println!("Wrote the voyage file (arrived at the Tree, finale read)");
     } else if overrides.voyage.is_some() {
@@ -402,19 +402,19 @@ fn default_name(scenario: &str) -> String {
 // Scenario builders live in quest::fixtures (shared with the UI snapshot
 // tests); these wrappers just supply the wall clock and thread RNG.
 fn build_fresh(name: String) -> GameState {
-    fixtures::fresh(&name, Utc::now().timestamp())
+    fixtures::fresh(&name, clock::now_secs())
 }
 
 fn build_midgame(name: String) -> GameState {
-    fixtures::midgame(&name, Utc::now().timestamp(), &mut rand::rng())
+    fixtures::midgame(&name, clock::now_secs(), &mut rand::rng())
 }
 
 fn build_endgame(name: String) -> GameState {
-    fixtures::endgame(&name, Utc::now().timestamp(), &mut rand::rng())
+    fixtures::endgame(&name, clock::now_secs(), &mut rand::rng())
 }
 
 fn build_boss(name: String) -> GameState {
-    fixtures::boss(&name, Utc::now().timestamp(), &mut rand::rng())
+    fixtures::boss(&name, clock::now_secs(), &mut rand::rng())
 }
 
 #[cfg(test)]

@@ -159,11 +159,11 @@ pub fn save_colony_to_path(colony: &ColonyState, path: &Path) -> io::Result<()> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::clock::{SignedDuration, UtcTime};
     use crate::vessel::route::{self, ROUTE_START};
     use crate::vessel::voyage::{Trim, VoyagePhase};
-    use chrono::{DateTime, Utc};
 
-    fn t0() -> DateTime<Utc> {
+    fn t0() -> UtcTime {
         "2026-07-03T12:00:00Z".parse().unwrap()
     }
 
@@ -177,7 +177,7 @@ mod tests {
         v.set_trim(Trim::Quiet);
         v.depart(route::roads_from(ROUTE_START).next().unwrap().id)
             .unwrap();
-        v.tick(t0() + chrono::Duration::hours(9));
+        v.tick(t0() + SignedDuration::from_hours(9));
 
         save_voyage_to_path(&v, &path).unwrap();
         let loaded = load_voyage_from_path(&path, "char-1").unwrap();
@@ -366,7 +366,7 @@ mod tests {
 
         assert_eq!(loaded.dock, c.dock);
         assert_eq!(
-            loaded.riftglass_charge(t0() + chrono::Duration::hours(24)),
+            loaded.riftglass_charge(t0() + SignedDuration::from_hours(24)),
             1.0,
             "the loaded dock anchor still charges Riftglass correctly"
         );
@@ -395,12 +395,12 @@ mod tests {
         v.play_arrival_scene();
         v.depart(route::roads_from(ROUTE_START).next().unwrap().id)
             .unwrap();
-        v.tick(t0() + chrono::Duration::hours(6));
+        v.tick(t0() + SignedDuration::from_hours(6));
         save_voyage_to_path(&v, &path).unwrap();
 
         // "Come back the next day": load and lazy-tick across the gap.
         let mut loaded = load_voyage_from_path(&path, "char-1").unwrap();
-        loaded.tick(t0() + chrono::Duration::hours(30));
+        loaded.tick(t0() + SignedDuration::from_hours(30));
         assert!(
             matches!(loaded.phase, VoyagePhase::HoldingStation { .. }),
             "the 1-day leg completed offline"

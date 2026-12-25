@@ -8,7 +8,7 @@
 //!   voyage_simulator [--runs N] [--seed N] [--strategy S] [--checkin-hours H]
 //!   strategies: cheapest | priciest | random | mourn | neglect | all (default)
 
-use chrono::{DateTime, Duration, Utc};
+use quest::core::clock::{SignedDuration, UtcTime};
 use quest::vessel::junction::current_junction_cards;
 use quest::vessel::voyage::{Trim, VoyageState};
 use rand::{RngExt, SeedableRng};
@@ -73,7 +73,7 @@ struct RunResult {
 }
 
 fn simulate(strategy: Strategy, seed: u64, checkin_hours: i64) -> RunResult {
-    let t0: DateTime<Utc> = "2026-01-01T00:00:00Z".parse().unwrap();
+    let t0: UtcTime = "2026-01-01T00:00:00Z".parse().unwrap();
     let checkin_hours = strategy.checkin_hours(checkin_hours);
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
     let mut v = VoyageState::begin(format!("sim-{seed}"), seed, t0);
@@ -166,7 +166,7 @@ fn simulate(strategy: Strategy, seed: u64, checkin_hours: i64) -> RunResult {
             ordered.sort_by_key(|c| c.provisions_price);
             v.depart(ordered[pick].road.id).unwrap();
         }
-        now += Duration::hours(checkin_hours);
+        now += SignedDuration::from_hours(checkin_hours);
         v.tick(now);
         min_provisions = min_provisions.min(v.provisions);
         let drifting = matches!(v.phase, quest::vessel::voyage::VoyagePhase::Drifting { .. });

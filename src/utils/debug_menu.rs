@@ -4,6 +4,7 @@
 
 use crate::achievements::{UiBorderStyle, SELECTABLE_UI_BORDER_STYLES};
 use crate::challenges::menu::{create_challenge, ChallengeType};
+use crate::core::clock::{SignedDuration, UtcTime};
 use crate::core::game_state::GameState;
 use crate::deep::DeepState;
 use crate::dungeon::generation::generate_dungeon;
@@ -14,7 +15,6 @@ use crate::haven::Haven;
 use crate::items;
 use crate::loom::{LoomArchetype, LoomState, LoomUiState};
 use crate::zones::get_all_zones;
-use chrono::{Duration, Utc};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DebugAction {
@@ -1169,7 +1169,7 @@ fn trigger_deep_refresh_mission_pool(deep: &mut DeepState) -> &'static str {
         &deep.session.active_missions,
         &mut rng,
     );
-    deep.session.pool_refreshed_at = Some(Utc::now());
+    deep.session.pool_refreshed_at = Some(UtcTime::now());
     "Deep mission pool refreshed!"
 }
 
@@ -1196,7 +1196,7 @@ fn trigger_deep_clear_frontier_layer(deep: &mut DeepState) -> &'static str {
         &deep.session.active_missions,
         &mut rng,
     );
-    deep.session.pool_refreshed_at = Some(Utc::now());
+    deep.session.pool_refreshed_at = Some(UtcTime::now());
     "Cleared current Deep frontier layer!"
 }
 
@@ -1208,7 +1208,7 @@ fn trigger_deep_complete_active_missions(deep: &mut DeepState) -> &'static str {
         return "No active Deep missions.";
     }
     let mut rng = rand::rng();
-    let now = Utc::now() + Duration::days(7);
+    let now = UtcTime::now() + SignedDuration::from_hours(7 * 24);
     let summary =
         crate::deep::tick_all_missions(&mut deep.session, &mut deep.persistent, now, &mut rng);
     if summary.missions_completed > 0 {
@@ -1264,7 +1264,7 @@ fn trigger_unlock_deep_layer(
         &deep.session.active_missions,
         &mut rng,
     );
-    deep.session.pool_refreshed_at = Some(Utc::now());
+    deep.session.pool_refreshed_at = Some(UtcTime::now());
 
     match target_layer {
         3 => "Cleared to Deep L3 \u{2014} Red Fault unlocked (Z12-14)!",
@@ -3081,7 +3081,7 @@ mod tests {
         deep.session.active_missions.clear();
         assert!(!deep.session.available_missions.is_empty());
         let available = deep.session.available_missions[0].clone();
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mission = crate::deep::start_mission(
             &available,
             &[],

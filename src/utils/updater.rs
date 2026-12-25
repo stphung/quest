@@ -2,6 +2,7 @@
 //!
 //! Checks GitHub releases for updates and handles download/installation.
 
+use crate::core::clock::UtcTime;
 use serde::Deserialize;
 use std::error::Error;
 use std::fs::{self, File};
@@ -273,8 +274,8 @@ pub fn backup_saves() -> Result<Option<PathBuf>, Box<dyn Error>> {
     }
 
     // Create backup directory with timestamp
-    let timestamp = chrono::Local::now().format("%Y-%m-%d_%H%M%S");
-    let backup_dir = quest_dir.join("backups").join(timestamp.to_string());
+    let timestamp = UtcTime::now().format_local("%Y-%m-%d_%H%M%S");
+    let backup_dir = quest_dir.join("backups").join(timestamp);
     fs::create_dir_all(&backup_dir)?;
 
     // Copy each save file
@@ -757,7 +758,12 @@ mod tests {
         use crate::vessel::{colony::ColonyState, persistence::*, voyage::VoyageState};
         let dir = crate::core::paths::test_support::QuestDirGuard::new();
         for id in ["a", "b"] {
-            save_voyage(&VoyageState::begin(id.into(), 1, chrono::Utc::now())).unwrap();
+            save_voyage(&VoyageState::begin(
+                id.into(),
+                1,
+                crate::core::clock::UtcTime::now(),
+            ))
+            .unwrap();
             save_colony(&ColonyState::found(id.into())).unwrap();
         }
         let backup = backup_saves().unwrap().expect("a backup");

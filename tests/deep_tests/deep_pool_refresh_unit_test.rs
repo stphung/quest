@@ -18,7 +18,7 @@
 //!   - Exact value assertions (not ranges) except where wall-clock-dependent.
 //!   - Section separators mark the 8 required test categories.
 
-use chrono::{Duration, TimeZone, Utc};
+use quest::core::clock::{SignedDuration, UtcTime};
 use quest::deep::{
     available_mission_count, generate_mission_pool, maybe_refresh_mission_pool, AvailableMission,
     DeepPersistent, DeepSession, DeepState, GuildRank, Infrastructure, MissionType, GATEWAY_LAYER,
@@ -34,8 +34,8 @@ fn seeded_rng() -> ChaCha8Rng {
 }
 
 /// A fixed reference time used as "now" in tests (2025-01-15 12:00:00 UTC).
-fn t0() -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(2025, 1, 15, 12, 0, 0).unwrap()
+fn t0() -> UtcTime {
+    "2025-01-15T12:00:00Z".parse::<UtcTime>().unwrap()
 }
 
 /// Build a minimal `DeepPersistent` at guild rank 1 with the given number of
@@ -54,11 +54,11 @@ fn make_persistent_with_frontier(frontier_layer: u32) -> DeepPersistent {
 
 /// Build a `DeepSession` with a non-empty pool and `pool_refreshed_at` set to
 /// `secs_ago` seconds before `now`.
-fn session_with_pool_age(now: chrono::DateTime<Utc>, secs_ago: i64) -> DeepSession {
+fn session_with_pool_age(now: UtcTime, secs_ago: i64) -> DeepSession {
     let mut session = DeepSession::new();
     let persistent = make_persistent_with_frontier(1);
     session.available_missions = generate_mission_pool(&persistent, &[], &mut seeded_rng());
-    session.pool_refreshed_at = Some(now - chrono::Duration::seconds(secs_ago));
+    session.pool_refreshed_at = Some(now - SignedDuration::from_secs(secs_ago));
     // Keep affordability out of these timing-focused tests so emergency
     // fallback insertion does not mutate the pool.
     session.warband_marks = 10_000;
@@ -93,7 +93,7 @@ fn empty_pool_triggers_refresh_even_when_recently_generated() {
     session.available_missions.clear();
     // Set pool_refreshed_at to 1 minute ago — normally too fresh to trigger time-based refresh.
     let now = t0();
-    session.pool_refreshed_at = Some(now - chrono::Duration::minutes(1));
+    session.pool_refreshed_at = Some(now - SignedDuration::from_mins(1));
 
     let refreshed = maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
@@ -212,7 +212,7 @@ fn fresh_pool_five_hours_59_minutes_old_does_not_refresh() {
     session.available_missions = generate_mission_pool(&persistent, &[], &mut seeded_rng());
     // 5h 59m old = 21540 seconds — just under the 6h = 21600s threshold.
     session.pool_refreshed_at =
-        Some(now - chrono::Duration::seconds(POOL_REFRESH_INTERVAL_SECS - 60));
+        Some(now - SignedDuration::from_secs(POOL_REFRESH_INTERVAL_SECS - 60));
 
     let refreshed = maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());
 
@@ -307,7 +307,7 @@ fn pool_refreshed_at_unchanged_when_no_refresh_occurs() {
 #[test]
 fn pool_refreshed_at_survives_serde_roundtrip_some() {
     let mut session = DeepSession::new();
-    let ts = Utc.with_ymd_and_hms(2024, 6, 15, 12, 30, 0).unwrap();
+    let ts = "2024-06-15T12:30:00Z".parse::<UtcTime>().unwrap();
     session.pool_refreshed_at = Some(ts);
 
     let json = serde_json::to_string(&session).expect("serialize");
@@ -337,7 +337,7 @@ fn pool_refreshed_at_survives_serde_roundtrip_none() {
 #[test]
 fn pool_refreshed_at_field_name_is_stable_for_save_files() {
     let mut session = DeepSession::new();
-    session.pool_refreshed_at = Some(Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, 0).unwrap());
+    session.pool_refreshed_at = Some("2024-01-01T00:00:00Z".parse::<UtcTime>().unwrap());
 
     let json = serde_json::to_string(&session).expect("serialize");
 
@@ -349,7 +349,7 @@ fn pool_refreshed_at_field_name_is_stable_for_save_files() {
 
 #[test]
 fn pool_refreshed_at_non_none_roundtrip_with_missions() {
-    let ts = Utc.with_ymd_and_hms(2025, 3, 10, 8, 0, 0).unwrap();
+    let ts = "2025-03-10T08:00:00Z".parse::<UtcTime>().unwrap();
     let mut session = DeepSession::new();
     session.pool_refreshed_at = Some(ts);
     session.available_missions =
@@ -495,7 +495,7 @@ fn on_prestige_preserves_pool_refreshed_at() {
     let mut state = DeepState::new();
     state.persistent.discovered = true;
     // Set a non-None timestamp.
-    let ts = Some(Utc.with_ymd_and_hms(2024, 9, 1, 12, 0, 0).unwrap());
+    let ts = Some("2024-09-01T12:00:00Z".parse::<UtcTime>().unwrap());
     state.session.pool_refreshed_at = ts;
 
     state.on_prestige();
@@ -530,7 +530,7 @@ fn on_prestige_pool_continues_normal_refresh_cycle() {
     assert_eq!(state.session.pool_refreshed_at, Some(t0()));
 
     // Normal time-based refresh still works after sufficient time.
-    let later = t0() + Duration::hours(25);
+    let later = t0() + SignedDuration::from_hours(25);
     let refreshed = maybe_refresh_mission_pool(
         &mut state.session,
         &state.persistent,
@@ -548,7 +548,7 @@ fn on_prestige_pool_continues_normal_refresh_cycle() {
 fn on_prestige_pool_refreshed_at_is_preserved_not_cleared() {
     let mut state = DeepState::new();
     state.persistent.discovered = true;
-    let ts = Some(Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, 0).unwrap());
+    let ts = Some("2024-01-01T00:00:00Z".parse::<UtcTime>().unwrap());
     state.session.pool_refreshed_at = ts;
 
     state.on_prestige();
@@ -808,7 +808,7 @@ fn gateway_expedition_survives_rolling_rebalance_past_layer_30() {
     );
 
     // 2. Rolling rebalance (pool is fresh, not stale): gate must survive.
-    let shortly_after = now + Duration::seconds(1);
+    let shortly_after = now + SignedDuration::from_secs(1);
     maybe_refresh_mission_pool(&mut session, &persistent, shortly_after, &mut seeded_rng());
 
     assert!(
@@ -818,7 +818,7 @@ fn gateway_expedition_survives_rolling_rebalance_past_layer_30() {
 
     // 3. Multiple successive ticks: gate must persist.
     for tick in 2..=10 {
-        let t = now + Duration::seconds(tick);
+        let t = now + SignedDuration::from_secs(tick);
         maybe_refresh_mission_pool(&mut session, &persistent, t, &mut seeded_rng());
     }
     assert!(
@@ -852,7 +852,7 @@ fn gateway_expedition_injected_into_pool_missing_it_on_load() {
         recommended_archetype: None,
         description: String::new(),
     }];
-    session.pool_refreshed_at = Some(now - Duration::seconds(10));
+    session.pool_refreshed_at = Some(now - SignedDuration::from_secs(10));
 
     // Rolling rebalance (pool is fresh and non-empty).
     maybe_refresh_mission_pool(&mut session, &persistent, now, &mut seeded_rng());

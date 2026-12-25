@@ -6,7 +6,7 @@
 //! - **Operational**: Mercenaries, active missions, Warband Marks
 
 use crate::achievements::AchievementId;
-use chrono::{DateTime, Utc};
+use crate::core::clock::{SignedDuration, UtcTime};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
@@ -149,7 +149,7 @@ pub enum MercStatus {
     /// Assigned to an active mission (mission id stored for lookup).
     OnMission(u64),
     /// Injured — cannot take missions until the wall-clock recovery time passes.
-    Injured { recover_at: DateTime<Utc> },
+    Injured { recover_at: UtcTime },
     /// Permanently lost (kept in roster only for death notification; purged after acknowledged).
     Lost,
 }
@@ -167,7 +167,7 @@ enum MercStatusCompat {
     OnMission(u64),
     Injured {
         #[serde(default)]
-        recover_at: Option<DateTime<Utc>>,
+        recover_at: Option<UtcTime>,
         #[serde(default)]
         missions_remaining: Option<u32>,
     },
@@ -189,8 +189,8 @@ impl From<MercStatusCompat> for MercStatus {
             } => {
                 let missions = missions_remaining.unwrap_or(1).max(1) as i64;
                 MercStatus::Injured {
-                    recover_at: Utc::now()
-                        + chrono::Duration::hours(missions * LEGACY_HOURS_PER_MISSION),
+                    recover_at: UtcTime::now()
+                        + SignedDuration::from_hours(missions * LEGACY_HOURS_PER_MISSION),
                 }
             }
             MercStatusCompat::Lost => MercStatus::Lost,
@@ -394,9 +394,9 @@ impl Mercenary {
 
     /// Remaining injury recovery time in seconds, clamped to 0 when due.
     /// Returns `None` when the merc is not injured.
-    pub fn injury_remaining_secs(&self, now: DateTime<Utc>) -> Option<i64> {
+    pub fn injury_remaining_secs(&self, now: UtcTime) -> Option<i64> {
         match self.status {
-            MercStatus::Injured { recover_at } => Some((recover_at - now).num_seconds().max(0)),
+            MercStatus::Injured { recover_at } => Some((recover_at - now).as_secs().max(0)),
             _ => None,
         }
     }
@@ -489,7 +489,7 @@ pub struct CheckInEvent {
     /// Which archetype gets a bonus to outcomes when present (informational for UI).
     pub archetype_bonus: Option<MercArchetype>,
     /// Wall-clock time when this event fired.  Used to compute time-to-respond.
-    pub fired_at: DateTime<Utc>,
+    pub fired_at: UtcTime,
     /// Index of the choice the player selected, or None if unresolved.
     pub resolved_choice: Option<usize>,
 }
@@ -513,7 +513,7 @@ pub struct WarbandLogEntry {
     pub layer: u32,
     pub outcome: MissionOutcome,
     pub marks_earned: u32,
-    pub timestamp: chrono::DateTime<chrono::Utc>,
+    pub timestamp: UtcTime,
 }
 
 /// Record of a completed generation's accomplishments, stored permanently.
@@ -561,9 +561,9 @@ pub struct Mission {
     /// Ids of mercs assigned to this squad.
     pub squad: Vec<u64>,
     /// Wall-clock time the mission started.
-    pub started_at: DateTime<Utc>,
+    pub started_at: UtcTime,
     /// Wall-clock time the mission is expected to complete (accounts for infrastructure bonuses).
-    pub ends_at: DateTime<Utc>,
+    pub ends_at: UtcTime,
     /// Events scheduled and/or fired during this mission.
     pub events: Vec<CheckInEvent>,
     /// Index of the next event not yet fired (events[pending_event_index] fires next).
@@ -578,14 +578,14 @@ pub struct Mission {
 
 impl Mission {
     /// Progress as a fraction 0.0..=1.0, clamped.
-    pub fn progress(&self, now: DateTime<Utc>) -> f64 {
-        let total = (self.ends_at - self.started_at).num_seconds().max(1) as f64;
-        let elapsed = (now - self.started_at).num_seconds().max(0) as f64;
+    pub fn progress(&self, now: UtcTime) -> f64 {
+        let total = (self.ends_at - self.started_at).as_secs().max(1) as f64;
+        let elapsed = (now - self.started_at).as_secs().max(0) as f64;
         (elapsed / total).clamp(0.0, 1.0)
     }
 
     /// Whether the timer has elapsed (mission is ready to resolve).
-    pub fn is_time_elapsed(&self, now: DateTime<Utc>) -> bool {
+    pub fn is_time_elapsed(&self, now: UtcTime) -> bool {
         now >= self.ends_at
     }
 
@@ -627,15 +627,15 @@ pub struct RecruitPool {
     /// Candidates available this cycle.
     pub candidates: Vec<Mercenary>,
     /// Wall-clock time the pool was last refreshed.
-    pub refreshed_at: DateTime<Utc>,
+    pub refreshed_at: UtcTime,
     /// Warband Marks cost to recruit each candidate (index-aligned with candidates).
     pub recruit_costs: Vec<u32>,
 }
 
 impl RecruitPool {
     /// Whether the pool needs a daily refresh.
-    pub fn needs_refresh(&self, now: DateTime<Utc>) -> bool {
-        let age_hours = (now - self.refreshed_at).num_hours();
+    pub fn needs_refresh(&self, now: UtcTime) -> bool {
+        let age_hours = (now - self.refreshed_at).as_hours();
         age_hours >= 24
     }
 }
@@ -901,12 +901,12 @@ pub struct DeepSession {
     /// an immediate refresh on next check). Defaults to `None` on old saves
     /// for backward compatibility.
     #[serde(default)]
-    pub pool_refreshed_at: Option<DateTime<Utc>>,
+    pub pool_refreshed_at: Option<UtcTime>,
 }
 
 impl Default for DeepSession {
     fn default() -> Self {
-        let now = Utc::now();
+        let now = UtcTime::now();
         Self {
             warband_marks: 0,
             roster: BTreeMap::new(),
@@ -1542,7 +1542,7 @@ mod tests {
         assert!(!on_mission.is_available());
         let injured = Mercenary {
             status: MercStatus::Injured {
-                recover_at: Utc::now() + chrono::Duration::hours(6),
+                recover_at: UtcTime::now() + SignedDuration::from_hours(6),
             },
             ..base.clone()
         };
@@ -1558,7 +1558,7 @@ mod tests {
 
     #[test]
     fn test_merc_status_injured_roundtrip() {
-        let recover_at = Utc::now() + chrono::Duration::hours(9);
+        let recover_at = UtcTime::now() + SignedDuration::from_hours(9);
         let status = MercStatus::Injured { recover_at };
         let json = serde_json::to_string(&status).unwrap();
         let loaded: MercStatus = serde_json::from_str(&json).unwrap();
@@ -1570,7 +1570,7 @@ mod tests {
         // Old saves stored `Injured { missions_remaining }`. It must deserialize
         // to a future wall-clock recovery time (6h per mission-equivalent).
         let json = r#"{"Injured":{"missions_remaining":2}}"#;
-        let before = Utc::now();
+        let before = UtcTime::now();
         let loaded: MercStatus = serde_json::from_str(json).unwrap();
         let MercStatus::Injured { recover_at } = loaded else {
             panic!(
@@ -1578,7 +1578,7 @@ mod tests {
                 loaded
             );
         };
-        let remaining = (recover_at - before).num_seconds();
+        let remaining = (recover_at - before).as_secs();
         // 2 missions * 6h = 12h, allow slack for test execution time.
         assert!(
             (11 * 3600..=12 * 3600 + 60).contains(&remaining),
@@ -1602,7 +1602,7 @@ mod tests {
 
     #[test]
     fn test_injury_remaining_secs() {
-        let now = Utc::now();
+        let now = UtcTime::now();
         let merc = Mercenary {
             id: 1,
             name: "Test".to_string(),
@@ -1614,13 +1614,13 @@ mod tests {
             missions_completed: 0,
             quality: MercQuality::Common,
             status: MercStatus::Injured {
-                recover_at: now + chrono::Duration::hours(2),
+                recover_at: now + SignedDuration::from_hours(2),
             },
         };
         assert_eq!(merc.injury_remaining_secs(now), Some(2 * 3600));
         // Past-due injuries clamp to zero.
         assert_eq!(
-            merc.injury_remaining_secs(now + chrono::Duration::hours(3)),
+            merc.injury_remaining_secs(now + SignedDuration::from_hours(3)),
             Some(0)
         );
         let available = Mercenary {
@@ -1657,7 +1657,7 @@ mod tests {
             ],
             auto_resolve_choice: 0,
             archetype_bonus: Some(MercArchetype::Saboteur),
-            fired_at: Utc::now(),
+            fired_at: UtcTime::now(),
             resolved_choice: None,
         };
         assert_eq!(event.effective_choice(), 0);
@@ -1768,14 +1768,14 @@ mod tests {
     // ── Mission ───────────────────────────────────────────────────────────────
 
     fn make_test_mission(status: MissionStatus, events: Vec<CheckInEvent>) -> Mission {
-        let now = Utc::now();
+        let now = UtcTime::now();
         Mission {
             id: 1,
             mission_type: MissionType::Expedition,
             layer: 1,
             squad: vec![],
-            started_at: now - chrono::Duration::hours(1),
-            ends_at: now + chrono::Duration::hours(1),
+            started_at: now - SignedDuration::from_hours(1),
+            ends_at: now + SignedDuration::from_hours(1),
             events,
             pending_event_index: 0,
             status,
@@ -1786,35 +1786,35 @@ mod tests {
 
     #[test]
     fn test_mission_progress_clamped_0_to_1() {
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mission = Mission {
             id: 1,
             mission_type: MissionType::Recon,
             layer: 1,
             squad: vec![],
             started_at: now,
-            ends_at: now + chrono::Duration::hours(10),
+            ends_at: now + SignedDuration::from_hours(10),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
         };
-        assert_eq!(mission.progress(now - chrono::Duration::hours(1)), 0.0);
-        assert!((mission.progress(now + chrono::Duration::hours(5)) - 0.5).abs() < 0.01);
-        assert_eq!(mission.progress(now + chrono::Duration::hours(20)), 1.0);
+        assert_eq!(mission.progress(now - SignedDuration::from_hours(1)), 0.0);
+        assert!((mission.progress(now + SignedDuration::from_hours(5)) - 0.5).abs() < 0.01);
+        assert_eq!(mission.progress(now + SignedDuration::from_hours(20)), 1.0);
     }
 
     #[test]
     fn test_mission_is_time_elapsed() {
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mission = Mission {
             id: 1,
             mission_type: MissionType::Recon,
             layer: 1,
             squad: vec![],
-            started_at: now - chrono::Duration::hours(2),
-            ends_at: now - chrono::Duration::hours(1),
+            started_at: now - SignedDuration::from_hours(2),
+            ends_at: now - SignedDuration::from_hours(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -1822,7 +1822,7 @@ mod tests {
             is_first_orders: false,
         };
         assert!(mission.is_time_elapsed(now));
-        assert!(!mission.is_time_elapsed(now - chrono::Duration::hours(3)));
+        assert!(!mission.is_time_elapsed(now - SignedDuration::from_hours(3)));
     }
 
     #[test]
@@ -1833,7 +1833,7 @@ mod tests {
             choices: vec![],
             auto_resolve_choice: 0,
             archetype_bonus: None,
-            fired_at: Utc::now(),
+            fired_at: UtcTime::now(),
             resolved_choice: None,
         };
         let event_resolved = CheckInEvent {
@@ -1852,17 +1852,17 @@ mod tests {
 
     #[test]
     fn test_recruit_pool_needs_refresh_boundary() {
-        let now = Utc::now();
+        let now = UtcTime::now();
         let pool_fresh = RecruitPool {
             candidates: vec![],
-            refreshed_at: now - chrono::Duration::hours(23),
+            refreshed_at: now - SignedDuration::from_hours(23),
             recruit_costs: vec![],
         };
         assert!(!pool_fresh.needs_refresh(now));
 
         let pool_stale = RecruitPool {
             candidates: vec![],
-            refreshed_at: now - chrono::Duration::hours(25),
+            refreshed_at: now - SignedDuration::from_hours(25),
             recruit_costs: vec![],
         };
         assert!(pool_stale.needs_refresh(now));
@@ -1916,14 +1916,14 @@ mod tests {
         assert!(session.find_merc_mut(7).is_some());
         assert!(session.find_merc(999).is_none());
 
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mission = Mission {
             id: 42,
             mission_type: MissionType::Recon,
             layer: 1,
             squad: vec![7],
             started_at: now,
-            ends_at: now + chrono::Duration::hours(1),
+            ends_at: now + SignedDuration::from_hours(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -1978,12 +1978,12 @@ mod tests {
     #[test]
     fn test_merc_status_legacy_injured_no_fields_defaults_to_one_mission() {
         let json = r#"{"Injured":{}}"#;
-        let before = Utc::now();
+        let before = UtcTime::now();
         let loaded: MercStatus = serde_json::from_str(json).unwrap();
         let MercStatus::Injured { recover_at } = loaded else {
             panic!("Should remain Injured");
         };
-        let remaining = (recover_at - before).num_seconds();
+        let remaining = (recover_at - before).as_secs();
         // Defaults to 1 mission-equivalent = 6h.
         assert!((5 * 3600..=6 * 3600 + 60).contains(&remaining));
     }
@@ -2075,7 +2075,7 @@ mod tests {
             ],
             auto_resolve_choice: 0,
             archetype_bonus: Some(MercArchetype::Saboteur),
-            fired_at: Utc::now(),
+            fired_at: UtcTime::now(),
             resolved_choice: None,
         };
         event.resolved_choice = Some(1);

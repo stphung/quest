@@ -3,11 +3,11 @@
 //! Every wall-clock read in the UI layer goes through this module so that
 //! snapshot tests can freeze time and render byte-identical frames. Spinners,
 //! pulses, blink phases, and countdowns all derive from these functions —
-//! never call `SystemTime::now()` / `Utc::now()` directly from rendering
-//! code.
+//! never call `SystemTime::now()` / `UtcTime::now()` directly from rendering
+//! code. `core::clock` is the real clock that this reads while time runs.
 
-use chrono::{DateTime, Utc};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use crate::core::clock::{self, UtcTime};
+use std::time::{Duration, Instant};
 
 #[cfg(test)]
 thread_local! {
@@ -26,10 +26,7 @@ pub fn now_millis() -> u128 {
     if let Some(ms) = frozen() {
         return ms as u128;
     }
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis()
+    clock::now_millis() as u128
 }
 
 /// Seconds since the UNIX epoch. Drives countdown displays that compare
@@ -39,14 +36,14 @@ pub fn now_secs() -> i64 {
 }
 
 /// Current UTC time. Drives daily-rotation countdowns and mission timers.
-pub fn now_utc() -> DateTime<Utc> {
+pub fn now_utc() -> UtcTime {
     #[cfg(test)]
     if let Some(ms) = frozen() {
-        if let Some(dt) = DateTime::from_timestamp_millis(ms as i64) {
+        if let Some(dt) = UtcTime::from_millis(ms as i64) {
             return dt;
         }
     }
-    Utc::now()
+    UtcTime::now()
 }
 
 /// Current `Instant`. State that a screen shows for a while records its start
@@ -95,7 +92,7 @@ mod tests {
         let _guard = freeze_at_millis(1_750_000_000_123);
         assert_eq!(now_millis(), 1_750_000_000_123);
         assert_eq!(now_secs(), 1_750_000_000);
-        assert_eq!(now_utc().timestamp_millis(), 1_750_000_000_123);
+        assert_eq!(now_utc().as_millis(), 1_750_000_000_123);
     }
 
     #[test]

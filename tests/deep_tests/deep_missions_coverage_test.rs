@@ -18,7 +18,7 @@
 //!   - Warband log capped at 10 entries
 //!   - `total_marks_earned` / `total_missions_completed` counters incremented
 
-use chrono::{Duration, TimeZone, Utc};
+use quest::core::clock::{SignedDuration, UtcTime};
 use quest::deep::{
     available_mission_count, generate_mission_pool, resolve_mission, resolve_offline_missions,
     start_mission, tick_all_missions, tick_mission, validate_squad_assignment, AvailableMission,
@@ -38,8 +38,8 @@ fn seeded_rng(seed: u64) -> ChaCha8Rng {
 
 /// Fixed anchor time: 2024-03-10 08:00:00 UTC
 #[allow(dead_code)]
-fn anchor() -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(2024, 3, 10, 8, 0, 0).unwrap()
+fn anchor() -> UtcTime {
+    "2024-03-10T08:00:00Z".parse::<UtcTime>().unwrap()
 }
 
 fn make_merc(id: u64, archetype: MercArchetype, power: u32) -> Mercenary {
@@ -104,14 +104,14 @@ fn past_mission(
     squad: Vec<u64>,
     hours_ago_ended: i64,
 ) -> Mission {
-    let now = Utc::now();
+    let now = UtcTime::now();
     Mission {
         id,
         mission_type,
         layer,
         squad,
-        started_at: now - Duration::hours(hours_ago_ended + 3),
-        ends_at: now - Duration::hours(hours_ago_ended),
+        started_at: now - SignedDuration::from_hours(hours_ago_ended + 3),
+        ends_at: now - SignedDuration::from_hours(hours_ago_ended),
         events: vec![],
         pending_event_index: 0,
         status: MissionStatus::Active,
@@ -122,14 +122,14 @@ fn past_mission(
 
 /// Build a future mission (not yet complete).
 fn future_mission(id: u64, mission_type: MissionType, layer: u32, squad: Vec<u64>) -> Mission {
-    let now = Utc::now();
+    let now = UtcTime::now();
     Mission {
         id,
         mission_type,
         layer,
         squad,
-        started_at: now - Duration::hours(1),
-        ends_at: now + Duration::hours(10),
+        started_at: now - SignedDuration::from_hours(1),
+        ends_at: now + SignedDuration::from_hours(10),
         events: vec![],
         pending_event_index: 0,
         status: MissionStatus::Active,
@@ -308,7 +308,7 @@ fn test_resolve_first_orders_guaranteed_success() {
             &mut mission,
             &mut session,
             &mut persistent,
-            Utc::now(),
+            UtcTime::now(),
             &mut rng,
         );
 
@@ -338,7 +338,7 @@ fn test_resolve_first_orders_awards_15_marks() {
         &mut mission,
         &mut session,
         &mut persistent,
-        Utc::now(),
+        UtcTime::now(),
         &mut rng,
     );
 
@@ -363,7 +363,7 @@ fn test_resolve_first_orders_grants_familiarity_on_layer_1() {
         &mut mission,
         &mut session,
         &mut persistent,
-        Utc::now(),
+        UtcTime::now(),
         &mut rng,
     );
 
@@ -392,7 +392,7 @@ fn test_resolve_first_orders_no_injuries_no_losses() {
         &mut mission,
         &mut session,
         &mut persistent,
-        Utc::now(),
+        UtcTime::now(),
         &mut rng,
     );
 
@@ -416,7 +416,7 @@ fn test_resolve_first_orders_releases_squad() {
         &mut mission,
         &mut session,
         &mut persistent,
-        Utc::now(),
+        UtcTime::now(),
         &mut rng,
     );
 
@@ -443,7 +443,7 @@ fn test_resolve_first_orders_adds_warband_log_entry() {
         &mut mission,
         &mut session,
         &mut persistent,
-        Utc::now(),
+        UtcTime::now(),
         &mut rng,
     );
 
@@ -462,7 +462,7 @@ fn test_resolve_first_orders_adds_warband_log_entry() {
 #[test]
 fn test_resolve_gateway_expedition_success_opens_gateway() {
     // Use an overpowered merc to maximize the chance of success.
-    let now = Utc::now();
+    let now = UtcTime::now();
     let mut found = false;
 
     for seed in 0u64..30 {
@@ -479,8 +479,8 @@ fn test_resolve_gateway_expedition_success_opens_gateway() {
             mission_type: MissionType::GatewayExpedition,
             layer: 30,
             squad: vec![1],
-            started_at: now - Duration::hours(25),
-            ends_at: now - Duration::minutes(1),
+            started_at: now - SignedDuration::from_hours(25),
+            ends_at: now - SignedDuration::from_mins(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -492,7 +492,7 @@ fn test_resolve_gateway_expedition_success_opens_gateway() {
             &mut mission,
             &mut session,
             &mut persistent,
-            Utc::now(),
+            UtcTime::now(),
             &mut rng,
         );
         let result = mission.result.as_ref().unwrap();
@@ -516,7 +516,7 @@ fn test_resolve_gateway_expedition_success_opens_gateway() {
 #[test]
 fn test_resolve_gateway_expedition_failure_does_not_open_gateway() {
     // Use an underpowered merc to force Failure.
-    let now = Utc::now();
+    let now = UtcTime::now();
     let mut found_failure = false;
 
     for seed in 0u64..50 {
@@ -532,8 +532,8 @@ fn test_resolve_gateway_expedition_failure_does_not_open_gateway() {
             mission_type: MissionType::GatewayExpedition,
             layer: 30,
             squad: vec![1],
-            started_at: now - Duration::hours(25),
-            ends_at: now - Duration::minutes(1),
+            started_at: now - SignedDuration::from_hours(25),
+            ends_at: now - SignedDuration::from_mins(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -545,7 +545,7 @@ fn test_resolve_gateway_expedition_failure_does_not_open_gateway() {
             &mut mission,
             &mut session,
             &mut persistent,
-            Utc::now(),
+            UtcTime::now(),
             &mut rng,
         );
         let result = mission.result.as_ref().unwrap();
@@ -566,7 +566,7 @@ fn test_resolve_gateway_expedition_failure_does_not_open_gateway() {
 
 #[test]
 fn test_gateway_expedition_item_ilvl_is_layer_times_10() {
-    let now = Utc::now();
+    let now = UtcTime::now();
     let mut rng = seeded_rng(3200);
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(30);
@@ -579,8 +579,8 @@ fn test_gateway_expedition_item_ilvl_is_layer_times_10() {
         mission_type: MissionType::GatewayExpedition,
         layer: 30,
         squad: vec![1],
-        started_at: now - Duration::hours(25),
-        ends_at: now - Duration::minutes(1),
+        started_at: now - SignedDuration::from_hours(25),
+        ends_at: now - SignedDuration::from_mins(1),
         events: vec![],
         pending_event_index: 0,
         status: MissionStatus::Active,
@@ -592,7 +592,7 @@ fn test_gateway_expedition_item_ilvl_is_layer_times_10() {
         &mut mission,
         &mut session,
         &mut persistent,
-        Utc::now(),
+        UtcTime::now(),
         &mut rng,
     );
     let result = mission.result.as_ref().unwrap();
@@ -621,7 +621,7 @@ fn test_item_ilvl_supply_run_is_none() {
         &mut mission,
         &mut session,
         &mut persistent,
-        Utc::now(),
+        UtcTime::now(),
         &mut rng,
     );
 
@@ -646,7 +646,7 @@ fn test_item_ilvl_recon_is_none() {
         &mut mission,
         &mut session,
         &mut persistent,
-        Utc::now(),
+        UtcTime::now(),
         &mut rng,
     );
 
@@ -677,7 +677,7 @@ fn test_item_ilvl_construction_is_none() {
         &mut mission,
         &mut session,
         &mut persistent,
-        Utc::now(),
+        UtcTime::now(),
         &mut rng,
     );
 
@@ -702,7 +702,7 @@ fn test_item_ilvl_expedition_is_none() {
         &mut mission,
         &mut session,
         &mut persistent,
-        Utc::now(),
+        UtcTime::now(),
         &mut rng,
     );
 
@@ -727,7 +727,7 @@ fn test_item_ilvl_breakthrough_is_none() {
         &mut mission,
         &mut session,
         &mut persistent,
-        Utc::now(),
+        UtcTime::now(),
         &mut rng,
     );
 
@@ -745,7 +745,7 @@ fn test_item_ilvl_breakthrough_is_none() {
 #[test]
 fn test_outcome_overpowered_ratio_mostly_success() {
     // power ≥ 1.5× threshold → overpowered band → 95% success
-    let now = Utc::now();
+    let now = UtcTime::now();
     let mut successes = 0u32;
     let runs = 60u32;
 
@@ -763,8 +763,8 @@ fn test_outcome_overpowered_ratio_mostly_success() {
             mission_type: MissionType::Expedition,
             layer: 1,
             squad: vec![1],
-            started_at: now - Duration::hours(10),
-            ends_at: now - Duration::minutes(1),
+            started_at: now - SignedDuration::from_hours(10),
+            ends_at: now - SignedDuration::from_mins(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -776,7 +776,7 @@ fn test_outcome_overpowered_ratio_mostly_success() {
             &mut mission,
             &mut session,
             &mut persistent,
-            Utc::now(),
+            UtcTime::now(),
             &mut rng,
         );
         if matches!(
@@ -799,7 +799,7 @@ fn test_outcome_overpowered_ratio_mostly_success() {
 #[test]
 fn test_outcome_at_threshold_mostly_success() {
     // power_ratio = 1.0–1.5 → at-threshold band → 60-90% success
-    let now = Utc::now();
+    let now = UtcTime::now();
     let mut successes = 0u32;
     let mut failures = 0u32;
     let runs = 60u32;
@@ -818,8 +818,8 @@ fn test_outcome_at_threshold_mostly_success() {
             mission_type: MissionType::Expedition,
             layer: 1,
             squad: vec![1],
-            started_at: now - Duration::hours(10),
-            ends_at: now - Duration::minutes(1),
+            started_at: now - SignedDuration::from_hours(10),
+            ends_at: now - SignedDuration::from_mins(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -831,7 +831,7 @@ fn test_outcome_at_threshold_mostly_success() {
             &mut mission,
             &mut session,
             &mut persistent,
-            Utc::now(),
+            UtcTime::now(),
             &mut rng,
         );
         match mission.result.as_ref().unwrap().outcome {
@@ -859,7 +859,7 @@ fn test_outcome_at_threshold_mostly_success() {
 #[test]
 fn test_outcome_below_threshold_mixed_results() {
     // power_ratio = 0.75–1.0 → below-threshold band → 30% success, 50% partial, 20% failure
-    let now = Utc::now();
+    let now = UtcTime::now();
     let mut successes = 0u32;
     let mut partials = 0u32;
     let mut failures = 0u32;
@@ -879,8 +879,8 @@ fn test_outcome_below_threshold_mixed_results() {
             mission_type: MissionType::Expedition,
             layer: 1,
             squad: vec![1],
-            started_at: now - Duration::hours(10),
-            ends_at: now - Duration::minutes(1),
+            started_at: now - SignedDuration::from_hours(10),
+            ends_at: now - SignedDuration::from_mins(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -892,7 +892,7 @@ fn test_outcome_below_threshold_mixed_results() {
             &mut mission,
             &mut session,
             &mut persistent,
-            Utc::now(),
+            UtcTime::now(),
             &mut rng,
         );
         match mission.result.as_ref().unwrap().outcome {
@@ -927,7 +927,7 @@ fn test_outcome_below_threshold_mixed_results() {
 #[test]
 fn test_outcome_well_below_threshold_mostly_partial_or_failure() {
     // power_ratio < 0.75 → well-below-threshold band → 50% partial, 50% failure
-    let now = Utc::now();
+    let now = UtcTime::now();
     let mut partial_or_failure = 0u32;
     let runs = 60u32;
 
@@ -945,8 +945,8 @@ fn test_outcome_well_below_threshold_mostly_partial_or_failure() {
             mission_type: MissionType::Expedition,
             layer: 1,
             squad: vec![1],
-            started_at: now - Duration::hours(10),
-            ends_at: now - Duration::minutes(1),
+            started_at: now - SignedDuration::from_hours(10),
+            ends_at: now - SignedDuration::from_mins(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -958,7 +958,7 @@ fn test_outcome_well_below_threshold_mostly_partial_or_failure() {
             &mut mission,
             &mut session,
             &mut persistent,
-            Utc::now(),
+            UtcTime::now(),
             &mut rng,
         );
         match mission.result.as_ref().unwrap().outcome {
@@ -984,7 +984,7 @@ fn test_outcome_well_below_threshold_mostly_partial_or_failure() {
 fn test_medic_in_squad_reduces_injury_rate_for_teammates() {
     // Compare injury rates across many Expedition failures with and without a Medic.
     // We need PartialSuccess outcomes since those have base_injury_chance > 0.
-    let now = Utc::now();
+    let now = UtcTime::now();
 
     let run_mission_get_injury_count = |squad: Vec<Mercenary>, seed: u64| -> u32 {
         let mut rng = seeded_rng(seed);
@@ -1004,8 +1004,8 @@ fn test_medic_in_squad_reduces_injury_rate_for_teammates() {
             mission_type: MissionType::Expedition,
             layer: 1,
             squad: ids,
-            started_at: now - Duration::hours(10),
-            ends_at: now - Duration::minutes(1),
+            started_at: now - SignedDuration::from_hours(10),
+            ends_at: now - SignedDuration::from_mins(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -1017,7 +1017,7 @@ fn test_medic_in_squad_reduces_injury_rate_for_teammates() {
             &mut mission,
             &mut session,
             &mut persistent,
-            Utc::now(),
+            UtcTime::now(),
             &mut rng,
         );
         let result = mission.result.as_ref().unwrap();
@@ -1063,7 +1063,7 @@ fn test_medic_in_squad_reduces_injury_rate_for_teammates() {
 
 #[test]
 fn test_danger_bonus_xp_disabled_when_underpowered() {
-    let now = Utc::now();
+    let now = UtcTime::now();
     let mut rng = seeded_rng(7000);
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(1);
@@ -1078,8 +1078,8 @@ fn test_danger_bonus_xp_disabled_when_underpowered() {
         mission_type: MissionType::Expedition,
         layer: 1,
         squad: vec![1],
-        started_at: now - Duration::hours(10),
-        ends_at: now - Duration::minutes(1),
+        started_at: now - SignedDuration::from_hours(10),
+        ends_at: now - SignedDuration::from_mins(1),
         events: vec![],
         pending_event_index: 0,
         status: MissionStatus::Active,
@@ -1091,7 +1091,7 @@ fn test_danger_bonus_xp_disabled_when_underpowered() {
         &mut mission,
         &mut session,
         &mut persistent,
-        Utc::now(),
+        UtcTime::now(),
         &mut rng,
     );
     let result = mission.result.as_ref().unwrap();
@@ -1104,7 +1104,7 @@ fn test_danger_bonus_xp_disabled_when_underpowered() {
 #[test]
 fn test_lost_merc_not_in_level_up_list() {
     // Run many seeds until we find a seed where a merc is lost.
-    let now = Utc::now();
+    let now = UtcTime::now();
     let mut found_loss = false;
 
     for seed in 0u64..100 {
@@ -1122,8 +1122,8 @@ fn test_lost_merc_not_in_level_up_list() {
             mission_type: MissionType::Breakthrough,
             layer: 1,
             squad: vec![1],
-            started_at: now - Duration::hours(20),
-            ends_at: now - Duration::minutes(1),
+            started_at: now - SignedDuration::from_hours(20),
+            ends_at: now - SignedDuration::from_mins(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -1135,7 +1135,7 @@ fn test_lost_merc_not_in_level_up_list() {
             &mut mission,
             &mut session,
             &mut persistent,
-            Utc::now(),
+            UtcTime::now(),
             &mut rng,
         );
         let result = mission.result.as_ref().unwrap();
@@ -1166,7 +1166,7 @@ fn test_lost_merc_not_in_level_up_list() {
 fn test_tick_all_missions_breakthrough_success_populates_summary_breakthroughs() {
     // Start a Breakthrough with an overpowered merc, advance time past end, and
     // verify `summary.breakthroughs` contains the layer on Success.
-    let now = Utc::now();
+    let now = UtcTime::now();
     let mut found_bt_signal = false;
 
     for seed in 0u64..50 {
@@ -1184,7 +1184,7 @@ fn test_tick_all_missions_breakthrough_success_populates_summary_breakthroughs()
             &mut session,
             &mut persistent,
             false,
-            now - Duration::hours(25),
+            now - SignedDuration::from_hours(25),
             &mut rng,
         );
         session.active_missions.push(mission);
@@ -1209,7 +1209,7 @@ fn test_tick_all_missions_breakthrough_success_populates_summary_breakthroughs()
 
 #[test]
 fn test_tick_all_missions_failed_breakthrough_not_in_summary_breakthroughs() {
-    let now = Utc::now();
+    let now = UtcTime::now();
     let mut rng = seeded_rng(8100);
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(1);
@@ -1224,7 +1224,7 @@ fn test_tick_all_missions_failed_breakthrough_not_in_summary_breakthroughs() {
         &mut session,
         &mut persistent,
         true,
-        now - Duration::hours(25),
+        now - SignedDuration::from_hours(25),
         &mut rng,
     );
     session.active_missions.push(mission);
@@ -1247,7 +1247,7 @@ fn test_tick_all_missions_failed_breakthrough_not_in_summary_breakthroughs() {
 
 #[test]
 fn test_tick_all_missions_completes_mission_and_increments_counter() {
-    let now = Utc::now();
+    let now = UtcTime::now();
     let mut rng = seeded_rng(8200);
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(1);
@@ -1269,7 +1269,7 @@ fn test_tick_all_missions_completes_mission_and_increments_counter() {
 
 #[test]
 fn test_tick_all_missions_does_not_complete_future_mission() {
-    let now = Utc::now();
+    let now = UtcTime::now();
     let mut rng = seeded_rng(8300);
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(1);
@@ -1289,7 +1289,7 @@ fn test_tick_all_missions_does_not_complete_future_mission() {
 
 #[test]
 fn test_tick_all_missions_skips_non_active_status() {
-    let now = Utc::now();
+    let now = UtcTime::now();
     let mut rng = seeded_rng(8400);
     let mut persistent = DeepPersistent::new();
     let _ = persistent.layer_record_mut(1);
@@ -1314,7 +1314,7 @@ fn test_tick_all_missions_skips_non_active_status() {
 
 #[test]
 fn test_tick_all_missions_mercs_lost_tracked_in_summary() {
-    let now = Utc::now();
+    let now = UtcTime::now();
     let mut found = false;
 
     for seed in 0u64..80 {
@@ -1469,7 +1469,7 @@ fn test_warband_log_capped_at_10_entries() {
             &mut mission,
             &mut session,
             &mut persistent,
-            Utc::now(),
+            UtcTime::now(),
             &mut rng,
         );
     }
@@ -1502,7 +1502,7 @@ fn test_total_marks_earned_and_missions_completed_incremented() {
         &mut mission,
         &mut session,
         &mut persistent,
-        Utc::now(),
+        UtcTime::now(),
         &mut rng,
     );
 
@@ -1540,7 +1540,7 @@ fn test_validate_squad_merc_not_in_roster_rejected() {
 
 #[test]
 fn test_construction_always_succeeds_regardless_of_power() {
-    let now = Utc::now();
+    let now = UtcTime::now();
     for seed in 0u64..20 {
         let mut rng = seeded_rng(seed + 13000);
         let mut persistent = DeepPersistent::new();
@@ -1555,8 +1555,8 @@ fn test_construction_always_succeeds_regardless_of_power() {
             mission_type: MissionType::Construction(Infrastructure::SupplyCache),
             layer: 2,
             squad: vec![1],
-            started_at: now - Duration::hours(6),
-            ends_at: now - Duration::minutes(1),
+            started_at: now - SignedDuration::from_hours(6),
+            ends_at: now - SignedDuration::from_mins(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -1568,7 +1568,7 @@ fn test_construction_always_succeeds_regardless_of_power() {
             &mut mission,
             &mut session,
             &mut persistent,
-            Utc::now(),
+            UtcTime::now(),
             &mut rng,
         );
         let result = mission.result.as_ref().unwrap();
@@ -1598,7 +1598,7 @@ fn test_construction_always_succeeds_regardless_of_power() {
 #[test]
 fn test_tick_mission_does_not_panic_on_mission_with_no_events() {
     let mut rng = seeded_rng(14000);
-    let now = Utc::now();
+    let now = UtcTime::now();
     let merc = make_merc(1, MercArchetype::Vanguard, 50);
     let session = make_session_with_mercs(vec![merc]);
 
@@ -1632,7 +1632,7 @@ fn test_resolve_mission_gains_familiarity() {
         &mut mission,
         &mut session,
         &mut persistent,
-        Utc::now(),
+        UtcTime::now(),
         &mut rng,
     );
 
@@ -1658,7 +1658,13 @@ fn test_resolve_recon_gains_more_familiarity_than_supply_run() {
         let mut session = make_session_with_mercs(vec![merc]);
         session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
         let mut mission = past_mission(1, mission_type, 1, vec![1], 2);
-        resolve_mission(&mut mission, &mut session, &mut persistent, Utc::now(), rng);
+        resolve_mission(
+            &mut mission,
+            &mut session,
+            &mut persistent,
+            UtcTime::now(),
+            rng,
+        );
         persistent
             .layer_record(1)
             .map(|r| r.familiarity)
@@ -1683,7 +1689,7 @@ fn test_resolve_recon_gains_more_familiarity_than_supply_run() {
 
 #[test]
 fn test_breakthrough_failure_layer_not_cleared() {
-    let now = Utc::now();
+    let now = UtcTime::now();
     let mut found = false;
 
     for seed in 0u64..80 {
@@ -1699,8 +1705,8 @@ fn test_breakthrough_failure_layer_not_cleared() {
             mission_type: MissionType::Breakthrough,
             layer: 1,
             squad: vec![1],
-            started_at: now - Duration::hours(20),
-            ends_at: now - Duration::minutes(1),
+            started_at: now - SignedDuration::from_hours(20),
+            ends_at: now - SignedDuration::from_mins(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -1712,7 +1718,7 @@ fn test_breakthrough_failure_layer_not_cleared() {
             &mut mission,
             &mut session,
             &mut persistent,
-            Utc::now(),
+            UtcTime::now(),
             &mut rng,
         );
         let result = mission.result.as_ref().unwrap();

@@ -12,7 +12,7 @@
 //! All functions follow the Haven/Soulforge pattern: no global state, explicit
 //! params, `rng: &mut impl Rng` passed through from the caller.
 
-use chrono::{DateTime, Duration, Utc};
+use crate::core::clock::{SignedDuration, UtcTime};
 use rand::{Rng, RngExt};
 use std::cmp::Reverse;
 
@@ -643,14 +643,14 @@ pub const POOL_REFRESH_INTERVAL_SECS: i64 = 6 * 3600;
 pub fn maybe_refresh_mission_pool(
     session: &mut DeepSession,
     persistent: &DeepPersistent,
-    now: DateTime<Utc>,
+    now: UtcTime,
     rng: &mut impl Rng,
 ) -> bool {
     let target_count = available_mission_count(persistent.guild_rank);
     let pool_empty = session.available_missions.is_empty();
     let pool_stale = match session.pool_refreshed_at {
         None => true,
-        Some(refreshed_at) => (now - refreshed_at).num_seconds() >= POOL_REFRESH_INTERVAL_SECS,
+        Some(refreshed_at) => (now - refreshed_at).as_secs() >= POOL_REFRESH_INTERVAL_SECS,
     };
 
     let mut changed = if pool_empty || pool_stale {
@@ -689,7 +689,7 @@ pub fn maybe_refresh_mission_pool(
 pub fn maybe_refresh_recruit_pool(
     session: &mut DeepSession,
     persistent: &mut DeepPersistent,
-    now: DateTime<Utc>,
+    now: UtcTime,
     rng: &mut impl Rng,
 ) -> bool {
     let pool_invalid = session.recruit_pool.candidates.is_empty()
@@ -721,7 +721,7 @@ pub fn maybe_refresh_recruit_pool(
 pub fn run_softlock_safeguards(
     session: &mut DeepSession,
     persistent: &mut DeepPersistent,
-    now: DateTime<Utc>,
+    now: UtcTime,
     rng: &mut impl Rng,
 ) -> bool {
     let mut changed = maybe_refresh_recruit_pool(session, persistent, now, rng);
@@ -1109,7 +1109,7 @@ pub fn start_mission(
     session: &mut DeepSession,
     persistent: &mut DeepPersistent,
     is_free_daily_supply_run: bool,
-    now: DateTime<Utc>,
+    now: UtcTime,
     rng: &mut impl Rng,
 ) -> Mission {
     // Deduct marks cost.
@@ -1128,7 +1128,7 @@ pub fn start_mission(
         duration_secs = duration_secs.max(FREE_SUPPLY_RUN_MIN_DURATION_SECS);
     }
 
-    let ends_at = now + Duration::seconds(duration_secs as i64);
+    let ends_at = now + SignedDuration::from_secs(duration_secs as i64);
 
     let squad_archetypes: Vec<MercArchetype> = merc_ids
         .iter()
@@ -1186,7 +1186,7 @@ pub fn start_mission(
 pub fn tick_mission(
     mission: &mut Mission,
     session: &DeepSession,
-    now: DateTime<Utc>,
+    now: UtcTime,
     rng: &mut impl Rng,
 ) -> EventTickResult {
     let squad_archetypes: Vec<MercArchetype> = mission
@@ -1210,8 +1210,8 @@ pub fn tick_mission(
 /// Returns the number of missions whose `ends_at` fell into the past (became
 /// completable) during this acceleration. The caller tallies this for the surge
 /// summary. Actual mission resolution happens in `tick_all_missions`.
-pub fn accelerate_missions(session: &mut DeepSession, acceleration: Duration) -> u32 {
-    let now = Utc::now();
+pub fn accelerate_missions(session: &mut DeepSession, acceleration: SignedDuration) -> u32 {
+    let now = UtcTime::now();
     let mut newly_completed = 0u32;
 
     for mission in &mut session.active_missions {
@@ -1243,7 +1243,7 @@ pub fn accelerate_missions(session: &mut DeepSession, acceleration: Duration) ->
 pub fn tick_all_missions(
     session: &mut DeepSession,
     persistent: &mut DeepPersistent,
-    now: DateTime<Utc>,
+    now: UtcTime,
     rng: &mut impl Rng,
 ) -> MissionTickSummary {
     let mut summary = MissionTickSummary::default();
@@ -1277,7 +1277,7 @@ pub fn tick_all_missions(
             // Apply time deltas from auto-resolved events.
             for (_, resolution) in &event_result.auto_resolved {
                 if resolution.time_delta_secs != 0 {
-                    let delta = Duration::seconds(resolution.time_delta_secs);
+                    let delta = SignedDuration::from_secs(resolution.time_delta_secs);
                     mission.ends_at += delta;
                 }
             }
@@ -1487,7 +1487,7 @@ pub fn resolve_mission(
     mission: &mut Mission,
     session: &mut DeepSession,
     persistent: &mut DeepPersistent,
-    now: DateTime<Utc>,
+    now: UtcTime,
     rng: &mut impl Rng,
 ) {
     // Special handling for First Orders starter mission
@@ -1636,7 +1636,7 @@ fn resolve_first_orders(
         layer: 1,
         outcome: MissionOutcome::Success,
         marks_earned,
-        timestamp: Utc::now(),
+        timestamp: UtcTime::now(),
     });
 }
 
@@ -1661,7 +1661,7 @@ fn apply_mission_casualties(
     session: &mut DeepSession,
     _persistent: &DeepPersistent,
     outcome: &MissionOutcome,
-    now: DateTime<Utc>,
+    now: UtcTime,
     rng: &mut impl Rng,
 ) -> (Vec<u64>, Vec<u64>) {
     let mut injured = Vec::new();
@@ -1811,7 +1811,7 @@ pub fn resolve_offline_missions(
     persistent: &mut DeepPersistent,
     rng: &mut impl Rng,
 ) -> OfflineResolutionSummary {
-    let now = Utc::now();
+    let now = UtcTime::now();
     // Offline catch-up: heal injuries that expired while the game was closed.
     let mut summary = OfflineResolutionSummary {
         mercs_recovered: check_injury_recovery(&mut session.roster, now) as usize,
@@ -1844,7 +1844,7 @@ pub fn resolve_offline_missions(
         // Apply time deltas.
         for (_, resolution) in &tick_result.auto_resolved {
             if resolution.time_delta_secs != 0 {
-                let delta = Duration::seconds(resolution.time_delta_secs);
+                let delta = SignedDuration::from_secs(resolution.time_delta_secs);
                 mission.ends_at += delta;
             }
         }
@@ -1899,22 +1899,13 @@ pub struct OfflineResolutionSummary {
 /// Callers should persist this flag alongside `DeepSession`.
 /// This function is a helper for calculating the reset; the actual flag is
 /// managed by the caller.
-pub fn daily_supply_run_resets_at(last_used_at: DateTime<Utc>) -> DateTime<Utc> {
+pub fn daily_supply_run_resets_at(last_used_at: UtcTime) -> UtcTime {
     // Reset at midnight UTC the next calendar day.
-    let day = last_used_at
-        .date_naive()
-        .succ_opt()
-        .unwrap_or(last_used_at.date_naive());
-    day.and_hms_opt(0, 0, 0)
-        .map(|dt| dt.and_utc())
-        .unwrap_or(last_used_at + Duration::hours(24))
+    last_used_at.next_midnight()
 }
 
 /// Check if the daily free supply run is available given the last-used timestamp.
-pub fn is_daily_supply_run_available(
-    last_used_at: Option<DateTime<Utc>>,
-    now: DateTime<Utc>,
-) -> bool {
+pub fn is_daily_supply_run_available(last_used_at: Option<UtcTime>, now: UtcTime) -> bool {
     match last_used_at {
         None => true,
         Some(used) => now >= daily_supply_run_resets_at(used),
@@ -1931,7 +1922,6 @@ mod tests {
         CheckInEvent, DeepPersistent, DeepSession, EventChoice, GuildRank, MercArchetype,
         MercStatus, Mercenary, MissionOutcome, MissionStatus, MissionType,
     };
-    use chrono::{TimeZone, Utc};
     use rand::SeedableRng;
     use rand_chacha::ChaCha8Rng;
 
@@ -2231,14 +2221,14 @@ mod tests {
     #[test]
     fn test_maybe_refresh_replenishes_missing_roles_without_stale_timer() {
         let mut rng = seeded_rng();
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut persistent = DeepPersistent::new();
         persistent.layer_record_mut(1).cleared = true;
         persistent.deepest_layer_reached = 1;
 
         let mut session = DeepSession::new();
         session.available_missions = vec![make_available_mission(MissionType::Breakthrough, 2)];
-        session.pool_refreshed_at = Some(now - Duration::hours(1)); // fresh (not stale)
+        session.pool_refreshed_at = Some(now - SignedDuration::from_hours(1)); // fresh (not stale)
 
         let changed = maybe_refresh_mission_pool(&mut session, &persistent, now, &mut rng);
 
@@ -2278,12 +2268,12 @@ mod tests {
     #[test]
     fn test_maybe_refresh_adds_emergency_free_supply_when_pool_unaffordable() {
         let mut rng = seeded_rng();
-        let now = Utc::now();
+        let now = UtcTime::now();
         let persistent = DeepPersistent::new();
 
         let mut session = DeepSession::new();
         session.warband_marks = 0;
-        session.pool_refreshed_at = Some(now - Duration::hours(1)); // fresh
+        session.pool_refreshed_at = Some(now - SignedDuration::from_hours(1)); // fresh
         session.available_missions = vec![
             AvailableMission {
                 mission_type: MissionType::SupplyRun,
@@ -2343,13 +2333,13 @@ mod tests {
     #[test]
     fn test_maybe_refresh_adds_supply_fallback_when_no_supply_exists() {
         let mut rng = seeded_rng();
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut persistent = DeepPersistent::new();
         let _ = persistent.layer_record_mut(1);
 
         let mut session = DeepSession::new();
         session.warband_marks = 0;
-        session.pool_refreshed_at = Some(now - Duration::hours(1)); // fresh
+        session.pool_refreshed_at = Some(now - SignedDuration::from_hours(1)); // fresh
         session.available_missions = vec![
             AvailableMission {
                 mission_type: MissionType::Construction(Infrastructure::Outpost),
@@ -2419,7 +2409,7 @@ mod tests {
     #[test]
     fn test_maybe_refresh_prunes_stale_construction_for_built_infra() {
         let mut rng = seeded_rng();
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut persistent = DeepPersistent::new();
         let record = persistent.layer_record_mut(1);
         record.cleared = true;
@@ -2427,7 +2417,7 @@ mod tests {
 
         let mut session = DeepSession::new();
         session.warband_marks = 200;
-        session.pool_refreshed_at = Some(now - Duration::hours(1)); // fresh
+        session.pool_refreshed_at = Some(now - SignedDuration::from_hours(1)); // fresh
         session.available_missions = vec![AvailableMission {
             mission_type: MissionType::Construction(Infrastructure::Outpost),
             layer: 1,
@@ -2452,7 +2442,7 @@ mod tests {
     fn test_maybe_refresh_recruit_pool_initializes_empty_pool() {
         let mut rng = seeded_rng();
         let mut persistent = DeepPersistent::new();
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut session = DeepSession::new();
 
         assert!(session.recruit_pool.candidates.is_empty());
@@ -2473,7 +2463,7 @@ mod tests {
     fn test_maybe_refresh_recruit_pool_adds_emergency_free_candidate() {
         let mut rng = seeded_rng();
         let mut persistent = DeepPersistent::new();
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut session = DeepSession::new();
         session.warband_marks = 0;
         session.recruit_pool.refreshed_at = now;
@@ -2499,7 +2489,7 @@ mod tests {
     fn test_run_softlock_safeguards_purges_lost_after_results_acknowledged() {
         let mut rng = seeded_rng();
         let mut persistent = DeepPersistent::new();
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut session = DeepSession::new();
         let mut lost = make_merc(7, MercArchetype::Vanguard, 30);
         lost.status = MercStatus::Lost;
@@ -2517,7 +2507,7 @@ mod tests {
     fn test_run_softlock_safeguards_keeps_lost_while_results_pending() {
         let mut rng = seeded_rng();
         let mut persistent = DeepPersistent::new();
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut session = DeepSession::new();
         let mut lost = make_merc(7, MercArchetype::Vanguard, 30);
         lost.status = MercStatus::Lost;
@@ -2528,7 +2518,7 @@ mod tests {
             mission_type: MissionType::SupplyRun,
             layer: 1,
             squad: vec![],
-            started_at: now - Duration::hours(1),
+            started_at: now - SignedDuration::from_hours(1),
             ends_at: now,
             events: vec![],
             pending_event_index: 0,
@@ -2550,16 +2540,16 @@ mod tests {
     fn test_run_softlock_safeguards_recovers_one_merc_when_all_injured() {
         let mut rng = seeded_rng();
         let mut persistent = DeepPersistent::new();
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut session = DeepSession::new();
 
         let mut m1 = make_merc(1, MercArchetype::Vanguard, 30);
         m1.status = MercStatus::Injured {
-            recover_at: now + Duration::hours(12),
+            recover_at: now + SignedDuration::from_hours(12),
         };
         let mut m2 = make_merc(2, MercArchetype::Scout, 28);
         m2.status = MercStatus::Injured {
-            recover_at: now + Duration::hours(4),
+            recover_at: now + SignedDuration::from_hours(4),
         };
         session.roster = vec![(1, m1), (2, m2)].into_iter().collect();
 
@@ -2581,13 +2571,13 @@ mod tests {
         // A Lost merc alongside an Injured one exercises the `_ => None` arm of
         // the status filter_map (Lost is neither Available nor Injured), while
         // the Injured merc still gets promoted so the warband isn't soft-locked.
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut session = DeepSession::new();
         let mut lost = make_merc(1, MercArchetype::Vanguard, 30);
         lost.status = MercStatus::Lost;
         let mut injured = make_merc(2, MercArchetype::Scout, 28);
         injured.status = MercStatus::Injured {
-            recover_at: now + Duration::hours(6),
+            recover_at: now + SignedDuration::from_hours(6),
         };
         session.roster = vec![(1, lost), (2, injured)].into_iter().collect();
 
@@ -2783,14 +2773,14 @@ mod tests {
         let mut session = make_session_with_mercs(vec![merc]);
 
         // Simulate one active mission already running.
-        let now = Utc::now();
+        let now = UtcTime::now();
         let active = Mission {
             id: 999,
             mission_type: MissionType::SupplyRun,
             layer: 1,
             squad: vec![],
             started_at: now,
-            ends_at: now + Duration::hours(3),
+            ends_at: now + SignedDuration::from_hours(3),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -2819,7 +2809,7 @@ mod tests {
         session.warband_marks = 200;
 
         let available = make_available_mission(MissionType::Expedition, 1); // cost 80
-        let now = Utc::now();
+        let now = UtcTime::now();
 
         let mission = start_mission(
             &available,
@@ -2847,7 +2837,7 @@ mod tests {
 
         let mut available = make_available_mission(MissionType::SupplyRun, 1);
         available.marks_cost = 20;
-        let now = Utc::now();
+        let now = UtcTime::now();
 
         let _mission = start_mission(
             &available,
@@ -2874,7 +2864,7 @@ mod tests {
         session.warband_marks = 200;
 
         let available = make_available_mission(MissionType::Expedition, 1);
-        let now = Utc::now();
+        let now = UtcTime::now();
 
         let mission = start_mission(
             &available,
@@ -2903,7 +2893,7 @@ mod tests {
         session.warband_marks = 200;
 
         let available = make_available_mission(MissionType::SupplyRun, 1);
-        let now = Utc::now();
+        let now = UtcTime::now();
 
         let mission = start_mission(
             &available,
@@ -2918,7 +2908,7 @@ mod tests {
         assert_eq!(mission.started_at, now);
         assert!(mission.ends_at > now, "ends_at must be after started_at");
         // Free Supply Runs are intentionally slowed to prevent free-loop farming.
-        let duration = (mission.ends_at - mission.started_at).num_seconds();
+        let duration = (mission.ends_at - mission.started_at).as_secs();
         assert!(
             duration >= FREE_SUPPLY_RUN_MIN_DURATION_SECS as i64,
             "Duration {} seconds should be at least free-run minimum",
@@ -2936,7 +2926,7 @@ mod tests {
 
         let mut available = make_available_mission(MissionType::SupplyRun, 1);
         available.marks_cost = 0;
-        let now = Utc::now();
+        let now = UtcTime::now();
 
         let mission = start_mission(
             &available,
@@ -2948,7 +2938,7 @@ mod tests {
             &mut rng,
         );
 
-        let duration = (mission.ends_at - mission.started_at).num_seconds();
+        let duration = (mission.ends_at - mission.started_at).as_secs();
         assert!(
             duration >= FREE_SUPPLY_RUN_MIN_DURATION_SECS as i64,
             "Zero-cost Supply Run should be slow even when not daily-free"
@@ -2969,7 +2959,7 @@ mod tests {
 
         let mut available = make_available_mission(MissionType::SupplyRun, 1);
         available.marks_cost = 1;
-        let now = Utc::now();
+        let now = UtcTime::now();
 
         let mission = start_mission(
             &available,
@@ -2981,7 +2971,7 @@ mod tests {
             &mut rng,
         );
 
-        let duration = (mission.ends_at - mission.started_at).num_seconds() as u64;
+        let duration = (mission.ends_at - mission.started_at).as_secs() as u64;
         let expected = effective_duration_secs(
             LayerTier::from_layer(1),
             MissionType::SupplyRun,
@@ -3006,7 +2996,7 @@ mod tests {
 
         let mut available = make_available_mission(MissionType::Breakthrough, 1);
         available.marks_cost = 150;
-        let now = Utc::now();
+        let now = UtcTime::now();
 
         let mission = start_mission(
             &available,
@@ -3032,7 +3022,7 @@ mod tests {
         let mut session = make_session_with_mercs(vec![merc]);
 
         let available = make_available_mission(MissionType::SupplyRun, 1);
-        let now = Utc::now();
+        let now = UtcTime::now();
 
         let mission = start_mission(
             &available,
@@ -3061,14 +3051,14 @@ mod tests {
         // Put merc on mission.
         session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut mission = Mission {
             id: 1,
             mission_type: MissionType::SupplyRun,
             layer: 1,
             squad: vec![1],
-            started_at: now - Duration::hours(3),
-            ends_at: now - Duration::minutes(1),
+            started_at: now - SignedDuration::from_hours(3),
+            ends_at: now - SignedDuration::from_mins(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -3080,7 +3070,7 @@ mod tests {
             &mut mission,
             &mut session,
             &mut persistent,
-            Utc::now(),
+            UtcTime::now(),
             &mut rng,
         );
 
@@ -3108,14 +3098,14 @@ mod tests {
         session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
         let initial_marks = session.warband_marks;
 
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut mission = Mission {
             id: 1,
             mission_type: MissionType::Expedition,
             layer: 1,
             squad: vec![1],
-            started_at: now - Duration::hours(10),
-            ends_at: now - Duration::minutes(1),
+            started_at: now - SignedDuration::from_hours(10),
+            ends_at: now - SignedDuration::from_mins(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -3127,7 +3117,7 @@ mod tests {
             &mut mission,
             &mut session,
             &mut persistent,
-            Utc::now(),
+            UtcTime::now(),
             &mut rng,
         );
 
@@ -3148,14 +3138,14 @@ mod tests {
         // Use a seeded RNG that will produce a success outcome.
         let mut success_rng = ChaCha8Rng::seed_from_u64(0);
 
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut mission = Mission {
             id: 1,
             mission_type: MissionType::Breakthrough,
             layer: 1,
             squad: vec![1],
-            started_at: now - Duration::hours(20),
-            ends_at: now - Duration::minutes(1),
+            started_at: now - SignedDuration::from_hours(20),
+            ends_at: now - SignedDuration::from_mins(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -3167,7 +3157,7 @@ mod tests {
             &mut mission,
             &mut session,
             &mut persistent,
-            Utc::now(),
+            UtcTime::now(),
             &mut success_rng,
         );
 
@@ -3196,14 +3186,14 @@ mod tests {
         let mut session = make_session_with_mercs(vec![merc]);
         session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut mission = Mission {
             id: 1,
             mission_type: MissionType::SupplyRun,
             layer: 1,
             squad: vec![1],
-            started_at: now - Duration::hours(3),
-            ends_at: now - Duration::minutes(1),
+            started_at: now - SignedDuration::from_hours(3),
+            ends_at: now - SignedDuration::from_mins(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -3215,7 +3205,7 @@ mod tests {
             &mut mission,
             &mut session,
             &mut persistent,
-            Utc::now(),
+            UtcTime::now(),
             &mut rng,
         );
 
@@ -3236,13 +3226,13 @@ mod tests {
         let mut persistent = DeepPersistent::new();
         let _ = persistent.layer_record_mut(1);
 
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut healed = make_merc(1, MercArchetype::Vanguard, 30);
         healed.status = MercStatus::Injured {
-            recover_at: now - Duration::minutes(1),
+            recover_at: now - SignedDuration::from_mins(1),
         };
         let mut still_injured = make_merc(2, MercArchetype::Scout, 24);
-        let pending_recover_at = now + Duration::hours(5);
+        let pending_recover_at = now + SignedDuration::from_hours(5);
         still_injured.status = MercStatus::Injured {
             recover_at: pending_recover_at,
         };
@@ -3274,15 +3264,15 @@ mod tests {
         let mut rng = seeded_rng();
         let mut persistent = DeepPersistent::new();
         let mut session = DeepSession::new();
-        let now = Utc::now();
+        let now = UtcTime::now();
 
         let stale_completed = Mission {
             id: 1,
             mission_type: MissionType::SupplyRun,
             layer: 1,
             squad: vec![],
-            started_at: now - Duration::hours(2),
-            ends_at: now - Duration::hours(1),
+            started_at: now - SignedDuration::from_hours(2),
+            ends_at: now - SignedDuration::from_hours(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Completed,
@@ -3321,15 +3311,15 @@ mod tests {
         let mut rng = seeded_rng();
         let mut persistent = DeepPersistent::new();
         let mut session = DeepSession::new();
-        let now = Utc::now();
+        let now = UtcTime::now();
 
         let stale_completed = Mission {
             id: 1,
             mission_type: MissionType::SupplyRun,
             layer: 1,
             squad: vec![],
-            started_at: now - Duration::hours(2),
-            ends_at: now - Duration::hours(1),
+            started_at: now - SignedDuration::from_hours(2),
+            ends_at: now - SignedDuration::from_hours(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Completed,
@@ -3363,15 +3353,15 @@ mod tests {
         let mut session = make_session_with_mercs(vec![merc]);
         session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
-        let now = Utc::now();
+        let now = UtcTime::now();
         // Mission that completed 2 hours ago.
         let mission = Mission {
             id: 1,
             mission_type: MissionType::SupplyRun,
             layer: 1,
             squad: vec![1],
-            started_at: now - Duration::hours(5),
-            ends_at: now - Duration::hours(2),
+            started_at: now - SignedDuration::from_hours(5),
+            ends_at: now - SignedDuration::from_hours(2),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -3403,15 +3393,15 @@ mod tests {
         let mut session = make_session_with_mercs(vec![merc]);
         session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
-        let now = Utc::now();
+        let now = UtcTime::now();
         // Mission not yet complete (ends in 5 hours).
         let mission = Mission {
             id: 1,
             mission_type: MissionType::SupplyRun,
             layer: 1,
             squad: vec![1],
-            started_at: now - Duration::hours(2),
-            ends_at: now + Duration::hours(5),
+            started_at: now - SignedDuration::from_hours(2),
+            ends_at: now + SignedDuration::from_hours(5),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -3434,24 +3424,24 @@ mod tests {
 
     #[test]
     fn test_daily_supply_run_available_when_never_used() {
-        let now = Utc::now();
+        let now = UtcTime::now();
         assert!(is_daily_supply_run_available(None, now));
     }
 
     #[test]
     fn test_daily_supply_run_not_available_same_day() {
         // Use a fixed time far from midnight to avoid flakiness when CI runs near 00:00 UTC.
-        let now = Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap();
+        let now = "2025-06-15T12:00:00Z".parse::<UtcTime>().unwrap();
         // Used 30 minutes ago (same calendar day).
-        let used_at = now - Duration::minutes(30);
+        let used_at = now - SignedDuration::from_mins(30);
         assert!(!is_daily_supply_run_available(Some(used_at), now));
     }
 
     #[test]
     fn test_daily_supply_run_available_next_day() {
-        let now = Utc::now();
+        let now = UtcTime::now();
         // Used over 24 hours ago.
-        let used_at = now - Duration::hours(25);
+        let used_at = now - SignedDuration::from_hours(25);
         assert!(is_daily_supply_run_available(Some(used_at), now));
     }
 
@@ -3464,14 +3454,14 @@ mod tests {
         let merc = make_merc(1, MercArchetype::Vanguard, 1); // very weak
         let session = make_session_with_mercs(vec![merc]);
 
-        let now = Utc::now();
+        let now = UtcTime::now();
         let supply_run = Mission {
             id: 1,
             mission_type: MissionType::SupplyRun,
             layer: 1,
             squad: vec![1],
             started_at: now,
-            ends_at: now + Duration::hours(2),
+            ends_at: now + SignedDuration::from_hours(2),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -3495,7 +3485,7 @@ mod tests {
 
     #[test]
     fn test_overpowered_squad_high_success_rate() {
-        let now = Utc::now();
+        let now = UtcTime::now();
         let persistent = DeepPersistent::new();
         // Threshold for Expedition layer 1 = 20. Squad power = 50 (250%).
         let merc = make_merc(1, MercArchetype::Vanguard, 50);
@@ -3507,7 +3497,7 @@ mod tests {
             layer: 1,
             squad: vec![1],
             started_at: now,
-            ends_at: now + Duration::hours(10),
+            ends_at: now + SignedDuration::from_hours(10),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -3535,9 +3525,9 @@ mod tests {
 
     #[test]
     fn test_accelerate_missions_shifts_ends_at() {
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut session = DeepSession::default();
-        let acceleration = Duration::seconds(3600); // 1 hour
+        let acceleration = SignedDuration::from_secs(3600); // 1 hour
 
         // Create a mission that ends in 4 hours
         let mission = Mission {
@@ -3546,7 +3536,7 @@ mod tests {
             layer: 1,
             squad: vec![],
             started_at: now,
-            ends_at: now + Duration::hours(4),
+            ends_at: now + SignedDuration::from_hours(4),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -3560,20 +3550,22 @@ mod tests {
         assert_eq!(completed, 0);
         let m = &session.active_missions[0];
         // Both timestamps shifted 1 hour earlier; total duration unchanged
-        let diff_ends = (m.ends_at - (now + Duration::hours(3))).num_seconds().abs();
-        let diff_start = (m.started_at - (now - Duration::hours(1)))
-            .num_seconds()
+        let diff_ends = (m.ends_at - (now + SignedDuration::from_hours(3)))
+            .as_secs()
+            .abs();
+        let diff_start = (m.started_at - (now - SignedDuration::from_hours(1)))
+            .as_secs()
             .abs();
         assert!(diff_ends < 2, "ends_at not shifted: diff={diff_ends}s");
         assert!(diff_start < 2, "started_at not shifted: diff={diff_start}s");
-        assert_eq!((m.ends_at - m.started_at).num_seconds(), 4 * 3600);
+        assert_eq!((m.ends_at - m.started_at).as_secs(), 4 * 3600);
     }
 
     #[test]
     fn test_accelerate_missions_completes_mission() {
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut session = DeepSession::default();
-        let acceleration = Duration::seconds(7200); // 2 hours
+        let acceleration = SignedDuration::from_secs(7200); // 2 hours
 
         // Create a mission that ends in 1 hour
         let mission = Mission {
@@ -3581,8 +3573,8 @@ mod tests {
             mission_type: MissionType::SupplyRun,
             layer: 1,
             squad: vec![],
-            started_at: now - Duration::hours(3),
-            ends_at: now + Duration::hours(1),
+            started_at: now - SignedDuration::from_hours(3),
+            ends_at: now + SignedDuration::from_hours(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -3604,9 +3596,9 @@ mod tests {
 
     #[test]
     fn test_accelerate_missions_skips_non_active() {
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut session = DeepSession::default();
-        let acceleration = Duration::seconds(3600);
+        let acceleration = SignedDuration::from_secs(3600);
 
         let mission = Mission {
             id: 1,
@@ -3614,7 +3606,7 @@ mod tests {
             layer: 1,
             squad: vec![],
             started_at: now,
-            ends_at: now + Duration::hours(4),
+            ends_at: now + SignedDuration::from_hours(4),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Completed,
@@ -3632,9 +3624,9 @@ mod tests {
 
     #[test]
     fn test_accelerate_missions_multiple() {
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut session = DeepSession::default();
-        let acceleration = Duration::seconds(3600);
+        let acceleration = SignedDuration::from_secs(3600);
 
         for i in 1..=3 {
             session.active_missions.push(Mission {
@@ -3643,7 +3635,7 @@ mod tests {
                 layer: 1,
                 squad: vec![],
                 started_at: now,
-                ends_at: now + Duration::hours(i as i64),
+                ends_at: now + SignedDuration::from_hours(i as i64),
                 events: vec![],
                 pending_event_index: 0,
                 status: MissionStatus::Active,
@@ -3862,7 +3854,7 @@ mod tests {
         session.warband_marks = 500;
 
         let available = make_available_mission(MissionType::Expedition, 1);
-        let now = Utc::now();
+        let now = UtcTime::now();
 
         // Include an id (99) that doesn't exist in the roster alongside a valid one.
         let mission = start_mission(
@@ -3900,7 +3892,7 @@ mod tests {
 
         let mut available = make_available_mission(MissionType::Breakthrough, 1);
         available.marks_cost = 150;
-        let now = Utc::now();
+        let now = UtcTime::now();
 
         let mut mission = start_mission(
             &available,
@@ -3916,7 +3908,7 @@ mod tests {
         let result = tick_mission(&mut mission, &session, now, &mut rng);
         assert!(result.newly_pending.is_empty() || !result.newly_pending.is_empty());
         // Ticking again long after the mission ends should auto-resolve everything.
-        let far_future = mission.ends_at + Duration::hours(1);
+        let far_future = mission.ends_at + SignedDuration::from_hours(1);
         let _ = tick_mission(&mut mission, &session, far_future, &mut rng);
     }
 
@@ -3932,8 +3924,8 @@ mod tests {
             mission_type: MissionType::Construction(Infrastructure::Outpost),
             layer: 1,
             squad: vec![1],
-            started_at: Utc::now(),
-            ends_at: Utc::now() + Duration::hours(2),
+            started_at: UtcTime::now(),
+            ends_at: UtcTime::now() + SignedDuration::from_hours(2),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -3960,8 +3952,8 @@ mod tests {
             mission_type: MissionType::Breakthrough,
             layer: 1,
             squad: vec![1],
-            started_at: Utc::now(),
-            ends_at: Utc::now() + Duration::hours(4),
+            started_at: UtcTime::now(),
+            ends_at: UtcTime::now() + SignedDuration::from_hours(4),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -3996,8 +3988,8 @@ mod tests {
             mission_type: MissionType::Breakthrough,
             layer: 1,
             squad: vec![1],
-            started_at: Utc::now(),
-            ends_at: Utc::now() + Duration::hours(4),
+            started_at: UtcTime::now(),
+            ends_at: UtcTime::now() + SignedDuration::from_hours(4),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -4033,8 +4025,8 @@ mod tests {
             mission_type: MissionType::Expedition,
             layer: 1,
             squad: vec![1],
-            started_at: Utc::now(),
-            ends_at: Utc::now() + Duration::hours(4),
+            started_at: UtcTime::now(),
+            ends_at: UtcTime::now() + SignedDuration::from_hours(4),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -4084,7 +4076,7 @@ mod tests {
             }],
             auto_resolve_choice: 0,
             archetype_bonus: None,
-            fired_at: Utc::now(),
+            fired_at: UtcTime::now(),
             resolved_choice: Some(0), // matches auto_resolve_choice -> counted as auto-resolved
         };
 
@@ -4093,8 +4085,8 @@ mod tests {
             mission_type: MissionType::Breakthrough,
             layer: 1,
             squad: vec![1],
-            started_at: Utc::now(),
-            ends_at: Utc::now() + Duration::hours(4),
+            started_at: UtcTime::now(),
+            ends_at: UtcTime::now() + SignedDuration::from_hours(4),
             events: vec![auto_resolved_event],
             pending_event_index: 1,
             status: MissionStatus::Active,
@@ -4141,8 +4133,8 @@ mod tests {
             mission_type: MissionType::SupplyRun,
             layer: 1,
             squad: vec![1],
-            started_at: Utc::now(),
-            ends_at: Utc::now() + Duration::hours(2),
+            started_at: UtcTime::now(),
+            ends_at: UtcTime::now() + SignedDuration::from_hours(2),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -4155,7 +4147,7 @@ mod tests {
             &mut session,
             &persistent,
             &MissionOutcome::Failure, // even labelled Failure, safe types never harm
-            Utc::now(),
+            UtcTime::now(),
             &mut rng,
         );
         assert!(injured.is_empty());
@@ -4180,8 +4172,8 @@ mod tests {
             mission_type: MissionType::SupplyRun,
             layer: 1,
             squad: vec![1, 999], // 999 is absent from the roster
-            started_at: Utc::now(),
-            ends_at: Utc::now() + Duration::hours(2),
+            started_at: UtcTime::now(),
+            ends_at: UtcTime::now() + SignedDuration::from_hours(2),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -4194,7 +4186,7 @@ mod tests {
             &mut session,
             &persistent,
             &MissionOutcome::Success,
-            Utc::now(),
+            UtcTime::now(),
             &mut rng,
         );
         assert!(injured.is_empty());
@@ -4209,7 +4201,7 @@ mod tests {
     fn test_apply_mission_casualties_high_risk_failure_produces_injuries_and_losses() {
         let persistent = DeepPersistent::new();
         // Low resilience, high-risk mission type, Failure outcome -> high injury/loss chance.
-        let now = Utc::now();
+        let now = UtcTime::now();
 
         let mut saw_injury = false;
         let mut saw_loss = false;
@@ -4226,7 +4218,7 @@ mod tests {
                 layer: 1,
                 squad: vec![1],
                 started_at: now,
-                ends_at: now + Duration::hours(4),
+                ends_at: now + SignedDuration::from_hours(4),
                 events: vec![],
                 pending_event_index: 0,
                 status: MissionStatus::Active,
@@ -4272,7 +4264,7 @@ mod tests {
     #[test]
     fn test_apply_mission_casualties_medic_reduces_teammate_injury() {
         let persistent = DeepPersistent::new();
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut vanguard = make_merc(1, MercArchetype::Vanguard, 30);
         vanguard.resilience = 0;
         vanguard.status = MercStatus::OnMission(1);
@@ -4287,7 +4279,7 @@ mod tests {
             layer: 1,
             squad: vec![1, 2],
             started_at: now,
-            ends_at: now + Duration::hours(4),
+            ends_at: now + SignedDuration::from_hours(4),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -4309,7 +4301,7 @@ mod tests {
     #[test]
     fn test_apply_mission_casualties_skips_squad_members_missing_from_roster() {
         let persistent = DeepPersistent::new();
-        let now = Utc::now();
+        let now = UtcTime::now();
         // Empty roster: the squad references a merc id that isn't present,
         // exercising the `let Some(merc) = ... else { continue; }` guard.
         let mut session = make_session_with_mercs(vec![]);
@@ -4318,7 +4310,7 @@ mod tests {
             mission_type: MissionType::Breakthrough,
             layer: 5,
             squad: vec![999],
-            started_at: now - Duration::hours(4),
+            started_at: now - SignedDuration::from_hours(4),
             ends_at: now,
             events: vec![],
             pending_event_index: 0,
@@ -4347,7 +4339,7 @@ mod tests {
         // of the loss-chance match (only Failure gets the higher, risk-scaled
         // loss chance). Loop seeds until at least one casualty roll triggers.
         let persistent = DeepPersistent::new();
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut triggered = false;
 
         for seed in 0u64..60 {
@@ -4361,7 +4353,7 @@ mod tests {
                 mission_type: MissionType::Breakthrough,
                 layer: 5,
                 squad: vec![1],
-                started_at: now - Duration::hours(4),
+                started_at: now - SignedDuration::from_hours(4),
                 ends_at: now,
                 events: vec![],
                 pending_event_index: 0,
@@ -4403,8 +4395,8 @@ mod tests {
             mission_type: MissionType::SupplyRun,
             layer: 1,
             squad: vec![1],
-            started_at: Utc::now(),
-            ends_at: Utc::now(),
+            started_at: UtcTime::now(),
+            ends_at: UtcTime::now(),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -4427,8 +4419,8 @@ mod tests {
             mission_type: MissionType::SupplyRun,
             layer: 1,
             squad: vec![1],
-            started_at: Utc::now(),
-            ends_at: Utc::now(),
+            started_at: UtcTime::now(),
+            ends_at: UtcTime::now(),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -4452,8 +4444,8 @@ mod tests {
             mission_type: MissionType::Breakthrough,
             layer: 1,
             squad: vec![1],
-            started_at: Utc::now(),
-            ends_at: Utc::now(),
+            started_at: UtcTime::now(),
+            ends_at: UtcTime::now(),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -4480,8 +4472,8 @@ mod tests {
             mission_type: MissionType::Expedition,
             layer: 1,
             squad: vec![999],
-            started_at: Utc::now(),
-            ends_at: Utc::now(),
+            started_at: UtcTime::now(),
+            ends_at: UtcTime::now(),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -4504,14 +4496,14 @@ mod tests {
         let mut session = make_session_with_mercs(vec![merc]);
         session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut mission = Mission {
             id: 1,
             mission_type: MissionType::Construction(Infrastructure::Outpost),
             layer: 1,
             squad: vec![1],
-            started_at: now - Duration::hours(2),
-            ends_at: now - Duration::minutes(1),
+            started_at: now - SignedDuration::from_hours(2),
+            ends_at: now - SignedDuration::from_mins(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -4543,14 +4535,14 @@ mod tests {
             let mut session = make_session_with_mercs(vec![merc]);
             session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
-            let now = Utc::now();
+            let now = UtcTime::now();
             let mut mission = Mission {
                 id: 1,
                 mission_type: MissionType::GatewayExpedition,
                 layer: GATEWAY_LAYER,
                 squad: vec![1],
-                started_at: now - Duration::hours(72),
-                ends_at: now - Duration::minutes(1),
+                started_at: now - SignedDuration::from_hours(72),
+                ends_at: now - SignedDuration::from_mins(1),
                 events: vec![],
                 pending_event_index: 0,
                 status: MissionStatus::Active,
@@ -4588,14 +4580,14 @@ mod tests {
         let mut session = make_session_with_mercs(vec![merc]);
         session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut mission = Mission {
             id: 1,
             mission_type: MissionType::SupplyRun,
             layer: 1,
             squad: vec![1],
-            started_at: now - Duration::hours(2),
-            ends_at: now - Duration::minutes(1),
+            started_at: now - SignedDuration::from_hours(2),
+            ends_at: now - SignedDuration::from_mins(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -4621,7 +4613,7 @@ mod tests {
         let mut session = make_session_with_mercs(vec![merc]);
         session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
-        let now = Utc::now();
+        let now = UtcTime::now();
         for i in 0..10 {
             session.warband_log.push(WarbandLogEntry {
                 mission_name: format!("Old {}", i),
@@ -4638,8 +4630,8 @@ mod tests {
             mission_type: MissionType::SupplyRun,
             layer: 1,
             squad: vec![1],
-            started_at: now - Duration::hours(2),
-            ends_at: now - Duration::minutes(1),
+            started_at: now - SignedDuration::from_hours(2),
+            ends_at: now - SignedDuration::from_mins(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -4671,13 +4663,13 @@ mod tests {
         session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
         let initial_marks = session.warband_marks;
 
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut mission = Mission {
             id: 1,
             mission_type: MissionType::SupplyRun,
             layer: 1,
             squad: vec![1],
-            started_at: now - Duration::hours(1),
+            started_at: now - SignedDuration::from_hours(1),
             ends_at: now,
             events: vec![],
             pending_event_index: 0,
@@ -4708,7 +4700,7 @@ mod tests {
         let merc = make_merc(1, MercArchetype::Vanguard, 30);
         let mut session = make_session_with_mercs(vec![merc]);
 
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut mission = Mission {
             id: 1,
             mission_type: MissionType::SupplyRun,
@@ -4736,8 +4728,8 @@ mod tests {
             mission_type: mt,
             layer,
             squad: vec![],
-            started_at: Utc::now(),
-            ends_at: Utc::now(),
+            started_at: UtcTime::now(),
+            ends_at: UtcTime::now(),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -5193,8 +5185,8 @@ mod tests {
             mission_type: MissionType::Construction(Infrastructure::Outpost),
             layer: 1,
             squad: vec![],
-            started_at: Utc::now(),
-            ends_at: Utc::now() + Duration::hours(1),
+            started_at: UtcTime::now(),
+            ends_at: UtcTime::now() + SignedDuration::from_hours(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -5222,8 +5214,8 @@ mod tests {
             mission_type: MissionType::Construction(Infrastructure::Bridge),
             layer: 1,
             squad: vec![],
-            started_at: Utc::now(),
-            ends_at: Utc::now() + Duration::hours(1),
+            started_at: UtcTime::now(),
+            ends_at: UtcTime::now() + SignedDuration::from_hours(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -5482,14 +5474,14 @@ mod tests {
         let merc = make_merc(1, MercArchetype::Vanguard, 30);
         let mut session = make_session_with_mercs(vec![merc]);
 
-        let now = Utc::now();
+        let now = UtcTime::now();
         session.active_missions.push(Mission {
             id: 999,
             mission_type: MissionType::SupplyRun,
             layer: 1,
             squad: vec![],
             started_at: now,
-            ends_at: now + Duration::hours(3),
+            ends_at: now + SignedDuration::from_hours(3),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -5523,7 +5515,7 @@ mod tests {
             auto_resolve_choice: 0,
             archetype_bonus: None,
             // Overwritten by `tick_mission_events` the first time it's encountered.
-            fired_at: Utc::now(),
+            fired_at: UtcTime::now(),
             resolved_choice: None,
         }
     }
@@ -5543,14 +5535,14 @@ mod tests {
         let mut session = make_session_with_mercs(vec![merc]);
         session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mission = Mission {
             id: 1,
             mission_type: MissionType::Recon,
             layer: 1,
             squad: vec![1],
-            started_at: now - Duration::hours(20),
-            ends_at: now + Duration::hours(4), // 24h total; 50% trigger = 12h in
+            started_at: now - SignedDuration::from_hours(20),
+            ends_at: now + SignedDuration::from_hours(4), // 24h total; 50% trigger = 12h in
             events: vec![stale_check_in_event(3600)],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -5568,7 +5560,7 @@ mod tests {
         let updated = &session.active_missions[0];
         assert_eq!(
             updated.ends_at,
-            original_ends_at + Duration::seconds(3600),
+            original_ends_at + SignedDuration::from_secs(3600),
             "auto-resolved choice's time delta should extend ends_at"
         );
         assert!(updated.events[0].resolved_choice.is_some());
@@ -5589,7 +5581,7 @@ mod tests {
         let mut session = make_session_with_mercs(vec![merc]);
         session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
-        let now = Utc::now();
+        let now = UtcTime::now();
         // Total duration ~3h; the 50% trigger point lands ~1.5h before `now`,
         // comfortably under the 2h auto-resolve timeout, so the event is still
         // freshly pending (not yet auto-resolved) when the mission time elapses.
@@ -5598,8 +5590,8 @@ mod tests {
             mission_type: MissionType::Recon,
             layer: 1,
             squad: vec![1],
-            started_at: now - Duration::hours(3),
-            ends_at: now - Duration::seconds(1),
+            started_at: now - SignedDuration::from_hours(3),
+            ends_at: now - SignedDuration::from_secs(1),
             events: vec![stale_check_in_event(0)],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -5636,14 +5628,14 @@ mod tests {
         let mut session = make_session_with_mercs(vec![merc]);
         session.roster.get_mut(&1).unwrap().status = MercStatus::OnMission(1);
 
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mission = Mission {
             id: 1,
             mission_type: MissionType::Recon,
             layer: 1,
             squad: vec![1],
-            started_at: now - Duration::hours(20),
-            ends_at: now + Duration::hours(4),
+            started_at: now - SignedDuration::from_hours(20),
+            ends_at: now + SignedDuration::from_hours(4),
             events: vec![stale_check_in_event(7200)],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -5662,7 +5654,10 @@ mod tests {
         assert_eq!(summary.events_auto_resolved, 1);
         assert_eq!(session.active_missions.len(), 1);
         let updated = &session.active_missions[0];
-        assert_eq!(updated.ends_at, original_ends_at + Duration::seconds(7200));
+        assert_eq!(
+            updated.ends_at,
+            original_ends_at + SignedDuration::from_secs(7200)
+        );
         assert!(updated.events[0].resolved_choice.is_some());
     }
 }

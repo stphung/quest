@@ -69,7 +69,7 @@ fn kill_xp(state: &mut GameState, soulforge: &[u8; 7]) -> u64 {
 
 /// XP for an hour away.
 fn offline_xp(state: &mut GameState) -> u64 {
-    state.last_save_time = chrono::Utc::now().timestamp() - 3600;
+    state.last_save_time = quest::core::clock::now_secs() - 3600;
     process_offline_progression(&mut ChaCha8Rng::seed_from_u64(7), state, 0.0).xp_gained
 }
 

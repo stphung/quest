@@ -10,6 +10,7 @@
 //! - T7: Haven sync edge cases
 //! - T8: State sync idempotency
 
+use quest::core::clock;
 use std::collections::HashMap;
 
 use quest::achievements::{
@@ -514,7 +515,7 @@ fn test_offline_progression_does_not_call_achievement_handlers() {
     let mut achievements = Achievements::default();
 
     // Set last_save_time to 24 hours ago for a significant offline period
-    state.last_save_time = chrono::Utc::now().timestamp() - (24 * 3600);
+    state.last_save_time = clock::now_secs() - (24 * 3600);
 
     // Process offline progression — this grants XP but does NOT call achievement handlers
     let report = process_offline_progression(&mut rng, &mut state, 0.0);

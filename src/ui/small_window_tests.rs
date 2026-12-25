@@ -6,6 +6,7 @@ use super::time_vault_scene::TimeVaultState;
 use super::{challenge_menu_scene, clock, deep_scene, haven_scene, time_vault_scene};
 use crate::achievements::Achievements;
 use crate::challenges::menu::{create_challenge, ChallengeMenu, ChallengeType};
+use crate::core::clock::{SignedDuration, UtcTime};
 use crate::deep::types::LayerRecord;
 use crate::deep::{
     AvailableMission, DeepState, DeepUiState, DeepView, Infrastructure, MercArchetype, MercQuality,
@@ -176,7 +177,7 @@ fn time_vault_shows_the_selected_timeline() {
 
 /// A Deep with 15 mercenaries, 18 offers on 5 Layers, and 4 running missions.
 fn full_deep() -> DeepState {
-    let now = chrono::DateTime::from_timestamp_millis(FROZEN_MILLIS as i64).unwrap();
+    let now = UtcTime::from_millis(FROZEN_MILLIS as i64).unwrap();
     let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(1);
     let mut deep = DeepState::new();
     deep.persistent.discovered = true;
@@ -212,8 +213,8 @@ fn full_deep() -> DeepState {
             mission_type: MissionType::Expedition,
             layer: 7,
             squad: Vec::new(),
-            started_at: now - chrono::Duration::hours(1),
-            ends_at: now + chrono::Duration::hours(id as i64),
+            started_at: now - SignedDuration::from_hours(1),
+            ends_at: now + SignedDuration::from_hours(id as i64),
             events: Vec::new(),
             pending_event_index: 0,
             status: MissionStatus::Active,

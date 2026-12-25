@@ -1,24 +1,24 @@
 //! Integration tests for Letters From Home & the Going-Dark (spec 6).
 
-use chrono::{DateTime, Duration, Utc};
+use quest::core::clock::{SignedDuration, UtcTime};
 use quest::vessel::junction::current_junction_cards;
 use quest::vessel::letters::{LAST_LETTER_EVENT, MAIL_FAILS_EVENT};
 use quest::vessel::route::{roads_from, Chapter, WaypointId, ROUTE_START};
 use quest::vessel::voyage::{Trim, VoyageState};
 
-fn t0() -> DateTime<Utc> {
+fn t0() -> UtcTime {
     "2026-07-03T12:00:00Z".parse().unwrap()
 }
 
 /// Real durations in which N game-days / -hours / -minutes pass under the
 /// voyage time scale — these tests assert exact points in *game* time.
-fn gd(d: i64) -> Duration {
+fn gd(d: i64) -> SignedDuration {
     quest::vessel::voyage::real_duration_for_game_minutes(d * 1440)
 }
-fn gh(h: i64) -> Duration {
+fn gh(h: i64) -> SignedDuration {
     quest::vessel::voyage::real_duration_for_game_minutes(h * 60)
 }
-fn gm(m: i64) -> Duration {
+fn gm(m: i64) -> SignedDuration {
     quest::vessel::voyage::real_duration_for_game_minutes(m)
 }
 

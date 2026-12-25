@@ -13,7 +13,7 @@ Full-frame snapshot tests render `draw_ui_with_update()` into a ratatui `TestBac
 
 ### UI Clock (`clock.rs`)
 
-All wall-clock reads in rendering code go through `ui::clock` (`now_millis()`, `now_secs()`, `now_utc()`, and `now_instant()` / `elapsed(since)` for a stored `Instant`) so tests can freeze time. **Never call `SystemTime::now()`, `Utc::now()`, `Instant::now()`, or `Instant::elapsed()` directly from UI code** — it breaks snapshot determinism. Spinners/pulses should derive from `clock::now_millis()` (or `scene_fx::current_millis()`, which delegates to it).
+All wall-clock reads in rendering code go through `ui::clock` (`now_millis()`, `now_secs()`, `now_utc()`, and `now_instant()` / `elapsed(since)` for a stored `Instant`) so tests can freeze time. **Never call `SystemTime::now()`, `UtcTime::now()`, `Instant::now()`, or `Instant::elapsed()` directly from UI code** — it breaks snapshot determinism. Spinners/pulses should derive from `clock::now_millis()` (or `scene_fx::current_millis()`, which delegates to it).
 
 ## Module Structure
 

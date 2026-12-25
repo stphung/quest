@@ -1,5 +1,6 @@
 use super::types::LoomState;
 use crate::character::manager::CharacterManager;
+use crate::core::clock::UtcTime;
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -55,8 +56,8 @@ fn last_saved_ms(path: &Path) -> i64 {
         .max()
         .unwrap_or(0);
     let written = fs::metadata(path).and_then(|file| file.modified()).ok();
-    let written = written.map(chrono::DateTime::<chrono::Utc>::from);
-    written.map_or(last_played, |time| last_played.min(time.timestamp_millis()))
+    let written = written.and_then(UtcTime::from_system);
+    written.map_or(last_played, |time| last_played.min(time.as_millis()))
 }
 
 /// Give every saved number that is not finite a safe default. JSON cannot hold

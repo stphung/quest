@@ -1,13 +1,13 @@
 //! Integration tests for The Ferryman (spec 9): the crossing loop, the
 //! colony's growth, Drive compounding, and the era ending.
 
-use chrono::{DateTime, Duration, Utc};
+use quest::core::clock::{SignedDuration, UtcTime};
 use quest::vessel::colony::{ColonyState, District};
 use quest::vessel::junction::current_junction_cards;
 use quest::vessel::souls::{SoulId, Station};
 use quest::vessel::voyage::VoyageState;
 
-fn t0() -> DateTime<Utc> {
+fn t0() -> UtcTime {
     "2026-07-03T12:00:00Z".parse().unwrap()
 }
 
@@ -438,7 +438,7 @@ fn a_late_look_at_the_landfall_costs_nothing() {
     let mut seen_at_once = VoyageState::begin("late".to_string(), 7, t0());
     let days = cross(&mut seen_at_once);
     let mut seen_late = seen_at_once.clone();
-    seen_late.tick(t0() + chrono::Duration::days(60));
+    seen_late.tick(t0() + SignedDuration::from_hours(60 * 24));
     assert_eq!(seen_late.day_index(), days);
     seen_late.take_finale_playback().unwrap();
     assert_eq!(seen_late.log.last().unwrap().day, days);
@@ -519,7 +519,7 @@ fn a_ferry_run_carries_passengers_and_the_rested_crew() {
             let road = cards.iter().find(|c| c.selectable).unwrap().road.id;
             v.depart(road).unwrap();
         }
-        now += Duration::hours(12);
+        now += SignedDuration::from_hours(12);
         v.tick(now);
         if v.arrived() {
             break;
@@ -697,11 +697,11 @@ fn the_ferry_loop_is_offline_equivalent() {
         .unwrap();
         v
     };
-    let horizon = t0() + Duration::days(8);
+    let horizon = t0() + SignedDuration::from_hours(8 * 24);
     let mut live = build();
     let mut now = t0();
     while now < horizon {
-        now += Duration::minutes(173);
+        now += SignedDuration::from_mins(173);
         live.tick(now.min(horizon));
     }
     let mut offline = build();

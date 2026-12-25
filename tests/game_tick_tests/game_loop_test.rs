@@ -8,6 +8,7 @@ use quest::character::derived_stats::DerivedStats;
 use quest::combat::events::CombatBonuses;
 use quest::combat::logic::update_combat;
 use quest::combat::CombatEvent;
+use quest::core::clock;
 use quest::core::game_logic::{
     process_offline_progression, spawn_enemy_if_needed, xp_for_next_level,
 };
@@ -358,7 +359,7 @@ fn test_offline_progression_grants_xp() {
     let mut rng = test_rng();
 
     // Set last save time to 1 hour ago
-    state.last_save_time = chrono::Utc::now().timestamp() - 3600;
+    state.last_save_time = clock::now_secs() - 3600;
 
     let report = process_offline_progression(&mut rng, &mut state, 0.0);
 
@@ -376,7 +377,7 @@ fn test_offline_progression_with_long_absence() {
 
     // Set last save time to 10 days ago
     let ten_days_seconds: i64 = 10 * 24 * 3600;
-    state.last_save_time = chrono::Utc::now().timestamp() - ten_days_seconds;
+    state.last_save_time = clock::now_secs() - ten_days_seconds;
 
     let report = process_offline_progression(&mut rng, &mut state, 0.0);
 
@@ -394,7 +395,7 @@ fn test_offline_progression_can_level_up() {
     let mut rng = test_rng();
 
     // Set last save time to several hours ago for substantial XP
-    state.last_save_time = chrono::Utc::now().timestamp() - 10000;
+    state.last_save_time = clock::now_secs() - 10000;
 
     let initial_level = state.character_level;
     let report = process_offline_progression(&mut rng, &mut state, 0.0);
@@ -413,7 +414,7 @@ fn test_short_offline_time_still_processes() {
     let mut rng = test_rng();
 
     // Set last save time to 300 seconds ago
-    state.last_save_time = chrono::Utc::now().timestamp() - 300;
+    state.last_save_time = clock::now_secs() - 300;
 
     let report = process_offline_progression(&mut rng, &mut state, 0.0);
 

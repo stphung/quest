@@ -151,11 +151,11 @@ fn days_label(road: &Road, voyage: &VoyageState) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::clock::UtcTime;
     use crate::vessel::route::{RoadId, RumorId, ROUTE_START};
     use crate::vessel::voyage::{LearnedRumor, Trim};
-    use chrono::{DateTime, Utc};
 
-    fn t0() -> DateTime<Utc> {
+    fn t0() -> UtcTime {
         "2026-07-03T12:00:00Z".parse().unwrap()
     }
 

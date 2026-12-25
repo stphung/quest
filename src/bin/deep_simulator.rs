@@ -19,7 +19,7 @@
 //!   --csv FILE          Hourly time-series CSV export
 //!   --quiet             Single summary line per run
 
-use chrono::{DateTime, Duration, TimeZone, Utc};
+use quest::core::clock::{SignedDuration, UtcTime};
 use quest::deep::{
     build_infrastructure, check_injury_recovery, effective_concurrent_missions,
     effective_duration_secs, generate_mercenary, generate_mission_pool, generate_recruit_pool,
@@ -334,7 +334,7 @@ impl DeepSimStats {
 fn initialize_state(
     config: &DeepSimConfig,
     seed: u64,
-    sim_start: DateTime<Utc>,
+    sim_start: UtcTime,
 ) -> (DeepPersistent, DeepSession, ChaCha8Rng) {
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
 
@@ -419,7 +419,7 @@ fn ai_recruit(
     session: &mut DeepSession,
     strategy: DeepStrategy,
     stats: &mut DeepSimStats,
-    now: DateTime<Utc>,
+    now: UtcTime,
     rng: &mut ChaCha8Rng,
 ) {
     // Refresh recruit pool if needed.
@@ -704,10 +704,10 @@ fn ai_launch_missions(
     session: &mut DeepSession,
     strategy: DeepStrategy,
     stats: &mut DeepSimStats,
-    now: DateTime<Utc>,
+    now: UtcTime,
     rng: &mut ChaCha8Rng,
     verbose: bool,
-    sim_start: DateTime<Utc>,
+    sim_start: UtcTime,
 ) {
     let concurrent_limit =
         effective_concurrent_missions(persistent.guild_rank, persistent.deepest_layer_reached);
@@ -762,8 +762,8 @@ fn ai_launch_missions(
             }
 
             if verbose {
-                let elapsed = (now - sim_start).num_minutes() as f64 / 60.0;
-                let dur_h = (mission.ends_at - mission.started_at).num_seconds() as f64 / 3600.0;
+                let elapsed = (now - sim_start).as_mins() as f64 / 60.0;
+                let dur_h = (mission.ends_at - mission.started_at).as_secs() as f64 / 3600.0;
                 println!(
                     "  [{:6.1}h] Launched {} on L{} (squad power: {}, cost: {}, dur: {:.1}h)",
                     elapsed,
@@ -795,8 +795,8 @@ fn ai_launch_missions(
 // ── Simulation Loop ────────────────────────────────────────────────────────────
 
 fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
-    let sim_start = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
-    let sim_end = sim_start + Duration::hours(config.hours as i64);
+    let sim_start = "2026-01-01T00:00:00Z".parse::<UtcTime>().unwrap();
+    let sim_end = sim_start + SignedDuration::from_hours(config.hours as i64);
 
     let (mut persistent, mut session, mut rng) = initialize_state(config, seed, sim_start);
 
@@ -807,7 +807,7 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
 
     while now < sim_end {
         // ── Hourly snapshot for CSV ──
-        let current_hour = (now - sim_start).num_hours();
+        let current_hour = (now - sim_start).as_hours();
         if current_hour > last_snapshot_hour {
             last_snapshot_hour = current_hour;
             stats.hourly_snapshots.push(HourlySnapshot {
@@ -874,7 +874,7 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
                 }
 
                 if config.verbose {
-                    let elapsed_h = (now - sim_start).num_minutes() as f64 / 60.0;
+                    let elapsed_h = (now - sim_start).as_mins() as f64 / 60.0;
                     println!(
                         "  [{:6.1}h] Completed {} on L{}: {:?} (+{} marks)",
                         elapsed_h,
@@ -894,7 +894,7 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
         purge_lost_mercs(&mut session.roster);
 
         // ── Phase C: AI decisions ──
-        let elapsed_hours = (now - sim_start).num_minutes() as f64 / 60.0;
+        let elapsed_hours = (now - sim_start).as_mins() as f64 / 60.0;
 
         // 1. Try guild rank upgrade.
         ai_upgrade_guild(
@@ -930,7 +930,7 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
                 let emergency = generate_mercenary(id, archetype, MercQuality::Common, &mut rng);
                 session.roster.insert(emergency.id, emergency);
                 if config.verbose {
-                    let elapsed_h = (now - sim_start).num_minutes() as f64 / 60.0;
+                    let elapsed_h = (now - sim_start).as_mins() as f64 / 60.0;
                     println!(
                         "  [{:6.1}h] Emergency recruit: free Vanguard (roster critically low)",
                         elapsed_h,
@@ -1021,12 +1021,12 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
             // advance by 6 hours so wall-clock injury recovery can catch up.
             stall_count += 1;
             if stall_count > 10 {
-                now += Duration::hours(6);
+                now += SignedDuration::from_hours(6);
                 check_injury_recovery(&mut session.roster, now);
                 stall_count = 0;
                 continue;
             }
-            now += Duration::minutes(1);
+            now += SignedDuration::from_mins(1);
         } else {
             stall_count = 0;
             now = next;
@@ -1050,11 +1050,7 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
 
 /// Compute the next event time: the earliest mission.ends_at among active
 /// missions, or the earliest injury recovery time when nothing is running.
-fn next_event_time(
-    session: &DeepSession,
-    now: DateTime<Utc>,
-    sim_end: DateTime<Utc>,
-) -> DateTime<Utc> {
+fn next_event_time(session: &DeepSession, now: UtcTime, sim_end: UtcTime) -> UtcTime {
     let next_mission = session
         .active_missions
         .iter()
@@ -1087,7 +1083,7 @@ fn next_event_time(
         Some(t) => t.min(sim_end),
         None => {
             // No scheduled events: advance 1 minute to retry AI decisions.
-            let advance = now + Duration::minutes(1);
+            let advance = now + SignedDuration::from_mins(1);
             advance.min(sim_end)
         }
     }

@@ -1,6 +1,7 @@
 //! Debug menu UI rendering.
 
 use crate::achievements::{UiBorderStyle, SELECTABLE_UI_BORDER_STYLES};
+use crate::core::clock::UtcTime;
 use crate::utils::debug_menu::{
     label_for_category_index, option_count_for_category, DebugCategory, DebugMenu, DEBUG_CATEGORIES,
 };
@@ -439,11 +440,11 @@ struct IndicatorSegment {
 #[allow(clippy::too_many_arguments)]
 fn build_save_indicator_segments(
     is_saving: bool,
-    last_save_time: Option<chrono::DateTime<chrono::Local>>,
+    last_save_time: Option<UtcTime>,
     is_committing: bool,
-    last_commit_time: Option<chrono::DateTime<chrono::Local>>,
+    last_commit_time: Option<UtcTime>,
     is_pushing: bool,
-    last_push_time: Option<chrono::DateTime<chrono::Local>>,
+    last_push_time: Option<UtcTime>,
     has_history_repo: bool,
     has_cloud_config: bool,
 ) -> Vec<IndicatorSegment> {
@@ -469,7 +470,7 @@ fn build_save_indicator_segments(
         });
     } else if let Some(time) = last_save_time {
         segments.push(IndicatorSegment {
-            content: format!("\u{1F4BE} {}", pad(&time.format("%-I:%M %p").to_string())),
+            content: format!("\u{1F4BE} {}", pad(&time.format_local("%-I:%M %p"))),
             color: Color::DarkGray,
         });
     } else {
@@ -488,7 +489,7 @@ fn build_save_indicator_segments(
             });
         } else if let Some(time) = last_commit_time {
             segments.push(IndicatorSegment {
-                content: format!("\u{1F4DD} {}", pad(&time.format("%-I:%M %p").to_string())),
+                content: format!("\u{1F4DD} {}", pad(&time.format_local("%-I:%M %p"))),
                 color: Color::DarkGray,
             });
         } else {
@@ -508,7 +509,7 @@ fn build_save_indicator_segments(
             });
         } else if let Some(time) = last_push_time {
             segments.push(IndicatorSegment {
-                content: format!("\u{2601} {}", pad(&time.format("%-I:%M %p").to_string())),
+                content: format!("\u{2601} {}", pad(&time.format_local("%-I:%M %p"))),
                 color: Color::DarkGray,
             });
         } else {
@@ -533,11 +534,11 @@ pub fn render_save_indicator(
     frame: &mut Frame,
     area: Rect,
     is_saving: bool,
-    last_save_time: Option<chrono::DateTime<chrono::Local>>,
+    last_save_time: Option<UtcTime>,
     is_committing: bool,
-    last_commit_time: Option<chrono::DateTime<chrono::Local>>,
+    last_commit_time: Option<UtcTime>,
     is_pushing: bool,
-    last_push_time: Option<chrono::DateTime<chrono::Local>>,
+    last_push_time: Option<UtcTime>,
     has_history_repo: bool,
     has_cloud_config: bool,
     vault_needs_attention: bool,
@@ -594,10 +595,9 @@ pub fn render_save_indicator(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Local;
 
-    fn make_time() -> chrono::DateTime<chrono::Local> {
-        Local::now()
+    fn make_time() -> UtcTime {
+        UtcTime::now()
     }
 
     #[test]

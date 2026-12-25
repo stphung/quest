@@ -2,6 +2,7 @@
 
 #![allow(unused_imports)]
 
+pub mod clock;
 pub mod constants;
 pub mod discoveries;
 pub mod discovery_facade;

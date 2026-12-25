@@ -1,6 +1,6 @@
 //! Game input result routing extracted from main.rs game loop.
 
-use chrono::{Local, Utc};
+use crate::core::clock::{self, UtcTime};
 use std::path::Path;
 use std::time::Instant;
 
@@ -39,7 +39,7 @@ pub fn route_game_input(
     ctx: &GameContext<'_>,
     character_manager: &CharacterManager,
     last_save_instant: &mut Option<Instant>,
-    last_save_time: &mut Option<chrono::DateTime<Local>>,
+    last_save_time: &mut Option<UtcTime>,
 ) -> InputAction {
     let state = &*ctx.state;
     let global_achievements = &*ctx.achievements;
@@ -79,7 +79,7 @@ pub fn route_game_input(
                     loom_state,
                 );
                 *last_save_instant = Some(Instant::now());
-                *last_save_time = Some(Local::now());
+                *last_save_time = Some(UtcTime::now());
             }
             InputAction::Continue
         }
@@ -95,7 +95,7 @@ pub fn route_game_input(
                     loom_state,
                 );
                 *last_save_instant = Some(Instant::now());
-                *last_save_time = Some(Local::now());
+                *last_save_time = Some(UtcTime::now());
                 InputAction::DeferCommit(event)
             } else {
                 InputAction::Continue
@@ -205,9 +205,9 @@ pub fn dispatch_time_vault_action(
     loom_state: &LoomState,
     debug_mode: bool,
     last_save_instant: &mut Option<Instant>,
-    last_save_time: &mut Option<chrono::DateTime<Local>>,
+    last_save_time: &mut Option<UtcTime>,
     last_commit_instant: &mut Option<Instant>,
-    last_commit_time: &mut Option<chrono::DateTime<Local>>,
+    last_commit_time: &mut Option<UtcTime>,
 ) -> TimeVaultAction {
     match result {
         InputResult::OpenTimeVault => {
@@ -266,7 +266,7 @@ pub fn dispatch_time_vault_action(
                     refresh_vault_browser(overlay, repo, None);
                     if !debug_mode {
                         *last_save_instant = Some(Instant::now());
-                        *last_save_time = Some(Local::now());
+                        *last_save_time = Some(UtcTime::now());
                     }
                     return match reloaded {
                         Some(reloaded) => TimeVaultAction::StateReloaded(Box::new(reloaded)),
@@ -307,7 +307,7 @@ pub fn dispatch_time_vault_action(
                     refresh_vault_browser(overlay, repo, None);
                     if !debug_mode {
                         *last_save_instant = Some(Instant::now());
-                        *last_save_time = Some(Local::now());
+                        *last_save_time = Some(UtcTime::now());
                     }
                     return match reloaded {
                         Some(reloaded) => TimeVaultAction::StateReloaded(Box::new(reloaded)),
@@ -345,7 +345,7 @@ pub fn dispatch_time_vault_action(
                     refresh_vault_browser(overlay, repo, Some(branch_name));
                     if !debug_mode {
                         *last_save_instant = Some(Instant::now());
-                        *last_save_time = Some(Local::now());
+                        *last_save_time = Some(UtcTime::now());
                     }
                     return match reloaded {
                         Some(reloaded) => TimeVaultAction::StateReloaded(Box::new(reloaded)),
@@ -390,9 +390,9 @@ fn save_and_commit(
     repo: &HistoryRepo,
     cloud: &mut CloudSyncState,
     quest_dir: &Path,
-    last_save_time: &mut Option<chrono::DateTime<Local>>,
+    last_save_time: &mut Option<UtcTime>,
     last_commit_instant: &mut Option<Instant>,
-    last_commit_time: &mut Option<chrono::DateTime<Local>>,
+    last_commit_time: &mut Option<UtcTime>,
 ) -> Result<(), HistoryError> {
     let before = repo.head_id();
     let snapshot = snapshot_current(
@@ -405,10 +405,10 @@ fn save_and_commit(
         loom_state,
         repo,
     );
-    *last_save_time = Some(Local::now());
+    *last_save_time = Some(UtcTime::now());
     if snapshot.is_ok() && repo.head_id() != before {
         *last_commit_instant = Some(Instant::now());
-        *last_commit_time = Some(Local::now());
+        *last_commit_time = Some(UtcTime::now());
         if !cloud.op_in_flight {
             if let Some(ref config) = cloud.config {
                 super::cloud_ops::spawn_cloud_push(
@@ -440,7 +440,7 @@ fn reload_game_state(
         reloaded.recalculate_derived_stats(&enhancement.levels);
         reloaded.recalculate_prestige_bonuses();
         // Suppress offline XP on the reloaded save
-        reloaded.last_save_time = Utc::now().timestamp();
+        reloaded.last_save_time = clock::now_secs();
         Some(reloaded)
     } else {
         None
@@ -513,9 +513,9 @@ mod tests {
         repo: Option<HistoryRepo>,
         cloud: CloudSyncState,
         last_save_instant: Option<Instant>,
-        last_save_time: Option<chrono::DateTime<Local>>,
+        last_save_time: Option<UtcTime>,
         last_commit_instant: Option<Instant>,
-        last_commit_time: Option<chrono::DateTime<Local>>,
+        last_commit_time: Option<UtcTime>,
         dir: QuestDirGuard,
     }
 
@@ -1027,7 +1027,7 @@ mod tests {
     #[test]
     fn restoring_reloads_the_chosen_save_from_disk() {
         let mut s = Session::with_history();
-        let before = Utc::now().timestamp();
+        let before = clock::now_secs();
         // Right panel, second-newest commit, confirm.
         let restored = s.press_and_reload("Tab Down Enter Enter");
 

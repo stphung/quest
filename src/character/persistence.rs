@@ -6,7 +6,7 @@
 use std::fs;
 use std::io;
 
-use chrono::Utc;
+use crate::core::clock;
 
 use super::manager::{CharacterHeader, CharacterInfo, CharacterManager, CharacterSaveData};
 use super::name_validation::{sanitize_name, validate_name};
@@ -15,7 +15,7 @@ use crate::core::constants::SAVE_FILE_VERSION;
 impl CharacterManager {
     /// Save a hero that was played until now. Time away counts from here.
     pub fn save_character(&self, state: &crate::core::game_state::GameState) -> io::Result<()> {
-        self.write_character(state, Utc::now().timestamp())
+        self.write_character(state, clock::now_secs())
     }
 
     fn write_character(

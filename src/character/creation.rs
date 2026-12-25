@@ -1,6 +1,7 @@
 //! Character creation screen input handling.
 
 use crate::character::manager::CharacterManager;
+use crate::core::clock;
 use crate::ui::character_creation::CharacterCreationScreen;
 
 /// Input events for character creation screen.
@@ -51,10 +52,8 @@ pub fn process_creation_input(
         CreationInput::Submit => {
             if screen.is_valid() {
                 let new_name = screen.get_name();
-                let new_state = crate::core::game_state::GameState::new(
-                    new_name,
-                    chrono::Utc::now().timestamp(),
-                );
+                let new_state =
+                    crate::core::game_state::GameState::new(new_name, clock::now_secs());
                 match manager.create_character(&new_state) {
                     Ok(()) => CreationResult::Created,
                     Err(e) => {

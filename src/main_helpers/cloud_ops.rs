@@ -425,6 +425,7 @@ mod tests {
     use super::*;
     use crate::achievements::{AchievementId, Achievements};
     use crate::character::manager::CharacterManager;
+    use crate::core::clock::{self, SignedDuration, UtcTime};
     use crate::core::game_state::GameState;
     use crate::core::paths::test_support::QuestDirGuard;
     use crate::deep::DeepState;
@@ -448,7 +449,6 @@ mod tests {
     use crate::stormglass::sigils::ETCH_COST;
     use crate::stormglass::types::{ExchangePhase, CHRONO_SURGE_OPTIONS, INVOKE_TRIAL_COST};
     use crate::ui::clock::freeze_at_millis;
-    use chrono::Utc;
     use std::collections::BTreeMap;
     use std::thread::JoinHandle;
 
@@ -811,7 +811,7 @@ mod tests {
                 &mut self.exchange_ui,
                 &mut self.chrono_surge,
                 &mut self.chrono_summary,
-                Utc::now().timestamp(),
+                clock::now_secs(),
             )
         }
 
@@ -1164,7 +1164,7 @@ mod tests {
         game.press(script);
         assert_eq!(game.state.stormglass, 0, "{script} should be paid for");
         game.save();
-        let later = Utc::now().timestamp_millis() as u64 + 60_000;
+        let later = clock::now_millis() + 60_000;
         let _clock = freeze_at_millis(later);
         check_sigil_animation_timeout(&mut game.exchange_ui);
         assert!(matches!(
@@ -1426,7 +1426,7 @@ mod tests {
     fn crossings_of_all_heroes_follow_the_answer_to_a_conflict() {
         use crate::vessel::persistence::{load_voyage, save_voyage, save_voyage_to_path};
         use crate::vessel::voyage::VoyageState;
-        let voyage = |id: &str, seed: u64| VoyageState::begin(id.into(), seed, Utc::now());
+        let voyage = |id: &str, seed: u64| VoyageState::begin(id.into(), seed, UtcTime::now());
         let sail = |seed: u64| {
             for id in ["a", "b"] {
                 save_voyage(&voyage(id, seed)).unwrap();
@@ -1480,8 +1480,8 @@ mod tests {
         let repo = git2::Repository::open(game.dir.path()).unwrap();
         let head = repo.head().unwrap().peel_to_commit().unwrap();
         for minutes in 0..2 {
-            let time = chrono::Local::now() + chrono::Duration::minutes(minutes);
-            let name = format!("backup-side-{}", time.format("%Y%m%d-%H%M"));
+            let time = UtcTime::now() + SignedDuration::from_mins(minutes);
+            let name = format!("backup-side-{}", time.format_local("%Y%m%d-%H%M"));
             repo.branch(&name, &head, false).unwrap();
         }
 
@@ -2230,7 +2230,7 @@ mod tests {
         let old = game.snapshot();
         game.set_progress(7);
 
-        let now = Utc::now().timestamp();
+        let now = clock::now_secs();
         game.vault(InputResult::RestoreSave { commit_id: old }, now);
         assert_eq!(game.loom.persistent.wr_pr_last_granted_at, now);
     }
@@ -2239,7 +2239,7 @@ mod tests {
     /// snapshot. On the start screen the time counts, once, as time away.
     #[test]
     fn a_restore_credits_the_loom_once_or_not_at_all() {
-        let now = Utc::now().timestamp();
+        let now = clock::now_secs();
         let two_days = 2 * 86_400;
         let lived = |game: &Game| {
             let eternal = &game.loom.persistent.patterns[28];
@@ -2275,7 +2275,7 @@ mod tests {
     #[test]
     fn restore_does_not_pay_out_power_cores_for_the_time_since_the_snapshot() {
         const CORE: AchievementId = AchievementId::PowerCoreI;
-        let now = Utc::now().timestamp();
+        let now = clock::now_secs();
         let mut game = Game::new();
         game.set_progress(3);
         game.achievements.unlock(CORE, None);

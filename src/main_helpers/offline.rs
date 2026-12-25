@@ -1,5 +1,6 @@
 //! Offline progression processing.
 
+use crate::core::clock::UtcTime;
 use crate::core::game_logic::{process_offline_progression, OfflineReport};
 use crate::core::game_state::GameState;
 use crate::haven;
@@ -20,7 +21,7 @@ pub fn resolve_deep_offline(
 
     let mut rng = rand::rng();
 
-    let now = chrono::Utc::now();
+    let now = UtcTime::now();
     let summary = crate::deep::missions::tick_all_missions(
         &mut deep.session,
         &mut deep.persistent,

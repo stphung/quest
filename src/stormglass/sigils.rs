@@ -5,6 +5,7 @@
 //! for better values. Each etch/reroll presents 3 randomly rolled sigils and
 //! the player picks one. Rolls are graded S through F based on percentile.
 
+use crate::core::clock::UtcTime;
 use rand::RngExt;
 use serde::{Deserialize, Serialize};
 
@@ -387,9 +388,7 @@ pub fn daily_sigil_pool_for_day(day: i32) -> Vec<SigilEffectType> {
 
 /// Get today's daily sigil pool.
 pub fn daily_sigil_pool() -> Vec<SigilEffectType> {
-    use chrono::Datelike;
-    let day = chrono::Utc::now().date_naive().num_days_from_ce();
-    daily_sigil_pool_for_day(day)
+    daily_sigil_pool_for_day(UtcTime::now().day_number())
 }
 
 // ── Bonus Aggregation ───────────────────────────────────────────────────
@@ -915,6 +914,55 @@ mod tests {
         let pool1 = daily_sigil_pool_for_day(739000);
         let pool2 = daily_sigil_pool_for_day(739000);
         assert_eq!(pool1, pool2);
+    }
+
+    /// The pools players were offered before the date library changed. The US
+    /// changed its clocks on both of these days, which must make no difference.
+    #[test]
+    fn test_daily_sigil_pool_for_known_moments() {
+        use SigilEffectType::*;
+        let march_10 = [
+            DamageReductionPercent,
+            CritChancePercent,
+            MaxHpPercent,
+            OfflineXpPercent,
+            DropRatePercent,
+        ];
+        let march_11 = [
+            RegenDelayPercent,
+            DropRatePercent,
+            DamagePercent,
+            XpPercent,
+            MaxHpPercent,
+        ];
+        let november_3 = [
+            RegenDelayPercent,
+            CritChancePercent,
+            AttackSpeedPercent,
+            MaxHpPercent,
+            DropRatePercent,
+        ];
+        let november_4 = [
+            CritChancePercent,
+            DropRatePercent,
+            XpPercent,
+            DamagePercent,
+            DamageReductionPercent,
+        ];
+        for (moment, pool) in [
+            ("2024-03-10T00:00:00Z", march_10),
+            ("2024-03-10T06:59:59.999Z", march_10),
+            ("2024-03-10T07:00:00Z", march_10),
+            ("2024-03-10T23:59:59.999999999Z", march_10),
+            ("2024-03-11T00:00:00Z", march_11),
+            ("2024-11-03T05:59:59Z", november_3),
+            ("2024-11-03T06:00:00Z", november_3),
+            ("2024-11-03T23:59:59Z", november_3),
+            ("2024-11-04T00:00:00Z", november_4),
+        ] {
+            let day = moment.parse::<UtcTime>().unwrap().day_number();
+            assert_eq!(daily_sigil_pool_for_day(day), pool, "{moment}");
+        }
     }
 
     #[test]

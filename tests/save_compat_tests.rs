@@ -22,6 +22,7 @@
 //!   at a new directory, and keep the old ones loading.
 
 use quest::character::CharacterManager;
+use quest::core::clock::UtcTime;
 use quest::core::KILLS_FOR_BOSS;
 use quest::items::Rarity;
 use serde::de::DeserializeOwned;
@@ -289,6 +290,81 @@ fn account_corpus_serde_is_stable() {
     check::<quest::achievements::Achievements>("achievements.json");
 }
 
+/// Every date in a save is read and written back exactly as `chrono` wrote it,
+/// which is also the only form older versions of the game are known to read.
+#[test]
+fn dates_keep_their_written_form() {
+    use serde_json::{json, Value};
+
+    fn check<T: DeserializeOwned + Serialize>(file: &str, dates: &[(&str, &str)]) {
+        let mut save: Value = load(file);
+        if file == "deep.json" {
+            let session = &mut save["prestige"];
+            session["roster"] = json!([{
+                "id": 1, "name": "Ada", "archetype": "Vanguard", "power": 1, "resilience": 1,
+                "expertise": 1, "level": 1, "missions_completed": 0,
+                "status": { "Injured": { "recover_at": null } },
+            }]);
+            session["warband_log"] = json!([{
+                "mission_name": "Recon", "layer": 1, "outcome": "Success", "marks_earned": 1,
+                "timestamp": null,
+            }]);
+            session["active_missions"][0]["events"] = json!([{
+                "title": "", "description": "", "choices": [], "auto_resolve_choice": 0,
+                "archetype_bonus": null, "fired_at": null, "resolved_choice": null,
+            }]);
+        }
+        for (path, date) in dates {
+            // Some fields came after this save was made, so they may be missing.
+            let (parent, field) = path.rsplit_once('/').unwrap();
+            save.pointer_mut(parent).unwrap()[field] = json!(date);
+        }
+        let typed: T = serde_json::from_value(save).unwrap();
+        let written = serde_json::to_value(&typed).unwrap();
+        for (path, date) in dates {
+            assert_eq!(written.pointer(path), Some(&json!(date)), "{file} {path}");
+        }
+    }
+
+    check::<quest::deep::DeepState>(
+        "deep.json",
+        &[
+            (
+                "/prestige/active_missions/0/started_at",
+                "2024-03-10T08:00:00Z",
+            ),
+            (
+                "/prestige/active_missions/0/ends_at",
+                "2024-03-10T08:00:00.120Z",
+            ),
+            (
+                "/prestige/active_missions/0/events/0/fired_at",
+                "2024-03-10T08:00:00.123450Z",
+            ),
+            (
+                "/prestige/recruit_pool/refreshed_at",
+                "2024-03-10T08:00:00.123456700Z",
+            ),
+            (
+                "/prestige/pool_refreshed_at",
+                "2024-03-10T08:00:00.000000001Z",
+            ),
+            (
+                "/prestige/roster/0/status/Injured/recover_at",
+                "2024-03-10T08:00:00.100Z",
+            ),
+            (
+                "/prestige/warband_log/0/timestamp",
+                "2024-03-10T08:00:00.123456Z",
+            ),
+        ],
+    );
+    for date in ["2024-03-10T08:00:00Z", "2024-03-10T08:00:00.123450Z"] {
+        check::<quest::vessel::voyage::VoyageState>("voyage.json", &[("/launched_at", date)]);
+        check::<quest::vessel::colony::ColonyState>("colony.json", &[("/dock/docked_at", date)]);
+    }
+}
+
 // ── Act 2 account files (voyage.json / colony.json, vessel::persistence) ──
 
 /// Vessel saves load through the REAL load paths — including the
@@ -394,7 +470,7 @@ fn regenerate_save_corpus() {
 
     const CREATED_AT: i64 = 1_749_000_000;
     const FROZEN_MILLIS: i64 = 1_750_000_000_123;
-    let now = chrono::DateTime::from_timestamp_millis(FROZEN_MILLIS).unwrap();
+    let now = UtcTime::from_millis(FROZEN_MILLIS).unwrap();
     let mut rng = ChaCha8Rng::seed_from_u64(42);
 
     let dir = corpus_dir();
@@ -445,7 +521,7 @@ fn regenerate_save_corpus() {
     write(&dir, "enhancement.json", &enhancement);
 
     let mut achievements = quest::achievements::Achievements::default();
-    fixtures::unlock_power_cores(&mut achievements, 2, now.timestamp());
+    fixtures::unlock_power_cores(&mut achievements, 2, now.as_secs());
     achievements.total_kills = 12_345;
     achievements.highest_prestige_rank = 25;
     achievements.highest_level = 80;
@@ -458,7 +534,7 @@ fn regenerate_save_corpus() {
 /// colony, both keyed to the synthetic `corpus-fixture` character. Shared
 /// by `regenerate_save_corpus` (future format eras) and the one-shot v1
 /// addition below.
-fn write_vessel_corpus(dir: &std::path::Path, now: chrono::DateTime<chrono::Utc>) {
+fn write_vessel_corpus(dir: &std::path::Path, now: UtcTime) {
     use quest::fixtures;
     use quest::vessel::refits::RefitId;
     use quest::vessel::souls::{SoulId, Station};
@@ -499,7 +575,7 @@ fn write_vessel_corpus(dir: &std::path::Path, now: chrono::DateTime<chrono::Utc>
 #[ignore]
 fn generate_vessel_corpus_v1_addition() {
     const FROZEN_MILLIS: i64 = 1_750_000_000_123;
-    let now = chrono::DateTime::from_timestamp_millis(FROZEN_MILLIS).unwrap();
+    let now = UtcTime::from_millis(FROZEN_MILLIS).unwrap();
     write_vessel_corpus(&corpus_dir(), now);
 }
 
@@ -511,11 +587,11 @@ fn generate_corpus_v2() {
     use quest::fixtures;
     use quest::vessel::persistence::{save_colony_in, save_voyage_in};
 
-    let now = chrono::DateTime::from_timestamp_millis(1_780_000_000_123).unwrap();
+    let now = UtcTime::from_millis(1_780_000_000_123).unwrap();
     let dir = corpus_v2_dir();
     let manager = CharacterManager::with_dir(dir.clone()).unwrap();
     for (n, name, crossing, delivered) in [(1, "Astrid", 1, 400), (2, "Bjorn", 17, 30_000)] {
-        let mut hero = fixtures::fresh(name, now.timestamp());
+        let mut hero = fixtures::fresh(name, now.as_secs());
         hero.character_id = format!("00000000-0000-4000-8000-00000000000{n}");
         hero.vessel_signal_discovered = true;
         hero.vessel_launched = true;

@@ -7,10 +7,10 @@
 
 use super::types::{fill_duration_secs, get_unlocked_cores};
 use crate::achievements::Achievements;
+use crate::core::clock;
 use crate::core::game_state::GameState;
 use crate::core::tick_types::{TickEvent, TickResult};
 use crate::deep::DeepState;
-use chrono::Utc;
 
 /// Process one game tick for all Power Cores.
 ///
@@ -26,7 +26,7 @@ pub fn tick_power_cores(
     achievements: &Achievements,
     result: &mut TickResult,
 ) {
-    let now = Utc::now().timestamp();
+    let now = clock::now_secs();
     let unlocked = get_unlocked_cores(achievements);
 
     for def in unlocked {
@@ -94,7 +94,7 @@ pub fn apply_offline_power_cores(
     deep: &mut DeepState,
     achievements: &Achievements,
 ) -> u32 {
-    let now = Utc::now().timestamp();
+    let now = clock::now_secs();
     let unlocked = get_unlocked_cores(achievements);
     let mut total_pr_granted = 0u32;
 
@@ -146,7 +146,7 @@ pub fn apply_offline_power_cores(
 /// Call this immediately after unlocking a core's achievement.
 #[allow(dead_code)]
 pub fn init_new_core(deep: &mut DeepState, achievement_id: crate::achievements::AchievementId) {
-    let now = Utc::now().timestamp();
+    let now = clock::now_secs();
     // Only initialise if not already set (idempotent).
     deep.persistent
         .power_core_last_granted
@@ -176,7 +176,7 @@ mod tests {
         let achievements = unlocked_achievements();
         let mut result = TickResult::default();
 
-        let now = Utc::now().timestamp();
+        let now = clock::now_secs();
         // Last granted just now — no elapsed time.
         deep.persistent
             .power_core_last_granted
@@ -197,7 +197,7 @@ mod tests {
         let achievements = unlocked_achievements();
         let mut result = TickResult::default();
 
-        let now = Utc::now().timestamp();
+        let now = clock::now_secs();
         let fill = fill_duration_secs(2); // 43200s for Red Fault (2 PR/day)
                                           // Simulate fill duration + 1 second of elapsed time.
         deep.persistent
@@ -225,7 +225,7 @@ mod tests {
         let achievements = unlocked_achievements();
         let mut result = TickResult::default();
 
-        let now = Utc::now().timestamp();
+        let now = clock::now_secs();
         let fill = fill_duration_secs(2);
         // Simulate 3 complete cycles.
         deep.persistent
@@ -265,7 +265,7 @@ mod tests {
         let mut deep = DeepState::default();
         let achievements = unlocked_achievements();
 
-        let now = Utc::now().timestamp();
+        let now = clock::now_secs();
         let fill = fill_duration_secs(2);
         deep.persistent
             .power_core_last_granted
@@ -301,7 +301,7 @@ mod tests {
         let mut deep = DeepState::default();
         let achievements = unlocked_achievements();
 
-        let now = Utc::now().timestamp();
+        let now = clock::now_secs();
         // Last granted just now — no elapsed time, so no offline catchup.
         deep.persistent
             .power_core_last_granted
@@ -362,7 +362,7 @@ mod tests {
         for def in ALL_POWER_CORES {
             deep.persistent
                 .power_core_last_granted
-                .insert(def.achievement_id, Utc::now().timestamp() - 86400 * 10);
+                .insert(def.achievement_id, clock::now_secs() - 86400 * 10);
         }
 
         let pr_before = state.prestige_rank;

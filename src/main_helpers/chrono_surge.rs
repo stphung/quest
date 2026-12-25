@@ -1,6 +1,6 @@
 //! Chrono Surge batched tick execution.
 
-use chrono::Duration;
+use crate::core::clock::SignedDuration;
 
 use crate::achievements::Achievements;
 use crate::core::game_state::GameState;
@@ -88,7 +88,7 @@ pub fn run_chrono_surge_batch(
 
     // Accelerate Deep mission timers by the wall-clock equivalent of this batch.
     if deep_state.persistent.discovered {
-        let acceleration = Duration::milliseconds((batch as i64) * 100);
+        let acceleration = SignedDuration::from_millis((batch as i64) * 100);
         let missions_done =
             crate::deep::missions::accelerate_missions(&mut deep_state.session, acceleration);
         if missions_done > 0 {
@@ -187,8 +187,8 @@ fn tally_chrono_surge_events(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::clock::UtcTime;
     use crate::deep::{Mission, MissionStatus, MissionType};
-    use chrono::Utc;
 
     struct Surge {
         surge: ChronoSurgeState,
@@ -209,14 +209,14 @@ mod tests {
             }
         }
 
-        fn add_mission(&mut self, id: u64, left: Duration) {
-            let now = Utc::now();
+        fn add_mission(&mut self, id: u64, left: SignedDuration) {
+            let now = UtcTime::now();
             self.deep.session.active_missions.push(Mission {
                 id,
                 mission_type: MissionType::SupplyRun,
                 layer: 1,
                 squad: Vec::new(),
-                started_at: now - Duration::hours(1),
+                started_at: now - SignedDuration::from_hours(1),
                 ends_at: now + left,
                 events: Vec::new(),
                 pending_event_index: 0,
@@ -245,8 +245,8 @@ mod tests {
     #[test]
     fn skipping_a_surge_moves_deep_missions() {
         let mut s = Surge::new(9_000); // 15 minutes
-        s.add_mission(1, Duration::minutes(10));
-        s.add_mission(2, Duration::hours(3));
+        s.add_mission(1, SignedDuration::from_mins(10));
+        s.add_mission(2, SignedDuration::from_hours(3));
 
         let (summary, _) = s.finish();
 
@@ -255,9 +255,12 @@ mod tests {
         assert_eq!(summary.missions_completed, 1);
         let results = &s.deep.session.pending_results;
         assert_eq!(results.iter().map(|m| m.id).collect::<Vec<_>>(), [1]);
-        let left = s.deep.session.active_missions[0].ends_at - Utc::now();
-        let expected = Duration::hours(3) - Duration::minutes(15);
-        assert!((left - expected).abs() < Duration::minutes(1), "{left}");
+        let left = s.deep.session.active_missions[0].ends_at - UtcTime::now();
+        let expected = SignedDuration::from_hours(3) - SignedDuration::from_mins(15);
+        assert!(
+            (left - expected).abs() < SignedDuration::from_mins(1),
+            "{left}"
+        );
     }
 
     /// The summary counts levels, not kills that gave a level.

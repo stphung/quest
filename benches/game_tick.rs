@@ -1,6 +1,7 @@
 use criterion::{criterion_group, criterion_main, Criterion};
 use quest::achievements::Achievements;
 use quest::character::derived_stats::DerivedStats;
+use quest::core::clock::UtcTime;
 use quest::core::game_state::GameState;
 use quest::core::tick::game_tick_with_context;
 use quest::core::tick_context::TickContext;
@@ -222,7 +223,7 @@ fn bench_deep_pool_refresh(c: &mut Criterion) {
     let mut group = c.benchmark_group("deep_pool_refresh");
 
     group.bench_function("steady_state_full_pool", |b| {
-        let now = chrono::Utc::now();
+        let now = UtcTime::now();
         let mut deep = quest::fixtures::deep_state_active(now);
         let mut rng = ChaCha8Rng::seed_from_u64(42);
         // First call performs the initial full pool generation; subsequent

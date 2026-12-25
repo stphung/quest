@@ -13,6 +13,7 @@
 //!  4. Generation 3 verification: Cumulative benefits across all prior generations.
 //!  5. Edge cases: mid-mission prestige, injured mercs, full/empty roster.
 
+use quest::core::clock::{SignedDuration, UtcTime};
 use quest::deep::{
     apply_familiarity_gain, build_infrastructure, generate_starter_roster, is_frontier_layer,
     is_safe_layer, mark_layer_cleared, try_upgrade_guild_rank, FamiliarityLevel,
@@ -278,8 +279,8 @@ fn test_prestige_preserves_active_missions() {
         mission_type: MissionType::SupplyRun,
         layer: 1,
         squad: vec![1],
-        started_at: chrono::Utc::now(),
-        ends_at: chrono::Utc::now() + chrono::Duration::hours(2),
+        started_at: UtcTime::now(),
+        ends_at: UtcTime::now() + SignedDuration::from_hours(2),
         events: vec![],
         pending_event_index: 0,
         status: quest::deep::MissionStatus::Active,
@@ -646,7 +647,7 @@ fn test_prestige_with_injured_mercs_preserves_roster() {
     // Injure a merc
     let first_id = *deep.session.roster.keys().next().unwrap();
     deep.session.roster.get_mut(&first_id).unwrap().status = MercStatus::Injured {
-        recover_at: chrono::Utc::now() + chrono::Duration::hours(6),
+        recover_at: UtcTime::now() + SignedDuration::from_hours(6),
     };
     let roster_len = deep.session.roster.len();
     deep.on_prestige();
@@ -736,8 +737,8 @@ fn test_prestige_with_pending_results_preserves() {
         mission_type: MissionType::Expedition,
         layer: 3,
         squad: vec![1, 2],
-        started_at: chrono::Utc::now() - chrono::Duration::hours(10),
-        ends_at: chrono::Utc::now() - chrono::Duration::hours(1),
+        started_at: UtcTime::now() - SignedDuration::from_hours(10),
+        ends_at: UtcTime::now() - SignedDuration::from_hours(1),
         events: vec![],
         pending_event_index: 0,
         status: quest::deep::MissionStatus::Completed,
@@ -1077,7 +1078,7 @@ fn test_warband_log_serde_roundtrip() {
         layer: 2,
         outcome: MissionOutcome::Success,
         marks_earned: 120,
-        timestamp: chrono::Utc::now(),
+        timestamp: UtcTime::now(),
     });
 
     let json = serde_json::to_string(&session).unwrap();
