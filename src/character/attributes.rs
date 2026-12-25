@@ -48,7 +48,7 @@ impl AttributeType {
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct Attributes {
-    values: [u32; NUM_ATTRIBUTES],
+    values: [u64; NUM_ATTRIBUTES],
 }
 
 impl Default for Attributes {
@@ -64,11 +64,11 @@ impl Attributes {
         }
     }
 
-    pub fn get(&self, attr: AttributeType) -> u32 {
+    pub fn get(&self, attr: AttributeType) -> u64 {
         self.values[attr.index()]
     }
 
-    pub fn set(&mut self, attr: AttributeType, value: u32) {
+    pub fn set(&mut self, attr: AttributeType, value: u64) {
         self.values[attr.index()] = value;
     }
 
@@ -76,16 +76,17 @@ impl Attributes {
         self.values[attr.index()] = self.values[attr.index()].saturating_add(1);
     }
 
-    pub fn modifier(&self, attr: AttributeType) -> i32 {
-        let value = self.get(attr) as i32;
-        (value - BASE_ATTRIBUTE_VALUE as i32) / 2
+    pub fn modifier(&self, attr: AttributeType) -> i64 {
+        let value = i64::try_from(self.get(attr)).unwrap_or(i64::MAX);
+        (value - BASE_ATTRIBUTE_VALUE as i64) / 2
     }
 
     /// Adds another Attributes' values to this one (for equipment bonuses).
     #[allow(dead_code)]
     pub fn add(&mut self, other: &Attributes) {
         for attr in AttributeType::all() {
-            self.values[attr.index()] += other.get(attr);
+            let value = &mut self.values[attr.index()];
+            *value = value.saturating_add(other.get(attr));
         }
     }
 
@@ -93,12 +94,14 @@ impl Attributes {
     /// Used by the enhancement system to scale item attribute contributions.
     pub fn add_scaled(&mut self, other: &Attributes, multiplier: f64) {
         for attr in AttributeType::all() {
-            self.values[attr.index()] += (other.get(attr) as f64 * multiplier).round() as u32;
+            let scaled = (other.get(attr) as f64 * multiplier).round() as u64;
+            let value = &mut self.values[attr.index()];
+            *value = value.saturating_add(scaled);
         }
     }
 
     /// Creates Attributes from individual attribute bonuses.
-    pub fn from_bonuses(str: u32, dex: u32, con: u32, int: u32, wis: u32, cha: u32) -> Self {
+    pub fn from_bonuses(str: u64, dex: u64, con: u64, int: u64, wis: u64, cha: u64) -> Self {
         let mut attrs = Self::new();
         attrs.values[0] = str;
         attrs.values[1] = dex;
@@ -233,9 +236,9 @@ mod tests {
     #[test]
     fn test_increment_saturates_at_max() {
         let mut attrs = Attributes::new();
-        attrs.set(AttributeType::Dexterity, u32::MAX);
+        attrs.set(AttributeType::Dexterity, u64::MAX);
         attrs.increment(AttributeType::Dexterity);
-        assert_eq!(attrs.get(AttributeType::Dexterity), u32::MAX);
+        assert_eq!(attrs.get(AttributeType::Dexterity), u64::MAX);
     }
 
     #[test]

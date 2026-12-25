@@ -49,7 +49,7 @@ pub struct SimStats {
     pub final_prestige: u32,
     pub final_zone: (u32, u32),
     pub final_fishing_rank: u32,
-    pub final_attributes: [u32; 6],
+    pub final_attributes: [u64; 6],
 }
 
 impl Default for SimStats {

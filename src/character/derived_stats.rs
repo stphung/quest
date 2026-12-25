@@ -8,7 +8,7 @@ pub struct DerivedStats {
     pub physical_damage: u64,
     pub magic_damage: u64,
     pub defense: u64,
-    pub crit_chance_percent: u32,
+    pub crit_chance_percent: u64,
     pub crit_multiplier: f64,
     pub attack_speed_multiplier: f64,
     pub hp_regen_multiplier: f64,
@@ -16,7 +16,7 @@ pub struct DerivedStats {
     /// What Wisdom and XP Gain affixes make of the XP from kills and time away
     pub xp_multiplier: f64,
     /// Charisma modifier with equipment. It raises the prestige XP multiplier.
-    pub charisma_modifier: i32,
+    pub charisma_modifier: i64,
 }
 
 impl Default for DerivedStats {
@@ -50,7 +50,7 @@ impl DerivedStats {
     }
 
     pub fn total_damage(&self) -> u64 {
-        self.physical_damage + self.magic_damage
+        self.physical_damage.saturating_add(self.magic_damage)
     }
 
     /// Calculates prestige multiplier with equipment bonuses included.
@@ -108,6 +108,55 @@ mod tests {
         assert_eq!(stats.crit_chance_percent, 9); // 5 + 4
         assert_eq!(stats.xp_multiplier, 1.25); // 1.0 + (5 * 0.05)
         assert_eq!(stats.total_damage(), 18);
+    }
+
+    #[test]
+    fn test_derived_stats_grow_past_the_32_bit_range() {
+        let value = 10_000_000_010; // +5,000,000,000 mod
+        let attrs = Attributes::from_bonuses(value, value, value, value, value, value);
+        let stats = DerivedStats::from_attributes(&attrs);
+
+        assert_eq!(stats.max_hp, 50_000_000_050);
+        assert_eq!(stats.physical_damage, 10_000_000_005);
+        assert_eq!(stats.magic_damage, 10_000_000_005);
+        assert_eq!(stats.total_damage(), 20_000_000_010);
+        assert_eq!(stats.defense, 5_000_000_000);
+        assert_eq!(stats.crit_chance_percent, 5_000_000_005);
+        assert_eq!(stats.charisma_modifier, 5_000_000_000);
+    }
+
+    #[test]
+    fn test_derived_stats_stop_at_the_64_bit_limit() {
+        let max = u64::MAX;
+        let attrs = Attributes::from_bonuses(max, max, max, max, max, max);
+        let mut equipment = Equipment::new();
+        equipment.set(
+            EquipmentSlot::Weapon,
+            Some(Item {
+                slot: EquipmentSlot::Weapon,
+                rarity: Rarity::Common,
+                ilvl: 10,
+                tier: 5,
+                base_name: "Sword".to_string(),
+                display_name: "Sword".to_string(),
+                attributes: AttributeBonuses {
+                    str: max,
+                    dex: max,
+                    con: max,
+                    int: max,
+                    wis: max,
+                    cha: max,
+                },
+                affixes: vec![],
+                god_item_id: None,
+            }),
+        );
+
+        let stats = DerivedStats::calculate_derived_stats(&attrs, &equipment, &[10; 7]);
+
+        assert!(stats.max_hp >= i64::MAX as u64);
+        assert!(stats.total_damage() >= i64::MAX as u64);
+        assert!(stats.charisma_modifier > 0);
     }
 
     #[test]

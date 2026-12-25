@@ -139,7 +139,7 @@ fn test_derived_stats_calculated_from_base_attributes() {
         derived.physical_damage > 0,
         "Physical damage should be positive"
     );
-    // defense and crit_chance_percent are u32, so always non-negative
+    // defense and crit_chance_percent are unsigned, so always non-negative
 }
 
 // =============================================================================
@@ -322,7 +322,7 @@ fn test_level_up_grants_attribute_points() {
     let mut state = GameState::new("Attr Point Test".to_string(), 0);
     let mut rng = test_rng();
 
-    let initial_total: u32 = AttributeType::all()
+    let initial_total: u64 = AttributeType::all()
         .iter()
         .map(|a| state.attributes.get(*a))
         .sum();
@@ -333,7 +333,7 @@ fn test_level_up_grants_attribute_points() {
         apply_tick_xp(&mut rng, &mut state, xp_needed as f64 + 100.0);
     }
 
-    let final_total: u32 = AttributeType::all()
+    let final_total: u64 = AttributeType::all()
         .iter()
         .map(|a| state.attributes.get(*a))
         .sum();

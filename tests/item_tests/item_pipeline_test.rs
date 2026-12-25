@@ -237,7 +237,7 @@ fn test_higher_rarity_produces_higher_average_attribute_total() {
     let sample_avg = |rarity: Rarity, rng: &mut ChaCha8Rng| -> f64 {
         let n = 2000;
         // Use ilvl 50 so tier multiplier differences are meaningful
-        let sum: u32 = (0..n)
+        let sum: u64 = (0..n)
             .map(|_| {
                 generate_item_with_rng(EquipmentSlot::Weapon, rarity, 50, rng)
                     .attributes
