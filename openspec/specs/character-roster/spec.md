@@ -35,8 +35,6 @@ If the web browser cannot be started, the system SHALL show the address of the p
 
 With a linked cloud, playing, creating, renaming, or deleting a hero first waits for the download, and quitting waits for the upload (see time-vault). The time-vault capability also describes what the player sees when there is no hero: an offer to restore cloud saves, the creation screen, or an empty list ("Offer the Cloud Restore on First Launch").
 
-Known gap: the highlight stays on its row today, not on the hero. After playing or renaming the second hero, that hero is first in the list, and the highlight is on another one.
-
 #### Scenario: Start screen in a low window
 
 - **WHEN** the game starts in an 80x16 terminal and one hero is saved
@@ -46,6 +44,11 @@ Known gap: the highlight stays on its row today, not on the hero. After playing 
 
 - **WHEN** the save folder holds "Astrid", saved yesterday, and "Bjorn", saved an hour ago, and the game starts
 - **THEN** "Bjorn" is listed first and highlighted, and "Astrid" second
+
+#### Scenario: Highlight stays on the hero
+
+- **WHEN** the player plays the second hero in the list and leaves the game for the start screen
+- **THEN** that hero is listed first and highlighted
 
 #### Scenario: Play a hero
 
@@ -92,7 +95,10 @@ The system SHALL accept a name only when it follows all of these rules. Spaces a
 
 The same rules SHALL apply when a hero is created and when it is renamed.
 
-Known gap: letters outside the English alphabet count as two or more characters today, so a name of nine Cyrillic letters is refused as too long.
+#### Scenario: Name in another alphabet
+
+- **WHEN** the player enters a name of 16 Cyrillic letters
+- **THEN** the name is accepted
 
 #### Scenario: Name is too long
 
@@ -125,11 +131,14 @@ The system SHALL turn a hero's name into its save file name by writing it in low
 
 ### Requirement: Rename a hero
 
-The rename screen SHALL ask for a new name and check it in the same way as the creation screen. On Enter with a valid name, the system SHALL save the hero under the new name and then remove the old file. The hero SHALL keep its identifier and all of its progress. A new name that gives the same file name, such as a change of case only, SHALL be allowed. When a rename is refused or the new file cannot be written, the system SHALL show the reason, and the hero SHALL keep its old name and file. Esc SHALL leave the screen without renaming.
+The rename screen SHALL ask for a new name and check it in the same way as the creation screen. On Enter with a valid name, the system SHALL save the hero under the new name and then remove the old file. The hero SHALL keep its identifier, all of its progress, and the time it was last played, so a rename costs no time away. A new name that gives the same file name, such as a change of case only, SHALL be allowed. When a rename is refused or the new file cannot be written, the system SHALL show the reason, and the hero SHALL keep its old name and file. Esc SHALL leave the screen without renaming.
 
 A rename SHALL NOT make a Time Vault snapshot of its own. The next snapshot holds the new file, and earlier ones hold the old file.
 
-Known gap: a rename counts as a save today, so the time away before it earns nothing: no offline XP and no offline Loom production.
+#### Scenario: Rename keeps the time away
+
+- **WHEN** a hero that was last played 8 hours ago is renamed and then opened
+- **THEN** 8 hours of offline experience are credited
 
 #### Scenario: Rename moves the file
 

@@ -692,7 +692,9 @@ fn zone_gate_hint(zone_id: u32, prestige_rank: u32, ascension_level: u32) -> Opt
     let zone = crate::zones::get_zone(zone_id)?;
     let mut reasons: Vec<String> = Vec::new();
 
-    if prestige_rank < zone.prestige_requirement {
+    // Beating Zone 10 opens the Expanse at any rank.
+    let needs_rank = zone_id != crate::core::constants::EXPANSE_ZONE_ID;
+    if needs_rank && prestige_rank < zone.prestige_requirement {
         reasons.push(format!("P{}", zone.prestige_requirement));
     }
 
@@ -926,5 +928,19 @@ fn format_play_time(total_seconds: u64) -> String {
         format!("{}m {}s", minutes, seconds)
     } else {
         format!("{}s", seconds)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::zone_gate_hint;
+
+    #[test]
+    fn zone_11_is_not_said_to_need_a_rank() {
+        assert_eq!(zone_gate_hint(11, 20, 0), None);
+        let zone_3 = zone_gate_hint(3, 4, 0).unwrap();
+        assert!(zone_3.contains("need P5"), "{zone_3}");
+        let zone_12 = zone_gate_hint(12, 49, 0).unwrap();
+        assert!(zone_12.contains("need P50"), "{zone_12}");
     }
 }

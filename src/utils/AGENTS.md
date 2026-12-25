@@ -26,7 +26,7 @@ Development and operational utilities: compile-time build metadata, self-update 
 
 Activated with the `--debug` CLI flag. Press backtick (`) to toggle the overlay.
 
-A debug run saves nothing from play, but the start screen still writes: creating, renaming, or deleting a hero, and choosing a title (which saves all achievements in memory). It has no Time Vault and no cloud sync.
+A debug run saves nothing from play, but the start screen still writes: creating, renaming, or deleting a hero, and choosing a title (`save_selected_title()`, which leaves out what the debug run unlocked). It has no Time Vault and no cloud sync.
 
 **10 categories with 155 options:**
 
