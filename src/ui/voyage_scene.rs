@@ -7,9 +7,10 @@
 //! `VoyageState` + `VoyageUiState`; animation time comes from `ui::clock`.
 
 use crate::vessel::junction::{current_junction_cards, RoadCard};
-use crate::vessel::route::{self, Feature, WaypointId};
+use crate::vessel::route::{self, WaypointId};
 use crate::vessel::voyage::{
-    SceneState, Trim, VoyagePhase, VoyageState, DRIFT_RECOVERY_HOURS, MINUTES_PER_DAY, RUMOR_PRICE,
+    RumorOffer, SceneState, Trim, VoyagePhase, VoyageState, DRIFT_RECOVERY_HOURS, MINUTES_PER_DAY,
+    RUMOR_PRICE,
 };
 use crate::vessel::{SceneModal, VoyageUiState, VoyageView};
 use ratatui::{
@@ -134,6 +135,35 @@ fn wrapped_height(lines: &[Line<'static>], width: u16) -> u16 {
     lines.iter().map(rows).sum()
 }
 
+/// What stands between two key hints on a line.
+const HINT_GAP: &str = "  \u{00b7}  ";
+
+/// Break lines of key hints that are wider than `width`, but only between two
+/// hints, so that no key is parted from its label.
+fn wrap_hints(keys: Vec<Line<'static>>, width: u16) -> Vec<Line<'static>> {
+    let mut wrapped = Vec::new();
+    for line in keys {
+        let [hints] = line.spans.as_slice() else {
+            wrapped.push(line);
+            continue;
+        };
+        let mut row = String::new();
+        for hint in hints.content.split(HINT_GAP) {
+            let longer = format!("{row}{HINT_GAP}{hint}");
+            if row.is_empty() {
+                row = hint.to_string();
+            } else if Line::raw(longer.as_str()).width() <= width as usize {
+                row = longer;
+            } else {
+                wrapped.push(Line::from(Span::styled(row, hints.style)));
+                row = hint.to_string();
+            }
+        }
+        wrapped.push(Line::from(Span::styled(row, hints.style)));
+    }
+    wrapped
+}
+
 /// Draw a page into `inner`, the space within a border: the text, and below it
 /// the keys.
 ///
@@ -153,6 +183,7 @@ fn render_page(
             .alignment(alignment)
             .wrap(Wrap { trim: false })
     };
+    let keys = wrap_hints(keys, inner.width);
     let height = |lines: &[Line<'static>]| wrapped_height(lines, inner.width);
     let room = inner.height.saturating_sub(height(&keys));
 
@@ -205,7 +236,7 @@ fn render_page(
 }
 
 /// Draw a window over the middle of the screen. It grows with its text, up to
-/// the whole screen.
+/// the whole screen. A title too long for the border is the first text inside.
 #[allow(clippy::too_many_arguments)]
 fn render_window(
     frame: &mut Frame,
@@ -213,13 +244,18 @@ fn render_window(
     title: String,
     max_width: u16,
     min_height: u16,
-    text: Vec<Line<'static>>,
+    mut text: Vec<Line<'static>>,
     keys: Vec<Line<'static>>,
 ) {
     let width = area.width.min(max_width);
-    let needed = wrapped_height(&text, width.saturating_sub(2))
-        + wrapped_height(&keys, width.saturating_sub(2))
-        + 2;
+    let inner_width = width.saturating_sub(2);
+    let mut border_title = Line::from(format!(" {title} "));
+    if border_title.width() > inner_width as usize {
+        border_title = Line::default();
+        text.insert(0, Line::styled(title, Style::default().fg(GOLD)));
+    }
+    let keys = wrap_hints(keys, inner_width);
+    let needed = wrapped_height(&text, inner_width) + wrapped_height(&keys, inner_width) + 2;
     let height = needed.max(min_height).min(area.height);
     let x = area.x + (area.width - width) / 2;
     let y = area.y + (area.height - height) / 2;
@@ -227,7 +263,7 @@ fn render_window(
     frame.render_widget(Clear, rect);
 
     let block = Block::default()
-        .title(title)
+        .title(border_title)
         .borders(Borders::ALL)
         .border_style(Style::default().fg(GOLD));
     let inner = block.inner(rect);
@@ -278,7 +314,7 @@ fn render_scene_play(frame: &mut Frame, area: Rect, play: &crate::vessel::SceneP
     ))];
     // As tall as the terminal allows, up to 16 rows, so that the pages of a
     // scene don't jump.
-    let title = format!(" {} ", play.playback.title);
+    let title = play.playback.title.clone();
     render_window(frame, area, title, 76, 16, lines, keys);
 }
 
@@ -351,7 +387,7 @@ fn render_refit_modal(
         ]));
         lines.push(Line::from(""));
     }
-    let title = " \u{2692} The yard makes an offer ".to_string();
+    let title = "\u{2692} The yard makes an offer".to_string();
     render_window(frame, area, title, 66, 12, lines, keys);
 }
 
@@ -891,7 +927,7 @@ fn render_vessel_panel(
         Style::default().fg(Color::Gray),
     )));
     lines.push(Line::from(""));
-    for key_line in footer_keys(voyage) {
+    for key_line in footer_keys(voyage, inner.width) {
         lines.push(key_line);
     }
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
@@ -1056,11 +1092,17 @@ fn phase_lines(voyage: &VoyageState) -> Vec<Line<'static>> {
                         },
                         Style::default().fg(GOLD),
                     )));
-                    if wp.has_feature(Feature::WayStation) && !voyage.rumor_bought_this_visit {
-                        lines.push(Line::from(Span::styled(
-                            format!("[B] Buy a rumor ({} provisions)", RUMOR_PRICE as u32),
-                            Style::default().fg(Color::Gray),
-                        )));
+                    if let Some(offer) = voyage.rumor_for_sale() {
+                        let price = RUMOR_PRICE as u32;
+                        let text = match offer {
+                            RumorOffer::ForSale(_) => {
+                                format!("[B] Buy a rumor ({price} provisions)")
+                            }
+                            RumorOffer::TooDear => {
+                                format!("A rumor costs {price}: too few provisions")
+                            }
+                        };
+                        lines.push(Line::styled(text, Style::default().fg(Color::Gray)));
                     }
                 }
             }
@@ -1086,9 +1128,27 @@ fn phase_lines(voyage: &VoyageState) -> Vec<Line<'static>> {
     }
 }
 
-fn footer_keys(voyage: &VoyageState) -> Vec<Line<'static>> {
+/// The keys that work on the chart, for a panel this wide inside.
+fn footer_keys(voyage: &VoyageState, width: u16) -> Vec<Line<'static>> {
+    let pages = &voyage.pages;
+    if !pages.waiting.is_empty() && pages.message.is_none() && pages.scene.is_none() {
+        // Until they are read, every key opens the next message.
+        let text = match pages.waiting.len() {
+            1 => format!("1 message waiting{HINT_GAP}any key reads it"),
+            n => format!("{n} messages waiting{HINT_GAP}any key reads them"),
+        };
+        let line = Line::from(Span::styled(text, Style::default().fg(GOLD)));
+        return wrap_hints(vec![line], width);
+    }
+
     let mut keys = if matches!(voyage.phase, VoyagePhase::Arrived { .. }) {
-        vec!["[N] Dock", "[M] Manifest", "[K] Chart", "[R] Record"]
+        vec![
+            "[N] Dock",
+            "[M] Manifest",
+            "[K] Chart",
+            "[R] Record",
+            "[L] Reckoning",
+        ]
     } else {
         vec![
             "[S] Souls",
@@ -1108,10 +1168,11 @@ fn footer_keys(voyage: &VoyageState) -> Vec<Line<'static>> {
         keys.insert(0, "[Enter] Course");
     }
     keys.push("[Q] Quit");
-    vec![Line::from(Span::styled(
-        keys.join("  \u{00b7}  "),
+    let line = Line::from(Span::styled(
+        keys.join(HINT_GAP),
         Style::default().fg(Color::DarkGray),
-    ))]
+    ));
+    wrap_hints(vec![line], width)
 }
 
 // ── Junction cards ──────────────────────────────────────────────────────────
@@ -1138,6 +1199,7 @@ fn render_junction_panel(frame: &mut Frame, area: Rect, voyage: &VoyageState, se
     }
     .map(|text| Line::from(Span::styled(text, Style::default().fg(Color::DarkGray))))
     .to_vec();
+    let keys = wrap_hints(keys, inner.width);
     let room = inner
         .height
         .saturating_sub(wrapped_height(&keys, inner.width));
@@ -1625,7 +1687,7 @@ fn render_ask_modal(
         "[A] Take aboard    [D] Decline",
         Style::default().fg(GOLD),
     ))];
-    let title = format!(" {} asks to board ", def.name);
+    let title = format!("{} asks to board", def.name);
     render_window(frame, area, title, 64, 11, lines, keys);
 }
 
@@ -1736,19 +1798,15 @@ fn weather_hint(wx: &crate::vessel::weather::WeatherObj, voyage: &VoyageState) -
 // ── Scene modal (placeholder arrival text until spec 4) ─────────────────────
 
 fn render_scene_modal(frame: &mut Frame, area: Rect, modal: &SceneModal) {
-    let lines = vec![
-        Line::from(""),
-        Line::from(Span::styled(
-            modal.body.clone(),
-            Style::default().fg(Color::White),
-        )),
-        Line::from(""),
-    ];
+    let paragraphs = modal.body.split('\n').map(str::to_string);
+    let mut lines = vec![Line::from("")];
+    lines.extend(paragraphs.map(|text| Line::styled(text, Style::default().fg(Color::White))));
+    lines.push(Line::from(""));
     let keys = vec![Line::from(Span::styled(
         "[Esc] Close",
         Style::default().fg(Color::DarkGray),
     ))];
-    let title = format!(" {} ", modal.title);
+    let title = modal.title.clone();
     render_window(frame, area, title, 64, 9, lines, keys);
 }
 
@@ -1812,7 +1870,7 @@ fn render_harbor_panel(
     let mut lines: Vec<Line> = vec![Line::from("")];
     lines.extend(harbor_lines(voyage, colony));
     lines.push(Line::from(""));
-    for key_line in footer_keys(voyage) {
+    for key_line in footer_keys(voyage, inner.width) {
         lines.push(key_line);
     }
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
@@ -2668,7 +2726,7 @@ fn render_strip(
         lines.extend(gauge_lines(voyage, inner.width, colony));
     }
     lines.push(Line::from(""));
-    let keys = footer_keys(voyage);
+    let keys = footer_keys(voyage, inner.width);
     let all = Show::Lines(0..0);
     render_page(frame, inner, lines, keys, all, Alignment::Left);
 }

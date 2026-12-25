@@ -19,7 +19,7 @@ Buffer {
         "│       provisions, 0 hull scars       │",
         "│                                      │",
         "│ [J] / [Enter] Jump  ·  [L] Reckoning │",
-        "│     ·  [R] Record  ·  [Esc] Chart    │",
+        "│      [R] Record  ·  [Esc] Chart      │",
         "└──────────────────────────────────────┘",
     ],
     styles: [
@@ -66,8 +66,8 @@ Buffer {
         x: 38, y: 13, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 39, y: 13, fg: Rgb(150, 120, 200), bg: Reset, underline: Reset, modifier: NONE,
         x: 1, y: 14, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
-        x: 6, y: 14, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 35, y: 14, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 7, y: 14, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
+        x: 33, y: 14, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 39, y: 14, fg: Rgb(150, 120, 200), bg: Reset, underline: Reset, modifier: NONE,
     ]
 }

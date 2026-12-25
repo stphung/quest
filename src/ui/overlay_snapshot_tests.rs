@@ -51,8 +51,16 @@ fn render_overlay(draw: impl FnOnce(&mut Frame)) -> String {
 
 /// Like [`render_overlay`], but returns the text of each terminal row.
 fn render_overlay_rows(draw: impl FnOnce(&mut Frame)) -> Vec<String> {
+    render_overlay_rows_sized(160, 45, draw)
+}
+
+fn render_overlay_rows_sized(
+    width: u16,
+    height: u16,
+    draw: impl FnOnce(&mut Frame),
+) -> Vec<String> {
     let _clock = clock::freeze_at_millis(FROZEN_MILLIS);
-    let mut terminal = Terminal::new(TestBackend::new(160, 45)).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal.draw(draw).unwrap();
     let buffer = terminal.backend().buffer();
     (0..buffer.area.height)
@@ -1330,86 +1338,285 @@ fn snapshot_voyage_windows_smallest_terminal() {
     }
 }
 
-/// A window can't be scrolled, so all of its text has to be there. Letters used to
-/// lose their end, in a terminal of any size.
+/// A window can't be scrolled, so all of its text has to be there, with the title
+/// it has in the game. Letters used to lose their end, in a terminal of any size.
 #[test]
 fn every_scene_letter_and_refit_fits_the_smallest_terminal() {
     use crate::vessel::{
-        letters, refits::REFIT_PAIRS, route::Chapter, scenes, SceneModal, ScenePlay,
+        letters, refits::REFIT_PAIRS, route, scenes, souls::SOULS, SceneModal, ScenePlay,
     };
-    let assert_fits = |voyage: &crate::vessel::voyage::VoyageState, last: &str| {
+    let assert_fits = |voyage: &crate::vessel::voyage::VoyageState, texts: &[&str]| {
         let ui = crate::vessel::VoyageUiState::default();
-        let frame = render_overlay_sized(40, 16, |f| {
+        let rows = render_overlay_rows_sized(40, 16, |f| {
             let area = f.area();
             let ctx = LayoutContext::from_frame(f);
             super::voyage_scene::render_voyage(f, area, voyage, &ui, &ctx, None);
         });
-        assert!(
-            frame.contains(last) && !frame.contains('\u{25bc}'),
-            "{frame}"
+        let frame = rows.join("\n");
+        // As a reader sees it: without the border, and with lines run together.
+        let read = frame.replace(
+            |c| "\u{250c}\u{2510}\u{2514}\u{2518}\u{2500}\u{2502}".contains(c),
+            " ",
         );
+        let read = read.split_whitespace().collect::<Vec<_>>().join(" ");
+        for text in texts {
+            let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            assert!(read.contains(&text), "lost {text:?}:\n{frame}");
+        }
+        assert!(!frame.contains('\u{25bc}'), "{frame}");
     };
 
-    let mut pages: Vec<String> = scenes::SCENES
-        .iter()
-        .flat_map(|scene| scene.beats.iter().map(|beat| beat.to_string()))
-        .collect();
-    let chapters = [
-        Chapter::Shallows,
-        Chapter::DriftRoads,
-        Chapter::StarlessDeep,
-        Chapter::RootsOfLight,
+    let mut pages: Vec<(&str, String)> = Vec::new();
+    for port in &route::WAYPOINTS {
+        let scene = scenes::scene_def(port.id);
+        let colors = scene.colors.iter().map(|(_, line)| line);
+        let lines = scene.beats.iter().chain(colors);
+        pages.extend(lines.map(|line| (port.name, line.to_string())));
+        if route::is_chapter_gateway(port.id) {
+            let close = scenes::chapter_close_beat(port.chapter);
+            pages.push((port.name, close.to_string()));
+        }
+    }
+    let tree = route::waypoint(route::ROUTE_SINK).name;
+    let rail = SOULS.iter().map(|soul| soul.rail_line);
+    let finale = rail.chain([scenes::FINALE_HARBOR, scenes::FINALE_LAMP]);
+    pages.extend(finale.map(|text| (tree, text.to_string())));
+    let account = scenes::epilogue_account_beat(88_600, 11_400, 22, 300, 6);
+    let epilogue = [
+        scenes::EPILOGUE_LANDFALL,
+        account.as_str(),
+        scenes::EPILOGUE_SHIP_AT_REST,
+        scenes::EPILOGUE_VERITY,
+        scenes::EPILOGUE_DOOR_AJAR,
     ];
-    pages.extend(chapters.map(|c| scenes::chapter_close_beat(c).to_string()));
-    pages.extend(crate::vessel::souls::SOULS.map(|soul| soul.rail_line.to_string()));
-    pages.extend(
-        [
-            scenes::FINALE_HARBOR,
-            scenes::FINALE_LAMP,
-            scenes::EPILOGUE_LANDFALL,
-            scenes::EPILOGUE_SHIP_AT_REST,
-            scenes::EPILOGUE_VERITY,
-            scenes::EPILOGUE_DOOR_AJAR,
-        ]
-        .map(str::to_string),
-    );
-    pages.push(scenes::epilogue_account_beat(88_600, 11_400, 22, 300, 6));
+    pages.extend(epilogue.map(|text| (scenes::EPILOGUE_TITLE, text.to_string())));
+
     let mut voyage = fixtures::voyage_at_first_junction(frozen_utc());
-    for page in pages {
+    let payout_note = "the hold gains 15 \u{00b7} a rumor learned";
+    for (title, page) in pages {
         voyage.pages.scene = Some(ScenePlay {
             playback: crate::vessel::voyage::ScenePlayback {
-                title: "Scene".to_string(),
-                paragraphs: vec![page],
-                payout_note: "the hold gains 15 \u{00b7} a rumor learned".to_string(),
+                title: title.to_string(),
+                paragraphs: vec![page.clone()],
+                payout_note: payout_note.to_string(),
             },
             index: 0,
         });
-        assert_fits(&voyage, "[Enter] Close");
+        assert_fits(&voyage, &[title, &page, payout_note, "[Enter] Close"]);
     }
 
     voyage.pages.scene = None;
-    let mut messages: Vec<String> = letters::LETTERS
-        .iter()
-        .chain([&letters::LAST_LETTER])
-        .map(|letter| match letter.postscript {
-            Some((_, postscript)) => format!("{}\n\n{postscript}", letter.text),
-            None => letter.text.to_string(),
-        })
+    let mut messages: Vec<SceneModal> = (0..letters::LETTERS.len() as u8)
+        .chain([letters::LAST_LETTER_EVENT, letters::MAIL_FAILS_EVENT])
+        .map(|event| letters::letter_page(event, |_| true).expect("a page to read"))
         .collect();
-    messages.extend(chapters.map(|c| scenes::recovery_scene(c).1.to_string()));
-    let arcs = crate::vessel::souls::SOULS.iter().flat_map(|s| s.arc);
-    messages.extend(arcs.map(|beat| beat.text.to_string()));
-    for body in messages {
-        let title = "A letter".to_string();
-        voyage.pages.message = Some(SceneModal { title, body });
-        assert_fits(&voyage, "[Esc] Close");
+    let recoveries = [
+        route::Chapter::Shallows,
+        route::Chapter::DriftRoads,
+        route::Chapter::StarlessDeep,
+        route::Chapter::RootsOfLight,
+    ]
+    .map(scenes::recovery_scene);
+    let arcs = SOULS.iter().flat_map(|soul| soul.arc);
+    let moments = arcs.map(|beat| (beat.title, beat.text)).chain(recoveries);
+    messages.extend(moments.map(|(title, body)| SceneModal {
+        title: title.to_string(),
+        body: body.to_string(),
+    }));
+    for message in messages {
+        voyage.pages.message = Some(message.clone());
+        assert_fits(&voyage, &[&message.title, &message.body, "[Esc] Close"]);
     }
 
     voyage.pages.message = None;
     voyage.hull_wear = 6;
     for pair in 0..REFIT_PAIRS.len() {
         voyage.pending_refit = Some(pair as u8);
-        assert_fits(&voyage, "choice.");
+        let title = "The yard makes an offer";
+        assert_fits(&voyage, &[title, "[M] Mend her", "choice."]);
+    }
+}
+
+/// The voyage screen as rows of text, without a colony.
+fn voyage_rows(
+    voyage: &crate::vessel::voyage::VoyageState,
+    view: crate::vessel::VoyageView,
+    width: u16,
+    height: u16,
+) -> Vec<String> {
+    let ui = crate::vessel::VoyageUiState { view };
+    render_overlay_rows_sized(width, height, |f| {
+        let area = f.area();
+        let ctx = LayoutContext::from_frame(f);
+        super::voyage_scene::render_voyage(f, area, voyage, &ui, &ctx, None);
+    })
+}
+
+#[test]
+fn a_postscript_stands_on_its_own() {
+    let mut voyage = fixtures::voyage_at_first_junction(frozen_utc());
+    voyage.pages.message = crate::vessel::letters::letter_page(4, |_| true);
+    for (width, height) in [(80, 24), (40, 16)] {
+        let rows = voyage_rows(&voyage, Default::default(), width, height);
+        // The window is the widest thing between two borders.
+        let text: Vec<&str> = rows
+            .iter()
+            .filter_map(|row| row.split('\u{2502}').max_by_key(|part| part.len()))
+            .map(str::trim)
+            .collect();
+        let at = text.iter().position(|row| row.starts_with("P.S. Is"));
+        let at = at.unwrap_or_else(|| panic!("{}", rows.join("\n")));
+        assert!(text[at - 1].is_empty(), "{}", rows.join("\n"));
+    }
+}
+
+/// No key is parted from its label, on any screen with a line of key hints.
+#[test]
+fn key_hints_stay_whole_at_any_width() {
+    use crate::vessel::VoyageView;
+    let at_junction = || fixtures::voyage_at_first_junction(frozen_utc());
+    let under_way = || fixtures::voyage_mid_leg(frozen_utc());
+    let port = [
+        "[Enter] Course",
+        "[S] Souls",
+        "[W] Watch",
+        "[T] Pace",
+        "[R] Log",
+        "[L] Reckoning",
+        "[Q] Quit",
+    ];
+    let harbor = [
+        "[N] Dock",
+        "[M] Manifest",
+        "[K] Chart",
+        "[R] Record",
+        "[L] Reckoning",
+        "[Q] Quit",
+    ];
+    let dock = VoyageView::Dock {
+        confirm_pending: false,
+    };
+    let chart = VoyageView::Chart;
+    let cases = [
+        (at_junction(), chart, port.as_slice()),
+        (under_way(), chart, &port[1..]),
+        (arrived_voyage(), chart, &harbor),
+        (
+            at_junction(),
+            VoyageView::Junction { selected: 0 },
+            &["[Enter] commit", "[Esc] back"],
+        ),
+        (
+            at_junction(),
+            VoyageView::Trim { selected: 0 },
+            &["[Enter] set", "[Esc] back"],
+        ),
+        (
+            at_junction(),
+            VoyageView::Souls { selected: 0 },
+            &["[Enter] cycle post", "[Esc] back"],
+        ),
+        (
+            at_junction(),
+            VoyageView::Watch { selected: 0 },
+            &["[Enter] cycle stander", "[Esc] back"],
+        ),
+        (
+            voyage_with_a_full_crew(),
+            VoyageView::Farewell { selected: 0 },
+            &["[Enter] farewell", "[Esc] back to the ask"],
+        ),
+        (
+            arrived_voyage(),
+            dock,
+            &[
+                "[J] / [Enter] Jump",
+                "[L] Reckoning",
+                "[R] Record",
+                "[Esc] Chart",
+            ],
+        ),
+    ];
+    for (voyage, view, hints) in cases {
+        for (width, height) in (40..=80).map(|w| (w, 24)).chain([(120, 40), (160, 45)]) {
+            let rows = if view == dock {
+                let mut colony = fixtures::colony_midera();
+                colony.dock(frozen_utc());
+                let ui = crate::vessel::VoyageUiState { view };
+                render_overlay_rows_sized(width, height, |f| {
+                    let area = f.area();
+                    let ctx = LayoutContext::from_frame(f);
+                    super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, Some(&colony));
+                })
+            } else {
+                voyage_rows(&voyage, view, width, height)
+            };
+            for hint in hints {
+                assert!(
+                    rows.iter().any(|row| row.contains(hint)),
+                    "{hint:?} is broken at {width}x{height}:\n{}",
+                    rows.join("\n")
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_rumor_is_offered_only_when_it_can_be_bought() {
+    let screen = |voyage: &crate::vessel::voyage::VoyageState| {
+        voyage_rows(voyage, Default::default(), 40, 16).join("\n")
+    };
+    let mut voyage = fixtures::voyage_at_first_junction(frozen_utc());
+    assert!(screen(&voyage).contains("[B] Buy a rumor (6 provisions)"));
+
+    voyage.provisions = 5.0;
+    let poor = screen(&voyage);
+    assert!(!poor.contains("[B]"), "{poor}");
+    assert!(
+        poor.contains("A rumor costs 6: too few provisions"),
+        "{poor}"
+    );
+
+    voyage.provisions = 50.0;
+    voyage.rumors = crate::vessel::route::RUMORS
+        .iter()
+        .map(|rumor| crate::vessel::voyage::LearnedRumor {
+            rumor: rumor.id,
+            learned_at: crate::vessel::route::ROUTE_START,
+        })
+        .collect();
+    assert!(!screen(&voyage).contains("umor"), "{}", screen(&voyage));
+}
+
+/// The next key opens a message, so the chart says that instead of its keys.
+#[test]
+fn the_chart_tells_of_waiting_messages() {
+    let note = |n: usize| crate::vessel::SceneModal {
+        title: format!("Message {n}"),
+        body: "Read me.".to_string(),
+    };
+    for (width, height) in [(160, 45), (80, 24), (40, 16)] {
+        for mut voyage in [
+            fixtures::voyage_mid_leg(frozen_utc()),
+            fixtures::voyage_at_first_junction(frozen_utc()),
+            arrived_voyage(),
+        ] {
+            let mut screen = |waiting: usize, open: bool| {
+                voyage.pages.waiting = (0..waiting).map(note).collect();
+                voyage.pages.message = open.then(|| note(9));
+                voyage_rows(&voyage, Default::default(), width, height).join("\n")
+            };
+            let three = screen(3, false);
+            assert!(three.contains("3 messages waiting"), "{three}");
+            assert!(three.contains("any key reads them"), "{three}");
+            assert!(!three.contains("[Q] Quit"), "{three}");
+            let one = screen(1, false);
+            assert!(one.contains("1 message waiting"), "{one}");
+            assert!(one.contains("any key reads it"), "{one}");
+            assert!(!screen(3, true).contains("waiting"));
+            assert!(screen(0, false).contains("[Q] Quit"));
+        }
     }
 }
 

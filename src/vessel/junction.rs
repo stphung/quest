@@ -5,7 +5,7 @@
 //! whether it can be sailed. The UI renders this struct; tests snapshot it.
 
 use super::route::{self, Road, RoadTag, RumorSubject, WaypointId};
-use super::voyage::{VoyageState, MINUTES_PER_DAY};
+use super::voyage::VoyageState;
 
 /// One stop line on a card. Rumor-revealed stops are marked so the UI can
 /// show where the knowledge came from.
@@ -123,28 +123,24 @@ fn road_card(voyage: &VoyageState, road: &'static Road) -> RoadCard {
 /// Small integers on screen: the estimate is rounded to half-days and shown
 /// as either "about N days" or a "N–M days" range.
 fn days_label(road: &Road, voyage: &VoyageState) -> String {
-    let est_days = f64::from(road.base_days) * voyage.time_mult();
-    let est_minutes = est_days * MINUTES_PER_DAY as f64;
-    if est_minutes < MINUTES_PER_DAY as f64 * 0.75 {
+    label_days(f64::from(road.base_days) * voyage.time_mult())
+}
+
+fn label_days(days: f64) -> String {
+    if days < 0.75 {
         return "under a day".to_string();
     }
-    let lo = est_days.floor() as u32;
-    let hi = est_days.ceil() as u32;
-    if lo == hi || est_days - f64::from(lo) < 0.25 {
-        let n = if est_days - f64::from(lo) < 0.25 {
-            lo
-        } else {
-            hi
-        };
-        if n <= 1 {
-            "about a day".to_string()
-        } else {
-            format!("about {n} days")
-        }
-    } else if f64::from(hi) - est_days < 0.25 {
-        format!("about {hi} days")
+    if days < 1.25 {
+        return "about a day".to_string();
+    }
+    let whole = days.floor();
+    let part = days - whole;
+    if part < 0.25 {
+        format!("about {whole} days")
+    } else if part > 0.75 {
+        format!("about {} days", whole + 1.0)
     } else {
-        format!("{lo}\u{2013}{hi} days")
+        format!("{whole}\u{2013}{} days", whole + 1.0)
     }
 }
 
@@ -190,6 +186,23 @@ mod tests {
         // 14 * 0.9 = 12.6 -> 13; 1.5 * 1.2 = 1.8 days.
         assert_eq!(cards[0].provisions_price, 13);
         assert_eq!(cards[0].days_label, "about 2 days");
+    }
+
+    #[test]
+    fn days_are_counted_in_words_a_person_would_use() {
+        for (days, label) in [
+            (0.7, "under a day"),
+            (0.75, "about a day"),
+            (0.8, "about a day"),
+            (1.0, "about a day"),
+            (1.2, "about a day"),
+            (1.5, "1\u{2013}2 days"),
+            (1.8, "about 2 days"),
+            (2.0, "about 2 days"),
+            (2.5, "2\u{2013}3 days"),
+        ] {
+            assert_eq!(label_days(days), label, "{days} days");
+        }
     }
 
     #[test]
