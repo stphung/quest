@@ -338,7 +338,7 @@ pub(super) fn draw_combat_status(frame: &mut Frame, area: Rect, game_state: &Gam
         Style::default().fg(Color::DarkGray),
     );
 
-    let status_text = if game_state.combat_state.current_enemy.is_some() {
+    let mut status_text = if game_state.combat_state.current_enemy.is_some() {
         let player_interval = ATTACK_INTERVAL_SECONDS / derived.attack_speed_multiplier;
         let player_next = (player_interval - game_state.combat_state.player_attack_timer).max(0.0);
         let enemy_interval = effective_enemy_attack_interval(game_state);
@@ -370,7 +370,7 @@ pub(super) fn draw_combat_status(frame: &mut Frame, area: Rect, game_state: &Gam
         ])];
 
         // Boss enrage countdown (second line)
-        if game_state.zone_progression.fighting_boss {
+        if game_state.is_fighting_subzone_boss() {
             let remaining =
                 (BOSS_ENRAGE_SECONDS - game_state.combat_state.boss_fight_timer).max(0.0);
             let enrage_style = if remaining < 5.0 {
@@ -388,7 +388,11 @@ pub(super) fn draw_combat_status(frame: &mut Frame, area: Rect, game_state: &Gam
 
         lines
     } else {
-        let message = waiting_message(game_state.character_xp);
+        let message = if game_state.active_dungeon.is_some() {
+            "Exploring..."
+        } else {
+            waiting_message(game_state.character_xp)
+        };
         vec![Line::from(vec![
             Span::styled(
                 format!("{} {}", spinner, message),
@@ -397,6 +401,11 @@ pub(super) fn draw_combat_status(frame: &mut Frame, area: Rect, game_state: &Gam
             dps_span,
         ])]
     };
+
+    // The DPS comes last: leave it out where it would be cut off
+    if status_text[0].width() > area.width as usize {
+        status_text[0].spans.pop();
+    }
 
     let status_paragraph = Paragraph::new(status_text).alignment(Alignment::Center);
     frame.render_widget(status_paragraph, area);

@@ -112,12 +112,12 @@ Known gap: an update whose list of changes could not be loaded is shown with the
 
 ### Requirement: Show the result during play
 
-The system SHALL also check during play; the game-loop capability owns when. At the two largest window sizes (see the terminal-interface capability), the bottom of the main view SHALL show the commit of the running build and, where the window has room for it (see the gap in terminal-interface), one of these: that a check is running, that the build is the latest, or the commit of the update that is available. After a failed check it SHALL show nothing about updates. A check SHALL NOT pause the game or open a window.
+The system SHALL also check during play; the game-loop capability owns when. At the two largest window sizes (see the terminal-interface capability), the bottom of the main view SHALL show, where the window has room for it, the commit of the running build and that a check is running or that the build is the latest. At every size it SHALL show that an update is available, with its commit where there is room. After a failed check it SHALL show nothing about updates. A check SHALL NOT pause the game or open a window.
 
 #### Scenario: Update appears during play
 
 - **WHEN** a new version is released while a hero is fighting and the next check finds it
-- **THEN** the bottom of the main view shows the commit of the new version, and the fight goes on
+- **THEN** the bottom of the main view says that there is an update, and the fight goes on
 
 #### Scenario: Check fails during play
 

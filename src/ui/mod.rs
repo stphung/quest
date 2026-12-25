@@ -36,6 +36,7 @@ mod haven_details;
 pub mod haven_scene;
 mod haven_tree;
 pub mod jezzball_scene;
+mod key_hints;
 pub mod loom_graph;
 pub mod loom_scene;
 pub mod minesweeper_scene;
@@ -88,6 +89,9 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 use crate::items::types::Rarity;
 use responsive::{render_too_small, LayoutContext, SizeTier};
+
+/// Lines the key hints get in the medium and larger layouts.
+const HINT_ROWS: u16 = 2;
 
 static GLOBAL_UI_BORDER_STYLE: AtomicU8 = AtomicU8::new(0);
 
@@ -412,15 +416,26 @@ pub fn draw_ui_with_update(
         return;
     }
 
-    let deep_indicator =
-        stats_panel::DeepIndicatorStatus::from_deep(deep_state.persistent.discovered, deep_state);
-
-    // Only show [U] Ascend once the player meets the Deep layer gate for their next level
-    // (or already has an ascension level). They don't need enough PR — just the layer unlock.
-    let show_ascend = deep_state.persistent.discovered
-        && (game_state.ascension_level > 0
-            || crate::ascension::types::ascension_deep_gate(game_state.ascension_level + 1)
-                .is_none_or(|gate| deep_state.persistent.deepest_layer_reached >= gate));
+    let hints = key_hints::HintContext {
+        haven_discovered,
+        soulforge_discovered,
+        stormglass_discovered,
+        deep: stats_panel::DeepIndicatorStatus::from_deep(
+            deep_state.persistent.discovered,
+            deep_state,
+        ),
+        loom_discovered,
+        // Only show [U] Ascend once the player meets the Deep layer gate for their next level
+        // (or already has an ascension level). They don't need enough PR — just the layer unlock.
+        show_ascend: deep_state.persistent.discovered
+            && (game_state.ascension_level > 0
+                || crate::ascension::types::ascension_deep_gate(game_state.ascension_level + 1)
+                    .is_none_or(|gate| deep_state.persistent.deepest_layer_reached >= gate)),
+        pending_achievements: achievements.pending_count(),
+        update_info,
+        update_check_completed,
+        update_check_failed,
+    };
 
     match ctx.tier {
         SizeTier::XL | SizeTier::L => {
@@ -428,57 +443,26 @@ pub fn draw_ui_with_update(
                 frame,
                 &ctx,
                 game_state,
-                update_info,
-                update_check_completed,
-                update_check_failed,
-                haven_discovered,
-                soulforge_discovered,
-                stormglass_discovered,
-                deep_indicator,
-                loom_discovered,
-                show_ascend,
+                &hints,
                 achievements,
                 enhancement_levels,
                 deep_for_cores,
             );
         }
-        SizeTier::M => {
-            draw_m_layout(
-                frame,
-                &ctx,
-                game_state,
-                haven_discovered,
-                soulforge_discovered,
-                stormglass_discovered,
-                deep_indicator,
-                loom_discovered,
-                achievements,
-            );
-        }
-        SizeTier::S => {
-            draw_s_layout(frame, &ctx, game_state, achievements);
-        }
+        SizeTier::M => draw_m_layout(frame, &ctx, game_state, &hints, achievements),
+        SizeTier::S => draw_s_layout(frame, &ctx, game_state, &hints, achievements),
         SizeTier::TooSmall => {
             // Already handled above
         }
     }
 }
 
-/// XL/L two-column layout (existing behavior).
-#[allow(clippy::too_many_arguments)]
+/// XL/L two-column layout.
 fn draw_xl_l_layout(
     frame: &mut Frame,
     ctx: &LayoutContext,
     game_state: &GameState,
-    update_info: Option<&UpdateInfo>,
-    update_check_completed: bool,
-    update_check_failed: bool,
-    haven_discovered: bool,
-    soulforge_discovered: bool,
-    stormglass_discovered: bool,
-    deep_indicator: stats_panel::DeepIndicatorStatus,
-    loom_discovered: bool,
-    show_ascend: bool,
+    hints: &key_hints::HintContext,
     achievements: &crate::achievements::Achievements,
     enhancement_levels: &[u8; 7],
     deep_for_cores: &crate::deep::DeepState,
@@ -510,9 +494,9 @@ fn draw_xl_l_layout(
     let v_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Min(27),   // Main content (stats + right panel, grows)
-            Constraint::Length(1), // Ticker
-            Constraint::Length(4), // Full-width footer (2 rows)
+            Constraint::Min(0),            // Main content (stats + right panel, grows)
+            Constraint::Length(1),         // Ticker
+            Constraint::Length(HINT_ROWS), // Key hints
         ])
         .split(main_area);
 
@@ -548,23 +532,7 @@ fn draw_xl_l_layout(
     };
     ticker::draw_ticker(frame, info_area, &game_state.ticker, sg);
 
-    // Draw full-width footer at the bottom
-    stats_panel::draw_footer(
-        frame,
-        footer_area,
-        game_state,
-        update_info,
-        update_check_completed,
-        update_check_failed,
-        haven_discovered,
-        soulforge_discovered,
-        stormglass_discovered,
-        deep_indicator,
-        loom_discovered,
-        show_ascend,
-        achievements.pending_count(),
-        ctx,
-    );
+    key_hints::draw(frame, footer_area, game_state, hints, true);
 
     // Draw right panel with stable layout: zone info + content + info panel
     draw_right_panel(frame, chunks[1], game_state, achievements, ctx);
@@ -572,16 +540,11 @@ fn draw_xl_l_layout(
 
 /// M tier stacked single-column layout.
 /// Compact stats bar + optional attrs + XP bar + full-width activity + compact info + footer
-#[allow(clippy::too_many_arguments)]
 fn draw_m_layout(
     frame: &mut Frame,
     ctx: &LayoutContext,
     game_state: &GameState,
-    haven_discovered: bool,
-    soulforge_discovered: bool,
-    stormglass_discovered: bool,
-    deep_indicator: stats_panel::DeepIndicatorStatus,
-    loom_discovered: bool,
+    hints: &key_hints::HintContext,
     achievements: &crate::achievements::Achievements,
 ) {
     let area = frame.area();
@@ -596,7 +559,13 @@ fn draw_m_layout(
     constraints.push(Constraint::Length(1)); // XP bar
     constraints.push(Constraint::Min(5)); // Activity area (full width)
     constraints.push(Constraint::Length(1)); // Event ticker
-    constraints.push(Constraint::Length(1)); // Footer
+                                             // A minigame needs the rows, and takes the keys away from the hints anyway
+    let hint_rows = if game_state.active_minigame.is_some() {
+        1
+    } else {
+        HINT_ROWS
+    };
+    constraints.push(Constraint::Length(hint_rows)); // Key hints
 
     let chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -634,18 +603,7 @@ fn draw_m_layout(
     }
     idx += 1;
 
-    // Compact footer
-    stats_panel::draw_footer_compact(
-        frame,
-        chunks[idx],
-        game_state,
-        haven_discovered,
-        soulforge_discovered,
-        stormglass_discovered,
-        deep_indicator,
-        loom_discovered,
-        achievements.pending_count(),
-    );
+    key_hints::draw(frame, chunks[idx], game_state, hints, false);
 }
 
 /// S tier minimal text-only layout.
@@ -654,6 +612,7 @@ fn draw_s_layout(
     frame: &mut Frame,
     ctx: &LayoutContext,
     game_state: &GameState,
+    hints: &key_hints::HintContext,
     achievements: &crate::achievements::Achievements,
 ) {
     let area = frame.area();
@@ -677,7 +636,7 @@ fn draw_s_layout(
 
         stats_panel::draw_compact_stats_bar(frame, chunks[0], game_state, ctx, achievements);
         draw_right_content(frame, chunks[1], game_state, achievements, ctx);
-        stats_panel::draw_footer_minimal(frame, chunks[2], game_state);
+        key_hints::draw_minimal(frame, chunks[2], game_state, hints);
         return;
     }
 
@@ -701,11 +660,8 @@ fn draw_s_layout(
     // XP bar
     stats_panel::draw_xp_bar_compact(frame, chunks[1], game_state);
 
-    // Player HP bar
-    draw_s_player_hp(frame, chunks[2], game_state);
-
-    // Enemy HP + name
-    draw_s_enemy_hp(frame, chunks[3], game_state);
+    draw_player_health_row(frame, chunks[2], game_state);
+    draw_enemy_health_row(frame, chunks[3], game_state);
 
     // Combat status
     combat_scene::draw_combat_scene(frame, chunks[4], game_state, achievements, ctx);
@@ -720,49 +676,108 @@ fn draw_s_layout(
         ticker::draw_ticker(frame, chunks[5], &game_state.ticker, sg);
     }
 
-    // Minimal footer
-    stats_panel::draw_footer_minimal(frame, chunks[6], game_state);
+    key_hints::draw_minimal(frame, chunks[6], game_state, hints);
 }
 
-/// Draws player HP bar for S tier (borderless, single line) with optional damage flash.
-fn draw_s_player_hp(frame: &mut Frame, area: Rect, game_state: &GameState) {
-    let ratio = game_state.combat_state.player_current_hp as f64
-        / game_state.combat_state.player_max_hp as f64;
-    let label = format_hp_label(
-        "HP",
-        game_state.combat_state.player_current_hp,
-        game_state.combat_state.player_max_hp,
+/// Columns kept free at the right end of a health row for the last hit, so that
+/// it covers neither the name nor the numbers. A longer hit takes more.
+const HEALTH_ROW_HIT_WIDTH: usize = 9;
+
+/// Draws one health bar on a single line with its name and numbers inside, and
+/// the last hit behind it.
+fn draw_health_row(
+    frame: &mut Frame,
+    area: Rect,
+    name: &str,
+    (current, max): (u64, u64),
+    color: Color,
+    flash: Option<&crate::combat::types::DamageFlash>,
+) {
+    let hit_width = flash
+        .map_or(0, |f| scene_fx::display_width(&f.text) + 1)
+        .max(HEALTH_ROW_HIT_WIDTH);
+    let [bar, hit] =
+        Layout::horizontal([Constraint::Min(0), Constraint::Length(hit_width as u16)]).areas(area);
+    let numbers = format!(
+        ": {}/{}",
+        game_common::format_number_short(current),
+        game_common::format_number_short(max)
     );
-    draw_status_row(
+    // A long name gives way to the numbers
+    let name_room = (bar.width as usize).saturating_sub(numbers.len());
+    let name: String = name.chars().take(name_room).collect();
+    let ratio = if max > 0 {
+        current as f64 / max as f64
+    } else {
+        0.0
+    };
+    let gauge = Gauge::default()
+        .gauge_style(Style::default().fg(color).add_modifier(Modifier::BOLD))
+        .label(format!("{name}{numbers}"))
+        .ratio(ratio.clamp(0.0, 1.0));
+    frame.render_widget(gauge, bar);
+    render_flash(frame, hit, flash);
+}
+
+fn draw_player_health_row(frame: &mut Frame, area: Rect, game_state: &GameState) {
+    let combat = &game_state.combat_state;
+    draw_health_row(
         frame,
         area,
-        &label,
-        ratio,
+        "HP",
+        (combat.player_current_hp, combat.player_max_hp),
         Color::Green,
-        0,
-        None,
-        &[],
-        game_state.combat_state.player_damage_floats.last(),
+        combat.player_damage_floats.last(),
     );
 }
 
-/// Draws enemy HP bar for S tier (borderless, single line) with optional damage flash.
-fn draw_s_enemy_hp(frame: &mut Frame, area: Rect, game_state: &GameState) {
-    if let Some(enemy) = &game_state.combat_state.current_enemy {
-        let ratio = enemy.current_hp as f64 / enemy.max_hp as f64;
-        let label = format_hp_label(&enemy.name, enemy.current_hp, enemy.max_hp);
-        draw_status_row(
+/// Leaves the row empty when there is no enemy.
+fn draw_enemy_health_row(frame: &mut Frame, area: Rect, game_state: &GameState) {
+    let combat = &game_state.combat_state;
+    if let Some(enemy) = &combat.current_enemy {
+        draw_health_row(
             frame,
             area,
-            &label,
-            ratio,
+            &enemy.name,
+            (enemy.current_hp, enemy.max_hp),
             Color::Red,
-            0,
-            None,
-            &[],
-            game_state.combat_state.enemy_damage_floats.last(),
+            combat.enemy_damage_floats.last(),
         );
     }
+}
+
+/// Draws the dungeon for the S and M layouts: the map, and below it the health
+/// of both sides and the time until their next attacks.
+fn draw_compact_dungeon(
+    frame: &mut Frame,
+    area: Rect,
+    game_state: &GameState,
+    dungeon: &crate::dungeon::types::Dungeon,
+    achievements: &crate::achievements::Achievements,
+    ctx: &LayoutContext,
+) {
+    let [view, player_row, enemy_row, status] = Layout::vertical([
+        Constraint::Min(0),
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Length(1),
+    ])
+    .areas(area);
+    draw_dungeon_view(frame, view, game_state, dungeon, achievements, ctx);
+    // The same bars as in a fight of the same layout
+    if ctx.tier == SizeTier::M {
+        combat_scene::draw_player_hp(frame, player_row, game_state);
+        combat_scene::draw_enemy_hp(frame, enemy_row, game_state);
+        render_flash(
+            frame,
+            enemy_row,
+            game_state.combat_state.enemy_damage_floats.last(),
+        );
+    } else {
+        draw_player_health_row(frame, player_row, game_state);
+        draw_enemy_health_row(frame, enemy_row, game_state);
+    }
+    combat_scene::draw_combat_status(frame, status, game_state);
 }
 
 /// Draws the challenge notification banner at the top of the screen
@@ -963,111 +978,6 @@ fn format_hp_label(name: &str, current: u64, max: u64) -> String {
     let cur_s = game_common::format_number_short(current);
     let max_s = game_common::format_number_short(max);
     format!("{}:{}/{}", name, cur_s, max_s)
-}
-
-/// Attack timer gauge info for `draw_status_row`.
-struct TimerGauge {
-    label: String,
-    /// 0.0 = just attacked, 1.0 = about to attack
-    ratio: f64,
-    color: Color,
-}
-
-/// Renders one status strip row: `[HP Gauge] [Timer Gauge] | seg | seg ... flash`
-///
-/// Uses ratatui Gauges for both the HP bar and the optional attack timer.
-/// Layout: `[HP gauge (fixed)] [timer gauge (fixed, optional)] [text segments + flash (fill)]`
-#[allow(clippy::too_many_arguments)]
-fn draw_status_row(
-    frame: &mut Frame,
-    area: Rect,
-    hp_label: &str,
-    hp_ratio: f64,
-    bar_color: Color,
-    label_width: usize,
-    timer: Option<&TimerGauge>,
-    segments: &[Span],
-    flash: Option<&crate::combat::types::DamageFlash>,
-) {
-    if area.width == 0 || area.height == 0 {
-        return;
-    }
-
-    // Truncate HP label to fit gauge column
-    let label: &str = if label_width > 0 && hp_label.len() > label_width {
-        &hp_label[..hp_label.floor_char_boundary(label_width)]
-    } else {
-        hp_label
-    };
-
-    // Layout: [HP gauge] [timer gauge (optional)] [info text]
-    let hp_gauge_width = (label_width as u16 + 2).min(area.width);
-    let timer_width: u16 = if timer.is_some() { 11 } else { 0 };
-    let chunks = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Length(hp_gauge_width),
-            Constraint::Length(timer_width),
-            Constraint::Min(1),
-        ])
-        .split(area);
-
-    // HP Gauge
-    let gauge = Gauge::default()
-        .gauge_style(Style::default().fg(bar_color).add_modifier(Modifier::BOLD))
-        .label(label)
-        .ratio(hp_ratio.clamp(0.0, 1.0));
-    frame.render_widget(gauge, chunks[0]);
-
-    // Timer Gauge (optional) — thin line gauge for attack cooldown
-    if let Some(timer) = timer {
-        let timer_gauge = LineGauge::default()
-            .filled_style(Style::default().fg(timer.color))
-            .unfilled_style(Style::default().fg(Color::DarkGray))
-            .label(timer.label.as_str())
-            .ratio(timer.ratio.clamp(0.0, 1.0));
-        frame.render_widget(timer_gauge, chunks[1]);
-    }
-
-    // Text segments + flash
-    let info_area = chunks[2];
-    let mut spans: Vec<Span> = Vec::with_capacity(8);
-
-    for seg in segments {
-        spans.push(Span::styled(" | ", Style::default().fg(Color::DarkGray)));
-        spans.push(seg.clone());
-    }
-
-    // Flash: render right-aligned in remaining space
-    if let Some(flash) = flash {
-        let used: usize = spans.iter().map(|s| s.content.chars().count()).sum();
-        let flash_len = flash.text.chars().count();
-        let available = (info_area.width as usize).saturating_sub(used + 1);
-        if flash_len <= available {
-            let pad = available.saturating_sub(flash_len);
-            if pad > 0 {
-                spans.push(Span::raw(" ".repeat(pad)));
-            }
-            let progress = 1.0 - (flash.remaining / crate::combat::types::DAMAGE_FLASH_DURATION);
-            let style = if progress > 0.8 {
-                Style::default().fg(Color::DarkGray)
-            } else if progress > 0.6 {
-                Style::default().fg(flash.color)
-            } else {
-                let mut s = Style::default().fg(flash.color);
-                if flash.bold {
-                    s = s.add_modifier(Modifier::BOLD);
-                }
-                s
-            };
-            spans.push(Span::styled(&flash.text, style));
-        }
-    }
-
-    if !spans.is_empty() {
-        let info = Paragraph::new(Line::from(spans));
-        frame.render_widget(info, info_area);
-    }
 }
 
 /// Combat/idle status strip: delegates to shared table layout with player DPS.
@@ -1412,7 +1322,11 @@ fn draw_right_content(
                     ctx,
                 );
             } else if let Some(dungeon) = &game_state.active_dungeon {
-                draw_dungeon_view(frame, area, game_state, dungeon, achievements, ctx);
+                if ctx.tier <= SizeTier::M {
+                    draw_compact_dungeon(frame, area, game_state, dungeon, achievements, ctx);
+                } else {
+                    draw_dungeon_view(frame, area, game_state, dungeon, achievements, ctx);
+                }
             } else {
                 combat_scene::draw_combat_scene(frame, area, game_state, achievements, ctx);
             }

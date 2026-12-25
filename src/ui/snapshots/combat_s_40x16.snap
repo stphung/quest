@@ -1,0 +1,57 @@
+---
+source: src/ui/snapshot_tests.rs
+expression: frame
+---
+Buffer {
+    area: Rect { x: 0, y: 0, width: 40, height: 16 },
+    content: [
+        " Combat Lv.45 | P:5 Diamond 4.04x | Zone",
+        "           XP: 0/30186 (0.0%)           ",
+        "██████████HP: 333/500                   ",
+        "█████Tidal Kraken: 512/820              ",
+        "   ⠙ In Combat | You: 1.5s  Foe: 2.0s   ",
+        "                                        ",
+        "                                        ",
+        "                                        ",
+        "                                        ",
+        "                                        ",
+        "                                        ",
+        "                                        ",
+        "                                        ",
+        "                                        ",
+        "💎750 SG │ Awaiting adventure...        ", // hidden by multi-width symbols: [(1, " ")]
+        "Esc:Quit        P:Prestige !:Bug        ",
+    ],
+    styles: [
+        x: 0, y: 0, fg: White, bg: Reset, underline: Reset, modifier: BOLD,
+        x: 8, y: 0, fg: Cyan, bg: Reset, underline: Reset, modifier: NONE,
+        x: 13, y: 0, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
+        x: 16, y: 0, fg: Yellow, bg: Reset, underline: Reset, modifier: NONE,
+        x: 33, y: 0, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
+        x: 36, y: 0, fg: Green, bg: Reset, underline: Reset, modifier: NONE,
+        x: 0, y: 1, fg: Yellow, bg: Rgb(30, 28, 8), underline: Reset, modifier: BOLD,
+        x: 0, y: 2, fg: Green, bg: Reset, underline: Reset, modifier: BOLD,
+        x: 10, y: 2, fg: Reset, bg: Green, underline: Reset, modifier: BOLD,
+        x: 21, y: 2, fg: Green, bg: Reset, underline: Reset, modifier: BOLD,
+        x: 31, y: 2, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 0, y: 3, fg: Red, bg: Reset, underline: Reset, modifier: BOLD,
+        x: 5, y: 3, fg: Reset, bg: Red, underline: Reset, modifier: BOLD,
+        x: 19, y: 3, fg: Red, bg: Reset, underline: Reset, modifier: BOLD,
+        x: 31, y: 3, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 3, y: 4, fg: Red, bg: Reset, underline: Reset, modifier: BOLD,
+        x: 14, y: 4, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 17, y: 4, fg: Green, bg: Reset, underline: Reset, modifier: NONE,
+        x: 26, y: 4, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 28, y: 4, fg: Red, bg: Reset, underline: Reset, modifier: NONE,
+        x: 37, y: 4, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 0, y: 14, fg: Rgb(100, 180, 255), bg: Reset, underline: Reset, modifier: BOLD,
+        x: 1, y: 14, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 2, y: 14, fg: Rgb(100, 180, 255), bg: Reset, underline: Reset, modifier: BOLD,
+        x: 8, y: 14, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
+        x: 32, y: 14, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 0, y: 15, fg: Red, bg: Reset, underline: Reset, modifier: NONE,
+        x: 8, y: 15, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 16, y: 15, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
+        x: 32, y: 15, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+    ]
+}

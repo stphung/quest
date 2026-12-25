@@ -25,6 +25,14 @@ mod symbols {
     pub const V_CORRIDOR: &str = "│ ";
 }
 
+/// The first row or column of the grid to draw when only `room` of them fit:
+/// the hero stays in the middle, except near the edges of the map.
+fn first_visible(hero: usize, grid_size: usize, room: u16) -> usize {
+    let room = room as usize;
+    hero.saturating_sub(room / 2)
+        .min(grid_size.saturating_sub(room))
+}
+
 /// Widget for rendering the dungeon map
 pub struct DungeonMapWidget<'a> {
     dungeon: &'a Dungeon,
@@ -120,11 +128,16 @@ impl Widget for DungeonMapWidget<'_> {
         let start_x = area.x + area.width.saturating_sub(map_width) / 2;
         let start_y = area.y + area.height.saturating_sub(map_height) / 2;
 
+        // A map that doesn't fit moves along with the hero
+        let (hero_x, hero_y) = self.dungeon.player_position;
+        let first_x = first_visible(hero_x, grid_size, area.width / cell_width);
+        let first_y = first_visible(hero_y, grid_size, area.height.div_ceil(cell_height));
+
         // Render each cell
-        for gy in 0..grid_size {
-            for gx in 0..grid_size {
-                let screen_x = start_x + (gx as u16) * cell_width;
-                let screen_y = start_y + (gy as u16) * cell_height;
+        for gy in first_y..grid_size {
+            for gx in first_x..grid_size {
+                let screen_x = start_x + ((gx - first_x) as u16) * cell_width;
+                let screen_y = start_y + ((gy - first_y) as u16) * cell_height;
 
                 // Skip if outside render area
                 if screen_x >= area.x + area.width || screen_y >= area.y + area.height {
@@ -284,6 +297,31 @@ mod tests {
         let widget = DungeonMapWidget::new(&dungeon, 0.75);
         let (sym, _) = widget.room_display(RoomType::Combat, RoomState::Current, true);
         assert_eq!(sym, symbols::COMBAT);
+    }
+
+    /// In an area too small for the map, the hero's room is always drawn.
+    #[test]
+    fn map_follows_the_hero() {
+        let mut dungeon = generate_dungeon(100, 20, 1);
+        let grid_size = dungeon.size.grid_size();
+        for area in [
+            Rect::new(0, 0, 40, 10),
+            Rect::new(0, 0, 39, 9),
+            Rect::new(0, 0, 60, 17),
+        ] {
+            for y in 0..grid_size {
+                for x in 0..grid_size {
+                    if dungeon.get_room(x, y).is_none() {
+                        continue;
+                    }
+                    dungeon.player_position = (x, y);
+                    let mut buf = Buffer::empty(area);
+                    DungeonMapWidget::new(&dungeon, 0.25).render(area, &mut buf);
+                    let seen = buf.content().iter().any(|c| c.symbol() == symbols::PLAYER);
+                    assert!(seen, "hero at {x},{y} in {area:?}");
+                }
+            }
+        }
     }
 
     #[test]
