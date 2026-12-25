@@ -277,7 +277,13 @@ pub fn check_win_condition(game: &mut MinesweeperGame) {
 ///
 /// Places mines (avoiding the clicked cell and its neighbors),
 /// calculates adjacent counts, sets first_click_done, and reveals the cell.
+/// Does nothing on a flagged cell, which stays closed: the mines must avoid
+/// the first cell that really opens.
 pub fn handle_first_click<R: Rng>(game: &mut MinesweeperGame, row: usize, col: usize, rng: &mut R) {
+    if game.grid[row][col].flagged {
+        return;
+    }
+
     place_mines(game, row, col, rng);
     calculate_adjacent_counts(game);
     game.first_click_done = true;
@@ -858,6 +864,26 @@ mod tests {
 
         process_input(&mut game, MinesweeperInput::Left, &mut rng);
         assert_eq!(game.cursor, (4, 4));
+    }
+
+    #[test]
+    fn test_enter_on_a_flag_before_the_first_cell_places_no_traps() {
+        let mut game = MinesweeperGame::new(MinesweeperDifficulty::Novice);
+        let mut rng = StdRng::seed_from_u64(42);
+        game.cursor = (4, 4);
+
+        process_input(&mut game, MinesweeperInput::ToggleFlag, &mut rng);
+        process_input(&mut game, MinesweeperInput::Reveal, &mut rng);
+
+        assert!(!game.first_click_done);
+        assert!(game.grid.iter().flatten().all(|cell| !cell.has_mine));
+
+        // Without the flag, the same cell opens and is safe.
+        process_input(&mut game, MinesweeperInput::ToggleFlag, &mut rng);
+        process_input(&mut game, MinesweeperInput::Reveal, &mut rng);
+        assert!(game.grid[4][4].revealed);
+        assert_eq!(game.grid[4][4].adjacent_mines, 0);
+        assert!(game.game_result.is_none());
     }
 
     #[test]

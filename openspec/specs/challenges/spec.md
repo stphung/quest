@@ -348,8 +348,6 @@ The system SHALL offer Minesweeper on the boards below. Opening a cell (Enter) S
 | Prestige Ranks | 0 | 0 | 0 | 1 |
 | Stormglass | 500 | 1,200 | 2,500 | 6,000 |
 
-Known gap: pressing Enter on a flagged cell before any cell is open places the traps today without opening anything. The first cell opened after that can hold a trap.
-
 #### Scenario: First cell is always safe
 
 - **WHEN** the player opens the first cell of a Master board
