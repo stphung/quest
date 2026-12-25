@@ -70,51 +70,33 @@ pub enum VoyageView {
     #[default]
     Chart,
     /// Choosing a road at a junction; `selected` indexes the card list.
-    Junction {
-        selected: usize,
-    },
+    Junction { selected: usize },
     /// The trim panel; `selected` indexes `voyage::Trim::ALL`.
-    Trim {
-        selected: usize,
-    },
-    Rumors,
+    Trim { selected: usize },
+    /// The log with the rumors held.
+    Rumors { scroll: u16 },
     /// The Souls panel; `selected` indexes the met-soul list.
-    Souls {
-        selected: usize,
-    },
+    Souls { selected: usize },
     /// The watch forecast; `selected` indexes the next three nights.
-    Watch {
-        selected: usize,
-    },
+    Watch { selected: usize },
     /// Choosing who steps ashore so a pending ask can be accepted;
     /// `selected` indexes the aboard list.
-    Farewell {
-        selected: usize,
-    },
+    Farewell { selected: usize },
     /// The manifest — the harbor's first room (spec 7, arrived only).
-    Manifest {
-        scroll: u16,
-    },
+    Manifest { scroll: u16 },
     /// The keepsake chart, pannable; `(x, y)` is the canvas point the
     /// viewport centers on (spec 7, arrived only).
-    Keepsake {
-        x: u16,
-        y: u16,
-    },
+    Keepsake { x: u16, y: u16 },
     /// The record — the complete Log with the letters bound in
     /// (spec 7, arrived only).
-    Record {
-        scroll: u16,
-    },
+    Record { scroll: u16 },
     /// The Reckoning — the colony's numbers pane (spec 9).
-    Reckoning,
+    Reckoning { scroll: u16 },
     /// The Dock — between crossings, waiting on a wormhole jump; shows the
     /// Riftglass charge. `confirm_pending` is the one-way commitment's
     /// second key press (spec 9 addendum) — a jump is never a single
     /// accidental keystroke.
-    Dock {
-        confirm_pending: bool,
-    },
+    Dock { confirm_pending: bool },
 }
 
 /// A scene being read: title line + body text.

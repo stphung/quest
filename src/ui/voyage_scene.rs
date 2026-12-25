@@ -13,10 +13,11 @@ use crate::vessel::voyage::{
 };
 use crate::vessel::{SceneModal, VoyageUiState, VoyageView};
 use ratatui::{
+    buffer::Buffer,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, Paragraph, Wrap},
+    widgets::{Block, Borders, Clear, Paragraph, Widget, Wrap},
     Frame,
 };
 
@@ -56,7 +57,7 @@ pub fn render_voyage(
         VoyageView::Manifest { scroll } => render_manifest(frame, area, voyage, scroll),
         VoyageView::Keepsake { x, y } => render_keepsake_chart(frame, area, voyage, x, y),
         VoyageView::Record { scroll } => render_record(frame, area, voyage, colony, scroll),
-        VoyageView::Reckoning => render_reckoning(frame, area, colony),
+        VoyageView::Reckoning { scroll } => render_reckoning(frame, area, colony, scroll),
         VoyageView::Dock { confirm_pending } => {
             render_dock(frame, area, voyage, colony, confirm_pending)
         }
@@ -71,7 +72,7 @@ pub fn render_voyage(
                     render_junction_panel(frame, area, voyage, selected)
                 }
                 VoyageView::Trim { selected } => render_trim_panel(frame, area, voyage, selected),
-                VoyageView::Rumors => render_rumor_panel(frame, area, voyage),
+                VoyageView::Rumors { scroll } => render_rumor_panel(frame, area, voyage, scroll),
                 VoyageView::Souls { selected } => render_souls_panel(frame, area, voyage, selected),
                 VoyageView::Watch { selected } => render_watch_panel(frame, area, voyage, selected),
                 VoyageView::Farewell { selected } => {
@@ -103,23 +104,147 @@ pub fn render_voyage(
     }
 }
 
-// ── Scene playback (spec 4: beats, one page at a time) ─────────────────────
+// ── Pages that have to fit ──────────────────────────────────────────────────
 
-fn render_scene_play(frame: &mut Frame, area: Rect, play: &crate::vessel::ScenePlay) {
-    let width = area.width.clamp(40, 76);
-    let height = area.height.clamp(10, 16).min(area.height);
-    let x = area.x + (area.width.saturating_sub(width)) / 2;
-    let y = area.y + (area.height.saturating_sub(height)) / 2;
+/// Panels narrower than this get shorter wording. The smallest terminal leaves 38
+/// columns within the border, and the side column of the large layouts 40.
+const NARROW: u16 = 40;
+
+/// What to show of a page that is too long for the terminal.
+enum Show {
+    /// The rows from this one on. The player scrolls.
+    From(u16),
+    /// The part with these lines, such as the selected entry of a list.
+    Lines(std::ops::Range<usize>),
+}
+
+/// How many rows the lines take when they are wrapped to `width`.
+fn wrapped_height(lines: &[Line<'static>], width: u16) -> u16 {
+    // Let ratatui wrap them, so that the count is never off.
+    let rows = |line: &Line<'static>| {
+        let most = (line.width() as u16 / width.max(1) + 1) * 2;
+        let mut buffer = Buffer::empty(Rect::new(0, 0, width, most));
+        let area = buffer.area;
+        Paragraph::new(line.clone())
+            .wrap(Wrap { trim: false })
+            .render(area, &mut buffer);
+        let is_used = |y: &u16| (0..width).any(|x| buffer[(x, *y)].symbol() != " ");
+        (0..most).rev().find(is_used).map_or(1, |y| y + 1)
+    };
+    lines.iter().map(rows).sum()
+}
+
+/// Draw a page into `inner`, the space within a border: the text, and below it
+/// the keys.
+///
+/// If a list or a message is too long, its blank lines go first. If that is not
+/// enough, the keys stay at the bottom, the text above them shows the part that
+/// `show` asks for, and arrows on the border say where there is more.
+fn render_page(
+    frame: &mut Frame,
+    inner: Rect,
+    mut text: Vec<Line<'static>>,
+    keys: Vec<Line<'static>>,
+    show: Show,
+    alignment: Alignment,
+) {
+    let page = |lines: Vec<Line<'static>>| {
+        Paragraph::new(lines)
+            .alignment(alignment)
+            .wrap(Wrap { trim: false })
+    };
+    let height = |lines: &[Line<'static>]| wrapped_height(lines, inner.width);
+    let room = inner.height.saturating_sub(height(&keys));
+
+    let from = match show {
+        Show::From(row) => row,
+        Show::Lines(mut lines) => {
+            while height(&text) > room {
+                let Some(blank) = text.iter().position(|line| line.width() == 0) else {
+                    break;
+                };
+                text.remove(blank);
+                lines.start -= usize::from(blank < lines.start);
+                lines.end -= usize::from(blank < lines.end);
+            }
+            // Its first row, if there is no room for all of it.
+            let end = height(&text[..lines.end]);
+            end.saturating_sub(room).min(height(&text[..lines.start]))
+        }
+    };
+    let total = height(&text);
+    if total <= room {
+        text.extend(keys);
+        frame.render_widget(page(text), inner);
+        return;
+    }
+
+    let from = from.min(total - room);
+    let text_area = Rect {
+        height: room,
+        ..inner
+    };
+    let keys_area = Rect {
+        y: inner.y + room,
+        height: inner.height - room,
+        ..inner
+    };
+    frame.render_widget(page(text).scroll((from, 0)), text_area);
+    frame.render_widget(page(keys), keys_area);
+    let mut arrow = |symbol: &'static str, y: u16| {
+        if let Some(cell) = frame.buffer_mut().cell_mut((inner.right(), y)) {
+            cell.set_symbol(symbol).set_fg(Color::White);
+        }
+    };
+    if from > 0 {
+        arrow("\u{25b2}", text_area.y);
+    }
+    if from + room < total {
+        arrow("\u{25bc}", keys_area.y.saturating_sub(1));
+    }
+}
+
+/// Draw a window over the middle of the screen. It grows with its text, up to
+/// the whole screen.
+#[allow(clippy::too_many_arguments)]
+fn render_window(
+    frame: &mut Frame,
+    area: Rect,
+    title: String,
+    max_width: u16,
+    min_height: u16,
+    text: Vec<Line<'static>>,
+    keys: Vec<Line<'static>>,
+) {
+    let width = area.width.min(max_width);
+    let needed = wrapped_height(&text, width.saturating_sub(2))
+        + wrapped_height(&keys, width.saturating_sub(2))
+        + 2;
+    let height = needed.max(min_height).min(area.height);
+    let x = area.x + (area.width - width) / 2;
+    let y = area.y + (area.height - height) / 2;
     let rect = Rect::new(x, y, width, height);
     frame.render_widget(Clear, rect);
 
     let block = Block::default()
-        .title(format!(" {} ", play.playback.title))
+        .title(title)
         .borders(Borders::ALL)
         .border_style(Style::default().fg(GOLD));
     let inner = block.inner(rect);
     frame.render_widget(block, rect);
+    render_page(
+        frame,
+        inner,
+        text,
+        keys,
+        Show::Lines(0..0),
+        Alignment::Center,
+    );
+}
 
+// ── Scene playback (spec 4: beats, one page at a time) ─────────────────────
+
+fn render_scene_play(frame: &mut Frame, area: Rect, play: &crate::vessel::ScenePlay) {
     let total = play.playback.paragraphs.len();
     let index = play.index.min(total.saturating_sub(1));
     let last_page = index + 1 >= total;
@@ -140,7 +265,7 @@ fn render_scene_play(frame: &mut Frame, area: Rect, play: &crate::vessel::SceneP
     let progress: String = (0..total)
         .map(|i| if i == index { '\u{25cf}' } else { '\u{00b7}' })
         .collect();
-    lines.push(Line::from(Span::styled(
+    let keys = vec![Line::from(Span::styled(
         format!(
             "{progress}   {}",
             if last_page {
@@ -150,13 +275,11 @@ fn render_scene_play(frame: &mut Frame, area: Rect, play: &crate::vessel::SceneP
             }
         ),
         Style::default().fg(Color::DarkGray),
-    )));
-    frame.render_widget(
-        Paragraph::new(lines)
-            .alignment(Alignment::Center)
-            .wrap(Wrap { trim: false }),
-        inner,
-    );
+    ))];
+    // As tall as the terminal allows, up to 16 rows, so that the pages of a
+    // scene don't jump.
+    let title = format!(" {} ", play.playback.title);
+    render_window(frame, area, title, 76, 16, lines, keys);
 }
 
 // ── The yard's refit door ───────────────────────────────────────────────────
@@ -167,20 +290,6 @@ fn render_refit_modal(
     pair: crate::vessel::refits::RefitPair,
     wear: u8,
 ) {
-    let width = area.width.clamp(40, 66);
-    let height = 12u16.min(area.height);
-    let x = area.x + (area.width.saturating_sub(width)) / 2;
-    let y = area.y + (area.height.saturating_sub(height)) / 2;
-    let rect = Rect::new(x, y, width, height);
-    frame.render_widget(Clear, rect);
-
-    let block = Block::default()
-        .title(" \u{2692} The yard makes an offer ")
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(GOLD));
-    let inner = block.inner(rect);
-    frame.render_widget(block, rect);
-
     let mut lines = vec![
         Line::from(""),
         Line::from(Span::styled(
@@ -216,41 +325,34 @@ fn render_refit_modal(
             ),
         ]),
         Line::from(""),
-        Line::from(Span::styled(
-            "Permanent. The doors close behind the choice.",
-            Style::default().fg(Color::DarkGray),
-        )),
     ];
+    let keys = vec![Line::from(Span::styled(
+        "Permanent. The doors close behind the choice.",
+        Style::default().fg(Color::DarkGray),
+    ))];
     // The third door (spec 8): a scarred hull can be mended instead —
     // and that yard's refits go unbuilt forever.
     if wear > 0 {
-        lines.insert(lines.len() - 2, Line::from(""));
-        lines.insert(
-            lines.len() - 2,
-            Line::from(vec![
-                Span::styled("[M] ", Style::default().fg(GOLD)),
-                Span::styled(
-                    "Mend her",
-                    Style::default()
-                        .fg(Color::White)
-                        .add_modifier(Modifier::BOLD),
+        lines.push(Line::from(vec![
+            Span::styled("[M] ", Style::default().fg(GOLD)),
+            Span::styled(
+                "Mend her",
+                Style::default()
+                    .fg(Color::White)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                format!(
+                    " \u{2014} plane away {wear} scar{}; both refits stay on the shelf",
+                    if wear == 1 { "" } else { "s" }
                 ),
-                Span::styled(
-                    format!(
-                        " \u{2014} plane away {wear} scar{}; both refits stay on the shelf",
-                        if wear == 1 { "" } else { "s" }
-                    ),
-                    Style::default().fg(Color::Gray),
-                ),
-            ]),
-        );
+                Style::default().fg(Color::Gray),
+            ),
+        ]));
+        lines.push(Line::from(""));
     }
-    frame.render_widget(
-        Paragraph::new(lines)
-            .alignment(Alignment::Center)
-            .wrap(Wrap { trim: false }),
-        inner,
-    );
+    let title = " \u{2692} The yard makes an offer ".to_string();
+    render_window(frame, area, title, 66, 12, lines, keys);
 }
 
 // ── Intro (placeholder for the 5-beat transition, spec 4) ──────────────────
@@ -283,11 +385,12 @@ fn render_intro(frame: &mut Frame, area: Rect) {
         )));
     }
     lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(
+    let keys = vec![Line::from(Span::styled(
         "[Enter] Cast off",
         Style::default().fg(GOLD),
-    )));
-    frame.render_widget(Paragraph::new(lines).alignment(Alignment::Center), inner);
+    ))];
+    let all = Show::Lines(0..0);
+    render_page(frame, inner, lines, keys, all, Alignment::Center);
 }
 
 // ── Full layout (XL/L) ──────────────────────────────────────────────────────
@@ -311,7 +414,7 @@ fn render_full(
             render_junction_panel(frame, cols[1], voyage, selected)
         }
         VoyageView::Trim { selected } => render_trim_panel(frame, cols[1], voyage, selected),
-        VoyageView::Rumors => render_rumor_panel(frame, cols[1], voyage),
+        VoyageView::Rumors { scroll } => render_rumor_panel(frame, cols[1], voyage, scroll),
         VoyageView::Souls { selected } => render_souls_panel(frame, cols[1], voyage, selected),
         VoyageView::Watch { selected } => render_watch_panel(frame, cols[1], voyage, selected),
         VoyageView::Farewell { selected } => {
@@ -322,7 +425,7 @@ fn render_full(
         VoyageView::Manifest { .. }
         | VoyageView::Keepsake { .. }
         | VoyageView::Record { .. }
-        | VoyageView::Reckoning
+        | VoyageView::Reckoning { .. }
         | VoyageView::Dock { .. } => render_vessel_panel(frame, cols[1], voyage, colony),
     }
 }
@@ -853,7 +956,11 @@ fn gauge_lines(
                 Style::default().fg(GOLD).add_modifier(Modifier::BOLD),
             ),
             Span::styled(
-                " \u{2014} bound for the Tree",
+                if width < NARROW {
+                    ""
+                } else {
+                    " \u{2014} bound for the Tree"
+                },
                 Style::default().fg(Color::DarkGray),
             ),
         ]));
@@ -866,7 +973,8 @@ fn gauge_lines(
                 .saturating_sub(u64::from(voyage.passengers));
             lines.push(Line::from(Span::styled(
                 format!(
-                    "           {} still wait in the old world",
+                    "{}{} still wait in the old world",
+                    " ".repeat(if width < NARROW { 3 } else { 11 }),
                     with_commas(still_waiting)
                 ),
                 Style::default().fg(Color::DarkGray),
@@ -1009,7 +1117,7 @@ fn footer_keys(voyage: &VoyageState) -> Vec<Line<'static>> {
 // ── Junction cards ──────────────────────────────────────────────────────────
 
 fn render_junction_panel(frame: &mut Frame, area: Rect, voyage: &VoyageState, selected: usize) {
-    let cards = current_junction_cards(voyage);
+    let mut cards = current_junction_cards(voyage);
     let block = Block::default()
         .title(" \u{2725} Chart a course ")
         .borders(Borders::ALL)
@@ -1017,21 +1125,45 @@ fn render_junction_panel(frame: &mut Frame, area: Rect, voyage: &VoyageState, se
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
+    let keys = if inner.width < NARROW {
+        [
+            "\u{2191}\u{2193} \u{00b7} [Enter] commit \u{00b7} [Esc] back",
+            "Closes the other roads for good.",
+        ]
+    } else {
+        [
+            "\u{2191}\u{2193} choose  \u{00b7}  [Enter] commit  \u{00b7}  [Esc] back",
+            "Committing closes the other roads for good.",
+        ]
+    }
+    .map(|text| Line::from(Span::styled(text, Style::default().fg(Color::DarkGray))))
+    .to_vec();
+    let room = inner
+        .height
+        .saturating_sub(wrapped_height(&keys, inner.width));
+
+    let selected = selected.min(cards.len().saturating_sub(1));
     let mut lines: Vec<Line> = Vec::new();
-    for (i, card) in cards.iter().enumerate() {
-        let is_selected = i == selected.min(cards.len().saturating_sub(1));
-        lines.extend(card_lines(card, is_selected));
+    let mut chosen = 0..0;
+    for (i, card) in cards.iter_mut().enumerate() {
+        let mut text = card_lines(card, i == selected);
+        // One card can be taller than the smallest terminals. The crew's advice
+        // comes last, so leave out as much of that as it takes.
+        while wrapped_height(&text, inner.width) > room && card.counsel.pop().is_some() {
+            text = card_lines(card, i == selected);
+            text.push(Line::from(Span::styled(
+                "    (more in a larger window)",
+                Style::default().fg(Color::DarkGray),
+            )));
+        }
+        if i == selected {
+            chosen = lines.len()..lines.len() + text.len();
+        }
+        lines.extend(text);
         lines.push(Line::from(""));
     }
-    lines.push(Line::from(Span::styled(
-        "\u{2191}\u{2193} choose  \u{00b7}  [Enter] commit  \u{00b7}  [Esc] back",
-        Style::default().fg(Color::DarkGray),
-    )));
-    lines.push(Line::from(Span::styled(
-        "Committing closes the other roads for good.",
-        Style::default().fg(Color::DarkGray),
-    )));
-    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+    let chosen = Show::Lines(chosen);
+    render_page(frame, inner, lines, keys, chosen, Alignment::Left);
 }
 
 fn card_lines(card: &RoadCard, selected: bool) -> Vec<Line<'static>> {
@@ -1134,6 +1266,7 @@ fn render_trim_panel(frame: &mut Frame, area: Rect, voyage: &VoyageState, select
 
     let mut lines: Vec<Line> = vec![Line::from("")];
     let selected = selected.min(Trim::ALL.len() - 1);
+    let mut chosen = 0..0;
     for (i, trim) in Trim::ALL.iter().enumerate() {
         let is_selected = i == selected;
         let is_current = *trim == voyage.trim;
@@ -1158,13 +1291,17 @@ fn render_trim_panel(frame: &mut Frame, area: Rect, voyage: &VoyageState, select
             format!("    {}", trim_effect_line(voyage, *trim)),
             Style::default().fg(Color::Gray),
         )));
+        if is_selected {
+            chosen = lines.len() - 2..lines.len();
+        }
         lines.push(Line::from(""));
     }
-    lines.push(Line::from(Span::styled(
+    let keys = vec![Line::from(Span::styled(
         "\u{2191}\u{2193} choose  \u{00b7}  [Enter] set  \u{00b7}  [Esc] back",
         Style::default().fg(Color::DarkGray),
-    )));
-    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+    ))];
+    let chosen = Show::Lines(chosen);
+    render_page(frame, inner, lines, keys, chosen, Alignment::Left);
 }
 
 /// Final computed prices, never multipliers (Underway's rule): what this
@@ -1206,7 +1343,7 @@ fn trim_effect_line(voyage: &VoyageState, trim: Trim) -> String {
 
 // ── Rumor ledger ────────────────────────────────────────────────────────────
 
-fn render_rumor_panel(frame: &mut Frame, area: Rect, voyage: &VoyageState) {
+fn render_rumor_panel(frame: &mut Frame, area: Rect, voyage: &VoyageState, scroll: u16) {
     let block = Block::default()
         .title(" \u{2042} The Log ")
         .borders(Borders::ALL)
@@ -1278,11 +1415,12 @@ fn render_rumor_panel(frame: &mut Frame, area: Rect, voyage: &VoyageState) {
         )));
         lines.push(Line::from(""));
     }
-    lines.push(Line::from(Span::styled(
-        "[Esc] back",
+    let keys = vec![Line::from(Span::styled(
+        "\u{2191}\u{2193} scroll  \u{00b7}  [Esc] back",
         Style::default().fg(Color::DarkGray),
-    )));
-    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+    ))];
+    let shown = Show::From(scroll);
+    render_page(frame, inner, lines, keys, shown, Alignment::Left);
 }
 
 // ── The Souls panel ─────────────────────────────────────────────────────────
@@ -1300,7 +1438,9 @@ fn render_souls_panel(frame: &mut Frame, area: Rect, voyage: &VoyageState, selec
 
     let selected = selected.min(voyage.souls.len().saturating_sub(1));
     let mut lines: Vec<Line> = vec![Line::from("")];
+    let mut chosen = 0..0;
     for (i, s) in voyage.souls.iter().enumerate() {
+        let start = lines.len();
         let def = souls::soul(s.soul);
         let is_selected = i == selected;
         let marker = if is_selected { "\u{25b8} " } else { "  " };
@@ -1360,6 +1500,9 @@ fn render_souls_panel(frame: &mut Frame, area: Rect, voyage: &VoyageState, selec
                 Style::default().fg(Color::DarkGray),
             )));
         }
+        if is_selected {
+            chosen = start..lines.len();
+        }
     }
 
     // Dossier for the selected soul.
@@ -1377,15 +1520,25 @@ fn render_souls_panel(frame: &mut Frame, area: Rect, voyage: &VoyageState, selec
     }
 
     lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(
-        "\u{2191}\u{2193} choose  \u{00b7}  [Enter] cycle post  \u{00b7}  [Esc] back",
-        Style::default().fg(Color::DarkGray),
-    )));
-    lines.push(Line::from(Span::styled(
-        "A soul on post is not resting; arcs move on rest days.",
-        Style::default().fg(Color::DarkGray),
-    )));
-    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+    if selected + 1 == voyage.souls.len() {
+        // Below the last one is what the selected soul says.
+        chosen.end = lines.len();
+    }
+    let keys = if inner.width < NARROW {
+        [
+            "\u{2191}\u{2193} \u{00b7} [Enter] cycle post \u{00b7} [Esc] back",
+            "Arcs only move while a soul rests.",
+        ]
+    } else {
+        [
+            "\u{2191}\u{2193} choose  \u{00b7}  [Enter] cycle post  \u{00b7}  [Esc] back",
+            "A soul on post is not resting; arcs move on rest days.",
+        ]
+    }
+    .map(|text| Line::from(Span::styled(text, Style::default().fg(Color::DarkGray))))
+    .to_vec();
+    let chosen = Show::Lines(chosen);
+    render_page(frame, inner, lines, keys, chosen, Alignment::Left);
 }
 
 // ── Farewell (a full ship is a chosen ship) ─────────────────────────────────
@@ -1413,6 +1566,7 @@ fn render_farewell_panel(frame: &mut Frame, area: Rect, voyage: &VoyageState, se
         )));
         lines.push(Line::from(""));
     }
+    let chosen = lines.len() + selected;
     for (i, s) in aboard.iter().enumerate() {
         let def = souls::soul(s.soul);
         let marker = if i == selected { "\u{25b8} " } else { "  " };
@@ -1427,15 +1581,14 @@ fn render_farewell_panel(frame: &mut Frame, area: Rect, voyage: &VoyageState, se
         )));
     }
     lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(
+    let keys = [
         "\u{2191}\u{2193} choose  \u{00b7}  [Enter] farewell  \u{00b7}  [Esc] back to the ask",
-        Style::default().fg(Color::DarkGray),
-    )));
-    lines.push(Line::from(Span::styled(
         "A farewell is permanent. The manifest remembers.",
-        Style::default().fg(Color::DarkGray),
-    )));
-    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+    ]
+    .map(|text| Line::from(Span::styled(text, Style::default().fg(Color::DarkGray))))
+    .to_vec();
+    let chosen = Show::Lines(chosen..chosen + usize::from(!aboard.is_empty()));
+    render_page(frame, inner, lines, keys, chosen, Alignment::Left);
 }
 
 // ── Boarding ask modal ──────────────────────────────────────────────────────
@@ -1449,20 +1602,6 @@ fn render_ask_modal(
     use crate::vessel::souls::{self, CREW};
 
     let def = souls::soul(asking);
-    let width = area.width.clamp(30, 64);
-    let height = 11u16.min(area.height);
-    let x = area.x + (area.width.saturating_sub(width)) / 2;
-    let y = area.y + (area.height.saturating_sub(height)) / 2;
-    let rect = Rect::new(x, y, width, height);
-    frame.render_widget(Clear, rect);
-
-    let block = Block::default()
-        .title(format!(" {} asks to board ", def.name))
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(GOLD));
-    let inner = block.inner(rect);
-    frame.render_widget(block, rect);
-
     let full = voyage.aboard_count() >= CREW;
     let mut lines = vec![
         Line::from(""),
@@ -1482,16 +1621,12 @@ fn render_ask_modal(
             Style::default().fg(Color::LightRed),
         )));
     }
-    lines.push(Line::from(Span::styled(
+    let keys = vec![Line::from(Span::styled(
         "[A] Take aboard    [D] Decline",
         Style::default().fg(GOLD),
-    )));
-    frame.render_widget(
-        Paragraph::new(lines)
-            .alignment(Alignment::Center)
-            .wrap(Wrap { trim: false }),
-        inner,
-    );
+    ))];
+    let title = format!(" {} asks to board ", def.name);
+    render_window(frame, area, title, 64, 11, lines, keys);
 }
 
 // ── The watch forecast ──────────────────────────────────────────────────────
@@ -1510,6 +1645,7 @@ fn render_watch_panel(frame: &mut Frame, area: Rect, voyage: &VoyageState, selec
     let selected = selected.min(forecast.len().saturating_sub(1));
     let mut lines: Vec<Line> = vec![Line::from("")];
     let labels = ["Tonight", "Tomorrow", "The night after"];
+    let mut chosen = 0..0;
     for (i, (_day, kind, stander)) in forecast.iter().enumerate() {
         let marker = if i == selected { "\u{25b8} " } else { "  " };
         let style = if i == selected {
@@ -1550,17 +1686,19 @@ fn render_watch_panel(frame: &mut Frame, area: Rect, voyage: &VoyageState, selec
             format!("      {note}"),
             Style::default().fg(Color::Gray),
         )));
+        if i == selected {
+            chosen = lines.len() - 2..lines.len();
+        }
     }
     lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(
+    let keys = [
         "A soul standing a night is not resting that night.",
-        Style::default().fg(Color::DarkGray),
-    )));
-    lines.push(Line::from(Span::styled(
         "\u{2191}\u{2193} choose night  \u{00b7}  [Enter] cycle stander  \u{00b7}  [Esc] back",
-        Style::default().fg(Color::DarkGray),
-    )));
-    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+    ]
+    .map(|text| Line::from(Span::styled(text, Style::default().fg(Color::DarkGray))))
+    .to_vec();
+    let chosen = Show::Lines(chosen);
+    render_page(frame, inner, lines, keys, chosen, Alignment::Left);
 }
 
 /// One line of standing advice for a weather object, phrased as prices.
@@ -1598,20 +1736,6 @@ fn weather_hint(wx: &crate::vessel::weather::WeatherObj, voyage: &VoyageState) -
 // ── Scene modal (placeholder arrival text until spec 4) ─────────────────────
 
 fn render_scene_modal(frame: &mut Frame, area: Rect, modal: &SceneModal) {
-    let width = area.width.clamp(30, 64);
-    let height = 9u16.min(area.height);
-    let x = area.x + (area.width.saturating_sub(width)) / 2;
-    let y = area.y + (area.height.saturating_sub(height)) / 2;
-    let rect = Rect::new(x, y, width, height);
-    frame.render_widget(Clear, rect);
-
-    let block = Block::default()
-        .title(format!(" {} ", modal.title))
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(GOLD));
-    let inner = block.inner(rect);
-    frame.render_widget(block, rect);
-
     let lines = vec![
         Line::from(""),
         Line::from(Span::styled(
@@ -1619,17 +1743,13 @@ fn render_scene_modal(frame: &mut Frame, area: Rect, modal: &SceneModal) {
             Style::default().fg(Color::White),
         )),
         Line::from(""),
-        Line::from(Span::styled(
-            "[Esc] Close",
-            Style::default().fg(Color::DarkGray),
-        )),
     ];
-    frame.render_widget(
-        Paragraph::new(lines)
-            .alignment(Alignment::Center)
-            .wrap(Wrap { trim: false }),
-        inner,
-    );
+    let keys = vec![Line::from(Span::styled(
+        "[Esc] Close",
+        Style::default().fg(Color::DarkGray),
+    ))];
+    let title = format!(" {} ", modal.title);
+    render_window(frame, area, title, 64, 9, lines, keys);
 }
 
 // ── The harbor (spec 7: the Arrived state's home) ───────────────────────────
@@ -1841,16 +1961,12 @@ fn render_manifest(frame: &mut Frame, area: Rect, voyage: &VoyageState, scroll: 
     }
 
     lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(
+    let keys = vec![Line::from(Span::styled(
         "\u{2191}\u{2193} scroll  \u{00b7}  [Esc] the harbor",
         Style::default().fg(Color::DarkGray),
-    )));
-    frame.render_widget(
-        Paragraph::new(lines)
-            .wrap(Wrap { trim: false })
-            .scroll((scroll, 0)),
-        inner,
-    );
+    ))];
+    let shown = Show::From(scroll);
+    render_page(frame, inner, lines, keys, shown, Alignment::Left);
 }
 
 /// The keepsake chart: the whole canvas, pannable. Untaken roads keep
@@ -1882,13 +1998,16 @@ fn render_keepsake_chart(frame: &mut Frame, area: Rect, voyage: &VoyageState, x:
     );
     frame.render_widget(Paragraph::new(lines), rows[0]);
 
+    let legend = "\u{2190}\u{2191}\u{2193}\u{2192} pan  \u{00b7}  \u{2715} roads not taken \
+         \u{00b7}  \u{25cc} what the fog kept  \u{00b7}  [Esc] the harbor";
+    let mut keys = Line::from(legend);
+    if keys.width() > rows[1].width as usize {
+        // The keys matter more than the signs.
+        keys = Line::from("\u{2190}\u{2191}\u{2193}\u{2192} pan  \u{00b7}  [Esc] the harbor");
+    }
     frame.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            "\u{2190}\u{2191}\u{2193}\u{2192} pan  \u{00b7}  \u{2715} roads not taken \
-             \u{00b7}  \u{25cc} what the fog kept  \u{00b7}  [Esc] the harbor",
-            Style::default().fg(Color::DarkGray),
-        )))
-        .alignment(Alignment::Center),
+        Paragraph::new(keys.style(Style::default().fg(Color::DarkGray)))
+            .alignment(Alignment::Center),
         rows[1],
     );
 }
@@ -2000,16 +2119,12 @@ fn render_record(
     }
 
     lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(
+    let keys = vec![Line::from(Span::styled(
         "\u{2191}\u{2193} scroll  \u{00b7}  [Esc] the harbor",
         Style::default().fg(Color::DarkGray),
-    )));
-    frame.render_widget(
-        Paragraph::new(lines)
-            .wrap(Wrap { trim: false })
-            .scroll((scroll, 0)),
-        inner,
-    );
+    ))];
+    let shown = Show::From(scroll);
+    render_page(frame, inner, lines, keys, shown, Alignment::Left);
 }
 
 // ── The Reckoning (spec 9: the numbers pane) ────────────────────────────────
@@ -2058,6 +2173,7 @@ fn render_reckoning(
     frame: &mut Frame,
     area: Rect,
     colony: Option<&crate::vessel::colony::ColonyState>,
+    scroll: u16,
 ) {
     use crate::vessel::colony::District;
     frame.render_widget(Clear, area);
@@ -2318,12 +2434,12 @@ fn render_reckoning(
         Style::default().fg(Color::Gray),
     )));
     lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(
-        "[L] / [Esc] back",
+    let keys = vec![Line::from(Span::styled(
+        "\u{2191}\u{2193} scroll  \u{00b7}  [L] / [Esc] back",
         Style::default().fg(Color::DarkGray),
-    )));
-
-    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+    ))];
+    let shown = Show::From(scroll);
+    render_page(frame, inner, lines, keys, shown, Alignment::Left);
 }
 
 /// The Dock — between crossings, waiting on a wormhole jump. Riftglass
@@ -2449,30 +2565,25 @@ fn render_dock(
     }
     lines.push(Line::from(""));
 
+    let mut keys = Vec::new();
     if confirm_pending {
-        lines.push(Line::from(Span::styled(
+        keys.push(Line::from(Span::styled(
             "Jump through the wormhole? This cannot be undone.",
             Style::default()
                 .fg(Color::LightRed)
                 .add_modifier(Modifier::BOLD),
         )));
-        lines.push(Line::from(Span::styled(
-            "[J] / [Enter] confirm  \u{00b7}  any other key backs off",
-            Style::default().fg(Color::DarkGray),
-        )));
-    } else {
-        lines.push(Line::from(Span::styled(
-            "[J] / [Enter] Jump  \u{00b7}  [L] Reckoning  \u{00b7}  [R] Record  \u{00b7}  [Esc] Chart",
-            Style::default().fg(Color::DarkGray),
-        )));
     }
-
-    frame.render_widget(
-        Paragraph::new(lines)
-            .alignment(Alignment::Center)
-            .wrap(Wrap { trim: false }),
-        inner,
-    );
+    keys.push(Line::from(Span::styled(
+        if confirm_pending {
+            "[J] / [Enter] confirm  \u{00b7}  any other key backs off"
+        } else {
+            "[J] / [Enter] Jump  \u{00b7}  [L] Reckoning  \u{00b7}  [R] Record  \u{00b7}  [Esc] Chart"
+        },
+        Style::default().fg(Color::DarkGray),
+    )));
+    let all = Show::Lines(0..0);
+    render_page(frame, inner, lines, keys, all, Alignment::Center);
 }
 
 /// A simple `[####------]` bar for the Riftglass charge, sized to the panel.
@@ -2542,10 +2653,9 @@ fn render_strip(
     lines.push(Line::from(""));
     lines.extend(gauge_lines(voyage, inner.width, colony));
     lines.push(Line::from(""));
-    for key_line in footer_keys(voyage) {
-        lines.push(key_line);
-    }
-    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+    let keys = footer_keys(voyage);
+    let all = Show::Lines(0..0);
+    render_page(frame, inner, lines, keys, all, Alignment::Left);
 }
 
 // ── Shared helpers ──────────────────────────────────────────────────────────

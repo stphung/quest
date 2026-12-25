@@ -26,8 +26,8 @@ Buffer {
         "│  [W] Ward Lv 0  — the lantern: how deep the dark cuts    │",
         "│each day                                                  │",
         "│        0.070%/day → 0.050%/day  ·  ~98 fewer lost over a │",
-        "│crossing    5 Salvage                                     │",
-        "│  16 crossings made · 4526 carried at most in one         │",
+        "│crossing    5 Salvage                                     ▼",
+        "│↑↓ scroll  ·  [L] / [Esc] back                            │",
         "└──────────────────────────────────────────────────────────┘",
     ],
     styles: [
@@ -93,9 +93,10 @@ Buffer {
         x: 58, y: 20, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 59, y: 20, fg: Rgb(255, 215, 0), bg: Reset, underline: Reset, modifier: NONE,
         x: 22, y: 21, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
-        x: 59, y: 21, fg: Rgb(255, 215, 0), bg: Reset, underline: Reset, modifier: NONE,
+        x: 59, y: 21, fg: White, bg: Reset, underline: Reset, modifier: NONE,
+        x: 0, y: 22, fg: Rgb(255, 215, 0), bg: Reset, underline: Reset, modifier: NONE,
         x: 1, y: 22, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 50, y: 22, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 31, y: 22, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 59, y: 22, fg: Rgb(255, 215, 0), bg: Reset, underline: Reset, modifier: NONE,
     ]
 }

@@ -1422,6 +1422,58 @@ mod tests {
         assert_eq!(game.state.character_level, 42);
     }
 
+    /// #888: "Use cloud" and "Keep both" swap the crossing of every hero.
+    #[test]
+    fn crossings_of_all_heroes_follow_the_answer_to_a_conflict() {
+        use crate::vessel::persistence::{load_voyage, save_voyage, save_voyage_to_path};
+        use crate::vessel::voyage::VoyageState;
+        let voyage = |id: &str, seed: u64| VoyageState::begin(id.into(), seed, Utc::now());
+        let sail = |seed: u64| {
+            for id in ["a", "b"] {
+                save_voyage(&voyage(id, seed)).unwrap();
+            }
+        };
+        let seeds = || ["a", "b"].map(|id| load_voyage(id).map(|voyage| voyage.voyage_seed));
+
+        let mut game = Game::new();
+        sail(1);
+        game.set_progress(1);
+        game.snapshot();
+        let (_remote, mut cloud) = game.link_cloud();
+        sail(5);
+        game.play_elsewhere(5);
+        assert_eq!(seeds(), [Some(1); 2]);
+        game.start_pull(&mut cloud);
+        assert!(game.poll(&mut cloud, &mut None));
+        assert!(game.resolve(ConflictChoice::UseCloud, "main", &mut cloud));
+        assert_eq!(seeds(), [Some(5); 2]);
+
+        // The other computer has an older version, with one file for all heroes.
+        let dir = game.dir.path().to_path_buf();
+        for id in ["a", "b"] {
+            std::fs::remove_file(dir.join(format!("voyage-{id}.json"))).unwrap();
+        }
+        save_voyage_to_path(&voyage("b", 9), &dir.join("voyage.json")).unwrap();
+        game.play_elsewhere(9);
+        assert_eq!(seeds(), [Some(5); 2]);
+        sail(6);
+        game.set_progress(6);
+        game.snapshot();
+        game.start_pull(&mut cloud);
+        assert!(game.poll(&mut cloud, &mut None));
+        assert!(matches!(cloud.status, CloudStatus::OutOfSync));
+        assert_eq!(seeds(), [Some(6); 2]);
+
+        sail(7);
+        game.open_vault();
+        game.resolve(ConflictChoice::KeepBoth, "main", &mut cloud);
+        assert_eq!(seeds(), [None, Some(9)]);
+        let backup = game.backup_of("main").expect("a backup timeline");
+        game.switch(&backup);
+        assert_eq!(seeds(), [Some(7); 2]);
+        assert!(!dir.join("voyage.json").exists());
+    }
+
     #[test]
     fn a_choice_that_cannot_finish_leaves_the_game_alone() {
         let (mut game, _remote, mut cloud) = side_conflict();
