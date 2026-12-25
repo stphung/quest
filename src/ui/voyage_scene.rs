@@ -7,9 +7,11 @@
 //! `VoyageState` + `VoyageUiState`; animation time comes from `ui::clock`.
 
 use crate::vessel::junction::{current_junction_cards, RoadCard};
-use crate::vessel::route::{self, Feature, WaypointId};
+use crate::vessel::route::{self, WaypointId};
+use crate::vessel::scenes::with_commas;
 use crate::vessel::voyage::{
-    SceneState, Trim, VoyagePhase, VoyageState, DRIFT_RECOVERY_HOURS, MINUTES_PER_DAY, RUMOR_PRICE,
+    RumorOffer, SceneState, Trim, VoyagePhase, VoyageState, DRIFT_RECOVERY_HOURS, MINUTES_PER_DAY,
+    RUMOR_PRICE,
 };
 use crate::vessel::{SceneModal, VoyageUiState, VoyageView};
 use ratatui::{
@@ -57,7 +59,9 @@ pub fn render_voyage(
         VoyageView::Manifest { scroll } => render_manifest(frame, area, voyage, scroll),
         VoyageView::Keepsake { x, y } => render_keepsake_chart(frame, area, voyage, x, y),
         VoyageView::Record { scroll } => render_record(frame, area, voyage, colony, scroll),
-        VoyageView::Reckoning { scroll } => render_reckoning(frame, area, colony, scroll),
+        VoyageView::Reckoning { scroll } => {
+            render_reckoning(frame, area, colony, voyage.colony_lost, scroll)
+        }
         VoyageView::Dock { confirm_pending } => {
             render_dock(frame, area, voyage, colony, confirm_pending)
         }
@@ -134,6 +138,35 @@ fn wrapped_height(lines: &[Line<'static>], width: u16) -> u16 {
     lines.iter().map(rows).sum()
 }
 
+/// What stands between two key hints on a line.
+const HINT_GAP: &str = "  \u{00b7}  ";
+
+/// Break lines of key hints that are wider than `width`, but only between two
+/// hints, so that no key is parted from its label.
+fn wrap_hints(keys: Vec<Line<'static>>, width: u16) -> Vec<Line<'static>> {
+    let mut wrapped = Vec::new();
+    for line in keys {
+        let [hints] = line.spans.as_slice() else {
+            wrapped.push(line);
+            continue;
+        };
+        let mut row = String::new();
+        for hint in hints.content.split(HINT_GAP) {
+            let longer = format!("{row}{HINT_GAP}{hint}");
+            if row.is_empty() {
+                row = hint.to_string();
+            } else if Line::raw(longer.as_str()).width() <= width as usize {
+                row = longer;
+            } else {
+                wrapped.push(Line::from(Span::styled(row, hints.style)));
+                row = hint.to_string();
+            }
+        }
+        wrapped.push(Line::from(Span::styled(row, hints.style)));
+    }
+    wrapped
+}
+
 /// Draw a page into `inner`, the space within a border: the text, and below it
 /// the keys.
 ///
@@ -153,6 +186,7 @@ fn render_page(
             .alignment(alignment)
             .wrap(Wrap { trim: false })
     };
+    let keys = wrap_hints(keys, inner.width);
     let height = |lines: &[Line<'static>]| wrapped_height(lines, inner.width);
     let room = inner.height.saturating_sub(height(&keys));
 
@@ -205,7 +239,7 @@ fn render_page(
 }
 
 /// Draw a window over the middle of the screen. It grows with its text, up to
-/// the whole screen.
+/// the whole screen. A title too long for the border is the first text inside.
 #[allow(clippy::too_many_arguments)]
 fn render_window(
     frame: &mut Frame,
@@ -213,13 +247,18 @@ fn render_window(
     title: String,
     max_width: u16,
     min_height: u16,
-    text: Vec<Line<'static>>,
+    mut text: Vec<Line<'static>>,
     keys: Vec<Line<'static>>,
 ) {
     let width = area.width.min(max_width);
-    let needed = wrapped_height(&text, width.saturating_sub(2))
-        + wrapped_height(&keys, width.saturating_sub(2))
-        + 2;
+    let inner_width = width.saturating_sub(2);
+    let mut border_title = Line::from(format!(" {title} "));
+    if border_title.width() > inner_width as usize {
+        border_title = Line::default();
+        text.insert(0, Line::styled(title, Style::default().fg(GOLD)));
+    }
+    let keys = wrap_hints(keys, inner_width);
+    let needed = wrapped_height(&text, inner_width) + wrapped_height(&keys, inner_width) + 2;
     let height = needed.max(min_height).min(area.height);
     let x = area.x + (area.width - width) / 2;
     let y = area.y + (area.height - height) / 2;
@@ -227,7 +266,7 @@ fn render_window(
     frame.render_widget(Clear, rect);
 
     let block = Block::default()
-        .title(title)
+        .title(border_title)
         .borders(Borders::ALL)
         .border_style(Style::default().fg(GOLD));
     let inner = block.inner(rect);
@@ -278,7 +317,7 @@ fn render_scene_play(frame: &mut Frame, area: Rect, play: &crate::vessel::SceneP
     ))];
     // As tall as the terminal allows, up to 16 rows, so that the pages of a
     // scene don't jump.
-    let title = format!(" {} ", play.playback.title);
+    let title = play.playback.title.clone();
     render_window(frame, area, title, 76, 16, lines, keys);
 }
 
@@ -351,7 +390,7 @@ fn render_refit_modal(
         ]));
         lines.push(Line::from(""));
     }
-    let title = " \u{2692} The yard makes an offer ".to_string();
+    let title = "\u{2692} The yard makes an offer".to_string();
     render_window(frame, area, title, 66, 12, lines, keys);
 }
 
@@ -819,7 +858,7 @@ fn render_vessel_panel(
     // Moored at the Tree, the panel becomes the harbor: the gauges retire
     // (they were the crossing), and the rooms open.
     if matches!(voyage.phase, VoyagePhase::Arrived { .. }) {
-        render_harbor_panel(frame, area, voyage);
+        render_harbor_panel(frame, area, voyage, colony);
         return;
     }
 
@@ -833,17 +872,6 @@ fn render_vessel_panel(
     let mut lines: Vec<Line> = Vec::new();
     lines.push(Line::from(""));
     lines.extend(gauge_lines(voyage, inner.width, colony));
-    // The hull (spec 8): scars eat into the hold.
-    if voyage.hull_wear > 0 {
-        lines.push(Line::from(Span::styled(
-            format!(
-                "Hull       scarred \u{00d7}{} \u{2014} the hold pays {}% more",
-                voyage.hull_wear,
-                voyage.hull_wear as u32 * 5
-            ),
-            Style::default().fg(Color::LightRed),
-        )));
-    }
     lines.push(Line::from(""));
     lines.extend(phase_lines(voyage));
     // The sky over this leg, and the night ahead (spec 5).
@@ -902,7 +930,7 @@ fn render_vessel_panel(
         Style::default().fg(Color::Gray),
     )));
     lines.push(Line::from(""));
-    for key_line in footer_keys(voyage) {
+    for key_line in footer_keys(voyage, inner.width) {
         lines.push(key_line);
     }
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
@@ -981,6 +1009,17 @@ fn gauge_lines(
             )));
         }
     }
+    // The hull (spec 8): scars eat into the hold.
+    if voyage.hull_wear > 0 {
+        lines.push(Line::from(Span::styled(
+            format!(
+                "Hull       scarred \u{00d7}{} \u{2014} burns {}% more",
+                voyage.hull_wear,
+                u32::from(voyage.hull_wear) * 5
+            ),
+            Style::default().fg(Color::LightRed),
+        )));
+    }
     lines
 }
 
@@ -1056,11 +1095,17 @@ fn phase_lines(voyage: &VoyageState) -> Vec<Line<'static>> {
                         },
                         Style::default().fg(GOLD),
                     )));
-                    if wp.has_feature(Feature::WayStation) && !voyage.rumor_bought_this_visit {
-                        lines.push(Line::from(Span::styled(
-                            format!("[B] Buy a rumor ({} provisions)", RUMOR_PRICE as u32),
-                            Style::default().fg(Color::Gray),
-                        )));
+                    if let Some(offer) = voyage.rumor_for_sale() {
+                        let price = RUMOR_PRICE as u32;
+                        let text = match offer {
+                            RumorOffer::ForSale(_) => {
+                                format!("[B] Buy a rumor ({price} provisions)")
+                            }
+                            RumorOffer::TooDear => {
+                                format!("A rumor costs {price}: too few provisions")
+                            }
+                        };
+                        lines.push(Line::styled(text, Style::default().fg(Color::Gray)));
                     }
                 }
             }
@@ -1086,9 +1131,27 @@ fn phase_lines(voyage: &VoyageState) -> Vec<Line<'static>> {
     }
 }
 
-fn footer_keys(voyage: &VoyageState) -> Vec<Line<'static>> {
+/// The keys that work on the chart, for a panel this wide inside.
+fn footer_keys(voyage: &VoyageState, width: u16) -> Vec<Line<'static>> {
+    let pages = &voyage.pages;
+    if !pages.waiting.is_empty() && pages.message.is_none() && pages.scene.is_none() {
+        // Until they are read, every key opens the next message.
+        let text = match pages.waiting.len() {
+            1 => format!("1 message waiting{HINT_GAP}any key reads it"),
+            n => format!("{n} messages waiting{HINT_GAP}any key reads them"),
+        };
+        let line = Line::from(Span::styled(text, Style::default().fg(GOLD)));
+        return wrap_hints(vec![line], width);
+    }
+
     let mut keys = if matches!(voyage.phase, VoyagePhase::Arrived { .. }) {
-        vec!["[N] Dock", "[M] Manifest", "[K] Chart", "[R] Record"]
+        vec![
+            "[N] Dock",
+            "[M] Manifest",
+            "[K] Chart",
+            "[R] Record",
+            "[L] Reckoning",
+        ]
     } else {
         vec![
             "[S] Souls",
@@ -1108,10 +1171,11 @@ fn footer_keys(voyage: &VoyageState) -> Vec<Line<'static>> {
         keys.insert(0, "[Enter] Course");
     }
     keys.push("[Q] Quit");
-    vec![Line::from(Span::styled(
-        keys.join("  \u{00b7}  "),
+    let line = Line::from(Span::styled(
+        keys.join(HINT_GAP),
         Style::default().fg(Color::DarkGray),
-    ))]
+    ));
+    wrap_hints(vec![line], width)
 }
 
 // ── Junction cards ──────────────────────────────────────────────────────────
@@ -1138,6 +1202,7 @@ fn render_junction_panel(frame: &mut Frame, area: Rect, voyage: &VoyageState, se
     }
     .map(|text| Line::from(Span::styled(text, Style::default().fg(Color::DarkGray))))
     .to_vec();
+    let keys = wrap_hints(keys, inner.width);
     let room = inner
         .height
         .saturating_sub(wrapped_height(&keys, inner.width));
@@ -1625,7 +1690,7 @@ fn render_ask_modal(
         "[A] Take aboard    [D] Decline",
         Style::default().fg(GOLD),
     ))];
-    let title = format!(" {} asks to board ", def.name);
+    let title = format!("{} asks to board", def.name);
     render_window(frame, area, title, 64, 11, lines, keys);
 }
 
@@ -1736,43 +1801,50 @@ fn weather_hint(wx: &crate::vessel::weather::WeatherObj, voyage: &VoyageState) -
 // ── Scene modal (placeholder arrival text until spec 4) ─────────────────────
 
 fn render_scene_modal(frame: &mut Frame, area: Rect, modal: &SceneModal) {
-    let lines = vec![
-        Line::from(""),
-        Line::from(Span::styled(
-            modal.body.clone(),
-            Style::default().fg(Color::White),
-        )),
-        Line::from(""),
-    ];
+    let paragraphs = modal.body.split('\n').map(str::to_string);
+    let mut lines = vec![Line::from("")];
+    lines.extend(paragraphs.map(|text| Line::styled(text, Style::default().fg(Color::White))));
+    lines.push(Line::from(""));
     let keys = vec![Line::from(Span::styled(
         "[Esc] Close",
         Style::default().fg(Color::DarkGray),
     ))];
-    let title = format!(" {} ", modal.title);
+    let title = modal.title.clone();
     render_window(frame, area, title, 64, 9, lines, keys);
 }
 
 // ── The harbor (spec 7: the Arrived state's home) ───────────────────────────
 
-fn render_harbor_panel(frame: &mut Frame, area: Rect, voyage: &VoyageState) {
-    let block = Block::default()
-        .title(" \u{2693} The Root-Harbor ")
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(GOLD));
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
-
-    let mut lines: Vec<Line> = vec![Line::from("")];
-    lines.extend(phase_lines(voyage));
+/// What the harbor says, in every layout. The colony has already settled this
+/// crossing, so whoever still waits there is not aboard.
+fn harbor_lines(
+    voyage: &VoyageState,
+    colony: Option<&crate::vessel::colony::ColonyState>,
+) -> Vec<Line<'static>> {
+    let mut lines = phase_lines(voyage);
     lines.push(Line::from(""));
-    let ashore = voyage.aboard_count();
-    lines.push(Line::from(Span::styled(
-        format!(
-            "{ashore} soul{} came ashore.",
-            if ashore == 1 { "" } else { "s" }
-        ),
-        Style::default().fg(Color::White),
-    )));
+    let ashore = u64::from(voyage.delivered());
+    // Nobody knows how many it was once the voyage file is lost.
+    if ashore > 0 {
+        lines.push(Line::from(Span::styled(
+            format!(
+                "{} soul{} came ashore.",
+                with_commas(ashore),
+                if ashore == 1 { "" } else { "s" }
+            ),
+            Style::default().fg(Color::White),
+        )));
+    }
+    if let Some(c) = colony {
+        lines.push(Line::from(Span::styled(
+            match c.souls_remaining {
+                0 => "No one is left in the old world.".to_string(),
+                1 => "1 still waits in the old world.".to_string(),
+                n => format!("{} still wait in the old world.", with_commas(n)),
+            },
+            Style::default().fg(Color::Gray),
+        )));
+    }
     let carved = voyage.carved_names();
     if !carved.is_empty() {
         lines.push(Line::from(Span::styled(
@@ -1785,8 +1857,26 @@ fn render_harbor_panel(frame: &mut Frame, area: Rect, voyage: &VoyageState) {
         "Nothing ticks here. The rooms keep.",
         Style::default().fg(Color::DarkGray),
     )));
+    lines
+}
+
+fn render_harbor_panel(
+    frame: &mut Frame,
+    area: Rect,
+    voyage: &VoyageState,
+    colony: Option<&crate::vessel::colony::ColonyState>,
+) {
+    let block = Block::default()
+        .title(" \u{2693} The Root-Harbor ")
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(GOLD));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+
+    let mut lines: Vec<Line> = vec![Line::from("")];
+    lines.extend(harbor_lines(voyage, colony));
     lines.push(Line::from(""));
-    for key_line in footer_keys(voyage) {
+    for key_line in footer_keys(voyage, inner.width) {
         lines.push(key_line);
     }
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
@@ -1911,24 +2001,15 @@ fn render_manifest(frame: &mut Frame, area: Rect, voyage: &VoyageState, scroll: 
     for keepsake in &voyage.keepsakes {
         lines.push(entry(keepsake.clone()));
     }
-    let mut senders: Vec<&'static str> = Vec::new();
-    for l in crate::vessel::letters::LETTERS
-        .iter()
-        .take(voyage.letters_received.min(12) as usize)
-    {
-        if !senders.contains(&l.sender) {
-            senders.push(l.sender);
+    let letters = voyage.letters_held();
+    if !letters.is_empty() {
+        let mut senders: Vec<&'static str> = Vec::new();
+        for l in &letters {
+            if !senders.contains(&l.sender) {
+                senders.push(l.sender);
+            }
         }
-    }
-    let has_last_letter = voyage
-        .visited
-        .contains(&crate::vessel::route::WaypointId(23));
-    let letters_kept = voyage.letters_received.min(12) as usize + usize::from(has_last_letter);
-    if letters_kept > 0 {
-        if has_last_letter {
-            senders.push(crate::vessel::letters::LAST_LETTER.sender);
-        }
-        lines.push(entry(format!("Letters kept: {letters_kept}")));
+        lines.push(entry(format!("Letters kept: {}", letters.len())));
         lines.push(note(format!("from {}", senders.join(", "))));
     }
     lines.push(Line::from(""));
@@ -2021,7 +2102,7 @@ fn render_record(
     colony: Option<&crate::vessel::colony::ColonyState>,
     scroll: u16,
 ) {
-    use crate::vessel::letters::{LAST_LETTER, LETTERS, MAIL_FAILS_LOG};
+    use crate::vessel::letters::MAIL_FAILS_LOG;
     use crate::vessel::voyage::SoulStatus;
 
     frame.render_widget(Clear, area);
@@ -2072,21 +2153,13 @@ fn render_record(
         )));
     }
 
-    let kept = voyage.letters_received.min(12) as usize;
-    let has_last_letter = voyage
-        .visited
-        .contains(&crate::vessel::route::WaypointId(23));
-    if kept > 0 || has_last_letter {
+    let letters = voyage.letters_held();
+    if !letters.is_empty() {
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled(
             "The letters, kept",
             Style::default().fg(GOLD).add_modifier(Modifier::BOLD),
         )));
-        let mut letters: Vec<&crate::vessel::letters::LetterDef> =
-            LETTERS.iter().take(kept).collect();
-        if has_last_letter {
-            letters.push(&LAST_LETTER);
-        }
         for letter in letters {
             lines.push(Line::from(""));
             lines.push(Line::from(Span::styled(
@@ -2169,78 +2242,9 @@ fn yard_effect(lines: &mut Vec<Line<'static>>, detail: String, cost: Option<u64>
     )));
 }
 
-fn render_reckoning(
-    frame: &mut Frame,
-    area: Rect,
-    colony: Option<&crate::vessel::colony::ColonyState>,
-    scroll: u16,
-) {
-    use crate::vessel::colony::District;
-    frame.render_widget(Clear, area);
-    let block = Block::default()
-        .title(" \u{263c} The Reckoning ")
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(GOLD));
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
-
-    let Some(c) = colony else {
-        // Before the first arrival, there is nothing yet to reckon.
-        let lines = vec![
-            Line::from(""),
-            Line::from(Span::styled(
-                "The colony is not yet founded.",
-                Style::default().fg(Color::White),
-            )),
-            Line::from(""),
-            Line::from(Span::styled(
-                "Carry your first souls to the Tree, and the count begins.",
-                Style::default().fg(Color::Gray),
-            )),
-            Line::from(""),
-            Line::from(Span::styled(
-                "[L] / [Esc] back",
-                Style::default().fg(Color::DarkGray),
-            )),
-        ];
-        frame.render_widget(
-            Paragraph::new(lines)
-                .alignment(Alignment::Center)
-                .wrap(Wrap { trim: false }),
-            inner,
-        );
-        return;
-    };
-
-    let mut lines: Vec<Line> = vec![Line::from("")];
-    // The headline number, big and gold.
-    lines.push(Line::from(Span::styled(
-        "SOULS CARRIED OUT OF THE DARK",
-        Style::default()
-            .fg(Color::Gray)
-            .add_modifier(Modifier::BOLD),
-    )));
-    lines.push(Line::from(Span::styled(
-        spaced_number(c.souls_delivered),
-        Style::default().fg(GOLD).add_modifier(Modifier::BOLD),
-    )));
-    if c.era_over() {
-        lines.push(Line::from(Span::styled(
-            "the old world is empty \u{2014} the era is closed",
-            Style::default().fg(Color::DarkGray),
-        )));
-    } else {
-        lines.push(Line::from(Span::styled(
-            format!(
-                "{} still wait in the old world",
-                with_commas(c.souls_remaining)
-            ),
-            Style::default().fg(Color::DarkGray),
-        )));
-    }
-    lines.push(Line::from(""));
-
-    // The yards — where Salvage is spent between crossings.
+/// The yards while there are crossings to come: where Salvage is spent.
+fn open_yards(c: &crate::vessel::colony::ColonyState) -> Vec<Line<'static>> {
+    let mut lines = Vec::new();
     lines.push(Line::from(vec![
         Span::styled(
             "THE YARDS",
@@ -2261,22 +2265,19 @@ fn render_reckoning(
     };
     // The baseline: what a crossing costs and carries as she stands now. The
     // dark eats per *day*; the per-crossing figure is that rate summed over a
-    // crossing like the last (~pdays days). After the Last Crossing there is
-    // no next crossing to project — the yards stand as they were built.
-    if !c.era_over() {
-        lines.push(Line::from(Span::styled(
-            format!(
-                "  As she stands: carries {} home  \u{00b7}  the dark takes {:.3}%/day of the {} \
-                 still waiting (~{} over a crossing)",
-                with_commas(u64::from(c.expedition_size())),
-                c.dark_daily_rate() * 100.0,
-                with_commas(c.souls_remaining),
-                with_commas(c.dark_toll_projected()),
-            ),
-            Style::default().fg(Color::DarkGray),
-        )));
-        lines.push(Line::from(""));
-    }
+    // crossing like the last (~pdays days).
+    lines.push(Line::from(Span::styled(
+        format!(
+            "  As she stands: carries {} home  \u{00b7}  the dark takes {:.3}%/day of the {} \
+             still waiting (~{} over a crossing)",
+            with_commas(u64::from(c.expedition_size())),
+            c.dark_daily_rate() * 100.0,
+            with_commas(c.souls_remaining),
+            with_commas(c.dark_toll_projected()),
+        ),
+        Style::default().fg(Color::DarkGray),
+    )));
+    lines.push(Line::from(""));
 
     // ── [D] Drive — the engine ──────────────────────────────────────────────
     let drive_maxed = c.drive_maxed();
@@ -2375,10 +2376,146 @@ fn render_reckoning(
         Some(c.ward_cost())
     };
     yard_effect(&mut lines, ward_detail, ward_cost, ward_afford);
+    lines
+}
+
+/// The yards after the Last Crossing, as they were built. Nothing is for sale.
+fn closed_yards(c: &crate::vessel::colony::ColonyState) -> Vec<Line<'static>> {
+    let yard = |name: &str, level: u32, built: String| {
+        Line::from(vec![
+            Span::styled(
+                format!("  {name} Lv {level}"),
+                Style::default().fg(VESSEL_VIOLET),
+            ),
+            Span::styled(
+                format!("  \u{2014} {built}"),
+                Style::default().fg(Color::Gray),
+            ),
+        ])
+    };
+    vec![
+        Line::from(vec![
+            Span::styled(
+                "THE YARDS",
+                Style::default()
+                    .fg(Color::Gray)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                "   closed: she sails no more",
+                Style::default().fg(Color::DarkGray),
+            ),
+        ]),
+        yard(
+            "Drive",
+            c.drive_level,
+            format!("{:.1}\u{00d7} speed", c.drive_speed_factor()),
+        ),
+        yard(
+            "Shipwright",
+            c.cap_level,
+            format!("room for {}", with_commas(u64::from(c.expedition_size()))),
+        ),
+        yard(
+            "Ward",
+            c.ward_level,
+            format!("{:.3}%/day", c.dark_daily_rate() * 100.0),
+        ),
+        Line::from(Span::styled(
+            format!("  {} Salvage left over", with_commas(c.salvage)),
+            Style::default().fg(Color::DarkGray),
+        )),
+    ]
+}
+
+fn render_reckoning(
+    frame: &mut Frame,
+    area: Rect,
+    colony: Option<&crate::vessel::colony::ColonyState>,
+    colony_lost: bool,
+    scroll: u16,
+) {
+    use crate::vessel::colony::District;
+    frame.render_widget(Clear, area);
+    let block = Block::default()
+        .title(" \u{263c} The Reckoning ")
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(GOLD));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+
+    let Some(c) = colony else {
+        // Before the first arrival, there is nothing yet to reckon. After the
+        // ending, a damaged save file can have taken the numbers.
+        let (what, why) = if colony_lost {
+            (
+                "The colony's numbers are lost.",
+                "Its save file was damaged or missing. The era stays over.",
+            )
+        } else {
+            (
+                "The colony is not yet founded.",
+                "Carry your first souls to the Tree, and the count begins.",
+            )
+        };
+        let lines = vec![
+            Line::from(""),
+            Line::from(Span::styled(what, Style::default().fg(Color::White))),
+            Line::from(""),
+            Line::from(Span::styled(why, Style::default().fg(Color::Gray))),
+            Line::from(""),
+            Line::from(Span::styled(
+                "[L] / [Esc] back",
+                Style::default().fg(Color::DarkGray),
+            )),
+        ];
+        frame.render_widget(
+            Paragraph::new(lines)
+                .alignment(Alignment::Center)
+                .wrap(Wrap { trim: false }),
+            inner,
+        );
+        return;
+    };
+
+    let mut lines: Vec<Line> = vec![Line::from("")];
+    // The headline number, big and gold.
+    lines.push(Line::from(Span::styled(
+        "SOULS CARRIED OUT OF THE DARK",
+        Style::default()
+            .fg(Color::Gray)
+            .add_modifier(Modifier::BOLD),
+    )));
+    lines.push(Line::from(Span::styled(
+        spaced_number(c.souls_delivered),
+        Style::default().fg(GOLD).add_modifier(Modifier::BOLD),
+    )));
+    if c.era_over() {
+        lines.push(Line::from(Span::styled(
+            "the old world is empty \u{2014} the era is closed",
+            Style::default().fg(Color::DarkGray),
+        )));
+    } else {
+        lines.push(Line::from(Span::styled(
+            format!(
+                "{} still wait in the old world",
+                with_commas(c.souls_remaining)
+            ),
+            Style::default().fg(Color::DarkGray),
+        )));
+    }
+    lines.push(Line::from(""));
+
+    if c.era_over() {
+        lines.extend(closed_yards(c));
+    } else {
+        lines.extend(open_yards(c));
+    }
     lines.push(Line::from(Span::styled(
         format!(
             "  {} crossings made \u{00b7} {} carried at most in one",
-            c.crossings_completed, c.records.most_carried
+            c.crossings_completed,
+            with_commas(u64::from(c.records.most_carried))
         ),
         Style::default().fg(Color::DarkGray),
     )));
@@ -2461,21 +2598,11 @@ fn render_dock(
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
-    let Some(c) = colony else {
-        // Reached only if the era ended before a Dock was ever entered —
-        // nothing to show.
-        frame.render_widget(
-            Paragraph::new(vec![Line::from(""), Line::from("Nothing to dock for.")])
-                .alignment(Alignment::Center),
-            inner,
-        );
-        return;
-    };
-
-    if c.era_over() {
+    let Some(c) = colony.filter(|c| !c.era_over()) else {
         // The quiet harbor: after the Last Crossing there is no charge to
         // watch and no jump to offer — rendering either would promise a
-        // crossing that can never come.
+        // crossing that can never come. The colony is missing only if its file
+        // was lost after that.
         let lines = vec![
             Line::from(""),
             Line::from(Span::styled(
@@ -2500,18 +2627,20 @@ fn render_dock(
             )),
             Line::from(""),
             Line::from(Span::styled(
-                "[M]anifest  [K]eepsake  [R]ecord keep the era.",
+                "The manifest, the keepsake, and the record keep the era.",
                 Style::default().fg(Color::DarkGray),
             )),
+            Line::from(""),
         ];
-        frame.render_widget(
-            Paragraph::new(lines)
-                .alignment(Alignment::Center)
-                .wrap(Wrap { trim: false }),
-            inner,
-        );
+        let keys = vec![Line::from(Span::styled(
+            "[M] Manifest  \u{00b7}  [K] Keepsake  \u{00b7}  [R] Record  \u{00b7}  \
+             [L] Reckoning  \u{00b7}  [Esc] Back",
+            Style::default().fg(Color::DarkGray),
+        ))];
+        let all = Show::Lines(0..0);
+        render_page(frame, inner, lines, keys, all, Alignment::Center);
         return;
-    }
+    };
 
     let now = super::clock::now_utc();
     let charge = c.riftglass_charge(now);
@@ -2607,20 +2736,6 @@ fn spaced_number(n: u64) -> String {
         .to_string()
 }
 
-/// Thousands-separated, the incremental idiom.
-fn with_commas(n: u64) -> String {
-    let s = n.to_string();
-    let bytes = s.as_bytes();
-    let mut out = String::new();
-    for (i, b) in bytes.iter().enumerate() {
-        if i > 0 && (bytes.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(*b as char);
-    }
-    out
-}
-
 // ── Strip layout (S/M) ──────────────────────────────────────────────────────
 
 fn render_strip(
@@ -2649,11 +2764,15 @@ fn render_strip(
         Style::default().fg(GOLD),
     )));
     lines.push(Line::from(""));
-    lines.extend(phase_lines(voyage));
+    if voyage.arrived() {
+        lines.extend(harbor_lines(voyage, colony));
+    } else {
+        lines.extend(phase_lines(voyage));
+        lines.push(Line::from(""));
+        lines.extend(gauge_lines(voyage, inner.width, colony));
+    }
     lines.push(Line::from(""));
-    lines.extend(gauge_lines(voyage, inner.width, colony));
-    lines.push(Line::from(""));
-    let keys = footer_keys(voyage);
+    let keys = footer_keys(voyage, inner.width);
     let all = Show::Lines(0..0);
     render_page(frame, inner, lines, keys, all, Alignment::Left);
 }

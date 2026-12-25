@@ -13,6 +13,7 @@
 //! See `openspec/specs/vessel-act2/spec.md`.
 
 use super::souls::SoulId;
+use super::SceneModal;
 
 /// The parcel tucked into every letter: small on purpose — letters are word
 /// from home, not a second pantry.
@@ -138,6 +139,13 @@ pub const LAST_LETTER: LetterDef = LetterDef {
 /// The log's shortest entry.
 pub const MAIL_FAILS_LOG: &str = "No letters. There will be no more letters.";
 
+/// The page the crew reads the night no letter comes.
+pub const MAIL_FAILS_TITLE: &str = "Mail-hour";
+pub const MAIL_FAILS_TEXT: &str =
+    "The crew gathers on deck out of habit. Nothing comes. The world behind \
+     has gone out; from here to the Tree, the only lights are the ones \
+     aboard.";
+
 /// Sentinel indices for the letter event queue.
 pub const LAST_LETTER_EVENT: u8 = 200;
 pub const MAIL_FAILS_EVENT: u8 = 201;
@@ -148,6 +156,29 @@ pub fn letter_by_event(event: u8) -> Option<&'static LetterDef> {
         MAIL_FAILS_EVENT => None,
         i => LETTERS.get(i as usize),
     }
+}
+
+/// The page a letter event is read on. A postscript is a paragraph of its own,
+/// and only there while its soul is aboard.
+pub fn letter_page(event: u8, is_aboard: impl Fn(SoulId) -> bool) -> Option<SceneModal> {
+    if event == MAIL_FAILS_EVENT {
+        return Some(SceneModal {
+            title: MAIL_FAILS_TITLE.to_string(),
+            body: MAIL_FAILS_TEXT.to_string(),
+        });
+    }
+    let def = letter_by_event(event)?;
+    let mut body = def.text.to_string();
+    if let Some((soul, postscript)) = def.postscript {
+        if is_aboard(soul) {
+            body.push_str("\n\n");
+            body.push_str(postscript);
+        }
+    }
+    Some(SceneModal {
+        title: format!("A letter from {}", def.sender),
+        body,
+    })
 }
 
 #[cfg(test)]
@@ -171,6 +202,23 @@ mod tests {
                 assert!(!text.is_empty());
             }
         }
+    }
+
+    #[test]
+    fn a_postscript_is_read_only_while_its_soul_is_aboard() {
+        let with = letter_page(1, |soul| soul == SoulId(0)).unwrap();
+        assert_eq!(with.title, "A letter from the Deep guild");
+        assert!(with.body.contains("sweet.\n\nP.S. Tell Torvald"));
+        let without = letter_page(1, |_| false).unwrap();
+        assert_eq!(without.body, LETTERS[1].text);
+    }
+
+    #[test]
+    fn the_night_without_mail_has_a_page() {
+        let page = letter_page(MAIL_FAILS_EVENT, |_| true).unwrap();
+        assert_eq!(page.title, "Mail-hour");
+        assert!(page.body.contains("out of habit. Nothing comes."));
+        assert!(letter_page(12, |_| true).is_none());
     }
 
     #[test]

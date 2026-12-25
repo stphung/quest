@@ -143,6 +143,25 @@ fn the_mail_thins_past_twelve() {
 }
 
 #[test]
+fn a_voyage_holds_the_letters_that_were_handed_over() {
+    let (mut v, deliveries) = cross_collecting();
+    let handed_over = deliveries
+        .iter()
+        .flat_map(|(_, events)| events)
+        .filter_map(|event| quest::vessel::letters::letter_by_event(*event));
+    let texts: Vec<_> = handed_over.map(|letter| letter.text).collect();
+    let held = |v: &VoyageState| -> Vec<_> { v.letters_held().iter().map(|l| l.text).collect() };
+    assert_eq!(texts.len(), 13);
+    assert_eq!(held(&v), texts);
+
+    // A ferry run calls at the Threshold too, but no letter waits there.
+    v.crossing_number = 2;
+    v.letters_received = 0;
+    assert!(v.visited.contains(&WaypointId(23)));
+    assert!(held(&v).is_empty());
+}
+
+#[test]
 fn gone_dark_survives_reload_and_the_mail_never_resumes() {
     let (v, _) = cross_collecting();
     let json = serde_json::to_string(&v).unwrap();

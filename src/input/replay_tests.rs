@@ -1257,3 +1257,51 @@ fn flag_on_esc_disarms_the_launch_confirm_without_closing() {
     h.press(KeyCode::Esc);
     assert!(h.overlay_is_none(), "a second Esc closes the overlay");
 }
+
+#[test]
+fn flag_on_v_in_the_signal_window_opens_the_vessel_screen() {
+    // Self-skipping flag-ON smoke test — see the note on the test above.
+    if !crate::vessel::act2_enabled() {
+        return;
+    }
+
+    for v in ['v', 'V'] {
+        let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+        h.state.vessel_signal_discovered = true;
+        // The kill that finds the signal also unlocks achievements.
+        let mut waiting = std::collections::VecDeque::from([
+            GameOverlay::VesselDiscovery,
+            GameOverlay::AchievementUnlocked {
+                achievements: vec![AchievementId::StormsEnd],
+            },
+        ]);
+        let next = |h: &mut InputHarness, waiting: &mut _| {
+            crate::main_helpers::messages::open_next_message(
+                &mut h.overlay,
+                waiting,
+                false,
+                &h.state,
+            );
+        };
+
+        next(&mut h, &mut waiting);
+        assert!(matches!(h.overlay, GameOverlay::VesselDiscovery));
+        h.char(v);
+        next(&mut h, &mut waiting);
+        assert!(
+            matches!(
+                h.overlay,
+                GameOverlay::Vessel {
+                    confirm_pending: false
+                }
+            ),
+            "[{v}] opens the Vessel screen, and the next message waits for it"
+        );
+        h.press(KeyCode::Esc);
+        next(&mut h, &mut waiting);
+        assert!(
+            matches!(h.overlay, GameOverlay::AchievementUnlocked { .. }),
+            "the waiting message follows once the Vessel screen is closed"
+        );
+    }
+}

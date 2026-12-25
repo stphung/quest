@@ -18,8 +18,8 @@ Buffer {
         "│  Restful                             │",
         "│    slowest — the thriftiest hold     │",
         "│there is                              │",
-        "│↑↓ choose  ·  [Enter] set  ·  [Esc]   │",
-        "│back                                  │",
+        "│↑↓ choose  ·  [Enter] set             │",
+        "│[Esc] back                            │",
         "└──────────────────────────────────────┘",
     ],
     styles: [
@@ -61,10 +61,10 @@ Buffer {
         x: 9, y: 12, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 39, y: 12, fg: Rgb(150, 120, 200), bg: Reset, underline: Reset, modifier: NONE,
         x: 1, y: 13, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 36, y: 13, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 26, y: 13, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 39, y: 13, fg: Rgb(150, 120, 200), bg: Reset, underline: Reset, modifier: NONE,
         x: 1, y: 14, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 5, y: 14, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 11, y: 14, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 39, y: 14, fg: Rgb(150, 120, 200), bg: Reset, underline: Reset, modifier: NONE,
     ]
 }

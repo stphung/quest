@@ -99,7 +99,7 @@ The Woven Patterns are shared by every hero of the account (see `loom`); the oth
 
 ### Requirement: The Vessel screen and the launch confirmation
 
-While Act 2 is on, `[V]` SHALL open the Vessel screen for a hero that has discovered the signal. The screen SHALL list the four needs (28 Woven Patterns, Ascension X, Zone 50 cleared, 250,000 Prestige Ranks), mark each as met or not, and show how much of the 250,000 is held.
+While Act 2 is on, `[V]` SHALL open the Vessel screen for a hero that has discovered the signal, also from the window that announces it. Messages that wait behind that window SHALL follow when the screen is closed. The screen SHALL list the four needs (28 Woven Patterns, Ascension X, Zone 50 cleared, 250,000 Prestige Ranks), mark each as met or not, and show how much of the 250,000 is held.
 
 While ranks are missing, the screen SHALL estimate the days left from what the Loom earns at that moment: its Prestige Ranks per hour, rounded down, times 24. The days are rounded up. Power Cores and other sources are not counted. When the Loom earns nothing, the screen shows the missing ranks without an estimate.
 
@@ -197,7 +197,9 @@ All hours and days in this capability are game time unless they are called real.
 
 ### Requirement: Voyage Route And Phase Progression
 
-The system SHALL move a single ship along a static route graph shaped as a spine with diamond branches that split at junctions and rejoin within the same chapter, ending at a single terminal waypoint (the Tree). A waypoint is called a port below; a junction is a port with more than one road out. The Voyage state SHALL always be in exactly one phase: Traveling a road, Drifting in place (the hold ran dry on a road), Holding Station at a waypoint, or Arrived at the Tree. Reaching the terminal waypoint SHALL enter the Arrived phase, and the arrival finale SHALL play exactly once per crossing. The first finale SHALL set the hero's persistent "arrived" record, the durable hook a future Act 3 keys off, the way Act 2 keys off "launched". The finale has a line for every soul aboard, reads out the names of lost souls, and ends at a closed door in the root-wall with a lamp beside it.
+The system SHALL move a single ship along a static route graph shaped as a spine with diamond branches that split at junctions and rejoin within the same chapter, ending at a single terminal waypoint (the Tree). A waypoint is called a port below; a junction is a port with more than one road out. The Voyage state SHALL always be in exactly one phase: Traveling a road, Drifting in place (the hold ran dry on a road), Holding Station at a waypoint, or Arrived at the Tree. Reaching the terminal waypoint SHALL enter the Arrived phase, and the arrival finale SHALL play exactly once per crossing. The first finale SHALL set the hero's persistent "arrived" record, the durable hook a future Act 3 keys off, the way Act 2 keys off "launched". The finale of the maiden voyage has a line for every soul aboard, reads out the names of lost souls, and ends at a closed door in the root-wall with a lamp beside it.
+
+The finale of a ferry run SHALL be short: the page about the known ports she passed, if there is one (see "Events while away are read on return"), and one page for the landfall. If a soul was lost on this crossing, a page with the names in the hull follows. The Last Crossing's finale ends at the closed door with the lamp, because the epilogue comes back to that door.
 
 #### Scenario: The Tree is the only sink
 
@@ -209,11 +211,16 @@ The system SHALL move a single ship along a static route graph shaped as a spine
 - **WHEN** the ship reaches the Tree and the finale has not yet been shown
 - **THEN** the finale plays, the persistent "arrived" record is set, and the finale does not play again for this crossing
 
+#### Scenario: The landfall of a ferry run
+
+- **WHEN** a ferry run on which no soul was lost reaches the Tree
+- **THEN** its finale has one page for the landfall and at most one more for the ports she passed
+
 ### Requirement: Ports, roads, and what each port gives
 
 The chart SHALL have 38 ports and 45 roads in four chapters: the Shallows (I), the Drift Roads (II), the Starless Deep (III), and the Roots of Light (IV). It SHALL be the same for every crossing and every hero. Every way from the Last Harbor to the Tree leads through 26 ports: the Last Harbor, seven more in each of the first three chapters, and four in the last. It passes every soul that can join, two to four shipyards, three to seven rest stops, and three or four way-stations, and its roads add up to 39.5 to 43.5 days.
 
-Going ashore (Enter) SHALL play the port's scene once and give the port's provisions, up to what the hold can carry, and its keepsake, a memento that is listed in the manifest and does nothing else. A scene can have extra lines for a soul aboard, the road that led there, the pace, a known rumor, or a drift on the way; they give nothing. Some ports offer more:
+Going ashore (Enter) SHALL play the port's scene once and give the port's provisions, up to what the hold can carry, and its keepsake, a memento that is listed in the manifest and does nothing else. A scene can have extra lines for a soul aboard, the road that led there, the pace, a known rumor, or a drift on the way; they give nothing. The scene tells what the provisions on the gauge really went up by, or that the hold is full. Some ports offer more:
 
 - a lantern, which some stories wait for (see "Named souls and their stories")
 - a rest stop, which mends strain (see "Strain and hull scars")
@@ -420,7 +427,7 @@ A named soul SHALL be sound, strained, or worn. A strained soul loses the extra 
 
 Each arrival at a rest stop SHALL mend one step for every soul that holds no station, and all of its strain on a ferry run that began after the Hearth was founded (see "Colony districts").
 
-The hull SHALL carry up to 6 scars, and each adds 5% to the provisions burned. A scar SHALL come from sailing more than half the length of a road at the Grueling pace, from a squall at the Grueling pace (once per squall), from a named threat, and from a jump below full charge (see "Colony Ferry Loop Persistence"). Only a shipyard mends scars. The player SHALL be told the cause of every strain and every scar taken at sea.
+The hull SHALL carry up to 6 scars, and each adds 5% to the provisions burned. A scar SHALL come from sailing more than half the length of a road at the Grueling pace, from a squall at the Grueling pace (once per squall), from a named threat, and from a jump below full charge (see "Colony Ferry Loop Persistence"). Only a shipyard mends scars. The player SHALL be told the cause of every strain and every scar taken at sea. At sea, the ship's screen SHALL show the number of scars and what they cost, in a terminal of any size.
 
 #### Scenario: Three watches in a row
 
@@ -463,7 +470,7 @@ Three roads SHALL carry a named threat. Its outcome SHALL be settled by the crew
 | The Thorns | a soul holds a station | the most strained of them is lost (if equal: Helm, then Tender, then Watch) |
 | The Thorns | otherwise | 20 provisions and 1 scar |
 
-The Thorns are the only place where a soul can be lost, and ferry runs left to themselves never take that road. The name of a lost soul SHALL be carved into the hull for good (see "What a new crossing starts with").
+A hold with fewer provisions than a threat takes gives what it has, and the scene tells how much that was. The Thorns are the only place where a soul can be lost, and ferry runs left to themselves never take that road. The name of a lost soul SHALL be carved into the hull for good (see "What a new crossing starts with").
 
 #### Scenario: Too late to slow down
 
@@ -547,7 +554,7 @@ A rumor is a hint about a road or a port. There SHALL be eight. A known rumor SH
 | 7 | the Sleepers' Trench | 24 to 27 | - |
 | 8 | the Ember Hold | 26 to 29 and 28 to 29 | - |
 
-Way-stations SHALL sell one rumor per visit for 6 provisions: the first on their list that is not known yet. The Shoal Markets sell 2, 1, and 3; the Wandering Fair 4 and 5; the Pilgrims' Buoy 6 and 8; the Last Lantern 7.
+Way-stations SHALL sell one rumor per visit for 6 provisions: the first on their list that is not known yet. The Shoal Markets sell 2, 1, and 3; the Wandering Fair 4 and 5; the Pilgrims' Buoy 6 and 8; the Last Lantern 7. The offer SHALL show, once the port's scene is read, only while the way-station has a rumor to sell. When the gauge shows fewer than 6 provisions, the chart SHALL say so instead, and nothing can be bought.
 
 Hailing a pilgrim ship, a silence-bank at the Easy pace, and a singing or strange night stood by a sound soul skilled at the Watch each give the first rumor of the table that is not known yet. Some stories give a rumor of their own (see "Named souls and their stories").
 
@@ -570,7 +577,7 @@ On the maiden voyage each of the first 12 ports reached after the Last Harbor SH
 
 The system SHALL distinguish the maiden voyage (crossing number 1) from ferry runs (crossing number greater than 1). On the maiden voyage, decisions — junctions with more than one road, recruit asks, refit doors, and the pier (the Last Harbor) — SHALL hold the ship until the player acts, while a plain mid-crossing port with no decision SHALL wait 360 game-minutes (about 2.3 real hours) and then auto-sail. On a ferry run the crossing itself SHALL remain hands-off: the ship SHALL wait 360 game-minutes at every port, the pier included, and then sail on by herself, taking the first road at a junction, or the cheapest one when the hold does not cover the first, so the crossing completes autonomously in Drive-scaled time. The player can still sail earlier, choose another road, post souls, or change the pace.
 
-Whenever she sails by herself, the port's scene SHALL be played and paid out as if the player had gone ashore, and kept to be read later. Passengers SHALL NOT change the provisions burned on any crossing. An arrival at the Tree SHALL NOT start the next crossing: it SHALL enter the Dock phase (see "Dock Phase Entry And Exit"), and the next crossing SHALL begin only once the player commits a wormhole jump.
+Whenever she sails by herself, the port's scene SHALL be played and paid out as if the player had gone ashore, and kept to be read later (see "Events while away are read on return"). Passengers SHALL NOT change the provisions burned on any crossing. An arrival at the Tree SHALL NOT start the next crossing: it SHALL enter the Dock phase (see "Dock Phase Entry And Exit"), and the next crossing SHALL begin only once the player commits a wormhole jump.
 
 #### Scenario: Maiden voyage holds for decisions
 
@@ -598,18 +605,27 @@ What happened on the ship while the player was away SHALL be kept and read on re
 
 1. the finale, when the ship has reached the Tree
 2. messages: told parts of stories, letters, every strain, scar, and mending with its cause, one page for a drift that has ended, what the landfall settled, and new achievements
-3. the scenes of ports the ship played by herself, oldest first
+3. the scenes of ports the ship played by herself, oldest first; known ports are told together on one page after them
 4. the epilogue of the era, after the Last Crossing
+
+A port is known when the hero reached it on an earlier crossing. The page about known ports SHALL say how many there were, name three or fewer, or else the first and the last, and give the sums of what really went into the hold, what threats took, the scars they left, the rumors heard, and the keepsakes. The log has every port. The page opens when the player returns (after the save is loaded, or after a gap of at least 360 game-minutes, about 2.3 real hours, with the program open). For a player who stays, and for one who returns after the landing, it is the first page of the finale. The scene of a port where the player goes ashore SHALL play in full on every crossing, and the loss of a soul SHALL never be part of the page.
+
+In a save from before this page existed, the unread scenes of known ports SHALL be told on such a page too, except those with a threat or a loss.
 
 Pages not yet read SHALL be saved with the crossing, so they are still there when the program was closed from outside.
 
-The first message opens with the next key the player presses, whichever it is; every other page opens by itself once nothing else is open. A page waits until the player turns it, and no other key works until every message is read. Time at sea goes on meanwhile.
+The first message opens with the next key the player presses, whichever it is, and until then the chart SHALL show how many messages wait in place of its keys; every other page opens by itself once nothing else is open. A page waits until the player turns it, and no other key works until every message is read. Time at sea goes on meanwhile.
 
 #### Scenario: Back after a day of ferry work
 
-- **WHEN** the ship called at five plain ports while the player was away
-- **THEN** their five scenes open one after the other, oldest first, after the messages
+- **WHEN** a ferry run called at five ports while the player was away, and the hero had never been to two of them
+- **THEN** the scenes of those two open one after the other, oldest first, after the messages, and then one page about the other three
 - **AND** their provisions were already aboard when she sailed on
+
+#### Scenario: Away for a whole ferry run
+
+- **WHEN** a ferry run called at 24 known ports, and the player returns after she reached the Tree
+- **THEN** the finale has two pages: the 24 ports, and the landfall
 
 ### Requirement: Colony Ferry Loop Persistence
 
@@ -693,6 +709,8 @@ Once the Colony exists, the player SHALL be able to buy yard levels in the Recko
 
 Prices grow by 1.5 (Drive), 1.42 (Shipwright), and 1.45 (Ward) per level and are rounded to whole Salvage. Each Shipwright level holds 1.46 times as many people and has no last level. The Drive ends at level 9 and the Ward at level 7, and a yard at its limit SHALL refuse Salvage.
 
+After the Last Crossing the yards SHALL be closed: no ship will sail again, so nothing can be bought. The Reckoning then shows them as they were built, says that they are closed, and shows no prices or keys.
+
 The Drive and the Shipwright count from the next jump; the Ward counts from the next landfall, also for the crossing under way. A Drive level bought while docked counts for all the time already docked (12 real hours: 50% becomes 71%). The Drive shortens only the roads, not the 360 game-minutes in each of 25 ports, so a ferry run at the last level still takes about 8 sea-days, or three real days.
 
 #### Scenario: The first Drive level
@@ -704,6 +722,11 @@ The Drive and the Shipwright count from the next jump; the Ward counts from the 
 
 - **WHEN** the Drive is at level 9 and the player presses `[D]` in the Reckoning
 - **THEN** nothing is bought and no Salvage is spent
+
+#### Scenario: The yards after the ending
+
+- **WHEN** the era is over, 5,000 Salvage are left, and the player presses `[D]`, `[C]`, and `[W]` in the Reckoning
+- **THEN** nothing is bought, and 5,000 Salvage are left
 
 ### Requirement: Colony districts
 
@@ -918,6 +941,45 @@ Each chapter's single gateway waypoint SHALL append one authored chapter-close b
 - **WHEN** the ship's arrival scene plays at a chapter gateway waypoint
 - **THEN** the scene ends with that chapter's authored close beat
 
+### Requirement: A lost voyage or colony file
+
+When the file of a hero's crossing or colony is damaged, or missing although the hero must have had one, the Voyage SHALL go on with what is left. It SHALL NOT make up numbers. A crossing is missing only when the hero has a colony or has been at the Tree before. A colony is missing only when the crossing is a ferry run or has made its landfall. Before that, a missing file is normal.
+
+| Lost | The way on |
+|---|---|
+| the crossing, with a colony, before the end of the era | The ship is at the Tree and the finale has been told. The Dock is open; if it was not, Riftglass starts at 0%. |
+| the crossing, with a colony, after the end of the era | The ship lies in the quiet harbor. |
+| the crossing, without a colony | The maiden voyage starts again, without the opening text. |
+| the colony, on the maiden voyage before the landfall | The voyage goes on, and the landfall founds a colony as usual. |
+| the colony, at the Tree | This crossing's landfall is settled again into a new colony, and the Dock opens at 0%. Achievements do not count it again. |
+| the colony, on a ferry run | A new colony of 100,000 waiting people, with nobody delivered. The people aboard are its first. |
+| the colony, after the end of the era | The era stays over and the harbor stays as it was. The Reckoning says that the numbers are lost. |
+
+With a colony, nothing in it SHALL change except the Dock that opens, so the next jump is the one the colony would have made anyway. The crew of a lost crossing are the three of the launch, whose stories have been told. The log, the chart, the refits, and the crew found on the way are gone. A new colony in the ferry era SHALL keep the Drive level that the crossing was sailed with, which is the only yard level the crossing shows.
+
+The player SHALL read one message before anything else: which file was damaged or missing, what was kept and what is gone, the name of the damaged file in the save folder, and that the Time Vault on the start screen may have an earlier save. It SHALL be saved at once with the crossing, and not come back after it was read. If the damaged file has an older copy in the file of an older version (see `persistence`), that copy is used and the message says so.
+
+#### Scenario: A damaged crossing in the ferry era
+
+- **WHEN** a hero with 16 crossings made opens the game, and the voyage file is damaged
+- **THEN** the message says so and names the file, the ship is at the Tree with three souls aboard, and the Colony is as it was
+- **AND** a jump starts the crossing after the 16 made, not a maiden voyage
+
+#### Scenario: The message is shown once
+
+- **WHEN** the player has read the message, leaves the game, and opens the hero again
+- **THEN** no message is shown
+
+#### Scenario: A damaged colony at the Tree
+
+- **WHEN** a hero opens the game at the Tree after a ferry run with 4,526 passengers and Drive level 4, and the colony file is damaged
+- **THEN** a new colony has 4,526 people and Drive level 4, and the Dock is open
+
+#### Scenario: A damaged colony after the ending
+
+- **WHEN** the era is over and the colony file is damaged
+- **THEN** no new colony is founded, and no jump is offered
+
 ### Requirement: Act 2 State Participates In Time Vault Timelines
 
 The Act 2 files of every hero (its crossing and its colony; persistence has their names) SHALL be included in Time Vault snapshots and SHALL rewind with the timeline on restore — the vault rewinds the hero and the era together, like every other file in the save folder. A restore replaces the crossings and colonies of all heroes together. A snapshot from a version that had one voyage file for all heroes SHALL restore too, and its crossing SHALL go to the hero it belongs to. Restoring to a commit from before the launch SHALL remove the in-progress crossing files (a later launch begins a fresh crossing); restoring back to a post-launch commit SHALL return them intact and loadable. A restored crossing SHALL catch up with the real time that has passed since it was saved. The Time Vault cannot be opened from the Voyage, but it can from the start screen and from the game of a hero that is not on the Voyage.
@@ -934,7 +996,7 @@ The Act 2 files of every hero (its crossing and its colony; persistence has thei
 
 ### Requirement: Voyage State Is Observed For Collection Milestones
 
-The voyage loop SHALL surface crossing and era state to the achievement layer by idempotent observation — the voyage engine itself SHALL carry no achievement coupling. Each voyage frame SHALL report the live crossing's docked-waypoint set, hailed-pilgrim set, known-rumor count, and taken-refit count; each landfall SHALL additionally report the delivery's carried count, sea-day duration, and filled crew berths. Observations SHALL be safe to repeat (monotone within a crossing; unlock checks are one-time by the permanent-unlock contract) and SHALL occur only inside the voyage loop, preserving the invariant that no achievement path executes while the Act 2 kill-switch is off. An achievement unlocked at sea SHALL be shown as a message of the Voyage.
+The voyage loop SHALL surface crossing and era state to the achievement layer by idempotent observation — the voyage engine itself SHALL carry no achievement coupling. Each voyage frame SHALL report the live crossing's docked-waypoint set, hailed-pilgrim set, known-rumor count, and taken-refit count; each landfall SHALL additionally report the delivery's carried count, sea-day duration, and filled crew berths. Observations SHALL be safe to repeat (monotone within a crossing; unlock checks are one-time by the permanent-unlock contract) and SHALL occur only inside the voyage loop, preserving the invariant that no achievement path executes while the Act 2 kill-switch is off. An achievement unlocked at sea SHALL be shown as a message of the Voyage. When the game is killed, the message SHALL NOT come a second time. An achievement whose Act 1 message was still waiting at the launch SHALL be shown there too.
 
 #### Scenario: Per-frame observation is idempotent
 
@@ -955,11 +1017,16 @@ The voyage loop SHALL surface crossing and era state to the achievement layer by
 
 From the chart the player SHALL open the souls and their stations (`[S]`), the watch for the next three nights (`[W]`), the pace (`[T]`), the last eight entries of the log with the rumors held (`[R]`), and the Reckoning (`[L]`). `[H]` hails a ship, `[B]` buys a rumor, and `[Q]` saves and leaves. An open page, an ask, or a yard offer SHALL be answered first. The chart shows a port without a name until the crew has been there, can see it ahead on a road, has passed it by, or, while in port, holds a rumor that names it.
 
-At the Tree, `[N]` opens the Dock, `[M]` the manifest, `[K]` the keepsake chart, and `[R]` the whole log with the letters in full. The manifest SHALL list who came ashore, who left and where, who was lost, the keepsakes, how many letters came and from whom, how many rumors were heard, and each refit with the one that was left. The keepsake chart SHALL show the roads taken and closed; it never goes dark.
+At the Tree, the harbor SHALL show how many people the crossing delivered (see "What a landfall settles") and how many still wait in the old world, or that no one is left, the same in a terminal of any size. The provisions and the pace are no longer shown. `[N]` opens the Dock, `[M]` the manifest, `[K]` the keepsake chart, `[R]` the whole log with the letters in full, and `[L]` the Reckoning. After the Last Crossing `[M]`, `[K]`, `[R]`, and `[L]` open the same pages from the Dock view, too, and `[Esc]` leaves it. The manifest SHALL list who came ashore, who left and where, who was lost, the keepsakes, how many letters came and from whom, how many rumors were heard, and each refit with the one that was left. The keepsake chart SHALL show the roads taken and closed; it never goes dark.
 
-The Reckoning SHALL show the souls delivered and still waiting, the Salvage, each yard's level, next price, and next effect, the districts, and the records. Before the first landfall it only says that there is no colony yet.
+The Reckoning SHALL show the souls delivered and still waiting, the Salvage, each yard's level, next price, and next effect (only the level once the yards are closed), the districts, and the records. Before the first landfall it only says that there is no colony yet.
 
-A page or window that is longer than the terminal SHALL still show the keys that work, down to 40x16. The up and down arrows scroll the log, the manifest, and the Reckoning. In a list to choose from, such as the roads or the souls, the chosen entry SHALL stay in view.
+A page or window that is longer than the terminal SHALL still show the keys that work, down to 40x16. The up and down arrows scroll the log, the manifest, and the Reckoning. In a list to choose from, such as the roads or the souls, the chosen entry SHALL stay in view. A window's title SHALL be readable in full, and a line of keys SHALL break only between two keys.
+
+#### Scenario: The harbor after a ferry run
+
+- **WHEN** a ferry run has landed 810 people and the Colony counts 49,253 still waiting
+- **THEN** the harbor says that 810 came ashore and that 49,253 still wait
 
 #### Scenario: The Reckoning before the first landfall
 

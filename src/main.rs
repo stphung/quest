@@ -32,7 +32,9 @@ use crate::core::clock::{self, UtcTime};
 use character::manager::CharacterManager;
 use core::constants::*;
 use input::{GameOverlay, HavenUiState, SoulforgeUiState};
-use main_helpers::achievements::track_input_achievements;
+use main_helpers::achievements::{
+    announce_at_sea, show_achievements_at_sea, track_input_achievements,
+};
 use main_helpers::character_screens::{
     handle_creation_frame, handle_delete_frame, handle_rename_frame, ScreenTransition,
 };
@@ -46,7 +48,8 @@ use main_helpers::messages::open_next_message;
 use main_helpers::offline::{apply_offline_xp, TimeAsleep};
 use main_helpers::overlay::draw_game_overlays;
 use main_helpers::persistence::{
-    commit_save, extract_save_event, finish_background_save, save_files, spawn_background_save,
+    commit_save, extract_save_event, finish_background_save, name_next_commit, save_files,
+    spawn_background_save,
 };
 use main_helpers::scene::{current_scene_kind, is_realtime_minigame, is_wide_scene};
 use main_helpers::update::{
@@ -542,20 +545,17 @@ fn main() -> io::Result<()> {
                                 continue;
                             }
                             if voyage.is_none() {
-                                voyage = Some(
-                                    vessel::persistence::load_voyage(&state.character_id)
-                                        .unwrap_or_else(|| {
-                                            vessel::voyage::VoyageState::begin(
-                                                state.character_id.clone(),
-                                                clock::now_millis(),
-                                                UtcTime::now(),
-                                            )
-                                        }),
+                                // The crossing and the colony, or the best
+                                // that is left of them.
+                                let found = vessel::recovery::open_crossing(
+                                    &quest_dir,
+                                    &state,
+                                    clock::now_millis(),
+                                    UtcTime::now(),
+                                    !debug_mode,
                                 );
-                                // The colony (spec 9) persists across
-                                // crossings — founded on the first arrival,
-                                // loaded here for every ferry run after.
-                                colony = vessel::persistence::load_colony(&state.character_id);
+                                voyage = Some(found.voyage);
+                                colony = found.colony;
                                 terminal.clear()?;
                             }
                             let v = voyage.as_mut().expect("voyage initialized above");
@@ -593,30 +593,9 @@ fn main() -> io::Result<()> {
                             // Letters from home (possibly delivered offline)
                             // queue as readable moments.
                             for event in v.take_letter_events() {
-                                if event == vessel::letters::MAIL_FAILS_EVENT {
-                                    v.pages.waiting.push_back(vessel::SceneModal {
-                                        title: "Mail-hour".to_string(),
-                                        body: "The crew gathers on deck out of habit.                                                Nothing comes. The world behind has gone                                                out; from here to the Tree, the only                                                lights are the ones aboard."
-                                            .to_string(),
-                                    });
-                                    continue;
-                                }
-                                if let Some(def) = vessel::letters::letter_by_event(event) {
-                                    let mut body = def.text.to_string();
-                                    if let Some((soul, ps)) = def.postscript {
-                                        let aboard = v.soul_state(soul).is_some_and(|s| {
-                                            s.status == vessel::voyage::SoulStatus::Aboard
-                                        });
-                                        if aboard {
-                                            body.push_str("\n\n");
-                                            body.push_str(ps);
-                                        }
-                                    }
-                                    v.pages.waiting.push_back(vessel::SceneModal {
-                                        title: format!("A letter from {}", def.sender),
-                                        body,
-                                    });
-                                }
+                                let is_aboard = |soul| v.aboard().any(|s| s.soul == soul);
+                                let page = vessel::letters::letter_page(event, is_aboard);
+                                v.pages.waiting.extend(page);
                             }
                             // The prices paid (spec 8): strain, scars,
                             // and mendings, each with its cause named.
@@ -682,11 +661,7 @@ fn main() -> io::Result<()> {
                                     vessel::colony::ColonyState::found(state.character_id.clone())
                                 });
                                 let days = v.day_index();
-                                let delivered = if v.crossing_number == 1 {
-                                    v.aboard_count() as u32
-                                } else {
-                                    v.passengers
-                                };
+                                let delivered = v.delivered();
                                 let delivery =
                                     col.deliver_crossing(delivered, days, days * 10, days);
                                 let crew_lost = v
@@ -713,12 +688,7 @@ fn main() -> io::Result<()> {
                                 }
                                 v.pages.waiting.push_back(vessel::SceneModal {
                                     title: "Landfall".to_string(),
-                                    body: format!(
-                                        "{delivered} souls step onto the living branch. \
-                                         The colony stands at {}. {} still wait in the \
-                                         dark behind you.",
-                                        col.souls_delivered, col.souls_remaining
-                                    ),
+                                    body: vessel::scenes::landfall_text(delivered, col),
                                 });
                                 if delivery.beacon_built_drive {
                                     v.pages.waiting.push_back(vessel::SceneModal {
@@ -762,7 +732,10 @@ fn main() -> io::Result<()> {
                                     // committed.
                                     col.dock(UtcTime::now());
                                 }
-                                v.open_finale(playback);
+                                // The save below holds the unlocks, so it
+                                // has to hold their messages too.
+                                announce_at_sea(global_achievements.take_modal_queue(), v);
+                                v.open_finale(playback, col.era_over());
                                 if !debug_mode {
                                     let _ = vessel::persistence::save_voyage(v);
                                     let _ = vessel::persistence::save_colony(col);
@@ -801,26 +774,17 @@ fn main() -> io::Result<()> {
                             // Achievements unlocked at sea (launch/arrival/
                             // ferry tiers) have no Act 1 modal to land in —
                             // surface them as voyage moments instead.
-                            if global_achievements.is_modal_ready() {
-                                for id in global_achievements.take_modal_queue() {
-                                    if let Some(def) = crate::achievements::get_achievement_def(id)
-                                    {
-                                        v.pages.waiting.push_back(vessel::SceneModal {
-                                            title: format!("Achievement: {}", def.name),
-                                            body: def.description.to_string(),
-                                        });
-                                    }
-                                }
-                                // The unlock may be on disk already, so its
-                                // page has to be too.
-                                if !debug_mode {
-                                    let _ = vessel::persistence::save_voyage(v);
-                                }
-                            }
+                            show_achievements_at_sea(
+                                &mut global_achievements,
+                                &mut pending_overlays,
+                                v,
+                                debug_mode,
+                            );
                             // Ports the ship made on her own while the
-                            // ferryman was away (auto-sail): read them one
-                            // at a time, oldest first, whenever the screen
-                            // is otherwise clear.
+                            // ferryman was away (auto-sail): read the new
+                            // ones one at a time, oldest first, then one page
+                            // about the known ones, whenever the screen is
+                            // otherwise clear.
                             if v.pages.is_empty() {
                                 if let Some(playback) = v.take_next_unread_scene() {
                                     v.pages.scene = Some(vessel::ScenePlay { playback, index: 0 });
@@ -865,7 +829,12 @@ fn main() -> io::Result<()> {
                                         use input::voyage_input::{
                                             handle_voyage_input, VoyageInputResult,
                                         };
-                                        match handle_voyage_input(key_event, v, &mut voyage_ui) {
+                                        match handle_voyage_input(
+                                            key_event,
+                                            v,
+                                            &mut voyage_ui,
+                                            colony.as_ref(),
+                                        ) {
                                             VoyageInputResult::Quit => {
                                                 if !debug_mode {
                                                     let _ = vessel::persistence::save_voyage(v);
@@ -1162,7 +1131,7 @@ fn main() -> io::Result<()> {
                                             );
                                             last_save_instant = Some(Instant::now());
                                             last_save_time = Some(UtcTime::now());
-                                            pending_commit = Some(surge_event);
+                                            name_next_commit(&mut pending_commit, surge_event);
                                         }
                                     }
                                     continue;
@@ -1353,7 +1322,7 @@ fn main() -> io::Result<()> {
                                         break 'game_loop;
                                     }
                                     InputAction::DeferCommit(event) => {
-                                        pending_commit = Some(event);
+                                        name_next_commit(&mut pending_commit, event);
                                     }
                                     InputAction::Continue => {}
                                 }
@@ -1492,7 +1461,7 @@ fn main() -> io::Result<()> {
                                     );
                                     last_save_instant = Some(Instant::now());
                                     last_save_time = Some(UtcTime::now());
-                                    pending_commit = Some(surge_event);
+                                    name_next_commit(&mut pending_commit, surge_event);
                                 }
                             }
 
@@ -1562,7 +1531,7 @@ fn main() -> io::Result<()> {
                                     last_save_instant = Some(Instant::now());
                                     last_save_time = Some(UtcTime::now());
                                     if let Some(event) = save_event {
-                                        pending_commit = Some(event);
+                                        name_next_commit(&mut pending_commit, event);
                                     }
                                 }
 
@@ -1652,7 +1621,7 @@ fn main() -> io::Result<()> {
                                                 );
                                                 last_save_instant = Some(Instant::now());
                                                 last_save_time = Some(UtcTime::now());
-                                                pending_commit = Some(event);
+                                                name_next_commit(&mut pending_commit, event);
                                             }
                                         }
                                     }

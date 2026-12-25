@@ -4,6 +4,7 @@
 //! the kill-switch). All choice lives on the map: the only verbs are playing
 //! the arrival scene, choosing a road, setting trim, and reading rumors.
 
+use crate::vessel::colony::ColonyState;
 use crate::vessel::route;
 use crate::vessel::voyage::{SceneState, Trim, VoyagePhase, VoyageState};
 use crate::vessel::{SceneModal, VoyageUiState, VoyageView};
@@ -38,6 +39,7 @@ pub fn handle_voyage_input(
     key: KeyEvent,
     voyage: &mut VoyageState,
     ui: &mut VoyageUiState,
+    colony: Option<&ColonyState>,
 ) -> VoyageInputResult {
     // The intro plays once, then never again.
     if voyage.intro_pending {
@@ -221,6 +223,12 @@ pub fn handle_voyage_input(
             VoyageInputResult::Handled
         }
         VoyageView::Dock { confirm_pending } => match key.code {
+            // The quiet harbor: no one is left to carry, so there is no jump.
+            KeyCode::Char('j') | KeyCode::Char('J') | KeyCode::Enter
+                if colony.is_none_or(ColonyState::era_over) =>
+            {
+                VoyageInputResult::Handled
+            }
             // A one-way, no-undo commitment: [J]/Enter arms it, a second
             // press confirms; anything else (including Esc) backs off the
             // confirmation without leaving the Dock.
@@ -243,13 +251,9 @@ pub fn handle_voyage_input(
                 ui.view = VoyageView::Chart;
                 VoyageInputResult::Handled
             }
-            KeyCode::Char('l') | KeyCode::Char('L') => {
-                ui.view = VoyageView::Reckoning { scroll: 0 };
-                VoyageInputResult::Handled
-            }
-            KeyCode::Char('r') | KeyCode::Char('R') => {
-                ui.view = VoyageView::Record { scroll: 0 };
-                VoyageInputResult::Handled
+            // The rooms open as they do from the harbor.
+            KeyCode::Char('m' | 'M' | 'k' | 'K' | 'r' | 'R' | 'l' | 'L') => {
+                handle_chart_keys(key, voyage, ui)
             }
             _ => VoyageInputResult::Handled,
         },
@@ -668,6 +672,16 @@ mod tests {
         }
     }
 
+    /// A key press with the era still running.
+    fn handle_voyage_input(
+        key: KeyEvent,
+        voyage: &mut VoyageState,
+        ui: &mut VoyageUiState,
+    ) -> VoyageInputResult {
+        let colony = ColonyState::found("c".to_string());
+        super::handle_voyage_input(key, voyage, ui, Some(&colony))
+    }
+
     fn fresh() -> (VoyageState, VoyageUiState) {
         let now = "2026-07-03T12:00:00Z".parse().unwrap();
         let mut v = VoyageState::begin("c".to_string(), 1, now);
@@ -902,6 +916,35 @@ mod tests {
         };
         handle_voyage_input(key(KeyCode::Esc), &mut v, &mut ui);
         assert_eq!(ui.view, VoyageView::Chart);
+    }
+
+    #[test]
+    fn the_quiet_harbor_opens_every_room_and_offers_no_jump() {
+        use crate::vessel::route::{waypoint, ROUTE_SINK};
+        let colony = crate::fixtures::colony_era_complete();
+        let dock = VoyageView::Dock {
+            confirm_pending: false,
+        };
+        let (x, y) = waypoint(ROUTE_SINK).chart_pos;
+        for (code, view) in [
+            (KeyCode::Char('m'), VoyageView::Manifest { scroll: 0 }),
+            (KeyCode::Char('k'), VoyageView::Keepsake { x, y }),
+            (KeyCode::Char('r'), VoyageView::Record { scroll: 0 }),
+            (KeyCode::Char('l'), VoyageView::Reckoning { scroll: 0 }),
+            (KeyCode::Esc, VoyageView::Chart),
+            (KeyCode::Char('j'), dock),
+            (KeyCode::Enter, dock),
+        ] {
+            let (mut v, mut ui) = fresh();
+            v.phase = VoyagePhase::Arrived { at_min: 0 };
+            // The colony is missing if its file was lost after the ending.
+            for colony in [Some(&colony), None] {
+                ui.view = dock;
+                let r = super::handle_voyage_input(key(code), &mut v, &mut ui, colony);
+                assert_eq!(r, VoyageInputResult::Handled, "{code:?}");
+                assert_eq!(ui.view, view, "{code:?}");
+            }
+        }
     }
 
     #[test]

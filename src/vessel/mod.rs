@@ -11,6 +11,7 @@ pub mod letters;
 pub mod nights;
 pub mod persistence;
 pub mod pilgrims;
+pub mod recovery;
 pub mod refits;
 pub mod route;
 pub mod scenes;
@@ -248,6 +249,82 @@ mod tests {
         let rank_after = state.prestige_rank;
         assert!(!perform_launch(&mut state, 28));
         assert_eq!(state.prestige_rank, rank_after);
+    }
+
+    /// A line continued in the source without a backslash keeps its indent, and
+    /// a line break would be drawn as nothing.
+    #[test]
+    fn authored_text_has_no_gaps_or_line_breaks() {
+        use route::Chapter;
+        let mut texts: Vec<String> = Vec::new();
+        let mut add = |text: &str| texts.push(text.to_string());
+
+        for letter in letters::LETTERS.iter().chain([&letters::LAST_LETTER]) {
+            add(letter.sender);
+            add(letter.text);
+            add(letter.postscript.map_or("", |(_, text)| text));
+        }
+        add(letters::MAIL_FAILS_TITLE);
+        add(letters::MAIL_FAILS_TEXT);
+        add(letters::MAIL_FAILS_LOG);
+
+        for scene in &scenes::SCENES {
+            scene.beats.iter().for_each(|beat| add(beat));
+            scene.colors.iter().for_each(|(_, line)| add(line));
+            add(scene.payout.keepsake.unwrap_or_default());
+        }
+        for chapter in [
+            Chapter::Shallows,
+            Chapter::DriftRoads,
+            Chapter::StarlessDeep,
+            Chapter::RootsOfLight,
+        ] {
+            let (title, text) = scenes::recovery_scene(chapter);
+            add(title);
+            add(text);
+            add(scenes::chapter_close_beat(chapter));
+        }
+        add(&scenes::finale_carved_beat(&["Lio", "Runa"]));
+        add(&scenes::epilogue_account_beat(88_600, 11_400, 22, 300, 6));
+        for text in [
+            scenes::FINALE_HARBOR,
+            scenes::FINALE_LAMP,
+            scenes::EPILOGUE_TITLE,
+            scenes::EPILOGUE_LANDFALL,
+            scenes::EPILOGUE_SHIP_AT_REST,
+            scenes::EPILOGUE_VERITY,
+            scenes::EPILOGUE_DOOR_AJAR,
+        ] {
+            add(text);
+        }
+
+        for soul in &souls::SOULS {
+            for text in [soul.name, soul.voice, soul.origin, soul.rail_line] {
+                add(text);
+            }
+            for beat in soul.arc {
+                add(beat.title);
+                add(beat.text);
+            }
+            soul.counsel.iter().for_each(|(_, line)| add(line));
+        }
+        route::RUMORS.iter().for_each(|rumor| add(rumor.text));
+        route::ROADS.iter().for_each(|road| add(road.blurb));
+        route::WAYPOINTS.iter().for_each(|port| add(port.name));
+        for ship in &pilgrims::PILGRIMS {
+            for text in [ship.name, ship.line, ship.hail] {
+                add(text);
+            }
+        }
+        // The last beat of the launch is a picture.
+        for n in 1..transition::BEAT_COUNT {
+            add(transition::beat(n).heading);
+            transition::beat(n).lines.iter().for_each(|line| add(line));
+        }
+
+        for text in texts {
+            assert!(!text.contains("  ") && !text.contains('\n'), "{text:?}");
+        }
     }
 
     #[test]

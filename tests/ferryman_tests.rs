@@ -377,11 +377,7 @@ fn run_era_full(
         }
         last_days = days;
         total_days += days;
-        let delivered = if v.crossing_number == 1 {
-            v.aboard_count() as u32
-        } else {
-            v.passengers
-        };
+        let delivered = v.delivered();
         if std::env::var("RAMPDBG").is_ok() {
             eprintln!(
                 "  C{:>2}: {:>4.1} real-days  (drive Lv{} cap Lv{})  carried {}",
@@ -462,7 +458,7 @@ fn the_finale_puts_an_open_scene_back_and_the_epilogue_is_not_kept() {
     cross(&mut v);
     v.unread_scenes.clear();
     let finale = v.take_finale_playback().unwrap();
-    v.open_finale(finale.clone());
+    v.open_finale(finale.clone(), false);
     let mut v = reload(&v);
     assert_eq!(v.pages.scene.take().unwrap().playback, finale);
     assert_eq!(v.take_next_unread_scene(), Some(port));
@@ -492,6 +488,10 @@ fn a_ferry_run_carries_passengers_and_the_rested_crew() {
     let mut before = VoyageState::begin("ferry".to_string(), 1, t0());
     before.souls[2].strain = 2;
 
+    colony.crossings_completed = 16;
+    let v = VoyageState::begin_ferry(&before, 5, t0(), &colony, 1.0);
+    assert_eq!(v.crossing_number, 17);
+    colony.crossings_completed = 1;
     let v = VoyageState::begin_ferry(&before, 5, t0(), &colony, 1.0);
     assert_eq!(v.crossing_number, 2);
     assert_eq!(

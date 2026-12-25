@@ -44,10 +44,31 @@ pub fn save_files(
     }
 }
 
-/// The milestone in these events that is worth a snapshot, if there is one: the
-/// first, if there are several. The game saves at once for it.
+/// Name the snapshot that is about to be made after `event`.
+///
+/// A snapshot holds the whole save folder, so events that meet share one, and
+/// only one of them can name it. The latest does: a launch must keep its name
+/// whatever came just before it, and nothing follows a launch. An achievement
+/// comes along with the event that earned it, so it never takes another's name.
+pub fn name_next_commit(pending: &mut Option<SaveEvent>, event: SaveEvent) {
+    if pending.is_none() || !matches!(event, SaveEvent::AchievementUnlocked(_)) {
+        *pending = Some(event);
+    }
+}
+
+/// The milestone in these events that is worth a snapshot, if there is one.
+/// [`name_next_commit`] picks it if there are several. The game saves at once
+/// for it.
 pub fn extract_save_event(events: &[TickEvent]) -> Option<SaveEvent> {
-    events.iter().find_map(|event| match event {
+    let mut milestone = None;
+    for event in events.iter().filter_map(save_event) {
+        name_next_commit(&mut milestone, event);
+    }
+    milestone
+}
+
+fn save_event(event: &TickEvent) -> Option<SaveEvent> {
+    match event {
         TickEvent::SubzoneBossDefeated { result, .. } => match result {
             BossDefeatResult::ZoneComplete { old_zone, .. } => {
                 Some(SaveEvent::ZoneBossDefeated(old_zone.to_string()))
@@ -64,7 +85,7 @@ pub fn extract_save_event(events: &[TickEvent]) -> Option<SaveEvent> {
             Some(SaveEvent::AchievementUnlocked(name.clone()))
         }
         _ => None,
-    })
+    }
 }
 
 /// Create a git commit for the current save state.
@@ -346,6 +367,54 @@ mod tests {
         assert!(!commit_is_due(just_saved, false));
         assert!(commit_is_due(just_saved, true), "the launch, at once");
         assert!(commit_is_due(None, false));
+    }
+
+    /// Launching unlocks "The Burn". The next tick can report that before the
+    /// launch is in the history, and it took the snapshot's name (#902).
+    #[test]
+    fn an_achievement_never_takes_the_name_of_another_event() {
+        let achievement = |name: &str| SaveEvent::AchievementUnlocked(name.into());
+        let named_after = |events: &[SaveEvent]| {
+            let mut pending = None;
+            for event in events {
+                name_next_commit(&mut pending, event.clone());
+            }
+            pending.unwrap()
+        };
+        for event in [
+            SaveEvent::VesselLaunched,
+            SaveEvent::PrestigeRank(7),
+            SaveEvent::SoulforgeEnhanced("Weapon".into(), 5),
+            SaveEvent::ChronoSurge {
+                levels_gained: 1,
+                kills: 2,
+                ticks: 3,
+            },
+            // How gaining an Ascension level is reported.
+            achievement("Ascension II"),
+        ] {
+            let burn = achievement("The Burn");
+            assert_eq!(named_after(&[event.clone(), burn.clone()]), event);
+            if !matches!(event, SaveEvent::AchievementUnlocked(_)) {
+                assert_eq!(named_after(&[burn, event.clone()]), event);
+            }
+        }
+        assert_eq!(
+            named_after(&[SaveEvent::DungeonCompleted, SaveEvent::VesselLaunched]),
+            SaveEvent::VesselLaunched,
+            "the latest of two named events"
+        );
+
+        let unlocked = TickEvent::AchievementUnlocked {
+            name: "Dungeon Diver".into(),
+        };
+        let caught = TickEvent::StormLeviathanCaught;
+        for events in [[unlocked.clone(), caught.clone()], [caught, unlocked]] {
+            assert_eq!(
+                extract_save_event(&events),
+                Some(SaveEvent::StormLeviathanCaught)
+            );
+        }
     }
 
     #[test]

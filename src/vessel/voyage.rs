@@ -46,6 +46,9 @@ pub const RUMOR_PRICE: f64 = 6.0;
 /// the pier itself — always wait for the ferryman; plain ports do not,
 /// or a compressed era would spend itself waiting instead of sailing.
 pub const PORT_CALL_GAME_MINUTES: u64 = 6 * 60;
+/// A tick that has at least this much to catch up on (about 2.3 real hours)
+/// means that nobody was watching, for example because the computer slept.
+const AWAY_GAME_MINUTES: u64 = 6 * 60;
 
 /// Scars on the hull: cap, and what each one eats.
 pub const HULL_WEAR_MAX: u8 = 6;
@@ -321,6 +324,27 @@ pub struct ScenePlayback {
     pub payout_note: String,
 }
 
+/// What a way-station has for the crew (see `VoyageState::rumor_for_sale`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RumorOffer {
+    ForSale(RumorId),
+    /// There is a rumor, but the hold can't pay for it.
+    TooDear,
+}
+
+/// The ports a ferry run called at by herself although the hero knows them,
+/// and what they gave and took in sum. All of them are told on one page.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PortsPassed {
+    pub ports: Vec<WaypointId>,
+    /// What really went into the hold, and what threats really took.
+    pub provisions: f64,
+    pub toll: f64,
+    pub scars: u8,
+    pub rumors: usize,
+    pub keepsakes: Vec<String>,
+}
+
 /// How a road's named threat ends for the ship. Settled when she arrives,
 /// told and paid when the port's scene plays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -476,9 +500,19 @@ pub struct VoyageState {
     pub drive_time_mult: f64,
     /// Port scenes the ship sailed through while the ferryman was away
     /// (auto-sail): played by the engine, waiting to be *read*. Drained
-    /// oldest-first by the UI when the player returns.
+    /// oldest-first by the UI when the player returns. A port the hero knows
+    /// from an earlier crossing goes to `passed` instead.
     #[serde(default)]
     pub unread_scenes: Vec<ScenePlayback>,
+    /// Known ports she passed by herself and the player has not read about.
+    /// `None` only in saves from before this was kept; the first tick then
+    /// sorts their `unread_scenes`.
+    #[serde(default)]
+    pub passed: Option<PortsPassed>,
+    /// The player has just come back, so `passed` is due. Set by loading a
+    /// save and by a long gap between two ticks.
+    #[serde(skip, default = "default_true")]
+    returned: bool,
     /// The pages the player has not finished reading. They are saved with
     /// the crossing, so closing the program does not lose them.
     #[serde(default)]
@@ -501,6 +535,10 @@ pub struct VoyageState {
     /// The colony's Hearth stood at the launch: a rest stop heals fully.
     #[serde(default)]
     pub hearth: bool,
+    /// The colony's file was lost after the era had ended, so there is nothing
+    /// to count again (see `vessel::recovery`).
+    #[serde(default)]
+    pub colony_lost: bool,
 }
 
 fn default_provisions_cap() -> f64 {
@@ -589,12 +627,15 @@ impl VoyageState {
             passengers: 0,
             drive_time_mult: 1.0,
             unread_scenes: Vec::new(),
+            passed: Some(PortsPassed::default()),
+            returned: false,
             pages: super::Pages::default(),
             threat_outcome: None,
             grueling_days: 0.0,
             carved_before: Vec::new(),
             charted: Vec::new(),
             hearth: false,
+            colony_lost: false,
         }
     }
 
@@ -619,7 +660,8 @@ impl VoyageState {
         use crate::vessel::colony::District;
         let mut v = VoyageState::begin(before.character_id.clone(), voyage_seed, now);
         v.intro_pending = false;
-        v.crossing_number = colony.crossings_completed + 2;
+        // The maiden voyage was the first, whatever the colony counted.
+        v.crossing_number = colony.crossings_completed.max(1) + 1;
         v.passengers = colony.next_expedition();
         v.drive_time_mult = colony.drive_time_mult();
 
@@ -658,6 +700,29 @@ impl VoyageState {
         v.provisions_cap = start.provisions_cap;
         v.provisions = start.provisions;
         v.hull_wear = start.hull_wear;
+        v
+    }
+
+    /// The ship at the Tree after her voyage file was lost: the colony says that
+    /// she got there. The three of the launch are aboard. The finale and their
+    /// stories have been told, so nothing is told or delivered twice.
+    pub fn moored_at_the_tree(
+        voyage_seed: u64,
+        now: UtcTime,
+        colony: &crate::vessel::colony::ColonyState,
+    ) -> Self {
+        let mut v = VoyageState::begin(colony.character_id.clone(), voyage_seed, now);
+        v.intro_pending = false;
+        v.finale_shown = true;
+        v.crossing_number = colony.crossings_completed.max(1);
+        v.visited.push(ROUTE_SINK);
+        v.phase = VoyagePhase::Arrived {
+            at_min: colony.days_last_crossing * MINUTES_PER_DAY,
+        };
+        for s in &mut v.souls {
+            s.arc_beat = souls::soul(s.soul).arc.len() as u8;
+        }
+        v.push_log("Moored at the Tree. The pages before this are lost.".to_string());
         v
     }
 
@@ -723,15 +788,17 @@ impl VoyageState {
     }
 
     /// The hull takes a scar (capped): each one makes her eat 5% more.
-    fn scar_hull(&mut self, cause: WearCause) {
+    /// Returns whether there was room for it.
+    fn scar_hull(&mut self, cause: WearCause) -> bool {
         if self.hull_wear >= HULL_WEAR_MAX {
-            return;
+            return false;
         }
         self.hull_wear += 1;
         self.passage_events.push(PassageEvent::Scarred {
             wear: self.hull_wear,
             cause,
         });
+        true
     }
 
     /// Drain the prices paid since last read (possibly offline).
@@ -831,7 +898,13 @@ impl VoyageState {
     /// `tick(t1); tick(t2)` exactly, which is the offline covenant's
     /// load-bearing property.
     pub fn tick(&mut self, now: UtcTime) {
+        if self.passed.is_none() {
+            self.passed = Some(self.sort_old_unread_scenes());
+        }
         let target = elapsed_game_minutes(self.launched_at, now);
+        if target.saturating_sub(self.processed_minutes) >= AWAY_GAME_MINUTES {
+            self.returned = true;
+        }
         while self.processed_minutes < target {
             self.step_minute();
             self.processed_minutes += 1;
@@ -1008,9 +1081,7 @@ impl VoyageState {
                         // until the player goes ashore.
                         && !matches!(self.waiting_threat(), Some(ThreatOutcome::ThornsTake(_)))
                     {
-                        if let Some(playback) = self.play_arrival_scene() {
-                            self.unread_scenes.push(playback);
-                        }
+                        self.play_scene_unattended();
                         // The scene may have filled the hold, so the price
                         // is checked only now. The cheapest road is open
                         // whatever the hold has.
@@ -1027,6 +1098,81 @@ impl VoyageState {
             }
             VoyagePhase::Arrived { .. } => {}
         }
+    }
+
+    /// Play the scene of the port she is about to leave by herself, unless
+    /// the player has. It is kept to be read if the port is new to the hero;
+    /// a known port only adds to the sums in `passed`.
+    fn play_scene_unattended(&mut self) {
+        let known = self
+            .current_waypoint()
+            .filter(|port| self.charted.contains(port));
+        let Some(port) = known else {
+            let playback = self.play_arrival_scene();
+            self.unread_scenes.extend(playback);
+            return;
+        };
+        let provisions = self.provisions;
+        let wear = self.hull_wear;
+        let rumors = self.rumors.len();
+        let keepsakes = self.keepsakes.len();
+        // The scene takes the toll and then fills the hold. A copy that only
+        // meets the threat shows how much of the difference is toll.
+        let toll = self.waiting_threat().map_or(0.0, |threat| {
+            let mut copy = self.clone();
+            copy.apply_threat(threat);
+            provisions - copy.provisions
+        });
+        if self.play_arrival_scene().is_none() || port == ROUTE_START {
+            return; // The pier is where she starts, and it gives nothing.
+        }
+        let passed = self.passed.get_or_insert_default();
+        passed.ports.push(port);
+        passed.provisions += self.provisions - (provisions - toll);
+        passed.toll += toll;
+        passed.scars += self.hull_wear.saturating_sub(wear);
+        passed.rumors += self.rumors.len() - rumors;
+        passed
+            .keepsakes
+            .extend_from_slice(&self.keepsakes[keepsakes..]);
+    }
+
+    /// An older save can hold a whole run of unread scenes. Those of known
+    /// ports that gave just what they always give are summed up; new ports and
+    /// scenes with a threat or a loss keep their pages.
+    fn sort_old_unread_scenes(&mut self) -> PortsPassed {
+        let mut passed = PortsPassed::default();
+        let charted = &self.charted;
+        self.unread_scenes.retain(|scene| {
+            let Some(port) = charted
+                .iter()
+                .copied()
+                .find(|port| route::waypoint(*port).name == scene.title)
+            else {
+                return true;
+            };
+            let payout = scenes::scene_def(port).payout;
+            let provisions =
+                (payout.provisions > 0).then(|| format!("the hold gains {}", payout.provisions));
+            let keepsake = payout.keepsake.map(|k| format!("kept: {k}"));
+            let usual: Vec<String> = provisions.into_iter().chain(keepsake).collect();
+            if scene.payout_note != usual.join(" \u{00b7} ") {
+                return true;
+            }
+            if port != ROUTE_START {
+                passed.ports.push(port);
+                passed.provisions += f64::from(payout.provisions);
+                passed.keepsakes.extend(payout.keepsake.map(String::from));
+            }
+            false
+        });
+        passed
+    }
+
+    /// Take the page about the known ports she passed, if there are any.
+    fn take_passed_beat(&mut self) -> Option<String> {
+        let passed = self.passed.replace(PortsPassed::default())?;
+        (!passed.ports.is_empty()).then(|| scenes::ports_passed_beat(&passed))
     }
 
     fn arrive_at(&mut self, waypoint: WaypointId, arrived_by: Option<RoadId>) {
@@ -1259,9 +1405,10 @@ impl VoyageState {
         // The authored payout, applied once.
         let payout = def.payout;
         if payout.provisions > 0 {
-            self.provisions =
-                (self.provisions + f64::from(payout.provisions)).min(self.provisions_cap);
-            payout_notes.push(format!("the hold gains {}", payout.provisions));
+            payout_notes.push(match self.stow(f64::from(payout.provisions)) {
+                0 => "the hold is full".to_string(),
+                gained => format!("the hold gains {gained}"),
+            });
         }
         if let Some(rumor) = payout.rumor {
             if !self.knows_rumor(rumor) {
@@ -1361,6 +1508,34 @@ impl VoyageState {
         }
     }
 
+    /// Put provisions in the hold, as much as fits. Returns what the gauge gains.
+    fn stow(&mut self, provisions: f64) -> u32 {
+        let before = self.provisions_display();
+        self.provisions = (self.provisions + provisions).min(self.provisions_cap);
+        self.provisions_display().saturating_sub(before)
+    }
+
+    /// A threat takes provisions, as much as there is. Returns the payout note,
+    /// with what the gauge loses.
+    fn pay_toll(&mut self, who_takes: &str, provisions: f64) -> String {
+        let before = self.provisions_display();
+        self.provisions = (self.provisions - provisions).max(0.0);
+        match before - self.provisions_display() {
+            0 => "the hold was empty".to_string(),
+            taken => format!("{who_takes} {taken}"),
+        }
+    }
+
+    /// A toll that marks the hull too, unless it has no room for another scar.
+    fn pay_toll_and_scar(&mut self, who_takes: &str, provisions: f64) -> String {
+        let toll = self.pay_toll(who_takes, provisions);
+        if self.scar_hull(WearCause::ThreatRoad) {
+            format!("{toll} \u{00b7} the hull scars")
+        } else {
+            toll
+        }
+    }
+
     /// Pay for a threat's outcome. Returns the scene line and payout notes.
     fn apply_threat(&mut self, outcome: ThreatOutcome) -> (String, Vec<String>) {
         let (line, note) = match outcome {
@@ -1371,41 +1546,40 @@ impl VoyageState {
                     "The Warden rises to count you — and Sefa sings the office \
                      for the unburied. The white water goes still, and \
                      something like a tithe-mark is pressed into the rail.",
-                    "kept: the Warden's token",
+                    "kept: the Warden's token".to_string(),
                 )
             }
             ThreatOutcome::WardenRespected => {
-                self.provisions = (self.provisions - 15.0).max(0.0);
+                let toll = self.pay_toll("the Warden takes", 15.0);
                 (
                     "The Warden takes its toll from the hold, slowly, while \
                      the crew stands silent and lets it. Slow and respectful \
                      buys passage. It does not buy exemption.",
-                    "the Warden takes 15",
+                    toll,
                 )
             }
             ThreatOutcome::WardenHurried => {
-                self.provisions = (self.provisions - 15.0).max(0.0);
-                self.scar_hull(WearCause::ThreatRoad);
+                let toll = self.pay_toll_and_scar("the Warden takes", 15.0);
                 (
                     "You hurry the reef, and the Warden hurries with you. It \
                      takes its toll from the hold and something less \
                      replaceable from the crew's sleep.",
-                    "the Warden takes 15 \u{00b7} the hull scars",
+                    toll,
                 )
             }
             ThreatOutcome::SilenceHeld => (
                 "The Silence leans on the ship for three days. The souls \
                  at rest hold the crew's voice for them — a hand on a \
                  shoulder, a note passed, a meal made loudly. It passes.",
-                "",
+                String::new(),
             ),
             ThreatOutcome::SilenceSat => {
-                self.provisions = (self.provisions - 10.0).max(0.0);
+                let toll = self.pay_toll("the Silence takes", 10.0);
                 (
                     "Every soul stood a post and nobody held the middle of \
                      the ship. The Silence sat there instead, and the leg's \
                      log is three blank pages.",
-                    "the Silence takes 10",
+                    toll,
                 )
             }
             ThreatOutcome::ThornsRead => {
@@ -1416,17 +1590,16 @@ impl VoyageState {
                      like a sentence he wrote. The hull never touches. At \
                      the far end he hands back the wheel and says, 'Now it's \
                      a road.'",
-                    "kept: a thorn spar",
+                    "kept: a thorn spar".to_string(),
                 )
             }
             ThreatOutcome::ThornsOnTheKeel => {
-                self.provisions = (self.provisions - 10.0).max(0.0);
-                self.scar_hull(WearCause::ThreatRoad);
+                let toll = self.pay_toll_and_scar("the thorns take", 10.0);
                 (
                     "The thorns close on the hull and the quiet keel holds — \
                      barely, loudly, expensively. The crew spends the last \
                      mile listening to the wood argue and win.",
-                    "the thorns take 10",
+                    toll,
                 )
             }
             ThreatOutcome::ThornsTake(lost) => {
@@ -1443,17 +1616,16 @@ impl VoyageState {
                 );
             }
             ThreatOutcome::ThornsOnTheHull => {
-                self.provisions = (self.provisions - 20.0).max(0.0);
-                self.scar_hull(WearCause::ThreatRoad);
+                let toll = self.pay_toll_and_scar("the thorns take", 20.0);
                 (
                     "With every soul below, the ship takes the thorns on \
                      her own skin. She holds. It costs the hold, and the \
                      scars stay.",
-                    "the thorns take 20 \u{00b7} the hull scars",
+                    toll,
                 )
             }
         };
-        let notes = (!note.is_empty()).then(|| note.to_string());
+        let notes = (!note.is_empty()).then_some(note);
         (line.to_string(), notes.into_iter().collect())
     }
 
@@ -1482,6 +1654,10 @@ impl VoyageState {
     /// names if any were lost, the Sister Verity in the harbor, and the
     /// closed door with the lamp. A pure function of the save — the same
     /// crossing always reads the same finale.
+    ///
+    /// A ferry run has a short one: the known ports she passed since the
+    /// player last looked, the landfall, and the carved names only if she lost
+    /// a soul on this crossing.
     pub fn take_finale_playback(&mut self) -> Option<ScenePlayback> {
         if !self.arrived() || self.finale_shown {
             return None;
@@ -1490,6 +1666,19 @@ impl VoyageState {
         let def = scenes::scene_def(ROUTE_SINK);
         let title = route::waypoint(ROUTE_SINK).name.to_string();
         self.push_log(title.clone());
+
+        if self.crossing_number > 1 {
+            let mut paragraphs: Vec<String> = self.take_passed_beat().into_iter().collect();
+            paragraphs.push(scenes::FERRY_LANDFALL.to_string());
+            if self.souls.iter().any(|s| s.status == SoulStatus::Lost) {
+                paragraphs.push(scenes::finale_carved_beat(&self.carved_names()));
+            }
+            return Some(ScenePlayback {
+                title,
+                paragraphs,
+                payout_note: "the crossing is over".to_string(),
+            });
+        }
 
         let mut paragraphs: Vec<String> = def.beats.iter().map(|b| b.to_string()).collect();
         // The final chapter's close beat leads the ceremony.
@@ -1583,22 +1772,38 @@ impl VoyageState {
         Ok(())
     }
 
-    /// Buy the next rumor a way-station holds: flat price, one per visit.
-    pub fn buy_rumor(&mut self) -> Option<RumorId> {
-        let VoyagePhase::HoldingStation { waypoint, .. } = self.phase else {
+    /// The next rumor the way-station has for the crew: one per visit, once the
+    /// port's scene is read. `None` when it has nothing left to tell.
+    pub fn rumor_for_sale(&self) -> Option<RumorOffer> {
+        let VoyagePhase::HoldingStation {
+            waypoint,
+            scene_state: SceneState::Played,
+            ..
+        } = self.phase
+        else {
             return None;
         };
-        if !route::waypoint(waypoint).has_feature(Feature::WayStation)
-            || self.rumor_bought_this_visit
-            || self.provisions < RUMOR_PRICE
-        {
+        if self.rumor_bought_this_visit {
             return None;
         }
         let next = route::way_station_stock(waypoint)
             .iter()
-            .find(|id| !self.knows_rumor(**id))
-            .copied()?;
-        self.provisions -= RUMOR_PRICE;
+            .find(|id| !self.knows_rumor(**id))?;
+        // By the gauge's whole number, so that the offer never contradicts it.
+        Some(if self.provisions_display() < RUMOR_PRICE as u32 {
+            RumorOffer::TooDear
+        } else {
+            RumorOffer::ForSale(*next)
+        })
+    }
+
+    /// Buy the rumor for sale at a way-station, at a flat price.
+    pub fn buy_rumor(&mut self) -> Option<RumorId> {
+        let waypoint = self.current_waypoint()?;
+        let Some(RumorOffer::ForSale(next)) = self.rumor_for_sale() else {
+            return None;
+        };
+        self.provisions = (self.provisions - RUMOR_PRICE).max(0.0);
         self.rumor_bought_this_visit = true;
         self.rumors.push(LearnedRumor {
             rumor: next,
@@ -1618,18 +1823,32 @@ impl VoyageState {
 
     /// The oldest port scene the ship sailed through unattended (auto-sail),
     /// if any — drained one at a time so the ferryman reads the ports in
-    /// the order she made them.
+    /// the order she made them. After them comes one page for all the known
+    /// ports, when the player has been away. A player who stays aboard reads
+    /// it with the finale instead of a page at every port.
     pub fn take_next_unread_scene(&mut self) -> Option<ScenePlayback> {
-        if self.unread_scenes.is_empty() {
-            None
-        } else {
-            Some(self.unread_scenes.remove(0))
+        if !self.unread_scenes.is_empty() {
+            return Some(self.unread_scenes.remove(0));
         }
+        if !std::mem::take(&mut self.returned) {
+            return None;
+        }
+        self.take_passed_beat().map(|beat| ScenePlayback {
+            title: scenes::PORTS_PASSED_TITLE.to_string(),
+            paragraphs: vec![beat],
+            payout_note: String::new(),
+        })
     }
 
     /// Open the finale over whatever is on screen. A port scene that
-    /// was still open goes back to the front of the unread ones.
-    pub fn open_finale(&mut self, playback: ScenePlayback) {
+    /// was still open goes back to the front of the unread ones. The Last
+    /// Crossing's finale ends at the lamp by the closed door, because the
+    /// epilogue comes back to that door.
+    pub fn open_finale(&mut self, mut playback: ScenePlayback, era_over: bool) {
+        let lamp = scenes::FINALE_LAMP;
+        if era_over && playback.paragraphs.last().is_some_and(|p| p != lamp) {
+            playback.paragraphs.push(lamp.to_string());
+        }
         let interrupted = self
             .pages
             .scene
@@ -1644,7 +1863,7 @@ impl VoyageState {
         let Some(def) = letters::letter_by_event(event) else {
             return;
         };
-        self.provisions = (self.provisions + LETTER_PARCEL_PROVISIONS).min(self.provisions_cap);
+        self.stow(LETTER_PARCEL_PROVISIONS);
         self.push_log(format!("A letter from {}", def.sender));
         self.letter_events.push(event);
     }
@@ -1858,6 +2077,27 @@ impl VoyageState {
 
     pub fn aboard_count(&self) -> usize {
         self.aboard().count()
+    }
+
+    /// How many people this crossing brings to the Tree: the named souls on the
+    /// maiden voyage, the passengers on a ferry run.
+    pub fn delivered(&self) -> u32 {
+        if self.crossing_number == 1 {
+            self.aboard_count() as u32
+        } else {
+            self.passengers
+        }
+    }
+
+    /// The letters from home this voyage holds, in the order they came. Ferry
+    /// runs get none, the last letter included.
+    pub fn letters_held(&self) -> Vec<&'static letters::LetterDef> {
+        let has_last = self.crossing_number == 1 && self.visited.contains(&WaypointId(23));
+        letters::LETTERS
+            .iter()
+            .take(usize::from(self.letters_received))
+            .chain(has_last.then_some(&letters::LAST_LETTER))
+            .collect()
     }
 
     /// Who holds a post, if anyone.
@@ -2287,6 +2527,111 @@ mod tests {
         assert!(v.knows_rumor(bought));
         assert_eq!(v.provisions, before - RUMOR_PRICE);
         assert!(v.buy_rumor().is_none(), "one per visit");
+    }
+
+    #[test]
+    fn a_way_station_offers_only_what_it_can_sell() {
+        let (mut v, _) = at_first_junction();
+        let RumorOffer::ForSale(offered) = v.rumor_for_sale().unwrap() else {
+            panic!("a full hold can pay");
+        };
+        assert_eq!(v.clone().buy_rumor(), Some(offered));
+
+        // What counts is the number on the gauge.
+        for (hold, gauge, can_pay) in [(6.0, 6, true), (5.6, 6, true), (5.4, 5, false)] {
+            let mut v = v.clone();
+            v.provisions = hold;
+            assert_eq!(v.provisions_display(), gauge);
+            assert_eq!(v.rumor_for_sale() != Some(RumorOffer::TooDear), can_pay);
+            assert_eq!(v.buy_rumor().is_some(), can_pay);
+            assert!(v.provisions >= 0.0);
+        }
+
+        // Every rumor on the list is known, however it was learned.
+        for rumor in route::way_station_stock(WaypointId(2)) {
+            if !v.knows_rumor(*rumor) {
+                v.rumors.push(LearnedRumor {
+                    rumor: *rumor,
+                    learned_at: ROUTE_START,
+                });
+            }
+        }
+        assert_eq!(v.rumor_for_sale(), None);
+        assert_eq!(v.buy_rumor(), None);
+    }
+
+    /// At a port with its scene still to play.
+    fn landing_at(waypoint: u16, provisions: f64) -> VoyageState {
+        let mut v = started();
+        v.phase = VoyagePhase::HoldingStation {
+            waypoint: WaypointId(waypoint),
+            arrived_at_min: 0,
+            scene_state: SceneState::Waiting,
+            arrived_by: None,
+        };
+        v.provisions = provisions;
+        v
+    }
+
+    #[test]
+    fn a_scene_tells_what_the_hold_really_gained() {
+        // The Shoal Markets give 25.
+        for (hold, note) in [
+            (60.0, "the hold gains 25"),
+            (90.0, "the hold gains 10"),
+            (94.6, "the hold gains 5"),
+            (99.4, "the hold gains 1"),
+            (99.6, "the hold is full"),
+            (100.0, "the hold is full"),
+        ] {
+            let mut v = landing_at(2, hold);
+            let before = v.provisions_display();
+            let playback = v.play_arrival_scene().unwrap();
+            assert!(
+                playback.payout_note.starts_with(note),
+                "{hold}: {playback:?}"
+            );
+            if let Some(gained) = note.strip_prefix("the hold gains ") {
+                assert_eq!(gained, (v.provisions_display() - before).to_string());
+            }
+        }
+    }
+
+    #[test]
+    fn a_threat_tells_what_it_really_took() {
+        use ThreatOutcome::*;
+        for (outcome, full, thin) in [
+            (WardenRespected, "the Warden takes 15", "the Warden takes 4"),
+            (
+                WardenHurried,
+                "the Warden takes 15 \u{00b7} the hull scars",
+                "the Warden takes 4 \u{00b7} the hull scars",
+            ),
+            (SilenceSat, "the Silence takes 10", "the Silence takes 4"),
+            (
+                ThornsOnTheKeel,
+                "the thorns take 10 \u{00b7} the hull scars",
+                "the thorns take 4 \u{00b7} the hull scars",
+            ),
+            (
+                ThornsOnTheHull,
+                "the thorns take 20 \u{00b7} the hull scars",
+                "the thorns take 4 \u{00b7} the hull scars",
+            ),
+        ] {
+            for (hold, note) in [(60.0, full), (4.3, thin)] {
+                let (_, notes) = landing_at(2, hold).apply_threat(outcome);
+                assert_eq!(notes, [note]);
+            }
+            let (_, notes) = landing_at(2, 0.0).apply_threat(outcome);
+            assert!(notes[0].starts_with("the hold was empty"), "{notes:?}");
+        }
+        for outcome in [WardenHurried, ThornsOnTheKeel, ThornsOnTheHull] {
+            let mut v = landing_at(2, 60.0);
+            v.hull_wear = HULL_WEAR_MAX;
+            let (_, notes) = v.apply_threat(outcome);
+            assert!(!notes[0].contains("scar"), "no room for one: {notes:?}");
+        }
     }
 
     #[test]
