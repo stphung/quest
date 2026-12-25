@@ -6,8 +6,8 @@
 //! deterministic schedule. When the last souls are gone (delivered or
 //! taken by the dark), the next arrival is the Last Crossing: Act 3's gate.
 //!
-//! `ColonyState` lives in `colony.json`, keyed by character id like the
-//! voyage — but it survives every crossing where the voyage is replaced.
+//! `ColonyState` lives in a file of its own for each hero, like the voyage
+//! (see `persistence`) — but it survives every crossing where the voyage is replaced.
 //!
 //! See `openspec/specs/vessel-act2/spec.md`.
 

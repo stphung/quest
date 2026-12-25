@@ -20,8 +20,8 @@ What Act 2 does, with every number a player can notice, is in [the spec](../../o
 | `letters.rs` | 12 sequenced "Letters From Home" plus the Last Letter and the Going-Dark event |
 | `refits.rs` | 3 A/B refit door pairs (6 refits), offered at the first 3 distinct shipyards of the maiden voyage. A scarred hull can be mended there instead. Ferry runs keep them |
 | `junction.rs` | `RoadCard` — computed display data for a junction's roads (final prices, stops, rumor annotations, soul counsel, affordability) |
-| `persistence.rs` | `voyage.json` and `colony.json` save/load, both keyed by `character_id` (mirrors the Deep/Loom account-file pattern) |
-| `colony.rs` | `ColonyState` — the ferry loop's persistent spine (`colony.json`): souls delivered/remaining, the three yard tracks (Drive/Shipwright/Ward levels) and their `Salvage` economy, districts, world milestones, dimming order, records, era end and its one-shot epilogue (`era_end_shown`, `take_era_end_playback()`), and the Dock phase (`DockState`, Riftglass charge — spec 9 addendum). Survives every crossing where the voyage is replaced |
+| `persistence.rs` | `voyage-<id>.json` and `colony-<id>.json` save/load, one of each per hero, plus reading the single `voyage.json`/`colony.json` of older versions |
+| `colony.rs` | `ColonyState` — the ferry loop's persistent spine (`colony-<id>.json`): souls delivered/remaining, the three yard tracks (Drive/Shipwright/Ward levels) and their `Salvage` economy, districts, world milestones, dimming order, records, era end and its one-shot epilogue (`era_end_shown`, `take_era_end_playback()`), and the Dock phase (`DockState`, Riftglass charge — spec 9 addendum). Survives every crossing where the voyage is replaced |
 
 Comments in this module say "spec N" or "sub-project N". They mean these parts of the main design:
 
@@ -60,7 +60,7 @@ Enabling Act 2 for real is a one-line flip of `ACT2_ENABLED` to `true` (with a m
 Transient (not serialized — an interrupted transition just restarts at beat 1 the next time the game runs, since `vessel_transition_played` is the only durable record) progress through the 5 authored beats (Farewell/Unweaving/Construction/Launch/Void). `advance()` steps `beat` and returns `true` once the final beat's Enter press should complete the transition. Beat content (`beat(n) -> &Beat`) is static — the sequence always plays identically regardless of how the player reached launch.
 
 ### `VoyageUiState` / `VoyageView` / `Pages` (`mod.rs`)
-`VoyageUiState` is transient (not serialized) UI state for the Crossing screen — it lives alongside the voyage like `DeepUiState` does for the Deep. `Pages` holds what the player has yet to read. It is a field of `VoyageState`, so `voyage.json` keeps it. Only the epilogue is left out of the save, because it counts as played once it opens.
+`VoyageUiState` is transient (not serialized) UI state for the Crossing screen — it lives alongside the voyage like `DeepUiState` does for the Deep. `Pages` holds what the player has yet to read. It is a field of `VoyageState`, so the voyage file keeps it. Only the epilogue is left out of the save, because it counts as played once it opens.
 ```rust
 pub struct VoyageUiState {
     pub view: VoyageView,
@@ -73,15 +73,15 @@ pub struct Pages {
 }
 
 pub enum VoyageView {
-    Chart, Junction { selected }, Trim { selected }, Rumors,
+    Chart, Junction { selected }, Trim { selected }, Rumors { scroll },
     Souls { selected }, Watch { selected }, Farewell { selected },
     Manifest { scroll }, Keepsake { x, y }, Record { scroll }, // arrived-only, spec 7
-    Reckoning, Dock { confirm_pending },                       // colony numbers + wormhole dock, spec 9
+    Reckoning { scroll }, Dock { confirm_pending },            // colony numbers + wormhole dock, spec 9
 }
 ```
 
 ### `VoyageState` (`voyage.rs`)
-The whole crossing. Persisted to `voyage.json` via `persistence.rs`. Key fields: `phase: VoyagePhase`, `trim: Trim`, `provisions: f64` / `provisions_cap: f64`, `visited: Vec<WaypointId>`, `untaken: Vec<RoadId>`, `souls: Vec<SoulState>`, `refits: Vec<RefitId>`, `log: Vec<LogEntry>`, plus per-system bookkeeping (rumors, night assignments, letters, weather-derived silence tracking). (Legacy `hope`/`long_silence`/`hard_rations` fields on older saves are ignored on load — the hope system is retired.)
+The whole crossing. Persisted to `voyage-<id>.json` via `persistence.rs`. Key fields: `phase: VoyagePhase`, `trim: Trim`, `provisions: f64` / `provisions_cap: f64`, `visited: Vec<WaypointId>`, `untaken: Vec<RoadId>`, `souls: Vec<SoulState>`, `refits: Vec<RefitId>`, `log: Vec<LogEntry>`, plus per-system bookkeeping (rumors, night assignments, letters, weather-derived silence tracking). (Legacy `hope`/`long_silence`/`hard_rations` fields on older saves are ignored on load — the hope system is retired.)
 
 ```rust
 pub enum VoyagePhase {
@@ -134,7 +134,7 @@ Once `vessel_launched && vessel_transition_played` (and `act2_enabled()`), `main
 - **Weather & nights**: weather is a pure function of `(voyage_seed, hour)` so it never needs saving; nights are typed per day from `(voyage_seed, day)` and price provisions (and soul strain) based on who stands the watch.
 - **Letters & the Going-Dark**: one letter at each of the first 12 arrivals of the maiden voyage, delivered at ports (never on timers); the Threshold hands over the Last Letter; the first arrival past the Last Lantern is the night the mail does not come (`gone_dark`).
 - **Finale**: `take_finale_playback()` fires once per crossing, when the player first sees the arrival. At the first one `main.rs` sets `state.vessel_arrived = true` — the hook a future Act 3 would key off, the way Act 2 keys off `vessel_launched`.
-- **Persistence**: `voyage.json` (via `persistence.rs`), keyed by `character_id` so a different character never inherits a crossing in progress.
+- **Persistence**: each hero has its own `voyage-<id>.json` and `colony-<id>.json` (via `persistence.rs`), so heroes never share or replace a crossing.
 
 ## Integration Points
 
@@ -234,14 +234,15 @@ The player commits a one-way, no-undo **wormhole jump** (`VoyageInputResult::Jum
 - **A threat is settled on arrival, not when its scene opens.** `arrive_at()` stores the result of `settle_threat()` in `threat_outcome`, and the scene pays it. Nothing the player changes in port counts.
 - **A crossing's days end at the Tree.** `day_index()` stops at `Arrived { at_min }`, however late the player looks.
 - **Offline equivalence / chunking invariance is load-bearing.** `VoyageState::tick()` must produce identical results whether called once after a long gap or many times across small gaps (`tick_is_chunking_invariant` test). Any change to `step_minute()` must preserve this.
-- **`voyage.json` is keyed by `character_id`**, not by save slot — loading a different character's save will not pick up a stale voyage file (`load_voyage` checks and discards on mismatch).
+- **Voyage and colony files are named after `character_id`**, not the hero's name, so a rename moves nothing. `delete_character()` removes them with the hero. The single `voyage.json`/`colony.json` of older versions belongs to the hero whose ID is stamped inside: `load_*` reads it for that hero only and changes nothing on disk, and the next `save_*` writes the hero's own file and then removes it. Go through these functions; never build a path yourself.
 - **The launch cost is `vessel::LAUNCH_PR_COST = 250_000`**, matching the doc comment on `GameState::vessel_launched` (`core/game_state.rs`) and root `AGENTS.md` — no drift as of this writing.
 
-- **The Time Vault rewinds the era with the hero.** The vault repo is the whole quest dir (`HistoryRepo` stages `["*"]`, `restore_to` hard-resets), so `voyage.json`/`colony.json` are snapshotted in every vault commit and rewound by every restore — restoring to pre-launch removes the crossing files; restoring forward returns them (pinned by `tests/act2_time_vault_interplay_test.rs`). The keyed-by-`character_id` load check protects the *non-vault* path only (switching characters).
+- **The Time Vault rewinds the era with the hero.** The vault repo is the whole quest dir (`HistoryRepo` stages `["*"]`, `restore_to` hard-resets), so every hero's voyage and colony files are snapshotted in every vault commit and rewound by every restore — restoring to pre-launch removes the crossing files; restoring forward returns them (pinned by `tests/act2_time_vault_interplay_test.rs`). The keyed-by-`character_id` load check protects the *non-vault* path only (switching characters).
 - **Act milestones are vault moments + achievements.** First arrival and the Last Crossing `commit_save` directly from `main.rs`'s voyage branch (`SaveEvent::VesselArrived`/`LastCrossing`); the delivery block reports to achievements (`on_crossing_delivered` → Ferryman tiers + covenant ledger, `on_landfall` → Heavy Lading / Swift Passage / Full Table records, `on_vessel_arrived`, `on_last_crossing`). Achievement unlock modals can't render over the Voyage screen, so the voyage loop drains `take_modal_queue()` into `v.pages.waiting` as scene modals.
 - **Collection achievements observe, they don't hook.** Each voyage frame, right after `v.tick()`, `main.rs` converts the live crossing's `visited`/`hailed` to bitmasks and calls `achievements.on_voyage_observed(...)` with them plus `rumors.len()`/`refits.len()` — idempotent bit math; the persistent unions (`waypoints_docked_mask`, `pilgrims_hailed_mask`) live on `Achievements` because per-crossing state resets at every departure. The engine stays achievement-free; keep it that way when adding voyage features.
 - **Chapter gateways close their chapters.** `scenes::chapter_close_beat(chapter)` is appended to gateway arrivals in `play_arrival_scene` (the Tree's plays inside the finale assembly); `route::CHAPTER_GATEWAYS`/`is_chapter_gateway` are live code now. Content-parity: `voyage_tests::chapter_gateways_close_their_chapters`.
-- **Small terminals get full-frame panels.** At S/M tiers an open panel view (junction/trim/rumors/souls/watch/farewell) takes the whole frame — `render_strip` ignores the view, so without this dispatch a 60×24 player would chart courses blind. Pinned by the `voyage_*_m_60x24` overlay snapshots.
+- **Small terminals get full-frame panels.** At S/M tiers an open panel view (junction/trim/rumors/souls/watch/farewell) takes the whole frame — `render_strip` ignores the view, so without this dispatch a 60×24 player would chart courses blind. Pinned by the `voyage_*_m_60x24` and `voyage_*_s_40x16` overlay snapshots.
+- **Panels and windows go through `render_page` / `render_window`** (`ui/voyage_scene.rs`). They keep the key line on screen and scroll the rest, so a longer text can't push `[Esc]` out of view. 40x16 is the smallest supported terminal: `every_scene_letter_and_refit_fits_the_smallest_terminal` renders every authored text there.
 
 ## Flag-ON Test Map
 
