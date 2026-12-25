@@ -30,7 +30,7 @@ Returned by `ascend()`:
 - `ascension_deep_gate(level) -> Option<u32>` -- Deep layer requirement (None for levels 7+)
 - `ascension_pattern_gate(level) -> Option<usize>` -- Woven Pattern requirement for levels 7-10 (None for levels 1-6)
 - `ascension_combat_multiplier(level) -> f64` -- Combat stat multiplier at given level
-- `max_shuttle_level(ascension_level) -> u32` -- Max Loom Shuttle upgrade level for given Ascension tier (1 for 0-VI, 3/5/7/10 for VII-X)
+- `max_shuttle_level(ascension_level) -> u32` -- Max Loom Shuttle level in the simulator (1 for 0-VI, 3/5/7/10 for VII-X). The game never calls it: Shuttles cannot be upgraded there
 
 ### `logic.rs`
 
@@ -52,7 +52,7 @@ Returned by `ascend()`:
 | IX | 22 Patterns | 8,000 PR | 216x |
 | X | 28 Patterns | 15,000 PR | 324x |
 
-Total PR for I-VI: 1,245 PR.
+Total PR for I-VI: 1,245 PR. Total for all ten: 29,745 PR. The Deep layer and the pattern count are account-wide; the level and the PR are per hero.
 
 ## Formulas
 
@@ -60,7 +60,7 @@ Total PR for I-VI: 1,245 PR.
 - **Deep gate**: Levels 1-6 from lookup table `[3, 7, 12, 18, 25, 30]`; levels 7+ = no Deep gate
 - **Pattern gate**: Levels 7-10 require `[8, 16, 22, 28]` completed Woven Patterns; levels 1-6 = no pattern gate
 - **Multiplier**: Levels 1-6 = `2^level`; levels 7+ = `64 * 1.5^(level - 6)`
-- **Shuttle level cap**: Asc 0-VI = 1, VII = 3, VIII = 5, IX = 7, X = 10
+- **Shuttle level cap** (simulator only): Asc 0-VI = 1, VII = 3, VIII = 5, IX = 7, X = 10
 
 ## Persistence
 
@@ -70,11 +70,16 @@ Total PR for I-VI: 1,245 PR.
 
 ## Integration Points
 
-- **Combat** (`combat/events.rs`): `CombatBonuses::ascension_multiplier` field applied to player damage, defense, and HP in the combat pipeline
-- **Core** (`core/tick_stages.rs`): Builds `ascension_multiplier` from `ascension_combat_multiplier(state.ascension_level)` and injects into `CombatBonuses`; applies ascension multiplier to player max HP
-- **Core** (`core/tick_types.rs`): `TickEvent::Ascended { level: u32 }` variant
+- **Input** (`input/mod.rs`): `U` opens the dialog once the Deep is discovered and the hero has ascended before or the account has reached Layer 3. `Y` calls `ascend()`; on success it writes the log line and ticker entry, unlocks the achievement, re-syncs Loom zone unlocks, closes the dialog, and asks for a save with a Time Vault snapshot. Any other `AscendResult` does nothing: the dialog already shows which requirement is missing
+- **Combat** (`combat/events.rs`): `CombatBonuses::ascension_multiplier` field applied to player damage (`combat/player_attack.rs`) and defense (`combat/enemy_attack.rs`)
+- **Core** (`core/tick.rs`): Computes the multiplier once per tick from `ascension_combat_multiplier(state.ascension_level)`
+- **Core** (`core/tick_stages.rs`): `run_combat()` puts it into `CombatBonuses`; `sync_derived_stats()` applies it to player max HP, after the flat prestige HP and before the sigil HP bonus
+- **Core** (`core/tick_types.rs`): `TickEvent::Ascended { level: u32 }` variant; handled in `tick_events.rs` but never emitted
 - **Core** (`core/game_state.rs`): `ascension_level` field on `GameState`
 - **Deep** (`deep/types.rs`): Deep layer milestones gate Ascension availability (account-level check)
 - **Achievements** (`achievements/handlers.rs`): `on_ascended(level)` unlocks `AscensionI` through `AscensionX` (one achievement per level, I-X)
+- **UI** (`ui/ascension_scene.rs`): The Ascension dialog: current and next tier, cost, and gate, each marked met or not met
 - **UI** (`ui/stats_panel.rs`): Shows "✦ Ascension {roman} — ×{mult} power" alongside prestige info when level > 0 (`stats_prestige.rs` only supplies the `to_roman()` helper used in the format string)
-- **Loom** (`loom/`): `completed_pattern_count()` provides pattern gate checks for VII-X; `max_shuttle_level(ascension_level)` gates shuttle upgrade caps in the engine, but shuttle upgrading isn't currently wired into player input (see `src/loom/AGENTS.md`'s "Shuttle Upgrades" section) — shuttles stay at level 1 in the live game regardless of Ascension tier
+- **Loom** (`loom/`): `completed_pattern_count()` provides pattern gate checks for VII-X. Shuttles stay at level 1 in the game at every tier (see `src/loom/AGENTS.md`'s "Shuttle Upgrades" section)
+- **Zones** (`zones/access.rs`): VII, VIII, IX, and X are one of the gates of Loom Zones 35-38, 39-42, 43-46, and 47-50
+- **Vessel** (`vessel/mod.rs`): Ascension X is one of the launch conditions

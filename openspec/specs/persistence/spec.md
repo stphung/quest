@@ -8,7 +8,7 @@ Define how Quest persists game state to disk as human-readable JSON, split betwe
 
 ### Requirement: Save Directory Resolution
 
-The system SHALL resolve a single save directory for all persistence, preferring the `QUEST_DIR` environment variable when it is set to a non-empty (non-whitespace) value, and otherwise defaulting to the `.quest` directory inside the operating-system home directory (i.e. `~/.quest`). Every persistence module SHALL resolve its file paths through this shared resolver rather than constructing the home path independently. If neither `QUEST_DIR` is usable nor the home directory can be determined, directory resolution SHALL fail rather than silently pick an arbitrary location.
+The system SHALL resolve a single save directory for all persistence, preferring the `QUEST_DIR` environment variable when it is set to a non-empty (non-whitespace) value, and otherwise defaulting to the `.quest` directory inside the operating-system home directory (i.e. `~/.quest`). Every persistence module SHALL resolve its file paths through this shared resolver rather than constructing the home path independently. If neither `QUEST_DIR` is usable nor the home directory can be determined, directory resolution SHALL fail rather than silently pick an arbitrary location. The value of `QUEST_DIR` SHALL be used exactly as given, so a relative path starts from the folder in which the game was started. The game SHALL create the save directory at launch when it does not exist yet.
 
 #### Scenario: QUEST_DIR override
 
@@ -25,9 +25,36 @@ The system SHALL resolve a single save directory for all persistence, preferring
 - **WHEN** `QUEST_DIR` is not usable and the home directory cannot be determined
 - **THEN** directory resolution returns an error instead of a fabricated path
 
+### Requirement: Files in the save folder
+
+The system SHALL keep everything it saves in the save directory, in these files:
+
+| File | Holds | Shared by | Written |
+|---|---|---|---|
+| `<hero name>.json` | one hero | only that hero | on every save |
+| `achievements.json` | achievements, lifetime counters, and the chosen title | all heroes | on every save |
+| `haven.json` | the Haven, and the items last picked for its Vault | all heroes | once the Haven is discovered |
+| `enhancement.json` | the Soulforge | all heroes | once the Soulforge is discovered |
+| `deep.json` | the Deep and the Power Cores | all heroes | once the Deep is discovered |
+| `loom.json` | the Loom | all heroes | once the Loom is discovered |
+| `voyage.json` | the current Act 2 crossing | only the hero that is on it | during a voyage |
+| `colony.json` | the Act 2 colony | only the hero that founded it | from the first arrival on |
+| `.git`, `.gitignore` | the save history | the whole folder | see time-vault |
+| `.cloud.json` | the link to the cloud repository, with its access token | this computer | see time-vault |
+| `backups/` | copies of the save files, made before an update is installed | the whole folder | see self-update |
+
+Save files SHALL be readable JSON text. God Items have no file of their own: an equipped one is saved with the hero.
+
+#### Scenario: A new player's folder
+
+- **WHEN** a player creates a first hero named "Sigrid", plays for a minute, and has discovered none of the shared systems
+- **THEN** the save directory holds `sigrid.json`, `achievements.json`, and the save history, but none of the other files that the shared systems write
+
 ### Requirement: Per-Character Run State File
 
-The system SHALL persist each character's run state to its own JSON file named after the sanitized character name (`{sanitized_name}.json`) within the save directory. This file SHALL carry the character's identity, level, experience, attributes, prestige rank, play time, combat/equipment/dungeon/fishing/zone state, Stormglass currency and Storm Sigils, ascension level, and Act 2 vessel flags. The file SHALL include a save-format version field (currently 2). On every save the stored last-save timestamp SHALL be set to the current wall-clock time (not a value carried in memory), so that active play cannot be replayed as offline progression.
+The system SHALL persist each character's run state to its own JSON file named after the sanitized character name (`{sanitized_name}.json`, see character-roster) within the save directory. This file SHALL carry the character's identity, level, experience, attributes, prestige rank and lifetime prestige count, play time, combat/equipment/dungeon/fishing/zone state, Stormglass currency and Storm Sigils, ascension level, and Act 2 vessel flags. The file SHALL include a save-format version field (currently 2), which the game writes but does not check on load. On every save the stored last-save timestamp SHALL be set to the current wall-clock time (not a value carried in memory), so that active play cannot be replayed as offline progression.
+
+The fight in progress is saved as well, with the enemy and the HP of both sides. On load, an enemy whose full HP is more than 2.5 times the maximum HP that the hero gets from attributes and equipment SHALL be dropped, and a new enemy with full HP takes its place.
 
 #### Scenario: Character save round-trips
 
@@ -42,7 +69,12 @@ The system SHALL persist each character's run state to its own JSON file named a
 #### Scenario: Transient state resets on load
 
 - **WHEN** a character file is loaded into game state
-- **THEN** run-only fields (active fishing session, challenge menu, session kills, consecutive deaths, recent-drop ticker, cached derived stats) are reconstructed to their defaults rather than read from disk
+- **THEN** run-only fields (active fishing session, waiting challenges, an open challenge, the count of deaths in a row, the ticker, the XP-per-hour figures, cached derived stats) are reconstructed to their defaults rather than read from disk
+
+#### Scenario: A hard fight starts over after a load
+
+- **WHEN** a hero with 200 maximum HP from attributes and equipment is saved while fighting a boss with 600 full HP, and is then loaded
+- **THEN** the boss is gone, and a new one appears with full HP
 
 ### Requirement: Account-Level State Files
 
@@ -62,6 +94,12 @@ The system SHALL persist account-level progression — shared across all charact
 
 The system SHALL keep loading save files written by earlier versions of the game. New or changed serialized fields SHALL be made load-compatible with existing saves through serde defaults, field aliases, or explicit migration logic — never by editing or regenerating committed save files to match new code. A committed save corpus SHALL exist and SHALL be loaded through the game's real deserialization paths as a regression gate; a failure of that gate means existing player saves would break and MUST be fixed in code, not by touching the corpus. After an intentional, migration-backed format change, a NEW corpus generation SHALL be added while all older generations continue to load.
 
+The corpus (a set of saves kept from an earlier version) SHALL cover five heroes (a new one, one in mid-game, one in the endgame, one with a boss due, and one in a dungeon with Storm Sigils and a God Item), every shared save file, both Act 2 files, and one Loom from before save version 2.
+
+A field that the running version does not know SHALL be ignored on load; it is gone after the next save. A field that was added after a file was written SHALL take a default. Only the oldest parts of a hero file have no default, and a hero file without one of them is damaged: version, identifier, name, level, experience, attributes, prestige rank, lifetime prestige count, last-save time, play time, fight, and equipment.
+
+One old format is converted on load. Injuries in the Deep used to be saved as a number of missions to sit out: such an injury SHALL become 6 hours for each of those missions, and at least 6 hours, counted from the load.
+
 #### Scenario: New field added with a default
 
 - **WHEN** a new field is added to a serialized save structure and marked with a serde default
@@ -75,11 +113,24 @@ The system SHALL keep loading save files written by earlier versions of the game
 #### Scenario: Real load paths gate the corpus
 
 - **WHEN** the save-compatibility test suite runs
-- **THEN** every committed corpus file is deserialized through the same code path the running game uses, so a break is caught before shipping
+- **THEN** the committed heroes, the Loom, and the Act 2 files are loaded in the same way as in the running game, so a break is caught before shipping
+- **AND** the Haven, Soulforge, achievements, and Deep files are read into the same data as in the running game, but a failure counts as an error, because the running game would hide it by starting over
+
+#### Scenario: Injury from an old save
+
+- **WHEN** an old Deep file holds a mercenary who has to sit out 2 more missions
+- **THEN** the mercenary is healthy again 12 hours after the file was loaded
+
+#### Scenario: Save from a newer version
+
+- **WHEN** a hero saved by a newer version holds a field that the running version does not know
+- **THEN** the hero loads without that field
 
 ### Requirement: Silent Progress Wipe on Account-File Parse Failure
 
 The system's account-level loaders (Haven, enhancement, achievements, the Deep, the Loom) SHALL fall back to a fresh default state when their file is missing, unreadable, or fails to parse — they do NOT surface an error or halt. Because this fallback silently discards the player's existing account progress on a parse failure, the committed save corpus SHALL be treated as the only reliable signal that an account-file format change has broken compatibility.
+
+The damaged file stays on disk until the game writes it again. For `achievements.json` that is the next save. For the others it is the first save after the system has been discovered again. Until then the hero list shows the damaged file as a corrupted save (see character-roster), and an earlier version can still be restored from the save history (see time-vault).
 
 #### Scenario: Corrupt account file resets silently
 
@@ -93,7 +144,7 @@ The system's account-level loaders (Haven, enhancement, achievements, the Deep, 
 
 ### Requirement: Character-File Corruption Is Surfaced, Not Discarded
 
-Unlike account files, the system SHALL NOT silently overwrite a character save that fails to load. A character load that cannot parse SHALL return an error, and the character-listing screen SHALL present such a file as a corrupted entry (using any header fields it could still read, or a placeholder name when even the header is unreadable) so the player can see and choose to delete it rather than losing it unknowingly.
+Unlike account files, the system SHALL NOT silently overwrite a character save that fails to load. A character load that cannot parse SHALL return an error, and the start screen SHALL list such a file by its file name and mark it as corrupted, so the player can see and choose to delete it rather than losing it unknowingly. The delete screen SHALL use any header fields that could still be read, or a placeholder name when even the header is unreadable.
 
 #### Scenario: Corrupt character file listed as corrupted
 
@@ -114,6 +165,11 @@ When enumerating characters, the system SHALL scan `.json` files in the save dir
 - **WHEN** the save directory contains both character files and account files (e.g. `haven.json`)
 - **THEN** only the character files appear in the character list and the account files are silently skipped
 
+#### Scenario: Damaged account file
+
+- **WHEN** `haven.json` holds text that is not valid JSON
+- **THEN** it appears in the character list as a corrupted save, because the game cannot tell what the file was
+
 #### Scenario: Listing ordered by recency
 
 - **WHEN** multiple characters exist
@@ -121,7 +177,9 @@ When enumerating characters, the system SHALL scan `.json` files in the save dir
 
 ### Requirement: Loom Version-Gated Reset and Load Sanitization
 
-The Loom account loader SHALL compare the loaded file's stored version against the current Loom save version and, when the stored version is older, SHALL discard the file and return a fresh Loom state rather than loading incompatible data — performing this reset cleanly without erroring. On loading a current-version Loom file, the loader SHALL also sanitize floating-point fields (replacing NaN or infinite values with safe finite defaults) and clamp out-of-range indices and stale node references.
+The Loom account loader SHALL compare the loaded file's stored version against the current Loom save version and, when the stored version is older, SHALL discard the file and return a fresh Loom state rather than loading incompatible data — performing this reset cleanly without erroring. On loading a current-version Loom file, the loader SHALL also repair broken values: a number that is not finite, such as infinity, gets a safe default, an active pattern that does not exist becomes the first pattern, and a Shuttle's link to a Shuttle that does not exist is removed.
+
+Known gap: one number that is not finite costs the whole Loom today. It is written to the file as an empty value (`null`), a Loom file with an empty value in place of a number does not load, and the Loom starts over like any damaged account file.
 
 #### Scenario: Legacy Loom save resets cleanly
 
@@ -130,26 +188,71 @@ The Loom account loader SHALL compare the loaded file's stored version against t
 
 #### Scenario: Current Loom save is sanitized
 
-- **WHEN** a current-version Loom file is loaded with a non-finite buffer value or an out-of-range active-pattern index
-- **THEN** the non-finite value is replaced with a finite default and the index is clamped into valid range
+- **WHEN** a current-version Loom file is loaded whose active pattern is number 999
+- **THEN** the first pattern becomes the active one, and everything else in the Loom is kept
 
 ### Requirement: Autosave and Save-on-Event Flow
 
-The system SHALL autosave every 30 seconds during play and SHALL additionally save on significant events (such as prestige, a minigame win, a character switch, and quitting). All saving SHALL flow through a single save entry point that writes the character file plus the applicable account files, and MAY create a git history commit afterward. To avoid blocking the game loop, a save MAY run on a background thread over a cloned snapshot of the state.
+The system SHALL save at regular intervals during play (see game-loop) and SHALL additionally save at once after each of these events:
 
-#### Scenario: Periodic autosave
+- a prestige, a new Ascension level, a room built or upgraded in the Haven, the forging of the Stormbreaker, the result of a Soulforge attempt, and the launch of the Vessel
+- a challenge won, and Stormglass spent at the Stormglass Exchange on anything but a Chrono Surge
+- any change the player makes in the Deep, in the Loom, or on an Act 2 voyage
+- an unlocked achievement, and the discovery of the Haven, the Soulforge, the Deep, or the Loom
+- a change that the Deep or the Loom makes by itself, such as a finished mission, a recovered mercenary, new missions on offer, Prestige Ranks from a Power Core or from the Loom, a finished Shuttle, an unlocked Extractor, or a completed pattern
+- a zone boss defeated that lets the hero move on to the next zone, a completed dungeon, the Storm Leviathan caught, and an arrival on an Act 2 voyage
+- the end of a Chrono Surge
+- offline experience credited after the computer slept
+- a hero created or renamed, a title chosen, and leaving a running hero
+- a step in the Time Vault that replaces the save files (see time-vault)
 
-- **WHEN** 30 seconds have elapsed since the last save during active play
-- **THEN** the game persists the current character and applicable account state to disk
+Everything else waits for the next save, such as experience and levels, items, a cleared subzone, and a lost challenge.
+
+Known gap: a completed dungeon waits for the next save as well today (see time-vault).
+
+A save SHALL write the character file plus the applicable account files together, and MAY create a git history commit afterward. Creating or renaming a hero writes only that hero's file, choosing a title on the start screen writes only the achievements, and a change the player makes on a voyage writes only the Act 2 files. To avoid blocking the game loop, a save MAY run on a background thread over a cloned snapshot of the state.
 
 #### Scenario: Save on consequential action
 
-- **WHEN** a consequential action such as a prestige or quit occurs
-- **THEN** state is saved through the shared save entry point rather than waiting for the next autosave tick
+- **WHEN** the hero prestiges or the player leaves the hero
+- **THEN** state is saved at once rather than waiting for the next autosave
+
+#### Scenario: An item waits for the next save
+
+- **WHEN** the hero finds an item, and the game is killed 5 seconds later, before anything was saved
+- **THEN** the item is missing when the hero is opened again
+
+### Requirement: Failed and interrupted saves
+
+The system SHALL go on playing when a save file cannot be written, and shows no error for it. The next save tries again. Only creating and renaming a hero report a failed write (see character-roster).
+
+A save writes one file after the other: the hero, the achievements, the Haven, the Soulforge, the Deep, and the Loom. A save that is interrupted or fails SHALL leave the last good version of the file it was writing.
+
+The game does not notice when it runs twice on the same save directory. Each copy then overwrites what the other one saved.
+
+Known gap: each file is overwritten in place today, without a temporary file or a copy of the old version. If the program is killed or the disk is full in the middle of a write, that file can be left incomplete, and the next start treats it as a damaged file. The save history is then the way back (see time-vault).
+
+#### Scenario: Disk is full
+
+- **WHEN** an autosave cannot write because the disk is full
+- **THEN** the game goes on without a message, and the next autosave tries again 30 seconds later
+
+### Requirement: Debug mode does not save during play
+
+When the game is started with `--debug`, the system SHALL NOT write any save file while a hero is in play, and SHALL NOT add to the save history. What happens to the hero is lost when the player leaves it, and what happens in the shared systems is lost when the program ends. The start screen works as usual: creating, renaming, or deleting a hero and choosing a title change the files. Cloud saves are off (see time-vault).
+
+Known gap: choosing a title on the start screen also saves the achievements unlocked in the debug run today.
+
+#### Scenario: Progress in debug mode
+
+- **WHEN** a player starts the game with `--debug`, gains five levels with a hero, leaves the game, and starts it again without `--debug`
+- **THEN** the hero has the level it had before
 
 ### Requirement: Act 2 Voyage and Colony Files Are Character-Keyed
 
 The system SHALL persist Act 2 crossing state in `voyage.json` and colony state in `colony.json`, each stamped with the owning character's id. A load SHALL return the stored state only when its character id matches the requesting character; a mismatched id, a missing file, or unreadable JSON SHALL all resolve to "no crossing / found no colony" so that a different character never inherits another character's Act 2 progress.
+
+Known gap: the save directory has room for only one crossing and one colony today. When a second hero launches the Vessel, its crossing replaces the one of the first hero, and at its first arrival its colony does the same. The first hero then starts over with a new crossing.
 
 #### Scenario: Foreign voyage is not inherited
 

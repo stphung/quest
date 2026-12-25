@@ -28,17 +28,17 @@ src/ui/
 ├── stats_panel.rs              # Left panel: layout orchestration (delegates to helpers below)
 ├── stats_attributes.rs         # Attribute rendering helpers for stats panel
 ├── stats_equipment.rs          # Equipment rendering helpers for stats panel
-├── stats_prestige.rs           # Prestige and fishing panel rendering helpers
-├── ticker.rs                   # Scrolling loot ticker with independent per-entry scrolling
+├── stats_prestige.rs           # Prestige and fishing helpers, and the Deep panel with its Power Cores
+├── ticker.rs                   # Scrolling event ticker; each entry scrolls on its own
 ├── throbber.rs                 # Spinner animations and atmospheric messages
 │
 ├── combat_scene.rs             # Combat view orchestration
-├── combat_3d.rs                # First-person 3D ASCII dungeon renderer
-├── combat_effects.rs           # Visual effects (damage numbers, flashes)
-├── enemy_sprites.rs            # ASCII enemy sprite templates and archetype logic
-├── enemy_sprite_data.rs        # Enemy sprite constant data, archetype mapping tables, zone suffix lookups
-├── fracture_sprites_1.rs       # ASCII sprites for fracture zone enemies (zones 12-20)
-├── fracture_sprites_2.rs       # ASCII sprites for fracture zone enemies (zones 21-30)
+├── combat_3d.rs                # The enemy's pixel-art picture in front of the zone background
+├── combat_effects.rs           # Attack and hit effects; `tick_events.rs` creates them, but nothing draws them. Damage numbers come from `combat::types::DamageFlash`
+├── enemy_sprites.rs            # Enemy archetypes, the choice of sprite per enemy and zone, color palettes
+├── enemy_sprite_data.rs        # Pixel sprites, archetype mapping tables, zone suffix lookups (the older ASCII sprites, `SPRITE_*`, are unused)
+├── fracture_sprites_1.rs       # Pixel sprites for fracture zone enemies (zones 12-20)
+├── fracture_sprites_2.rs       # Pixel sprites for fracture zone enemies (zones 21-30)
 ├── dungeon_map.rs              # Top-down dungeon minimap with fog of war
 ├── fishing_scene.rs            # Fishing UI with phase display
 ├── prestige_confirm.rs         # Prestige confirmation dialog
@@ -51,8 +51,8 @@ src/ui/
 ├── achievement_tabs.rs         # Achievement browser category tabs, counts, and recent badges
 ├── title_browser_scene.rs      # Title browser overlay (select display title from unlocked achievements)
 ├── deep_scene.rs               # The Deep overlay coordinator, backdrop, view routing
-├── deep_missions.rs            # Deep active missions panel and new mission creation
-├── deep_roster.rs              # Deep mercenary roster sub-view
+├── deep_missions.rs            # Deep Active, Deploy (mission list and squad), and Roster tabs
+├── deep_roster.rs              # Deep Recruit tab, and quality/injury helpers the Roster tab shares
 ├── deep_layers.rs              # Deep layer map and infrastructure sub-view
 ├── deep_events.rs              # Deep check-in event response sub-view
 ├── deep_results.rs             # Deep mission complete modal
@@ -85,12 +85,12 @@ src/ui/
 ├── time_vault_scene.rs         # Time Vault overlay (branch/commit browser, restore, fork, GitHub cloud sync)
 ├── vessel_scene.rs             # Vessel discovery modal and construction/launch-confirmation overlay (Act 2 kill-switch gated)
 ├── vessel_transition_fx.rs     # 5-beat launch transition animation (Act 2 kill-switch gated)
-├── voyage_scene.rs             # Act 2 "Crossing" main screen (chart/junction/trim/souls/watch/farewell views); imports vessel_scene::VESSEL_VIOLET
+├── voyage_scene.rs             # Act 2 "Crossing" main screen (chart/junction/trim/souls/watch/farewell/rumors views, and the harbor's manifest/keepsake/record/reckoning/dock); imports vessel_scene::VESSEL_VIOLET
 ├── scene_fx.rs                 # Shared utilities for layered ASCII scene rendering (wide char support, SceneCell::new(), put_text_centered(), display_width())
-├── overlay_layout.rs            # Shared overlay layout helpers for consistent overlay rendering
-├── zone_bg.rs                  # Stylized zone background scenes (6-layer compositing, unique backgrounds for all 30 zones)
+├── overlay_layout.rs           # Centered overlay layout helper; no scene uses it yet
+├── zone_bg.rs                  # Stylized zone background scenes (6-layer compositing; zones 1-30 have their own, Loom zones 31-50 share the fallback)
 │
-├── character_select.rs         # Character list with preview panel
+├── character_select.rs         # Selection state of the start screen, the cloud restore prompt, and the wait for a cloud download or upload; the hero list itself is drawn in `main_helpers/update.rs`
 ├── character_creation.rs       # Name input with real-time validation
 ├── character_delete.rs         # Delete confirmation (type name to confirm)
 └── character_rename.rs         # Rename with validation
@@ -106,14 +106,14 @@ Terminal size is classified into 5 tiers, computed once per frame in a `LayoutCo
 | S (Small) | 40×16+ | Single-column, text-only combat |
 | M (Medium) | 60×24+ | Stacked single-column with compact stats bar |
 | L (Large) | 80×30+ | 2-column (stats left 50%, activity right 50%) |
-| XL (Extra Large) | 120×40+ | 2-column with taller stats and equipment panels |
+| XL (Extra Large) | 120×40+ | Same 2 columns; the zone info block is one row shorter, and Deep dialogs are wider |
 
 `LayoutContext` tracks independent `width_tier` and `height_tier` plus an effective `tier = min(width, height)`. Raw `cols`/`rows` are also available for fine-grained decisions.
 
 Layout dispatch in `draw_ui_with_update()`:
-- **XL/L**: `draw_xl_l_layout()` — full 2-column with zone info, info panels, footer
-- **M**: `draw_m_layout()` — compact stats bar + optional attributes + XP bar + full-width activity + compact info + footer
-- **S**: `draw_s_layout()` — minimal text: status line + XP + player HP + enemy HP + combat status + merged feed + footer. Special activities (minigames, fishing, dungeons) get nearly full screen.
+- **XL/L**: `draw_xl_l_layout()`, full 2-column with zone info, activity, status strip, ticker, footer. It needs 32 rows (33 with the challenge banner) to show the whole footer
+- **M**: `draw_m_layout()`, compact stats bar + attributes line (from 26 rows) + XP bar + full-width activity + ticker + footer
+- **S**: `draw_s_layout()`, minimal text: status line + XP + player HP + enemy HP + combat status + ticker + footer. Special activities (minigames, the challenge menu, fishing, dungeons) get every row between the status line and the footer.
 
 ## Main Layout (XL/L tiers)
 
@@ -131,11 +131,11 @@ Layout dispatch in `draw_ui_with_update()`:
 └──────────────────────────────────────────────┘
 ```
 
-When a minigame is active, the right panel is replaced by the minigame scene.
+When a minigame is active, it fills the right panel below 3 rows of zone info.
 
 ## Combat HUD in Dungeons
 
-When a dungeon is active, the right panel renders a single "Dungeon" panel with player/enemy HP bars, dungeon status, the map, and combat status all integrated inside one bordered block (no separate combat panel split). The dungeon uses a plain black background for clarity.
+On L and XL, a dungeon uses the same right panel as combat: one block titled with the zone's name, with zone info on top, a dungeon status line and the map in the middle, and the status strip (HP bars, attack timers, rooms cleared, key) at the bottom. The map has a plain black background for clarity. On M and S, only the status line and the map are drawn, without HP bars.
 
 ## Shared Game Components (`game_common.rs`)
 
@@ -152,15 +152,19 @@ Standardized layout for all minigame scenes:
 └─────────────────────────────────┴─────────────┘
 ```
 
-Returns `GameLayout { content, status_bar, info_panel }`.
+Returns `GameLayout { content, status_bar, info_panel }`. Below 80 columns the info panel gets no width, so the board has the whole area.
 
 ### Status Bar Renderers
-- `render_status_bar()` — Normal controls display with key hints
-- `render_thinking_status_bar()` — AI thinking spinner
-- `render_forfeit_status_bar()` — Forfeit confirmation prompt
+- `render_status_bar()`: normal controls display with key hints
+- `render_thinking_status_bar()`: AI thinking spinner
+- `render_forfeit_status_bar()`: forfeit confirmation prompt; returns `true` when it drew one
 
 ### Game Over Overlay
-- `render_game_over_overlay()` — Win/Loss/Draw overlay with result-specific colors
+- `render_game_over_overlay()`: Win/Loss/Draw/Forfeit overlay with result-specific colors
+- `render_game_over_banner()`: the same as a banner at the bottom, so the board stays visible (Chess, Go, Gomoku, Morris)
+
+### Too small
+- `render_minigame_too_small()`: message with the needed and the current size, for a board that does not fit
 
 ## Adding a New Minigame Scene
 
@@ -169,31 +173,44 @@ Follow the pattern established by existing scenes:
 ```rust
 use super::game_common::{
     create_game_layout, render_forfeit_status_bar, render_game_over_overlay,
-    render_status_bar, render_thinking_status_bar, GameResultType,
+    render_minigame_too_small, render_status_bar, render_thinking_status_bar, GameResultType,
 };
+use super::responsive::LayoutContext;
 
-pub fn render_newgame_scene(frame: &mut Frame, area: Rect, game: &NewGameGame) {
+pub fn render_newgame_scene(
+    frame: &mut Frame,
+    area: Rect,
+    game: &NewGameGame,
+    ctx: &LayoutContext,
+    show_dismiss_hint: bool,
+) {
     // 1. Game over overlay takes priority
     if game.game_result.is_some() {
-        render_game_over(frame, area, game);
+        render_game_over(frame, area, game, show_dismiss_hint);
         return;
     }
 
-    // 2. Create standardized layout
+    // 2. Say so when the board does not fit
+    if area.width < MIN_WIDTH || area.height < MIN_HEIGHT {
+        render_minigame_too_small(frame, area, "New Game", MIN_WIDTH, MIN_HEIGHT);
+        return;
+    }
+
+    // 3. Create standardized layout
     let layout = create_game_layout(frame, area, " Title ", Color::Cyan, 15, 22, ctx);
 
-    // 3. Render board/content
+    // 4. Render board/content
     render_board(frame, layout.content, game);
 
-    // 4. Render status bar (AI thinking → forfeit → normal)
+    // 5. Render status bar (AI thinking → forfeit → normal)
     render_status_bar_content(frame, layout.status_bar, game);
 
-    // 5. Render info panel
+    // 6. Render info panel
     render_info(frame, layout.info_panel, game);
 }
 ```
 
-Then register in `mod.rs` and dispatch from `draw_ui_with_update()`.
+Then register in `mod.rs` and dispatch from `draw_right_content()`.
 
 ## Color Conventions
 
@@ -204,7 +221,7 @@ Rarity colors are centralized in `mod.rs` via `pub fn rarity_color(rarity: Rarit
 | Player pieces/text | `Color::White` |
 | AI/enemy pieces | `Color::LightRed` |
 | Cursor highlight | `Color::Yellow` |
-| Last move highlight | `Color::Green` |
+| Last move highlight | `Color::Green` in Go and Gomoku, `Color::Magenta` in Morris, orange and yellow squares in Chess |
 | Grid/board lines | `Color::DarkGray` |
 | Win result | `Color::Green` |
 | Loss result | `Color::Red` |
@@ -216,12 +233,12 @@ Rarity colors are centralized in `mod.rs` via `pub fn rarity_color(rarity: Rarit
 | Rarity: Legendary | `Color::LightRed` |
 | Rarity: Mythic | `Color::Rgb(255, 215, 0)` (Gold) |
 
-Each minigame scene uses a unique border color (Cyan, Green, Yellow, Magenta, etc.).
+Each minigame scene has a fixed border color (Cyan, Green, Yellow, Magenta, etc.). Several share one; for example, Chess, Morris, Gomoku, Containment Breach, and Runic Lights are all Cyan.
 
 ## Rendering Principles
 
-1. **Read-only**: UI functions only read `GameState` — never mutate it
-2. **Frame-based**: Every tick renders the full frame; no incremental updates
+1. **Read-only**: UI functions only read `GameState` and never change it. The Loom and the achievement browser do update their own UI state (animation frame, selected row) while drawing
+2. **Frame-based**: Every pass of the main loop renders the full frame, about 20 times per second and about 60 in the four real-time minigames; no incremental updates
 3. **Ratatui widgets**: Use `Paragraph`, `Block`, `Borders`, `Layout`, `Span`/`Line` for all rendering
 4. **Visibility control**: `pub` vs `mod` in `mod.rs` controls which scenes are accessible from outside
 5. **Clear before render**: Use `frame.render_widget(Clear, area)` for overlays

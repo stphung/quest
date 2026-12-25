@@ -17,17 +17,19 @@ src/stormglass/
 
 ### Stormglass Currency
 Earned passively through gameplay:
-- **Item salvage**: Non-equipped item drops are auto-salvaged (Common/Magic 1, Rare 3, Epic 8, Legendary 25)
+- **Item salvage**: Item drops that are not equipped are auto-salvaged (Common/Magic 1, Rare 3, Epic 8, Legendary 25). The item a better drop replaces is lost, not salvaged
 - **Dungeon treasure caches**: Found in dungeon treasure rooms (Small 5, Medium 15, Large 30, Epic 50, Legendary 75)
 - **Soulforge consolation**: Failed enhancements at +5 and above award Stormglass (5-75 depending on target level)
-- **Challenge rewards**: All challenges award Stormglass scaled by difficulty
+- **Challenge rewards**: Winning any challenge awards Stormglass scaled by difficulty
+
+A Chrono Surge earns none: any Stormglass gained during one is taken back.
 
 ### Stormglass Exchange
 Overlay with four spending options:
-1. **Invoke Challenge** (3,000 SG): Presents 3 random challenge types to choose from, bypassing normal discovery
+1. **Invoke Challenge** (3,000 SG): Presents 3 random challenge types to choose from, bypassing normal discovery. Offers every type that is not already pending, except Runic Lights. The pick joins the pending challenges and the challenge menu opens
 2. **Chrono Surge** (500-16,000 SG): Fast-forwards game ticks with animated summary (15 min to 8 hours of gameplay)
 3. **Storm Sigils**: Unlock slots, etch sigils, and reroll for persistent bonuses
-4. **Storm Lure** (50,000 SG): Consumable that raises the odds of a Storm Leviathan encounter on legendary fish catches at rank 40. Requires fishing rank 40, no active lure, and fewer than 10 encounters. The menu says why when it is unavailable
+4. **Storm Lure** (50,000 SG): Consumable that raises the odds of a Storm Leviathan encounter on legendary fish catches at rank 40. Requires fishing rank 40, no active lure, fewer than 10 encounters, and that the hero has not caught the Leviathan. The menu says why when it is unavailable
 
 A purchase saves as soon as it is paid for, before any roll is shown, so closing the game can't refund it or undo a bad roll (#837). Return `InputResult::NeedsSave` from any new spending option. Chrono Surge is the exception: the main loop saves its cost with the progress it buys.
 
@@ -40,9 +42,9 @@ Up to 5 sigil slots that provide permanent percentage-based bonuses. Character-l
 
 **Etch/Reroll cost**: 25,000 Stormglass per attempt
 
-**Daily rotation**: Each day, 5 of 12 effect types are available (deterministic via seeded RNG from calendar day). Players choose from these when etching or rerolling.
+**Daily rotation**: Each day, 5 of 12 effect types are available (deterministic via seeded RNG from the UTC day, so everyone gets the same 5). Etches and rerolls draw only from these.
 
-**Pick-1-of-3**: Each etch/reroll generates 3 random sigils from the daily pool. The player picks one.
+**Pick-1-of-3**: Each etch/reroll generates 3 random sigils from the daily pool, and the same effect can come up more than once. The player picks one.
 
 ### Sigil Effect Types (12 total)
 | Effect | Range | Sigil Name |
@@ -77,7 +79,7 @@ UI state machine for the Exchange overlay: `Menu`, `InvokeTrialConfirm`, `Invoke
 Overlay state with `open`, `selected_item`, `phase`, trial options, surge selection, and sigil UI state (selected slot, choices, pick selection, result, animation).
 
 ### `ChronoSurgeState` (`types.rs`)
-Tracks an active surge: `ticks_remaining`, `ticks_total`, `batch_size` (computed for 10-second animation), `kills`, `levels_gained`, `items_equipped`, `missions_completed`, `overcharged` (whether boosted by a Sigil of Overcharge), `created_at_ms` (creation timestamp for flash timing).
+Tracks an active surge: `ticks_remaining`, `ticks_total`, `batch_size` (baseline ticks per frame for a 10-second animation, which `speed_multiplier()` shortens to about 7 seconds), `kills`, `levels_gained`, `items_equipped`, `missions_completed`, `overcharged` (whether boosted by a Sigil of Overcharge), `created_at_ms` (creation timestamp for flash timing).
 
 ### `StormSigils` (`sigils.rs`)
 Character-level storage: `slots_unlocked` (0-5) and `sigils: Vec<Option<Sigil>>` (5 slots). Serialized via serde for persistence.
@@ -102,10 +104,10 @@ A single etched sigil: `effect: SigilEffectType`, `value: f64`, `grade: SigilGra
 ## Integration Points
 
 - **core/tick_stages.rs**: Emits `StormglassDiscovered`, `StormglassSalvaged`, `StormglassDungeonCache` tick events during salvage and dungeon processing
-- **core/tick_stages.rs**: Sigil bonuses are computed via `SigilBonuses::compute()` and injected into the unified `CombatBonuses` struct each tick
+- **core/tick_stages.rs**: `SigilBonuses::compute()` results are cached on `GameState` with the Haven bonuses, and go into the unified `CombatBonuses` struct each tick. Call `state.invalidate_bonuses()` after changing a sigil
 - **combat/events.rs**: `CombatBonuses` includes sigil damage%, crit%, attack speed%, DR%, double strike%, and regen fields
-- **challenges/menu.rs**: `ChallengeReward` struct includes `stormglass` field; all challenges award Stormglass
-- **stormglass/earning.rs**: `soulforge_consolation()` is defined here and called directly from `main.rs` when a failed enhancement occurs — `enhancement/logic.rs` has no Stormglass references
+- **challenges/menu.rs**: `ChallengeReward` struct includes `stormglass` field; every challenge awards Stormglass when won
+- **stormglass/earning.rs**: `soulforge_consolation()` is defined here and called from `main_helpers/soulforge.rs` when a failed enhancement occurs — `enhancement/logic.rs` has no Stormglass references
 - **ui/stormglass_scene.rs**: Exchange overlay rendering (menu, trial selection, surge animation, sigils list, pick-1-of-3)
 - **input/stormglass_input.rs**: Exchange overlay input handling
 - **fishing/types.rs**: `FishingState.storm_lure_active` flag, consumed on Leviathan encounter

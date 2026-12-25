@@ -1,6 +1,6 @@
 # Enhancement System (Soulforge)
 
-Account-level equipment enhancement that persists across all characters. Each of 7 equipment slots can be enhanced from +0 to +10, boosting equipment stats via a multiplier applied in `derived_stats.rs`.
+Account-level equipment enhancement that persists across all characters. Each of 7 equipment slots can be enhanced from +0 to +10, boosting equipment stats via a multiplier applied in `character/calculation.rs`.
 
 ## Module Structure
 
@@ -81,6 +81,8 @@ Enhancement multiplier = `1.0 + cumulative_bonus / 100.0`:
 | +9 | 100% | 2.00x |
 | +10 | 150% | 2.50x |
 
+It scales the attributes (rounded to whole numbers) and affix values (not rounded) of the item in the slot. God item passives and bonuses don't scale.
+
 ### Color Tiers (for UI display)
 - +0: DarkGray (128,128,128)
 - +1-4: White (255,255,255)
@@ -122,17 +124,17 @@ Blocked when dungeon, fishing, or minigame is active. Once discovered, `enhancem
 - **File**: `~/.quest/enhancement.json` (pretty-printed JSON via serde)
 - **Load**: `load_enhancement()` returns `EnhancementProgress::new()` if file is missing or corrupted
 - **Save**: `save_enhancement()` creates the `~/.quest/` directory if needed
-- **Trigger**: `main.rs` saves whenever `TickResult::enhancement_changed` is true
+- **Trigger**: every full save (`main_helpers/persistence.rs`) writes it once the Soulforge is discovered. `main.rs` makes one when `TickResult::enhancement_changed` is true (discovery) and after every settled attempt, besides the regular autosave
 
 ## Integration Points
 
-- **character/derived_stats.rs**: `DerivedStats::calculate_derived_stats()` takes `enhancement_levels: &[u8; 7]` and applies `enhancement_multiplier()` to scale equipment attribute bonuses and affix values per slot
-- **core/tick.rs**: Stage 3 passes `enhancement.levels` to `calculate_derived_stats()`. Stage 11 rolls for Soulforge discovery (`try_discover_soulforge()`), emits `TickEvent::SoulforgeDiscovered`, and sets `enhancement_changed` flag
-- **core/tick.rs**: `game_tick()` takes `enhancement: &mut EnhancementProgress` as a parameter
+- **character/calculation.rs**: `calculate_derived_stats()` takes `enhancement_levels: &[u8; 7]` and applies `enhancement_multiplier()` to scale equipment attribute bonuses and affix values per slot
+- **core/tick_stages.rs**: Stage 3 passes `enhancement.levels` to `calculate_derived_stats()` when the derived stats are flagged as stale. Stage 11 rolls for Soulforge discovery (`try_discover_soulforge()`), emits `TickEvent::SoulforgeDiscovered`, and sets `enhancement_changed` flag
+- **core/tick.rs**: `game_tick_with_context()` gets the progress as `TickContext::enhancement`
 - **main.rs**: Loads/saves enhancement state. Runs the animation timer, and closes the overlay when a character is loaded so an attempt never carries over to another hero
 - **main_helpers/soulforge.rs**: `finish_hammering()` settles the attempt, then updates achievements, derived stats, the combat log and Stormglass consolation. Returns the `SaveEvent` for `main.rs` to save
 - **achievements/handlers.rs**: `on_soulforge_discovered()` and `on_enhancement_upgraded()` track Soulforge-related milestones
-- **ui/soulforge_scene.rs**: Soulforge overlay rendering (slot list, enhancement animation, result and cancelled display)
+- **ui/soulforge_scene.rs**, **ui/soulforge_slots.rs**, **ui/soulforge_effects.rs**: Soulforge overlay rendering (slot list, enhancement animation, result and cancelled display)
 
 ## Constants (`types.rs`)
 

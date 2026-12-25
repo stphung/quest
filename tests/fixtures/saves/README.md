@@ -23,4 +23,4 @@ Rules:
 
 | Generation | Created | Notes |
 |------------|---------|-------|
-| `v1/` | 2026-07 | Initial corpus: 4 character saves + deep/haven/loom/enhancement/achievements; voyage/colony (Act 2) added 2026-07-12 |
+| `v1/` | 2026-07 | Initial corpus: 4 character saves + deep/haven/loom/enhancement/achievements; a fifth character save (`act1systems.json`) added 2026-07-04; voyage/colony (Act 2) added 2026-07-12 |

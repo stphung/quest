@@ -22,10 +22,10 @@ Haven is **not** tied to a single character. It persists across:
 - Stored in `~/.quest/haven.json`
 
 ### Discovery
-Haven is discovered randomly at P10+. Base discovery chance: `0.000014 + (prestige_rank - 10) × 0.000007` per tick.
+Haven is discovered randomly at P10+. Base discovery chance: `0.000014 + (prestige_rank - 10) × 0.000007` per tick. There is no roll in a dungeon, while fishing or in a minigame.
 
 ### Room Skill Tree
-The Haven consists of 14 rooms organized in a two-branch skill tree: a **combat branch** (Armory side: damage, XP, drops, crit, double strike) and a **QoL branch** (Bedroom side: regen, fishing, discovery, rarity, item preservation). The branches converge at 3 capstones: **War Room** (combat cap), **Vault** (QoL cap), and **Storm Forge** (ultimate, requires both). Each room has upgrade tiers (most have 3 tiers, exceptions noted). Rooms require parent rooms at T1+ to unlock. Capstones require both parents.
+The Haven consists of 14 rooms organized in a two-branch skill tree: a **combat branch** (Armory side: damage, XP, drops, crit, HP regen speed, double strike) and a **QoL branch** (Bedroom side: HP regen delay, fishing, discovery, rarity, item preservation). The branches converge at 3 capstones: **War Room** (combat cap), **Vault** (QoL cap), and **Storm Forge** (ultimate, requires both). Each room has upgrade tiers (most have 3 tiers, exceptions noted). Rooms require parent rooms at T1+ to unlock. Capstones require both parents.
 
 ```
                     Hearthstone (root)
@@ -50,12 +50,12 @@ The Haven consists of 14 rooms organized in a two-branch skill tree: a **combat 
 | Training Yard | XP Gain | +5% | +10% | +30% | — | 3 |
 | Trophy Hall | Drop Rate | +5% | +10% | +15% | — | 3 |
 | Watchtower | Crit Chance | +5% | +10% | +20% | — | 3 |
-| Alchemy Lab | HP Regen | +25% | +50% | +100% | — | 3 |
+| Alchemy Lab | HP Regen Speed | +25% | +50% | +100% | — | 3 |
 | War Room | Double Strike | +10% | +20% | +35% | — | 3 |
 | Bedroom | Regen Delay Reduction | -15% | -30% | -50% | — | 3 |
 | Garden | Fishing Timer Reduction | -10% | -20% | -40% | — | 3 |
 | Library | Challenge Discovery | +20% | +30% | +50% | — | 3 |
-| Fishing Dock | Double Fish | +25% | +50% | +100% | +10 Max Rank | 4 |
+| Fishing Dock | Double Fish | +25% | +50% | +100% | +100%, and +10 Max Rank | 4 |
 | Workshop | Item Rarity | +10% | +15% | +25% | — | 3 |
 | Vault | Items Preserved | 1 | 3 | 5 | — | 3 |
 | Storm Forge | Stormbreaker forging | enabled | — | — | — | 1 |
@@ -77,32 +77,35 @@ Special: Fishing Dock T4 costs 10 PR. Storm Forge (single tier) costs 25 PR.
 
 The ultimate Haven room, requiring both capstones (War Room + Vault) to unlock:
 - Single tier, costs 25 prestige ranks
-- Enables forging of Stormbreaker weapon
+- Enables forging the Stormbreaker, which is an account achievement (`TheStormbreaker`), not an item, so it is forged once
 - Forging (`can_forge_stormbreaker()`) requires both catching the Storm
   Leviathan (tracked via achievements) and Prestige Rank 25+
   (`STORMBREAKER_PRESTIGE_REQUIREMENT`)
+- Forging spends 25 more prestige ranks from the hero in play. That cost is a
+  literal in `input/haven_input.rs`, separate from the constant
 - Stormbreaker is required to defeat Zone 10's final boss
 
 ## Integration Points
 
 Haven bonuses are consumed by other systems via parameter passing:
 
-- **Items** (`items/drops.rs`): `try_drop_from_mob(state, zone_id, drop_bonus, rarity_bonus, rng)` — Trophy Hall and Workshop bonuses (mob drops only, not boss drops)
+- **Items** (`items/drops.rs`): `try_drop_from_mob(state, zone_id, drop_bonus, rarity_bonus, rng)` — Trophy Hall and Workshop bonuses (mob drops, not boss drops). From P10 the base drop chance is already at its cap, so the Trophy Hall adds nothing
+- **Dungeon** (`dungeon/rewards.rs`): `on_treasure_room_entered()` applies the Workshop bonus to treasure room items
 - **Challenges** (`challenges/menu.rs`): Library discovery rate boost
-- **Combat** (`core/tick_stages.rs`): Builds the unified `CombatBonuses` struct each tick, carrying Armory damage%, Watchtower crit%, and War Room double strike% from Haven bonuses; **Combat math** (`core/power_rating.rs`): applies the damage/crit/double-strike calculations
+- **Combat** (`core/tick_stages.rs`): Builds the unified `CombatBonuses` struct each tick from the Armory, Training Yard, Watchtower, War Room, Bedroom and Alchemy Lab bonuses, adding the matching sigils. `combat/player_attack.rs` applies damage, crit and double strike, and `combat/regen.rs` applies the Bedroom and Alchemy Lab, which shorten the recovery after a kill. `core/power_rating.rs` uses the same bonuses only for the power number shown to the player
 - **XP** (`core/xp.rs`): `combat_kill_xp()` applies the Training Yard XP multiplier
 - **Fishing** (`fishing/logic.rs`): `HavenFishingBonuses` struct with Garden timer reduction, Fishing Dock double fish chance, max rank bonus
 - **Offline** (`core/offline.rs`): `calculate_offline_xp()` applies the Hearthstone offline XP bonus
-- **UI** (`ui/haven_scene.rs`): Haven overlay for building/upgrading
+- **UI** (`ui/haven_scene.rs`, `ui/haven_tree.rs`, `ui/haven_details.rs`): Haven overlay for building/upgrading, its room list and its room details
 - **Input** (`input/types.rs`, `input/haven_input.rs`): `HavenUiState` is defined in `input/types.rs` and consumed by the overlay input handler in `input/haven_input.rs`
 
 ## Haven UI
 
 Haven is displayed as an overlay (not a separate screen):
-- Toggled from the game screen
+- Opened with [H] from the game screen, once discovered. The hero list has no key for it
 - Shows room list with current tier, cost, and bonus description
 - Build/Upgrade confirmation dialog
-- Accessible from character select screen too
+- The game keeps running behind it
 
 ## Adding a New Haven Room
 
@@ -115,12 +118,12 @@ Haven is displayed as an overlay (not a separate screen):
 7. Add bonus display formatting in `format_bonus()` in `bonus.rs`
 8. Add bonus application logic in the consuming module
 9. Pass the bonus value through the appropriate function parameters
-10. Update `ui/haven_scene.rs` to display the new room
+10. Add the room's indent to the match in `ui/haven_tree.rs`, and any new bonus type to the summary bar in `ui/haven_scene.rs`
 11. Consider achievement integration for building/upgrading
 
 ## Design Pattern
 
 Haven follows a **parameter injection** pattern rather than global state:
-- Haven bonuses are calculated once per tick (via `compute_bonuses()`)
+- `compute_bonuses()` results are cached on `GameState` with the sigil bonuses. Call `state.invalidate_bonuses()` after changing a room, or the old values stay in use
 - Passed as explicit parameters to functions that need them
 - This keeps modules decoupled — `items/drops.rs` doesn't import `haven/`

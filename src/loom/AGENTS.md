@@ -8,8 +8,8 @@ A mid-to-late game resource production and crafting system. Players manage 6 fix
 src/loom/
 ├── mod.rs          — Public API re-exports
 ├── types.rs        — All data structures: NodeId, LoomNodeRef, Resource, Shuttle, LoomState, etc.
-├── logic.rs        — Node upgrades, base production, stall detection, reactions, shuttle building/demolishing, direct-pull tick
-├── recipes.rs      — Recipe registry, lookup_recipe(a, b, nature), recipes_by_nature()
+├── logic.rs        — Extractor production, upgrades and neighbor unlocking; shuttle building/demolishing and direct-pull tick; stall flags; WR→PR formula; zone cap by pattern count
+├── recipes.rs      — Recipe registry: all_recipes(), find_recipe(a, b, nature). The game uses only these two; the other lookups are for tests and the simulator
 ├── patterns.rs     — Woven Pattern sustain timer and completion tracking
 ├── discovery.rs    — 28 completable + 1 eternal pattern (29 total) defined in create_pattern_sequence()
 ├── milestones.rs   — Pattern milestone types and helpers for key pattern completion modals
@@ -24,13 +24,13 @@ src/loom/
 |------|---------|
 | `NodeId` | Enum of 6 fixed extractor identities (EmberSpindle, VoidCondenser, etc.) |
 | `LoomNodeRef` | Unified addressing: `Extractor(NodeId)` or `Shuttle(usize)` — used in shuttle source fields |
-| `LoomNode` | Extractor state: level, buffers per resource, nature, stall flag, unlocked status |
+| `LoomNode` | Extractor state: level, base rate, one buffer and its capacity, stall flag, unlocked status and unlock progress, upgrade timer |
 | `Shuttle` | Recipe-locked processing node: input_a/b, nature, output, amount, tier, buffer, sources_a/sources_b, construction state; `output_rate_tracker: RateTracker` (transient, not serialized) |
 | `Resource` | Enum of all resources: 6 base + confluence + reaction products |
 | `WovenPattern` | Pattern with resource requirements (sustained rate thresholds and durations), completion state |
 | `RateTracker` | 20-second rolling window rate measurement (200 ticks at 100ms/tick, transient, not serialized) |
-| `LoomState` | Top-level state: `persistent` (saved) + `ui_state` (transient) |
-| `LoomPersistent` | Saved state: nodes, shuttles, stockpile, codex, patterns |
+| `LoomState` | Top-level state: `persistent` (saved) + transient fields (rate trackers, debug time warp, time of the last tick, scratch buffers). UI state is separate, in `LoomUiState` |
+| `LoomPersistent` | Saved state: nodes, shuttles, patterns, active pattern, time of the last WR→PR grant. `codex`, `archetype`, `second_node_unlock_elapsed` and `_stockpiles_legacy` are left over from older versions; the game does not use them |
 | `LoomGraphNode` | Graph node enum: `Extractor(NodeId)`, `Shuttle(usize)`, `PatternSink(usize)` |
 | `LoomEdge` | Edge weight: resource type, current_rate, max_rate |
 | `LoomGraph` | `StableDiGraph` wrapper with reverse lookup maps |
@@ -53,9 +53,9 @@ Shuttle structs carry `sources_a: Vec<LoomNodeRef>` and `sources_b: Vec<LoomNode
 
 Instead of discrete pipe objects, shuttles pull directly from their declared sources each tick. Key properties:
 
-**Contention model**: If multiple shuttles share a source, the source's available buffer is split equally among consumers. Each consumer gets `share = source_buffer / num_consumers`.
+**Contention model**: If multiple shuttles share a source, the source's current production *rate* is split equally among consumers. Each consumer gets `share = source_rate / num_consumers`. Shuttles under construction are not counted. Source buffers are not read or drained: buffers only pay for extractor upgrades and shuttle builds.
 
-**No intake cap**: There is no per-tier intake cap on shuttle throughput. Shuttle throughput is limited only by the source node's output rate and contention splitting among consumers. `tier_intake_cap()` exists in `logic.rs` but is used for display purposes only and does not gate actual production.
+**No intake cap**: There is no per-tier intake cap on shuttle throughput. Shuttle throughput is limited only by the source node's output rate and contention splitting among consumers. `tier_intake_cap()` and `shuttle_effective_intake_cap()` are left over in `logic.rs`; the running game uses neither, not even for display.
 
 **Source restrictions** (`valid_source_for_tier()` in `logic.rs`):
 - Extractors are always valid sources for any tier.
@@ -72,7 +72,7 @@ Instead of discrete pipe objects, shuttles pull directly from their declared sou
 
 Shuttles are recipe-locked processing nodes that create multi-step production chains.
 
-**Building**: `build_shuttle(loom, input_a: Resource, input_b: Resource, nature: NodeNature, sources_a, sources_b)` validates tier unlock, source restrictions, resource cost, and shuttle limit, then pushes a new `Shuttle` to `loom.persistent.shuttles`.
+**Building**: `build_shuttle(loom, input_a: Resource, input_b: Resource, nature: NodeNature, sources_a, sources_b)` validates the recipe, tier unlock, shuttle limit, source restrictions, and resource cost (in that order), then pushes a new `Shuttle` to `loom.persistent.shuttles`. One buffer must hold the whole cost: the matching extractor, or else a finished shuttle that makes the resource.
 
 **Tiers and gating**:
 | Tier | Pattern gate | Resource cost |
@@ -101,7 +101,7 @@ Shuttles are recipe-locked processing nodes that create multi-step production ch
 
 **Demolishing**: `demolish_shuttle(loom, idx)` removes the shuttle and re-indexes any `Shuttle(usize)` references in remaining shuttles' source lists.
 
-**Stall detection**: `tick_shuttle_stall_detection()` marks shuttles as stalled when output buffers are full or inputs cannot be sourced.
+**Stall detection**: `tick_shuttle_stall_detection()` marks shuttles as stalled only when their output buffer is full; `tick_stall_detection()` does the same for extractors. The flag never stops production: a node with a full buffer keeps producing, the excess is lost, and all of it still counts for rates. The UI reads only the extractor flag, to turn the buffer gauge red.
 
 ## Pattern System
 
@@ -126,57 +126,64 @@ Extractor (base production) → [direct pull] → Shuttle (recipe processing) �
 
 1. Extractors produce base resources automatically based on level
 2. Shuttles pull from declared sources each tick (direct-pull, no pipe objects)
-3. Shuttles consume input resources and produce output resources into their buffer
-4. `tick_pattern_sustain()` draws from stockpiles and shuttle output to advance pattern requirements
+3. Shuttles turn their share of the source rates into output, which goes into their own buffer; source buffers are not drained
+4. `tick_pattern_sustain()` compares the measured production rates with the active pattern's requirements; patterns consume nothing
 
 ## Base Production Rate
 
-Extractors produce at a base rate of **25/hr** (at level 1). Higher levels multiply this base rate via `node_level_multiplier(level)`.
+Extractors produce at a base rate of **25/hr** (at level 1). Higher levels multiply this base rate via `node_level_multiplier(level)` = `1 + (level - 1) * 0.5`, up to 262.5/hr at the maximum level of 20.
 
 ## Recipes
 
 The Loom has **7 exclusive recipes** split across tiers with no overlap — each output resource belongs to exactly one tier:
 
-| Tier | Count | Notes |
-|------|-------|-------|
-| T1 | 3 recipes | Combine base extractor resources into T1 outputs |
-| T2 | 3 recipes | Combine T1 (and/or base) resources into T2 outputs |
-| T3 | 1 recipe | Produces the single T3 output resource |
+| Tier | Recipes (every `amount` is 1.0) |
+|------|---------------------------------|
+| T1 | Ember + Void Essence → Forged Light; Memory + Silence → Echo Glass; Silence + Resonance → Stillborn Song |
+| T2 | Stillborn Song + Ember → Condensed Ember; Forged Light + Memory → Ember Echo; Echo Glass + Void Essence → Purified Void |
+| T3 | Purified Void + Ember Echo → Woven Reality |
 
-Each recipe is identified by `(input_a, input_b, nature)` and looked up via `lookup_recipe(a, b, nature)` in `recipes.rs`. `recipes_by_nature()` returns all recipes filtered by nature type.
+The first resource is `input_a`, which pays the build cost. Reflection is in no recipe; only patterns ask for it. The build flow lists every recipe of an unlocked tier from `all_recipes()`. `build_shuttle()` finds the recipe with `find_recipe(input_a, input_b, nature)`; `nature` is part of the key but is never shown to the player.
 
 ## UI (in `src/ui/loom_scene.rs` and `src/ui/loom_graph.rs`)
 
 Single graph view (the Codex was removed; FlowView was replaced by GraphView):
-- **GraphView**: Canvas-based DAG visualization using petgraph. Nodes arranged in layers — extractors (layer 0), T1/T2/T3 shuttles (layers 1–3), pattern sinks (layer 4). Animated edges with particles and glow propagation reflecting live flow rates. Bottom panel shows node detail, build flow, or pattern info depending on selection. Layout computed by `layout.rs` (Sugiyama algorithm).
+- **GraphView**: Canvas-based DAG visualization using petgraph. Nodes arranged in layers — unlocked extractors (layer 0), T1/T2/T3 shuttles (layers 1–3), the active pattern (layer 4). Animated edges with particles reflecting live flow rates. Bottom panel shows node detail, build flow, or pattern info depending on selection. Layout computed by `layout.rs` (Sugiyama algorithm).
 
-Shuttle nodes show: recipe name, tier badge, construction progress, buffer levels, stall indicator.
+Shuttle nodes show the output resource, a gauge with the buffer level (or the construction progress), and the current output rate. The bottom panel adds the tier and the recipe.
+
+`build_graph()` adds only unlocked extractors, so the "[Locked] x/2.0h unlocking" panel in `loom_scene.rs` can never be reached: the player does not see how far a locked extractor is.
 
 ## Input (in `src/input/loom_input.rs`)
 
-GraphView navigation: arrow keys follow graph topology — moving to adjacent nodes along edges rather than a fixed 2D grid. Key bindings:
-- `B` — build shuttle (opens recipe selection)
-- `D` — demolish selected shuttle
-- `Enter` — select/interact with node
+GraphView navigation: arrow keys follow graph topology — moving to adjacent nodes along edges rather than a fixed 2D grid. `L` opens the Loom once it is discovered. Key bindings:
+- `U` — upgrade the selected extractor (does nothing on a shuttle)
+- `B` — build shuttle (opens recipe selection; `Enter` moves to the next step, `Space` toggles a source)
+- `D` — demolish selected shuttle; a second `D` confirms, any other key cancels
+- `Esc` — cancel the build, or close the Loom
+- `Enter` — does nothing in the graph view
 
 ## Debug Menu Actions
 
-Three debug actions in `utils/debug_menu.rs`:
+Debug actions in `utils/debug_menu.rs` (`LOOM_ACTIONS`):
+- `TriggerLoomDiscovery`: discover the Loom and open it
+- `LoomTimeWarp`: switch the 10,000x time warp on or off
+- `LoomSelectArchetype`: set the legacy archetype field; nothing reads it
+- `LoomUnlockAllNodes`, `LoomGrantResources`: unlock every extractor, add 100 to every extractor buffer
+- `LoomCompletePattern`, `LoomAdvanceToPattern(n)`: complete the active pattern, or every pattern before `n`
 - `LoomBuildTestShuttleT1` — instantly build a T1 test shuttle
-- `LoomBuildTestShuttleT2` — instantly build a T2 test shuttle
+- `LoomBuildTestShuttleT2` — meant to build a T2 test shuttle, but asks for a recipe that no longer exists (Forged Light + Reflection), so it only reports "No T2 recipe found."
 - `LoomClearShuttles` — remove all shuttles
 
 ## Shuttle Upgrades
 
-**Not currently reachable from the live UI.** `src/input/loom_input.rs`'s `U` handler no-ops for `LoomGraphNode::Shuttle(_)` (comment: "Shuttle upgrading removed — shuttles stay at level 1."), so in the shipped game shuttles stay at level 1 regardless of Ascension tier; only Extractors can be upgraded via `U`. The engine-level mechanics below are still implemented and exercised by the balance simulator (`src/bin/simulator/strategy.rs`), just not wired into player input.
+**Not currently reachable from the live UI.** `src/input/loom_input.rs`'s `U` handler no-ops for `LoomGraphNode::Shuttle(_)` (comment: "Shuttle upgrading removed — shuttles stay at level 1."), so in the shipped game shuttles stay at level 1 regardless of Ascension tier; only Extractors can be upgraded via `U`. Player upgrades were removed on purpose in #587. The code below is left over and only the balance simulator (`src/bin/simulator/strategy.rs`) calls it.
 
-Shuttles can be upgraded to increase their intake cap. Each level adds 0.5x to the base multiplier:
+A shuttle's level changes only the size of its buffer. It does not change output: `tick_shuttle_pull()` never reads the level, so the simulator's upgraded shuttles produce exactly what the game's level-1 shuttles do.
 
-- `node_level_multiplier(level)` = `1.0 + (level - 1) * 0.5` (level 1 = 1.0x, level 2 = 1.5x, level 3 = 2.0x, etc.)
-- `shuttle_effective_intake_cap(tier, level)` = `tier_intake_cap(tier) * node_level_multiplier(level)`
-- `upgrade_shuttle(loom, idx)` — upgrade a shuttle's level (costs resources)
+- `upgrade_shuttle(loom, idx, ascension_level)` — takes `100 * level^1.2` from the shuttle's own buffer, raises the level, and sets the buffer capacity to `500 * node_level_multiplier(level)`
 
-**Max shuttle level** is gated by Ascension tier via `max_shuttle_level(ascension_level)`:
+**Max shuttle level** in the simulator follows Ascension tier via `max_shuttle_level(ascension_level)`:
 
 | Ascension Level | Max Shuttle Level |
 |-----------------|-------------------|
@@ -191,14 +198,18 @@ Shuttles can be upgraded to increase their intake cap. Each level adds 0.5x to t
 When an Extractor is upgraded, it enters a lockout period:
 
 - **Buffer drain**: 50% of the extractor's buffer *capacity* is consumed on upgrade start; the upgrade is blocked unless the current buffer holds at least that amount.
-- **Lockout duration**: `level * 2h` (e.g., upgrading to level 2 = 2h lockout, level 3 = 4h, etc.)
-- **Zero production**: The extractor produces nothing during the lockout period.
-- **Rate tracker cleared**: The `RateTracker` for that extractor is reset when the upgrade begins, so rolling-window rates reflect only post-upgrade production.
+- **Lockout duration**: `level * 2h` with the level before the upgrade (upgrading to level 2 = 2h lockout, level 3 = 4h, up to 38h for level 20)
+- **Zero production**: The extractor produces nothing during the lockout period, so shuttles that depend on it stop too.
+- **Rate tracker cleared**: The `RateTracker` for that resource is reset when the upgrade begins, so the measured rate drops to 0 at once instead of over 20 seconds.
+- **Not advanced offline**: `resolve_loom_offline()` does not call `tick_node_upgrades()`, so the lockout stands still while the game is closed.
 
 ## Wall-Clock Time Model
 
 The Loom uses **wall-clock time** (`chrono::Utc::now()`) rather than tick-based time for timers (construction, upgrade lockout, pattern sustain durations). Key implications:
 
+- Each tick credits the real time since the previous one, at most 1 second; the first tick after a start credits 0.1 seconds.
+- `RateTracker` counts every tick as 100ms, while production uses the real time, so measured rates read slightly high when ticks take longer than 100ms.
+- Time with the game closed is simulated in 10-second steps, at most 7 days, by `main_helpers/offline.rs::resolve_loom_offline()`: shuttle construction, production, neighbor unlocking, and pattern sustain.
 - Chrono Surge (the game's tick-acceleration mechanic) does **not** accelerate Loom timers — the Loom is skipped during surge processing.
 - The debug `time_warp` tool does advance Loom wall-clock timers and can be used to fast-forward construction and lockout periods during development.
 
@@ -206,32 +217,31 @@ The Loom uses **wall-clock time** (`chrono::Utc::now()`) rather than tick-based 
 
 When all 28 Woven Patterns are complete, the Loom converts Weave Rate (WR) into Prestige Ranks (PR) per hour using a self-multiplying formula:
 
-`PR/hr = WR × (1 + WR/100)`
+`PR/hr = round(WR × (1 + WR/100))`
 
 Starts ~1:1 at low rates, scales superlinearly as WR increases:
 - 10 WR/hr → 11 PR/hr (×1.1)
 - 50 WR/hr → 75 PR/hr (×1.5) — typical at pattern 28 completion
-- 131 WR/hr → 303 PR/hr (×2.3) — max extractors at L20
+- 131.25 WR/hr → 304 PR/hr (×2.3) — the maximum: every extractor at L20 (262.5/hr), Void Essence and Memory each shared by two shuttles
 
 - `wr_to_pr_per_hour(wr_per_hour) -> u32` — calculates PR/hr from current weave rate
 - `wr_pr_multiplier(wr_per_hour) -> f64` — returns the multiplier (1 + WR/100) for UI display
-- Activation condition: `completed_pattern_count() >= 28`
+- Activation condition: `all_patterns_complete()`, meaning all 28 patterns except the eternal one
+- `tick_loom()` grants 1 PR every `3600 / PR/hr` seconds, rounded down (minimum 1 second), at the rate measured at that moment, to the hero in play. `wr_pr_last_granted_at` holds the time of the last grant
 
 ## Key Functions (Power Integration)
 
 - `completed_pattern_count() -> usize` — count of fully completed Woven Patterns
 - `loom_zone_cap_for_patterns(completed_patterns) -> u32` — returns max zone ID unlocked by pattern count (Z31-50)
 - `wr_to_pr_per_hour(wr_per_hour) -> u32` — self-multiplying WR to PR/hr conversion
-- `upgrade_shuttle(loom, idx)` — upgrade shuttle level, increasing effective intake cap
-- `shuttle_effective_intake_cap(tier, level) -> f64` — intake cap adjusted for shuttle level
 
 ## Integration Points
 
-- **Ticked by**: `src/core/tick_stages.rs` `tick_loom()` — calls base production, `tick_shuttle_pull`, shuttle construction, stall detection, pattern sustain
+- **Ticked by**: `src/core/tick_stages.rs` `tick_loom()` — calls shuttle construction, `tick_shuttle_pull`, stall detection, extractor upgrades, base production, neighbor unlocking, pattern sustain, and the WR→PR grant
 - **Input from**: `src/input/loom_input.rs` dispatches keyboard events
 - **Rendered by**: `src/ui/loom_scene.rs` + `src/ui/loom_graph.rs` render GraphView
 - **Persisted to**: `~/.quest/loom.json` via `persistence.rs`
 - **Discovery**: Triggered by Deep Gateway Expedition completion at Layer 30 (`core/tick_stages.rs::tick_loom()`, gated on `deep.persistent.gateway_opened`)
-- **Ascension** (`ascension/types.rs`): `ascension_pattern_gate()` checks pattern count for VII-X eligibility; `max_shuttle_level()` gates shuttle upgrades by Ascension tier
+- **Ascension** (`ascension/types.rs`): `ascension_pattern_gate()` checks pattern count for VII-X eligibility; `max_shuttle_level()` is used only by the simulator (see "Shuttle Upgrades")
 - **Zones** (`zones/`): `loom_zone_cap_for_patterns()` unlocks Loom Zones 31-50 based on completed pattern count
 - **petgraph 0.8**: DAG construction and traversal in `graph.rs`; layout computed in `layout.rs`

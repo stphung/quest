@@ -4,8 +4,9 @@ Living design-understanding documents, one per game system, refreshed
 manually as systems change.
 
 A dossier is the refreshable answer to "what is this system, how does it
-interrelate, how is it balanced, and is it fun" — written player-eye first,
-with constants cited to source and balance claims backed by simulator runs.
+interrelate, how is it balanced, and is it fun". It is written from the
+player's side, its facts are checked against the specs and the code, and its
+balance claims come from simulator runs.
 Each carries a `Last refreshed: <date> @ <sha>` header so refreshes can diff
 against what landed since.
 
