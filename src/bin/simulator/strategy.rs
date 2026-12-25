@@ -3,14 +3,15 @@
 use quest::achievements::milestones::{MinigameDifficulty, MinigameType};
 use quest::achievements::Achievements;
 use quest::ascension::logic::{ascend, can_ascend, AscendResult};
-use quest::character::prestige_actions::{can_prestige, perform_prestige};
+use quest::ascension::types::ascension_cost;
+use quest::character::prestige_actions::{can_prestige, perform_prestige_with_vault};
 use quest::core::game_state::GameState;
 use quest::deep::DeepState;
 use quest::enhancement::EnhancementProgress;
-use quest::haven::HavenRoomId;
+use quest::haven::{Haven, HavenRoomId};
+use quest::items::EquipmentSlot;
 use quest::loom::{
-    build_shuttle, eligible_sources_for_tier, try_upgrade_node, upgrade_shuttle, LoomState, NodeId,
-    Resource,
+    build_shuttle, eligible_sources_for_tier, try_upgrade_node, LoomState, NodeId, Resource,
 };
 use quest::stormglass::sigils::{roll_sigil, SigilEffectType, SigilGrade};
 use quest::zones::{sync_account_zone_unlocks, FractureRegion};
@@ -191,6 +192,11 @@ pub struct InjectionState {
     /// Number of auto-prestiges performed (PR balance can be spent back to 0,
     /// so this is the only reliable record that the prestige loop cycled).
     pub prestige_count: u32,
+    /// Ranks gained, from ticks, prestiges and challenge wins.
+    pub pr_earned: u64,
+    /// Price of the Haven rooms and Ascension levels bought, whatever was taken
+    /// for them, so that a purchase the game forgets to charge for shows up.
+    pub pr_spent: u64,
 }
 
 impl InjectionState {
@@ -208,8 +214,21 @@ impl InjectionState {
             last_loom_pattern_tick: 0,
             starting_prestige,
             prestige_count: 0,
+            pr_earned: 0,
+            pr_spent: 0,
         }
     }
+}
+
+/// The items a prestige keeps: as many as the Vault holds, most powerful first.
+fn vault_picks(state: &GameState, haven: &Haven) -> Vec<EquipmentSlot> {
+    let mut items: Vec<_> = state.equipment.iter_equipped().collect();
+    items.sort_by_key(|item| std::cmp::Reverse(item.power()));
+    items
+        .iter()
+        .take(haven.compute_bonuses().vault_slots as usize)
+        .map(|item| item.slot)
+        .collect()
 }
 
 /// Run outcome injection after each game tick.
@@ -218,6 +237,7 @@ impl InjectionState {
 pub fn inject_outcomes(
     profile: &StrategyProfile,
     state: &mut GameState,
+    haven: &Haven,
     enhancement: &mut EnhancementProgress,
     deep: &mut DeepState,
     achievements: &mut Achievements,
@@ -246,6 +266,8 @@ pub fn inject_outcomes(
 
         let reward = challenge_reward_for_difficulty(&difficulty);
         state.prestige_rank += reward.0;
+        injection.pr_earned += u64::from(reward.0);
+        state.invalidate_derived_stats();
         state.stormglass += reward.1;
 
         injection.last_challenge_tick = tick;
@@ -265,7 +287,7 @@ pub fn inject_outcomes(
             enhancement.levels[slot] = target;
         }
         injection.enhancement_applied = true;
-        state.invalidate_bonuses();
+        state.invalidate_derived_stats();
 
         if verbose {
             println!("[t={tick:>6}] INJECT: Enhancement all slots -> +{target}");
@@ -355,7 +377,7 @@ pub fn inject_outcomes(
             }
         }
 
-        auto_build_loom(loom, state.ascension_level, verbose, tick);
+        auto_build_loom(loom, verbose, tick);
 
         // -- Loom pattern completion injection --
         // The Loom uses wall-clock time for pattern sustain, which doesn't advance
@@ -379,6 +401,8 @@ pub fn inject_outcomes(
             multiplier,
         } = &result
         {
+            injection.pr_spent += u64::from(ascension_cost(*new_level));
+            state.invalidate_derived_stats();
             let storms_end_unlocked =
                 achievements.is_unlocked(quest::achievements::AchievementId::TheStormbreaker);
             let loom_zone_cap =
@@ -411,16 +435,20 @@ pub fn inject_outcomes(
 
     if tick - injection.last_new_zone_tick >= profile.prestige_stuck_ticks() && can_prestige(state)
     {
-        perform_prestige(state);
+        let rank_before = state.prestige_rank;
+        let kept = vault_picks(state, haven);
+        perform_prestige_with_vault(state, &kept);
         injection.prestige_count += 1;
+        injection.pr_earned += u64::from(state.prestige_rank.saturating_sub(rank_before));
         injection.last_new_zone_tick = tick;
         injection.max_zone_id = state.zone_progression.current_zone_id;
-        state.invalidate_bonuses();
+        state.invalidate_derived_stats();
 
         if verbose {
             println!(
-                "[t={tick:>6}] INJECT: Auto-prestige -> P{}",
-                state.prestige_rank
+                "[t={tick:>6}] INJECT: Auto-prestige -> P{} ({} items kept)",
+                state.prestige_rank,
+                kept.len()
             );
         }
     }
@@ -498,11 +526,9 @@ fn shuttle_count_for(loom: &LoomState, resource: Resource) -> usize {
 /// Ensure a shuttle chain exists to produce the given resource.
 /// Recursively builds prerequisite shuttles for confluence inputs.
 /// Returns true if a shuttle was built this call.
-#[allow(clippy::only_used_in_recursion)]
 fn ensure_resource_production(
     loom: &mut LoomState,
     resource: Resource,
-    ascension_level: u32,
     verbose: bool,
     tick: u64,
 ) -> bool {
@@ -526,10 +552,10 @@ fn ensure_resource_production(
 
     // Recursively ensure inputs are available (for T2/T3 recipes needing confluences)
     if !is_base_resource(recipe.input_a) {
-        ensure_resource_production(loom, recipe.input_a, ascension_level, verbose, tick);
+        ensure_resource_production(loom, recipe.input_a, verbose, tick);
     }
     if !is_base_resource(recipe.input_b) {
-        ensure_resource_production(loom, recipe.input_b, ascension_level, verbose, tick);
+        ensure_resource_production(loom, recipe.input_b, verbose, tick);
     }
 
     // Check shuttle capacity again (recursive calls may have built some)
@@ -581,8 +607,8 @@ fn ensure_resource_production(
 }
 
 /// Auto-build Loom infrastructure: build shuttles for active pattern requirements,
-/// upgrade extractors and shuttles for throughput.
-fn auto_build_loom(loom: &mut LoomState, ascension_level: u32, verbose: bool, tick: u64) {
+/// upgrade extractors for throughput.
+fn auto_build_loom(loom: &mut LoomState, verbose: bool, tick: u64) {
     if !loom.persistent.discovered {
         return;
     }
@@ -610,7 +636,7 @@ fn auto_build_loom(loom: &mut LoomState, ascension_level: u32, verbose: bool, ti
 
     // Ensure production chains exist for each needed resource
     for resource in &needed {
-        ensure_resource_production(loom, *resource, ascension_level, verbose, tick);
+        ensure_resource_production(loom, *resource, verbose, tick);
     }
 
     // For high-rate requirements, build additional shuttles for the same resource.
@@ -687,27 +713,6 @@ fn auto_build_loom(loom: &mut LoomState, ascension_level: u32, verbose: bool, ti
                 node_id,
                 node.level,
                 node.base_rate * quest::loom::node_level_multiplier(node.level)
-            );
-        }
-    }
-
-    // Upgrade shuttles — top up buffer to cover cost
-    let max_level = quest::ascension::types::max_shuttle_level(ascension_level);
-    for i in 0..loom.persistent.shuttles.len() {
-        if max_level > 1 {
-            let shuttle = &mut loom.persistent.shuttles[i];
-            if !shuttle.under_construction && shuttle.level < max_level {
-                let cost = 100.0 * (shuttle.level as f64).powf(1.2);
-                if shuttle.buffer < cost {
-                    shuttle.buffer = cost;
-                }
-            }
-        }
-        if upgrade_shuttle(loom, i, ascension_level).is_ok() && verbose {
-            let shuttle = &loom.persistent.shuttles[i];
-            println!(
-                "[t={tick:>6}] LOOM: Upgraded shuttle #{i} ({:?}) to level {}",
-                shuttle.output, shuttle.level
             );
         }
     }
@@ -878,6 +883,10 @@ fn inject_sigils(profile: &StrategyProfile, state: &mut GameState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use quest::items::generation::generate_item_with_rng;
+    use quest::items::Rarity;
+    use rand::SeedableRng;
+    use rand_chacha::ChaCha8Rng;
 
     #[test]
     fn from_str_parses_all_profiles_case_insensitively() {
@@ -1020,6 +1029,7 @@ mod tests {
         inject_outcomes(
             &profile,
             &mut state,
+            &Haven::default(),
             &mut enhancement,
             &mut deep,
             &mut achievements,
@@ -1050,6 +1060,7 @@ mod tests {
         inject_outcomes(
             &profile,
             &mut state,
+            &Haven::default(),
             &mut enhancement,
             &mut deep,
             &mut achievements,
@@ -1060,5 +1071,153 @@ mod tests {
         );
 
         assert_eq!(injection.prestige_count, 1);
+    }
+
+    /// Everything `inject_outcomes` works on.
+    struct Sim {
+        state: GameState,
+        haven: Haven,
+        enhancement: EnhancementProgress,
+        deep: DeepState,
+        achievements: Achievements,
+        loom: LoomState,
+        injection: InjectionState,
+    }
+
+    impl Sim {
+        /// A hero whose stats are up to date, so that a test can see what
+        /// asks for new ones.
+        fn new() -> Self {
+            let mut state = GameState::new("Sim".to_string(), 0);
+            state.derived_stats_dirty = false;
+            Self {
+                state,
+                haven: Haven::default(),
+                enhancement: EnhancementProgress::new(),
+                deep: DeepState::new(),
+                achievements: Achievements::default(),
+                loom: LoomState::new(),
+                injection: InjectionState::new(0),
+            }
+        }
+
+        fn inject(&mut self, profile: StrategyProfile, tick: u64) {
+            inject_outcomes(
+                &profile,
+                &mut self.state,
+                &self.haven,
+                &mut self.enhancement,
+                &mut self.deep,
+                &mut self.achievements,
+                &mut self.loom,
+                &mut self.injection,
+                tick,
+                false,
+            );
+        }
+    }
+
+    const SLOTS: [EquipmentSlot; 7] = [
+        EquipmentSlot::Weapon,
+        EquipmentSlot::Armor,
+        EquipmentSlot::Helmet,
+        EquipmentSlot::Gloves,
+        EquipmentSlot::Boots,
+        EquipmentSlot::Amulet,
+        EquipmentSlot::Ring,
+    ];
+
+    fn equip(state: &mut GameState, slot: EquipmentSlot, ilvl: u32) {
+        let mut rng = ChaCha8Rng::seed_from_u64(1);
+        let item = generate_item_with_rng(slot, Rarity::Legendary, ilvl, &mut rng);
+        state.equipment.set(slot, Some(item));
+    }
+
+    #[test]
+    fn auto_prestige_keeps_the_most_powerful_items_the_vault_holds() {
+        let profile = StrategyProfile::Speedrun;
+        for (tier, kept) in [(0, 0), (1, 1), (2, 3), (3, 5)] {
+            let mut sim = Sim::new();
+            sim.haven.rooms.insert(HavenRoomId::Vault, tier);
+            sim.state.character_level = 50;
+            for (i, slot) in SLOTS.into_iter().enumerate() {
+                equip(&mut sim.state, slot, 10 + 60 * i as u32);
+            }
+            let mut best: Vec<_> = sim.state.equipment.iter_equipped().cloned().collect();
+            best.sort_by_key(|item| std::cmp::Reverse(item.power()));
+
+            sim.inject(profile, profile.prestige_stuck_ticks());
+
+            assert_eq!(sim.injection.prestige_count, 1);
+            assert_eq!(sim.state.equipment.iter_equipped().count(), kept);
+            for item in &best[..kept] {
+                assert!(sim.state.equipment.get(item.slot).is_some());
+            }
+        }
+    }
+
+    #[test]
+    fn a_prestige_asks_for_new_stats() {
+        let profile = StrategyProfile::Speedrun;
+        let mut sim = Sim::new();
+        sim.state.character_level = 50;
+        sim.inject(profile, profile.prestige_stuck_ticks());
+        assert_eq!(sim.injection.prestige_count, 1);
+        assert!(sim.state.derived_stats_dirty);
+    }
+
+    #[test]
+    fn a_challenge_win_asks_for_new_stats() {
+        let profile = StrategyProfile::Speedrun;
+        let mut sim = Sim::new();
+        sim.inject(profile, profile.challenge_interval_ticks());
+        assert_eq!(sim.state.prestige_rank, 1);
+        assert!(sim.state.derived_stats_dirty);
+    }
+
+    #[test]
+    fn a_soulforge_gift_asks_for_new_stats() {
+        let profile = StrategyProfile::Speedrun;
+        let mut sim = Sim::new();
+        sim.state.prestige_rank = profile.enhancement_pr_threshold();
+        sim.inject(profile, 1);
+        assert!(sim.injection.enhancement_applied);
+        assert!(sim.state.derived_stats_dirty);
+    }
+
+    #[test]
+    fn an_ascension_asks_for_new_stats_and_counts_at_its_price() {
+        let mut sim = Sim::new();
+        sim.state.prestige_rank = ascension_cost(1);
+        sim.deep.persistent.deepest_layer_reached = 30;
+        sim.injection.enhancement_applied = true;
+        sim.inject(StrategyProfile::Speedrun, 1);
+        assert_eq!(sim.state.ascension_level, 1);
+        assert!(sim.state.derived_stats_dirty);
+        assert_eq!(sim.injection.pr_spent, u64::from(ascension_cost(1)));
+    }
+
+    #[test]
+    fn ranks_won_and_spent_on_one_tick_both_count() {
+        let profile = StrategyProfile::Speedrun;
+        let mut sim = Sim::new();
+        sim.state.prestige_rank = ascension_cost(1);
+        sim.deep.persistent.deepest_layer_reached = 30;
+        sim.inject(profile, profile.challenge_interval_ticks());
+        assert_eq!(sim.injection.pr_earned, 1);
+        assert_eq!(sim.injection.pr_spent, u64::from(ascension_cost(1)));
+    }
+
+    #[test]
+    fn shuttles_stay_at_level_one_at_ascension_ten() {
+        let profile = StrategyProfile::Speedrun;
+        let mut sim = Sim::new();
+        sim.state.prestige_rank = profile.loom_pr_threshold();
+        sim.state.ascension_level = 10;
+        for tick in (0..2_000_000).step_by(100) {
+            sim.inject(profile, tick);
+        }
+        assert!(!sim.loom.persistent.shuttles.is_empty());
+        assert!(sim.loom.persistent.shuttles.iter().all(|s| s.level == 1));
     }
 }

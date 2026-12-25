@@ -21,7 +21,7 @@ The project SHALL run six checks on every pull request (a proposed change to the
 
 `make check` SHALL run the same checks on a developer's computer. It SHALL name every check that it skipped because a tool is missing; a skipped check has not passed.
 
-A promise MUST hold for every seed named with it, so one miss fails the check. The limits are loose on purpose, because two runs with the same seed are alike but not equal (see game-loop). A broken promise is therefore a sign of a real change, not of chance.
+A promise MUST hold for every seed named with it, so one miss fails the check. The limits are loose on purpose, because a change to the game that rolls one random number more or less gives every seed a different run. A broken promise is therefore a sign of a real change, not of chance.
 
 #### Scenario: One seed misses a limit
 
@@ -62,14 +62,17 @@ Known gap: the count leaves out every death that makes the hero retreat today: e
 The system SHALL let a hero prestige again and again and put the Prestige Ranks to use. The check plays 6 hours of game time (216,000 ticks), once with each of the seeds 1, 5, and 9. The hero starts at Prestige Rank 0 with the Stormbreaker and follows the "optimal" plan (see "A plan stands in for the player" below). In every run the hero SHALL:
 
 - prestige at least 3 times
-- earn at least 15 Prestige Ranks, and at least as many as it spends
+- earn at least 15 Prestige Ranks, and at least as many as its purchases cost
 - win at least 8 challenges
 - build or upgrade at least 6 Haven rooms
 - unlock at least 12 achievements, counting the one for the Stormbreaker
 
 The plan hands out 17 challenge wins with one Prestige Rank each, so the limits for challenges and for earned ranks hold almost by themselves.
 
-Known gap: the comparison of earned and spent ranks cannot fail today, because the hero starts with none and cannot owe any.
+#### Scenario: A room is free by mistake
+
+- **WHEN** a change builds Haven rooms without taking their price from the hero
+- **THEN** the rooms cost more than the hero earned, and the check fails
 
 #### Scenario: Prestige stops working
 
@@ -145,7 +148,7 @@ In the checks for the prestige loop and the endgame, a fixed plan SHALL decide f
 | | Optimal plan | Speedrun plan |
 |---|---|---|
 | Haven, known from the start | on each tick, the first room or upgrade in a fixed order that the hero can pay for; no Storm Forge | the same, with the Storm Forge last |
-| Prestige | after 15 minutes without a new highest zone | after 6 minutes without one |
+| Prestige, keeping the most powerful items that the Vault has room for | after 15 minutes without a new highest zone | after 6 minutes without one |
 | Ascension | as soon as the hero meets the conditions | the same |
 | Challenges | a win every 20 minutes, for 1 Prestige Rank and 3,000 Stormglass | a win every 10 minutes, for 1 Prestige Rank and 6,000 Stormglass |
 | Soulforge | +7 on all seven slots at Prestige Rank 15 | +10 on all seven slots at Prestige Rank 10 |
@@ -157,7 +160,10 @@ The hold time is how long a pattern's rate has to be kept up (see loom). A patte
 
 Haven rooms, prestiges, and Ascension SHALL follow the real conditions and prices. Storm Sigils cost the Stormglass in the table, not their real price. The other rows are gifts: the hero gets them whatever it could really earn, without Soulforge attempts, missions, or Loom production.
 
-Known gaps: three things differ from the running game today. A prestige keeps no items, even after the plan has built the Vault. After a prestige, a Soulforge gift, or a rank won or spent, the hero's stats change only at its next level-up or equipped item, while the running game changes them at once. The plan also raises the levels of Shuttles, which the running game does not allow (see loom), but that changes no result.
+#### Scenario: Items in the Vault
+
+- **WHEN** the plan has built the Vault up to tier 2, and the hero prestiges with items in all seven slots
+- **THEN** the hero keeps the three most powerful ones
 
 #### Scenario: Challenge wins are a gift
 
@@ -174,8 +180,6 @@ Known gaps: three things differ from the running game today. A prestige keeps no
 Every automatic check SHALL use fixed seeds, and two runs with the same seed SHALL give the same result, so that a failure can be looked into with the same numbers. The clock of the voyage check is simulated, and all its chance follows the seed.
 
 A hero made inside a test SHALL be the same every time, except for its identifier, when it is made with the same seed and the same creation time. The tool that writes a test hero to a folder (see below) rolls the hero's items anew every time.
-
-Known gaps: the checks that play a hero give results that are alike but not equal today, because some chance results do not follow the seed (see game-loop). The same holds for the simulation of the Deep (see below): when two mercenaries are equally strong, a different one can be sent each time.
 
 #### Scenario: Look into a failed voyage
 

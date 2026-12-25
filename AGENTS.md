@@ -152,7 +152,7 @@ Keep agent instructions in `AGENTS.md` only: a `CLAUDE.md` or `CLAUDE.local.md` 
 
 **Game Simulator** (`src/bin/simulator/`): Headless game balance simulator calling `game_tick_with_context()` with no UI/delay. Supports `--ticks`, `--seed`, `--prestige`, `--runs`, `--strategy <profile>` (casual/optimal/speedrun), `--stormbreaker`, `--assertions`, `--check-progression`. A strategy profile plays for the player: it prestiges, buys Haven rooms and Ascension levels at the real price, and hands out challenge wins, Soulforge levels, Deep Layers, and Loom patterns for free, and sigils for a little Stormglass.
 
-**Progression check** (`simulator --check-progression`): CI gate asserting the game still progresses. Runs 3 scenarios across multiple seeds — early-game (2h at P0), prestige-economy (6h, optimal strategy), endgame-systems (30h at P200 speedrun) — and asserts coarse progression facts (zone/level pacing, PR economy, Deep/Loom/Ascension unlocks). Scenarios and thresholds live in `src/bin/simulator/scenarios.rs`; thresholds carry ~2x headroom because the tick loop is not perfectly deterministic. Runs as the `Balance` job on every PR and as step 4 of `make check`.
+**Progression check** (`simulator --check-progression`): CI gate asserting the game still progresses. Runs 3 scenarios across multiple seeds — early-game (2h at P0), prestige-economy (6h, optimal strategy), endgame-systems (30h at P200 speedrun) — and asserts coarse progression facts (zone/level pacing, PR economy, Deep/Loom/Ascension unlocks). Scenarios and thresholds live in `src/bin/simulator/scenarios.rs`; two runs with the same seed are equal, and thresholds carry ~2x headroom because any change that shifts the random rolls gives every seed a different run. Runs as the `Balance` job on every PR and as step 4 of `make check`.
 
 **Deep Simulator** (`src/bin/deep_simulator.rs`): Headless Deep expedition simulator. Supports `--hours`, `--seed`, `--strategy` (rush/farm/balanced/infrastructure), `--guild-rank`.
 
@@ -218,7 +218,7 @@ Haven bonuses are passed as explicit parameters rather than accessed globally. T
 - **Loom Zone stat scaling**: 1.25x per zone from Zone 30 base, also in `ZONE_ENEMY_STATS`
 - **Loom Zone unlock** (triple-gated: patterns + ascension + prestige): 4p/—/P2k -> Z31-34, 8p/VII/P5k -> Z35-38, 16p/VIII/P15k -> Z39-42, 22p/IX/P30k -> Z43-46, 28p/X/P50k -> Z47-50
 - **WR→PR conversion**: PR/hr = WR × (1 + WR/100) — self-multiplying, ~1:1 at low rates, 2.3× at max (activates when all 28 patterns complete)
-- **Shuttle level**: always 1 in the game. The caps by Ascension (0-VI = 1, VII = 3, VIII = 5, IX = 7, X = 10) are only used by the simulator
+- **Shuttle level**: always 1
 - **Power Cores**: 6 cores (2-18 PR/day), unlocked at Deep Layers 3/7/12/18/25/30, 48 PR/day together
 - **Act 2 kill-switch**: `vessel::ACT2_ENABLED = false` (compile-time); `QUEST_ACT2=1` env var overrides at runtime for preview/tests
 - **Vessel launch gate**: clear Zone 50 to discover the signal, then burn 250,000 PR in a single all-or-nothing action (requires 28 Woven Patterns + Ascension X)

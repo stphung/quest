@@ -1982,7 +1982,7 @@ mod tests {
         let haven_bonuses = Haven::new().compute_bonuses();
 
         state.combat_state.current_enemy = Some(Enemy::new("Rat".to_string(), 10, 2));
-        let mut dungeon = crate::dungeon::generation::generate_dungeon(10, 0, 1);
+        let mut dungeon = crate::dungeon::generation::generate_dungeon(10, 0, 1, &mut rand::rng());
         dungeon.xp_earned = 0;
         dungeon.current_room_cleared = false;
         state.active_dungeon = Some(dungeon);
@@ -2013,7 +2013,12 @@ mod tests {
         let haven_bonuses = Haven::new().compute_bonuses();
 
         state.combat_state.current_enemy = Some(Enemy::new("Guardian".to_string(), 100, 20));
-        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(10, 0, 1));
+        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(
+            10,
+            0,
+            1,
+            &mut rand::rng(),
+        ));
 
         process_combat_events(
             &mut state,
@@ -2123,7 +2128,7 @@ mod tests {
         let haven_bonuses = Haven::new().compute_bonuses();
 
         state.combat_state.current_enemy = Some(Enemy::new("Dungeon Boss".to_string(), 500, 50));
-        let mut dungeon = crate::dungeon::generation::generate_dungeon(10, 0, 1);
+        let mut dungeon = crate::dungeon::generation::generate_dungeon(10, 0, 1, &mut rand::rng());
         dungeon.xp_earned = 1000;
         state.active_dungeon = Some(dungeon);
 
@@ -2833,7 +2838,7 @@ mod tests {
             &SigilBonuses::default(),
             ascension_mult,
         );
-        crate::core::game_logic::spawn_enemy_if_needed(&mut state);
+        crate::core::game_logic::spawn_enemy_if_needed(&mut state, &mut rand::rng());
         state.combat_state.player_current_hp = state.combat_state.player_max_hp;
 
         let mut achievements = Achievements::default();
@@ -2969,7 +2974,12 @@ mod tests {
         let mut rng = ChaCha8Rng::seed_from_u64(153);
         let mut state = GameState::new("Hero".to_string(), 0);
         state.prestige_rank = 500_000;
-        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(1, 0, 1));
+        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(
+            1,
+            0,
+            1,
+            &mut rand::rng(),
+        ));
         let mut haven = Haven::new();
         let mut achievements = Achievements::default();
         let mut result = TickResult::default();

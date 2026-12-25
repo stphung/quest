@@ -1780,6 +1780,13 @@ fn load_character_for_game(
 
             log_synced_achievements(&mut state, global_achievements);
 
+            // Act 1 stands still for a hero on the Voyage: no time away. The
+            // Loom goes by the report, so it gets none either.
+            if crate::vessel::on_voyage(&state) {
+                state.last_save_time = clock::now_secs();
+                return Some((Box::new(state), None));
+            }
+
             // Process offline progression
             let current_time = clock::now_secs();
             let elapsed_seconds = current_time - state.last_save_time;
@@ -1887,6 +1894,64 @@ mod tests {
         let url = crate::core::constants::wiki_url_for_browser();
         assert!(url.starts_with("https://") || url.starts_with("http://"));
         assert!(url.ends_with(crate::core::constants::WIKI_URL));
+    }
+
+    /// Open a hero that was away for a day, with the Power Cores running and
+    /// the Deep open. Returns whether the hero gained experience, whether it
+    /// gained Prestige Ranks, and whether the Deep moved on.
+    fn a_day_away(launched: bool) -> (bool, bool, bool) {
+        let dir = crate::core::paths::test_support::QuestDirGuard::new();
+        let manager = CharacterManager::with_dir(dir.path().to_path_buf()).unwrap();
+        let mut hero = crate::fixtures::fresh("Hero", 0);
+        hero.vessel_launched = launched;
+        manager.save_character(&hero).unwrap();
+        let now = clock::now_secs();
+        let day_ago = now - 24 * 3600;
+        let path = dir.path().join("hero.json");
+        let mut json: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        json["last_save_time"] = day_ago.into();
+        std::fs::write(&path, json.to_string()).unwrap();
+
+        let mut deep = crate::deep::DeepState::new();
+        deep.persistent.discovered = true;
+        deep.persistent.deepest_layer_reached = 30;
+        let mut achievements = achievements::Achievements::default();
+        for core in crate::power_cores::ALL_POWER_CORES {
+            achievements.unlock(core.achievement_id, None);
+            deep.persistent
+                .power_core_last_granted
+                .insert(core.achievement_id, day_ago);
+        }
+        let (state, report) = load_character_for_game(
+            &manager,
+            "hero.json",
+            &mut Default::default(),
+            &mut achievements,
+            &mut haven::Haven::new(),
+            &mut deep,
+        )
+        .unwrap();
+        assert!(state.last_save_time >= now, "the day is not paid later");
+        crate::main_helpers::offline::resolve_deep_offline(&mut deep, &mut achievements, &state);
+        (
+            report.is_some() || state.character_xp > 0 || state.character_level > 1,
+            state.prestige_rank > 0,
+            !deep.session.available_missions.is_empty(),
+        )
+    }
+
+    #[test]
+    fn a_hero_opened_after_a_day_is_paid_for_the_time_away() {
+        assert_eq!(a_day_away(false), (true, true, true));
+    }
+
+    /// While Act 2 is off, a launched hero plays Act 1 as usual. While it is on
+    /// (the `QUEST_ACT2=1 cargo test flag_on` step), Act 1 stands still.
+    #[test]
+    fn flag_on_a_hero_on_the_voyage_gets_no_time_away() {
+        let act1 = !crate::vessel::act2_enabled();
+        assert_eq!(a_day_away(true), (act1, act1, act1));
     }
 
     /// The start screen over a real vault and a cloud in a temp folder.

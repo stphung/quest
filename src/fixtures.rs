@@ -138,7 +138,7 @@ pub fn sync_hp(state: &mut GameState) {
 /// Puts a deterministic mid-fight enemy into the combat state: a Zone 8
 /// mob at partial HP, with the player also below full HP so both HP bars
 /// render partially filled. Stats are fixed (the real spawner rolls
-/// variance from a thread RNG).
+/// variance).
 pub fn engage_enemy(state: &mut GameState) {
     let mut enemy = Enemy::new_with_defense("Tidal Kraken".to_string(), 820, 96, 48);
     enemy.current_hp = 512;
@@ -148,9 +148,8 @@ pub fn engage_enemy(state: &mut GameState) {
 }
 
 /// A deterministic 3-room dungeon run: entrance cleared, player mid-fight in
-/// the middle room, treasure room revealed ahead. Hand-built rather than
-/// generated (`generate_dungeon` rolls its maze from a thread RNG), so it's
-/// reproducible in tests.
+/// the middle room, treasure room revealed ahead. Hand-built, so the rooms are
+/// where the tests expect them.
 pub fn dungeon_in_progress(zone_id: u32) -> crate::dungeon::Dungeon {
     use crate::dungeon::{Dungeon, DungeonSize, Room, RoomState, RoomType, DIR_LEFT, DIR_RIGHT};
 

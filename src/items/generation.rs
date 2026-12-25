@@ -7,12 +7,7 @@ use rand::{Rng, RngExt};
 
 /// Generate an item with the given slot, rarity, and item level.
 /// ilvl determines stat scaling: ilvl 10 (zone 1) to ilvl 100 (zone 10).
-pub fn generate_item(slot: EquipmentSlot, rarity: Rarity, ilvl: u32) -> Item {
-    generate_item_with_rng(slot, rarity, ilvl, &mut rand::rng())
-}
-
-/// Like [`generate_item`], but rolls against a caller-provided RNG so
-/// fixtures and tests can generate reproducible items from a seed.
+/// Rolls against the caller's RNG, so the same seed gives the same item.
 pub fn generate_item_with_rng(
     slot: EquipmentSlot,
     rarity: Rarity,
@@ -302,7 +297,8 @@ mod tests {
 
     #[test]
     fn test_generate_common_item() {
-        let item = generate_item(EquipmentSlot::Weapon, Rarity::Common, 10);
+        let item =
+            generate_item_with_rng(EquipmentSlot::Weapon, Rarity::Common, 10, &mut rand::rng());
         assert_eq!(item.rarity, Rarity::Common);
         assert_eq!(item.slot, EquipmentSlot::Weapon);
         assert_eq!(item.ilvl, 10);
@@ -312,7 +308,8 @@ mod tests {
 
     #[test]
     fn test_generate_magic_item_has_affix() {
-        let item = generate_item(EquipmentSlot::Armor, Rarity::Magic, 50);
+        let item =
+            generate_item_with_rng(EquipmentSlot::Armor, Rarity::Magic, 50, &mut rand::rng());
         assert_eq!(item.rarity, Rarity::Magic);
         assert_eq!(item.ilvl, 50);
         assert_eq!(item.affixes.len(), 1);
@@ -320,14 +317,20 @@ mod tests {
 
     #[test]
     fn test_generate_rare_item_has_multiple_affixes() {
-        let item = generate_item(EquipmentSlot::Helmet, Rarity::Rare, 100);
+        let item =
+            generate_item_with_rng(EquipmentSlot::Helmet, Rarity::Rare, 100, &mut rand::rng());
         assert_eq!(item.rarity, Rarity::Rare);
         assert!(item.affixes.len() >= 2 && item.affixes.len() <= 3);
     }
 
     #[test]
     fn test_generate_legendary_item() {
-        let item = generate_item(EquipmentSlot::Weapon, Rarity::Legendary, 100);
+        let item = generate_item_with_rng(
+            EquipmentSlot::Weapon,
+            Rarity::Legendary,
+            100,
+            &mut rand::rng(),
+        );
         assert_eq!(item.rarity, Rarity::Legendary);
         assert_eq!(item.ilvl, 100);
         assert!(item.affixes.len() >= 4 && item.affixes.len() <= 5);
@@ -335,7 +338,8 @@ mod tests {
 
     #[test]
     fn test_item_has_display_name() {
-        let item = generate_item(EquipmentSlot::Weapon, Rarity::Magic, 50);
+        let item =
+            generate_item_with_rng(EquipmentSlot::Weapon, Rarity::Magic, 50, &mut rand::rng());
         assert!(!item.display_name.is_empty());
     }
 
@@ -345,9 +349,14 @@ mod tests {
         let sample = |ilvl: u32| -> f64 {
             let sum: u32 = (0..100)
                 .map(|_| {
-                    generate_item(EquipmentSlot::Weapon, Rarity::Rare, ilvl)
-                        .attributes
-                        .total()
+                    generate_item_with_rng(
+                        EquipmentSlot::Weapon,
+                        Rarity::Rare,
+                        ilvl,
+                        &mut rand::rng(),
+                    )
+                    .attributes
+                    .total()
                 })
                 .sum();
             sum as f64 / 100.0
@@ -372,7 +381,12 @@ mod tests {
         // Verify ilvl 100 legendaries are in expected range
         // Tier ranges from T0 (0.40x) to T9 (1.00x), so multiply old bounds by 0.40 on low end
         for _ in 0..20 {
-            let item = generate_item(EquipmentSlot::Weapon, Rarity::Legendary, 100);
+            let item = generate_item_with_rng(
+                EquipmentSlot::Weapon,
+                Rarity::Legendary,
+                100,
+                &mut rand::rng(),
+            );
 
             // Attributes: 4-6 base * (4.0 * 0.40..1.00) * 1-3 stats = 6-72 total
             assert!(
@@ -432,7 +446,12 @@ mod tests {
         // Verify ilvl 10 items are appropriately weak
         // With tier T0 (0.40x), minimum is even lower: 4 * 0.40 = 1.6 → rounds to 2
         for _ in 0..20 {
-            let item = generate_item(EquipmentSlot::Weapon, Rarity::Legendary, 10);
+            let item = generate_item_with_rng(
+                EquipmentSlot::Weapon,
+                Rarity::Legendary,
+                10,
+                &mut rand::rng(),
+            );
 
             // Attributes: 4-6 base * (1.0 * 0.40..1.00) * 1-3 stats = 1-18 total
             assert!(
@@ -451,7 +470,12 @@ mod tests {
     #[test]
     fn test_common_items_never_have_affixes() {
         for _ in 0..50 {
-            let item = generate_item(EquipmentSlot::Gloves, Rarity::Common, 100);
+            let item = generate_item_with_rng(
+                EquipmentSlot::Gloves,
+                Rarity::Common,
+                100,
+                &mut rand::rng(),
+            );
             assert_eq!(
                 item.affixes.len(),
                 0,
@@ -507,7 +531,8 @@ mod tests {
     #[test]
     fn test_generated_items_have_valid_tier() {
         for _ in 0..100 {
-            let item = generate_item(EquipmentSlot::Weapon, Rarity::Rare, 50);
+            let item =
+                generate_item_with_rng(EquipmentSlot::Weapon, Rarity::Rare, 50, &mut rand::rng());
             assert!(item.tier <= 9, "Tier should be 0-9, got {}", item.tier);
         }
     }

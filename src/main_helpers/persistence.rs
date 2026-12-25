@@ -1,6 +1,7 @@
 //! Game state persistence (save files & commit).
 
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use crate::achievements;
 use crate::character::manager::CharacterManager;
@@ -46,6 +47,14 @@ pub fn save_files(
 /// Returns `true` if the commit was created successfully.
 pub fn commit_save(state: &GameState, save_event: &SaveEvent, history_repo: &HistoryRepo) -> bool {
     commit_state(state, save_event, history_repo).is_ok()
+}
+
+/// Whether a commit that follows a save may start.
+///
+/// The save spinner shows for half a second first, or it would be set and
+/// cleared between two frames. The Voyage shows no spinner, so nothing waits.
+pub fn commit_is_due(last_save: Option<Instant>, on_voyage: bool) -> bool {
+    on_voyage || last_save.is_none_or(|t| t.elapsed() >= Duration::from_millis(500))
 }
 
 fn commit_state(
@@ -304,6 +313,14 @@ mod tests {
         "hero.json",
         "loom.json",
     ];
+
+    #[test]
+    fn a_commit_waits_for_the_save_spinner_only_where_there_is_one() {
+        let just_saved = Some(Instant::now());
+        assert!(!commit_is_due(just_saved, false));
+        assert!(commit_is_due(just_saved, true), "the launch, at once");
+        assert!(commit_is_due(None, false));
+    }
 
     #[test]
     fn save_files_round_trips_every_discovered_system() {

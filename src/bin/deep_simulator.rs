@@ -225,7 +225,7 @@ fn print_usage() {
 
 // ── Statistics ──────────────────────────────────────────────────────────────────
 
-#[derive(Default)]
+#[derive(Debug, Default, PartialEq)]
 struct DeepSimStats {
     // Mission counts by type
     supply_runs: u32,
@@ -271,7 +271,7 @@ struct DeepSimStats {
     hourly_snapshots: Vec<HourlySnapshot>,
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone, PartialEq)]
 struct HourlySnapshot {
     sim_hour: f64,
     marks: u32,
@@ -480,8 +480,9 @@ fn pick_squad(available: &AvailableMission, session: &DeepSession) -> Option<Vec
         return None;
     }
 
-    // Sort by effective_power descending.
-    candidates.sort_by_key(|m| std::cmp::Reverse(m.effective_power()));
+    // Strongest first. The roster is a HashMap with no fixed order, so equally
+    // strong mercs need the id to keep two runs with one seed the same.
+    candidates.sort_by_key(|m| (std::cmp::Reverse(m.effective_power()), m.id));
 
     let mut squad: Vec<u64> = Vec::new();
     let mut total_power: u32 = 0;
@@ -1378,5 +1379,29 @@ fn main() {
         }
 
         print_multi_run_summary(&all_stats);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Equally strong mercenaries turn up in some of these runs only, so
+    /// several seeds and ways to play are needed.
+    #[test]
+    fn two_runs_with_one_seed_are_equal() {
+        for strategy in [DeepStrategy::Balanced, DeepStrategy::Infrastructure] {
+            for seed in 1..=6 {
+                let config = DeepSimConfig {
+                    hours: 200,
+                    strategy,
+                    ..DeepSimConfig::default()
+                };
+                let first = run_simulation(&config, seed);
+                for _ in 0..3 {
+                    assert_eq!(first, run_simulation(&config, seed), "seed {seed}");
+                }
+            }
+        }
     }
 }

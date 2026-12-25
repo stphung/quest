@@ -78,7 +78,7 @@ mod tests {
 
     #[test]
     fn test_dungeon_facade_room_not_cleared() {
-        let mut d = generate_dungeon(10, 0, 1);
+        let mut d = generate_dungeon(10, 0, 1, &mut rand::rng());
         d.current_room_cleared = false;
         let mut dungeon = Some(d);
 
@@ -88,7 +88,7 @@ mod tests {
 
     #[test]
     fn test_dungeon_facade_timer_accumulates() {
-        let mut d = generate_dungeon(10, 0, 1);
+        let mut d = generate_dungeon(10, 0, 1, &mut rand::rng());
         d.current_room_cleared = true;
         d.move_timer = 0.0;
         let mut dungeon = Some(d);
@@ -105,7 +105,7 @@ mod tests {
 
     #[test]
     fn test_dungeon_facade_triggers_move_after_interval() {
-        let mut d = generate_dungeon(10, 0, 1);
+        let mut d = generate_dungeon(10, 0, 1, &mut rand::rng());
         d.current_room_cleared = true;
         d.move_timer = 0.0;
         let mut dungeon = Some(d);
@@ -129,7 +129,7 @@ mod tests {
 
     #[test]
     fn test_dungeon_facade_speed_bonus_reduces_interval() {
-        let mut d = generate_dungeon(10, 0, 1);
+        let mut d = generate_dungeon(10, 0, 1, &mut rand::rng());
         d.current_room_cleared = true;
         d.move_timer = 0.0;
         let mut dungeon = Some(d);

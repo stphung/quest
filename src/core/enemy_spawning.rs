@@ -5,9 +5,10 @@ use crate::combat::enemy_generation::{
     generate_dungeon_enemy, generate_enemy_for_current_zone,
 };
 use crate::dungeon::types::RoomType;
+use rand::Rng;
 
 /// Spawns a new enemy if none exists
-pub fn spawn_enemy_if_needed(state: &mut GameState) {
+pub fn spawn_enemy_if_needed(state: &mut GameState, rng: &mut impl Rng) {
     if state.combat_state.current_enemy.is_none() && !state.combat_state.is_regenerating {
         // Check if we're in a dungeon
         if let Some(dungeon) = &state.active_dungeon {
@@ -20,7 +21,7 @@ pub fn spawn_enemy_if_needed(state: &mut GameState) {
                 // Only spawn in combat rooms
                 match room.room_type {
                     RoomType::Combat | RoomType::Elite | RoomType::Boss => {
-                        spawn_dungeon_enemy(state);
+                        spawn_dungeon_enemy(state, rng);
                     }
                     _ => {} // No enemies in entrance/treasure rooms
                 }
@@ -30,9 +31,9 @@ pub fn spawn_enemy_if_needed(state: &mut GameState) {
             let zone_id = state.zone_progression.current_zone_id;
             let subzone_id = state.zone_progression.current_subzone_id;
             let enemy = if state.zone_progression.fighting_boss {
-                generate_boss_for_current_zone(zone_id, subzone_id)
+                generate_boss_for_current_zone(zone_id, subzone_id, rng)
             } else {
-                generate_enemy_for_current_zone(zone_id, subzone_id)
+                generate_enemy_for_current_zone(zone_id, subzone_id, rng)
             };
             state.combat_state.current_enemy = Some(enemy);
             state.combat_state.current_fight_elapsed = 0.0;
@@ -43,7 +44,7 @@ pub fn spawn_enemy_if_needed(state: &mut GameState) {
 }
 
 /// Spawns a dungeon enemy based on the current room type using zone-based stats.
-fn spawn_dungeon_enemy(state: &mut GameState) {
+fn spawn_dungeon_enemy(state: &mut GameState, rng: &mut impl Rng) {
     let dungeon_zone_id = state.active_dungeon.as_ref().map_or(1, |d| d.zone_id);
 
     let room_type = state
@@ -53,9 +54,9 @@ fn spawn_dungeon_enemy(state: &mut GameState) {
         .map(|r| r.room_type);
 
     let enemy = match room_type {
-        Some(RoomType::Elite) => generate_dungeon_elite(dungeon_zone_id),
-        Some(RoomType::Boss) => generate_dungeon_boss(dungeon_zone_id),
-        _ => generate_dungeon_enemy(dungeon_zone_id),
+        Some(RoomType::Elite) => generate_dungeon_elite(dungeon_zone_id, rng),
+        Some(RoomType::Boss) => generate_dungeon_boss(dungeon_zone_id, rng),
+        _ => generate_dungeon_enemy(dungeon_zone_id, rng),
     };
 
     state.combat_state.current_enemy = Some(enemy);
@@ -73,7 +74,7 @@ mod tests {
         let mut state = GameState::new("Test Hero".to_string(), 0);
         assert!(state.combat_state.current_enemy.is_none());
 
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
         assert!(state.combat_state.current_enemy.is_some());
 
         let enemy = state.combat_state.current_enemy.as_ref().unwrap();
@@ -85,10 +86,10 @@ mod tests {
     fn test_spawn_enemy_skips_when_enemy_exists() {
         let mut state = GameState::new("Test Hero".to_string(), 0);
 
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
         let first_enemy_hp = state.combat_state.current_enemy.as_ref().unwrap().max_hp;
 
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
         assert_eq!(
             state.combat_state.current_enemy.as_ref().unwrap().max_hp,
             first_enemy_hp
@@ -100,7 +101,7 @@ mod tests {
         let mut state = GameState::new("Test Hero".to_string(), 0);
         state.combat_state.is_regenerating = true;
 
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
         assert!(state.combat_state.current_enemy.is_none());
     }
 
@@ -109,7 +110,7 @@ mod tests {
         let mut state = GameState::new("Test Hero".to_string(), 0);
         state.zone_progression.fighting_boss = true;
 
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
 
         assert!(state.combat_state.current_enemy.is_some());
         let enemy = state.combat_state.current_enemy.as_ref().unwrap();
@@ -145,7 +146,7 @@ mod tests {
     fn test_spawn_dungeon_enemy_combat_room_spawns_regular() {
         let mut state = setup_dungeon_with_room_type(RoomType::Combat);
 
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
 
         let enemy = state
             .combat_state
@@ -171,7 +172,7 @@ mod tests {
     fn test_spawn_dungeon_enemy_elite_room_spawns_elite() {
         let mut state = setup_dungeon_with_room_type(RoomType::Elite);
 
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
 
         let enemy = state
             .combat_state
@@ -192,7 +193,7 @@ mod tests {
     fn test_spawn_dungeon_enemy_boss_room_spawns_boss() {
         let mut state = setup_dungeon_with_room_type(RoomType::Boss);
 
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
 
         let enemy = state
             .combat_state
@@ -213,7 +214,7 @@ mod tests {
     fn test_spawn_dungeon_enemy_entrance_does_not_spawn() {
         let mut state = setup_dungeon_with_room_type(RoomType::Entrance);
 
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
 
         assert!(
             state.combat_state.current_enemy.is_none(),
@@ -225,7 +226,7 @@ mod tests {
     fn test_spawn_dungeon_enemy_treasure_does_not_spawn() {
         let mut state = setup_dungeon_with_room_type(RoomType::Treasure);
 
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
 
         assert!(
             state.combat_state.current_enemy.is_none(),
@@ -238,7 +239,7 @@ mod tests {
         let mut state = setup_dungeon_with_room_type(RoomType::Combat);
         state.active_dungeon.as_mut().unwrap().current_room_cleared = true;
 
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
 
         assert!(
             state.combat_state.current_enemy.is_none(),
@@ -251,7 +252,7 @@ mod tests {
         let mut state = setup_dungeon_with_room_type(RoomType::Elite);
         state.active_dungeon.as_mut().unwrap().current_room_cleared = true;
 
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
 
         assert!(
             state.combat_state.current_enemy.is_none(),
@@ -264,7 +265,7 @@ mod tests {
         let mut state = setup_dungeon_with_room_type(RoomType::Boss);
         state.active_dungeon.as_mut().unwrap().current_room_cleared = true;
 
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
 
         assert!(
             state.combat_state.current_enemy.is_none(),
@@ -280,8 +281,8 @@ mod tests {
         let mut regular_hp = 0u64;
 
         for _ in 0..samples {
-            let regular = generate_dungeon_enemy(zone_id);
-            let elite = generate_dungeon_elite(zone_id);
+            let regular = generate_dungeon_enemy(zone_id, &mut rand::rng());
+            let elite = generate_dungeon_elite(zone_id, &mut rand::rng());
             elite_hp += elite.max_hp;
             regular_hp += regular.max_hp;
         }
@@ -300,8 +301,8 @@ mod tests {
         let mut elite_hp = 0u64;
 
         for _ in 0..samples {
-            let elite = generate_dungeon_elite(zone_id);
-            let boss = generate_dungeon_boss(zone_id);
+            let elite = generate_dungeon_elite(zone_id, &mut rand::rng());
+            let boss = generate_dungeon_boss(zone_id, &mut rand::rng());
             boss_hp += boss.max_hp;
             elite_hp += elite.max_hp;
         }
@@ -314,8 +315,8 @@ mod tests {
 
     #[test]
     fn test_dungeon_enemy_stats_scale_with_zone() {
-        let low_zone = generate_dungeon_enemy(1);
-        let high_zone = generate_dungeon_enemy(10);
+        let low_zone = generate_dungeon_enemy(1, &mut rand::rng());
+        let high_zone = generate_dungeon_enemy(10, &mut rand::rng());
 
         assert!(
             high_zone.max_hp > low_zone.max_hp,
@@ -327,8 +328,8 @@ mod tests {
 
     #[test]
     fn test_dungeon_enemy_damage_scales_with_zone() {
-        let low_zone = generate_dungeon_enemy(1);
-        let high_zone = generate_dungeon_enemy(10);
+        let low_zone = generate_dungeon_enemy(1, &mut rand::rng());
+        let high_zone = generate_dungeon_enemy(10, &mut rand::rng());
 
         assert!(
             high_zone.damage > low_zone.damage,
@@ -343,7 +344,7 @@ mod tests {
         let mut state = setup_dungeon_with_room_type(RoomType::Combat);
         state.active_dungeon.as_mut().unwrap().zone_id = 5;
 
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
 
         let enemy = state
             .combat_state
@@ -381,7 +382,7 @@ mod tests {
         let sentinel = crate::combat::types::Enemy::new("Sentinel".to_string(), 9999, 1);
         state.combat_state.current_enemy = Some(sentinel);
 
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
 
         let enemy = state.combat_state.current_enemy.as_ref().unwrap();
         assert_eq!(
@@ -396,7 +397,7 @@ mod tests {
         let mut state = setup_dungeon_with_room_type(RoomType::Combat);
         state.combat_state.is_regenerating = true;
 
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
 
         assert!(
             state.combat_state.current_enemy.is_none(),
@@ -410,7 +411,7 @@ mod tests {
         state.combat_state.player_attack_timer = 5.0;
         state.combat_state.enemy_attack_timer = 3.0;
 
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
 
         assert!(
             state.combat_state.current_enemy.is_some(),
@@ -437,7 +438,7 @@ mod tests {
         state.zone_progression.current_subzone_id = 1;
         state.zone_progression.unlock_zone(10);
 
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
 
         let enemy = state.combat_state.current_enemy.as_ref().unwrap();
         let (base_hp, _, _, _, _, _) = ZONE_ENEMY_STATS[9];
@@ -456,7 +457,7 @@ mod tests {
         state.zone_progression.current_subzone_id = 1;
         state.zone_progression.unlock_zone(11);
 
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
 
         let enemy = state.combat_state.current_enemy.as_ref().unwrap();
         let (base_hp, _, _, _, _, _) = ZONE_ENEMY_STATS[10];

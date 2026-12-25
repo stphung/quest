@@ -15,9 +15,6 @@ const LOOM_ASCENSION_COSTS: [u32; 4] = [1500, 4000, 8000, 15000];
 /// Loom pattern gates for Ascension levels 7-10.
 const LOOM_ASCENSION_PATTERN_GATES: [usize; 4] = [8, 16, 22, 28];
 
-/// Max shuttle level per Ascension tier (7-10).
-const LOOM_SHUTTLE_LEVEL_CAPS: [u32; 4] = [3, 5, 7, 10];
-
 /// Prestige rank cost to Ascend to the given level.
 pub fn ascension_cost(level: u32) -> u32 {
     if (1..=6).contains(&level) {
@@ -35,15 +32,6 @@ pub fn ascension_pattern_gate(level: u32) -> Option<usize> {
         Some(LOOM_ASCENSION_PATTERN_GATES[(level - 7) as usize])
     } else {
         None
-    }
-}
-
-/// Maximum shuttle level allowed at the given Ascension level.
-pub fn max_shuttle_level(ascension_level: u32) -> u32 {
-    if (7..=10).contains(&ascension_level) {
-        LOOM_SHUTTLE_LEVEL_CAPS[(ascension_level - 7) as usize]
-    } else {
-        1
     }
 }
 
@@ -104,16 +92,6 @@ mod tests {
         assert_eq!(ascension_pattern_gate(8), Some(16));
         assert_eq!(ascension_pattern_gate(9), Some(22));
         assert_eq!(ascension_pattern_gate(10), Some(28));
-    }
-
-    #[test]
-    fn test_max_shuttle_level_for_ascension() {
-        assert_eq!(max_shuttle_level(0), 1);
-        assert_eq!(max_shuttle_level(6), 1);
-        assert_eq!(max_shuttle_level(7), 3);
-        assert_eq!(max_shuttle_level(8), 5);
-        assert_eq!(max_shuttle_level(9), 7);
-        assert_eq!(max_shuttle_level(10), 10);
     }
 
     #[test]

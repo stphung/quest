@@ -239,7 +239,12 @@ mod tests {
         state.combat_state.current_enemy = Some(Enemy::new("Test".to_string(), 100, 50));
 
         // Put player in a dungeon
-        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(1, 0, 1));
+        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(
+            1,
+            0,
+            1,
+            &mut rand::rng(),
+        ));
         assert!(state.active_dungeon.is_some());
 
         // Force both attacks (need enemy to attack to kill player)
@@ -854,8 +859,8 @@ mod tests {
         let mut regular_dmg_sum = 0u64;
 
         for _ in 0..samples {
-            let regular = generate_dungeon_enemy(zone_id);
-            let elite = generate_dungeon_elite(zone_id);
+            let regular = generate_dungeon_enemy(zone_id, &mut rand::rng());
+            let elite = generate_dungeon_elite(zone_id, &mut rand::rng());
             elite_hp_sum += elite.max_hp;
             regular_hp_sum += regular.max_hp;
             elite_dmg_sum += elite.damage;
@@ -883,8 +888,8 @@ mod tests {
         let mut elite_dmg_sum = 0u64;
 
         for _ in 0..samples {
-            let elite = generate_dungeon_elite(zone_id);
-            let boss = generate_dungeon_boss(zone_id);
+            let elite = generate_dungeon_elite(zone_id, &mut rand::rng());
+            let boss = generate_dungeon_boss(zone_id, &mut rand::rng());
             boss_hp_sum += boss.max_hp;
             elite_hp_sum += elite.max_hp;
             boss_dmg_sum += boss.damage;
@@ -908,12 +913,12 @@ mod tests {
 
         // Zone 1 HP (static, no sampling needed)
         let zone1 = &zones[0];
-        let e1 = generate_zone_enemy(zone1, &zone1.subzones[0]);
+        let e1 = generate_zone_enemy(zone1, &zone1.subzones[0], &mut rand::rng());
         let z1_hp = e1.max_hp;
 
         // Zone 10 HP
         let zone10 = &zones[9];
-        let e10 = generate_zone_enemy(zone10, &zone10.subzones[0]);
+        let e10 = generate_zone_enemy(zone10, &zone10.subzones[0], &mut rand::rng());
         let z10_hp = e10.max_hp;
 
         assert!(
