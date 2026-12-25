@@ -31,7 +31,7 @@ The system SHALL maintain the save history as a versioned repository stored alon
 
 The system SHALL record a new snapshot of the full save state when a meaningful milestone occurs, including: defeating a zone boss that lets the hero move on to the next zone (the final boss of Zone 10 always does), completing a dungeon, catching the Storm Leviathan, unlocking an achievement, prestiging, gaining an Ascension level, winning a challenge minigame, building or upgrading a Haven room, a Soulforge enhancement succeeding or failing, and completing a Chrono Surge. The system SHALL also record a snapshot when the player leaves the game for the start screen, and again when the player closes the program from there while a hero exists. A snapshot SHALL be recorded only when the save contents actually changed since the previous snapshot; if nothing changed, no snapshot is added.
 
-Activating a Storm Sigil SHALL also record a snapshot, and so SHALL launching the Vessel, the first arrival at the end of a crossing, and finishing the Last Crossing (`vessel-act2` names a gap at the launch). When several milestones happen at the same moment, the system SHALL record one snapshot, labeled with the first of them.
+Activating a Storm Sigil SHALL also record a snapshot, and so SHALL launching the Vessel, the first arrival at the end of a crossing, and finishing the Last Crossing. When several milestones happen at the same moment, the system SHALL record one snapshot, labeled with the first of them.
 
 The full save state is every file in the save folder except the cloud-configuration file. It includes the backups that `quest update` makes (see self-update), without the copies of that file in them.
 

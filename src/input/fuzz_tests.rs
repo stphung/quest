@@ -294,9 +294,6 @@ fn fuzz_voyage_input_never_panics() {
             };
             let mut ui = VoyageUiState {
                 view: VoyageView::Chart,
-                scene_play: None,
-                scene_modal: None,
-                moments: Default::default(),
             };
             let result = panic::catch_unwind(AssertUnwindSafe(|| {
                 let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();

@@ -515,8 +515,10 @@ pub fn process_combat_events<R: Rng>(
                     result.events.push(TickEvent::VesselSignalDiscovered);
                 }
             }
-            CombatEvent::CombatRetreat { zone_name } => {
-                result.events.push(TickEvent::CombatRetreat { zone_name });
+            CombatEvent::CombatRetreat { zone_name, died } => {
+                result
+                    .events
+                    .push(TickEvent::CombatRetreat { zone_name, died });
             }
             CombatEvent::DungeonRetreat => {
                 result.events.push(TickEvent::DungeonFailed);
@@ -1241,6 +1243,7 @@ mod tests {
                 CombatEvent::PlayerDied,
                 CombatEvent::CombatRetreat {
                     zone_name: "Meadow".to_string(),
+                    died: true,
                 },
                 CombatEvent::DungeonRetreat,
             ],
@@ -1287,7 +1290,7 @@ mod tests {
             result.events[7],
             TickEvent::CombatRetreat {
                 ref zone_name,
-                ..
+                died: true,
             } if zone_name == "Meadow"
         ));
         assert!(matches!(result.events[8], TickEvent::DungeonFailed));

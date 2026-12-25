@@ -439,6 +439,48 @@ fn the_first_crossing_founds_the_colony_and_delivers_its_crew() {
 }
 
 #[test]
+fn a_late_look_at_the_landfall_costs_nothing() {
+    let mut seen_at_once = VoyageState::begin("late".to_string(), 7, t0());
+    let days = cross(&mut seen_at_once);
+    let mut seen_late = seen_at_once.clone();
+    seen_late.tick(t0() + chrono::Duration::days(60));
+    assert_eq!(seen_late.day_index(), days);
+    seen_late.take_finale_playback().unwrap();
+    assert_eq!(seen_late.log.last().unwrap().day, days);
+}
+
+#[test]
+fn the_finale_puts_an_open_scene_back_and_the_epilogue_is_not_kept() {
+    use quest::vessel::persistence::{load_voyage_from_path, save_voyage_to_path};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("voyage.json");
+    let reload = |v: &VoyageState| {
+        save_voyage_to_path(v, &path).unwrap();
+        load_voyage_from_path(&path, "pages").unwrap()
+    };
+    let mut v = VoyageState::begin("pages".to_string(), 7, t0());
+    let port = v.play_arrival_scene().unwrap();
+    v.pages.scene = Some(quest::vessel::ScenePlay {
+        playback: port.clone(),
+        index: 1,
+    });
+    cross(&mut v);
+    v.unread_scenes.clear();
+    let finale = v.take_finale_playback().unwrap();
+    v.open_finale(finale.clone());
+    let mut v = reload(&v);
+    assert_eq!(v.pages.scene.take().unwrap().playback, finale);
+    assert_eq!(v.take_next_unread_scene(), Some(port));
+
+    // The epilogue counts as played from the moment it opens.
+    let mut colony = ColonyState::found("pages".to_string());
+    colony.souls_remaining = 0;
+    let playback = colony.take_era_end_playback().unwrap();
+    v.pages.scene = Some(quest::vessel::ScenePlay { playback, index: 0 });
+    assert!(reload(&v).pages.is_empty());
+}
+
+#[test]
 fn a_ferry_run_carries_passengers_and_the_rested_crew() {
     let mut colony = ColonyState::found("ferry".to_string());
     // 8,000 delivered founds the Quay (500) and Granary (3,500), not yet the

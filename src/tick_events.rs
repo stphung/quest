@@ -785,7 +785,7 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     segments: None,
                 });
             }
-            TickEvent::CombatRetreat { zone_name } => {
+            TickEvent::CombatRetreat { zone_name, .. } => {
                 let message = format!("\u{1f3c3} Overwhelmed! You retreat to {}...", zone_name);
                 game_state
                     .combat_state

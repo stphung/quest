@@ -177,7 +177,7 @@ The system SHALL, when a hero is opened more than 60 seconds after its last save
 
 ### Requirement: What moves on while the game is closed
 
-When a hero is opened, the system SHALL also bring the systems that follow the real clock up to date: Power Cores (see power-cores), Deep missions with the mercenaries and the mission pool (see deep), the Loom (see loom), and an Act 2 voyage (see vessel-act2). Nothing else SHALL move on while the game is closed: the hero finds no items, earns no Stormglass, clears no zones, and discovers nothing. A dungeon run waits where the hero left it.
+When a hero is opened, the system SHALL also bring the systems that follow the real clock up to date: Power Cores (see power-cores), Deep missions with the mercenaries and the mission pool (see deep), the Loom (see loom), and an Act 2 voyage (see vessel-act2). For a hero on an Act 2 voyage only the voyage moves on, without offline experience. Nothing else SHALL move on while the game is closed: the hero finds no items, earns no Stormglass, clears no zones, and discovers nothing. A dungeon run waits where the hero left it.
 
 #### Scenario: Back after a night
 

@@ -68,12 +68,18 @@ pub fn advance_to(loom: &mut LoomState, now_ms: i64) -> LoomProgress {
 /// completed patterns bring. Returns whether to save soon.
 ///
 /// Prestige Ranks from the Weave Rate are not paid here but by the tick.
+///
+/// Act 1 stands still for a hero on the Voyage, so the Loom waits there for the
+/// account's next hero.
 pub fn catch_up(
     loom: &mut LoomState,
     state: &mut GameState,
     achievements: &mut Achievements,
     now_ms: i64,
 ) -> bool {
+    if crate::vessel::on_voyage(state) {
+        return false;
+    }
     let progress = advance_to(loom, now_ms);
     if progress.away {
         log_time_away(state, progress.completed_counts.len());

@@ -157,12 +157,17 @@ The system SHALL, after the launch burn and before the first Voyage frame, play 
 
 While Act 2 is on, a hero that has launched SHALL be on the Voyage for good, and Act 1 SHALL stand still for that hero (see "What stops the ticks" in `game-loop`): no experience, items, or Prestige Ranks come in. The Voyage takes the whole screen and every key, so no Act 1 screen can be opened, among them the Haven, the Loom, the Deep, the achievements, and the Time Vault. `[Q]` on the chart SHALL save and lead back to the start screen. The account's other heroes play as before.
 
-Known gap: opening such a hero still credits the time away today, as for any other hero: offline experience, Power Cores, Deep missions, and the Loom.
+Opening such a hero SHALL credit nothing for the time away: no offline experience, and nothing from the Power Cores, the Deep, or the Loom.
 
 #### Scenario: An hour at sea
 
 - **WHEN** the Voyage stays open for one real hour
 - **THEN** the hero's experience, Prestige Ranks, and items are the same as before
+
+#### Scenario: Opened after a day away
+
+- **WHEN** a hero on the Voyage is opened again after a day
+- **THEN** only the crossing has moved on, and no welcome-back message opens
 
 #### Scenario: Another hero of the account
 
@@ -315,11 +320,9 @@ The system SHALL support a crew of up to 7 aboard drawn from an authored roster 
 | Tender | roads burn 5% less | roads burn 10% less |
 | Watch | stands every night no other soul is named for (see "Nights and the watch") | the same, and a night costs less still |
 
-Permanent loss SHALL occur only through authored scenes, never through any time-driven path.
+Permanent loss SHALL occur only through authored scenes, never through any time-driven path. When the scene of the Thorn Run (port 36) would take a soul, the ship therefore waits there on every crossing until the player goes ashore.
 
 The first 3 distinct shipyards of the maiden voyage SHALL each offer one permanent A/B refit door. Choosing one option SHALL close the other for good (see "What a new crossing starts with").
-
-Known gap: a ship left alone at the Thorn Run (port 36) plays that port's scene herself today when she sails on after her port call, and the scene can take a soul while the player is away.
 
 #### Scenario: Recruit ask blocks departure
 
@@ -340,6 +343,11 @@ Known gap: a ship left alone at the Thorn Run (port 36) plays that port's scene 
 
 - **WHEN** the Voyage advances on its wall-clock timer with no authored loss scene triggered
 - **THEN** no soul is ever marked permanently lost by a time-driven path
+
+#### Scenario: Away at the Thorn Run
+
+- **WHEN** the ship reaches the Thorn Run while the player is away, and the Thorns would take a soul
+- **THEN** she stays there and nobody is lost until the player goes ashore
 
 ### Requirement: Named souls and their stories
 
@@ -407,7 +415,7 @@ Each arrival at a rest stop SHALL mend one step for every soul that holds no sta
 
 The hull SHALL carry up to 6 scars, and each adds 5% to the provisions burned. A scar SHALL come from sailing a whole road at the Grueling pace, from a squall at the Grueling pace (once per squall), from a named threat, and from a jump below full charge (see "Colony Ferry Loop Persistence"). Only a shipyard mends scars. The player SHALL be told the cause of every strain and every scar taken at sea.
 
-Known gap: only the pace at the moment of arrival counts today. A road sailed at Steady scars the hull when the pace is Grueling at the end, and a road sailed at Grueling does not when the player slows down just before the port.
+Known gap: a road sailed at the Grueling pace leaves no scar today when the player slows down just before the port.
 
 #### Scenario: Three watches in a row
 
@@ -418,6 +426,11 @@ Known gap: only the pace at the moment of arrival counts today. A road sailed at
 
 - **WHEN** the ship arrives at a rest stop with one strained soul at the Helm and another without a station
 - **THEN** the soul at the Helm stays strained, and the other is sound again
+
+#### Scenario: Grueling only at the end
+
+- **WHEN** a road is sailed at Steady and the pace is Grueling when the ship arrives
+- **THEN** the road leaves no scar
 
 #### Scenario: Scars cost provisions
 
@@ -442,7 +455,10 @@ Three roads SHALL carry a named threat. Its outcome SHALL be settled by the crew
 
 The Thorns are the only place where a soul can be lost, and ferry runs left to themselves never take that road. The name of a lost soul SHALL be carved into the hull for good (see "What a new crossing starts with").
 
-Known gap: the game looks at the pace and the stations only when the arrival scene opens today, so a player in port can still change them before going ashore.
+#### Scenario: Too late to slow down
+
+- **WHEN** the ship reaches the Ossuary Reef at the Steady pace without Sefa or the Quiet Keel, and the player sets the Restful pace before going ashore
+- **THEN** the Warden still takes 15 provisions and leaves a scar
 
 #### Scenario: The Thorns take a soul
 
@@ -569,9 +585,9 @@ What happened on the ship while the player was away SHALL be kept and read on re
 3. the scenes of ports the ship played by herself, oldest first
 4. the epilogue of the era, after the Last Crossing
 
-The first message opens with the next key the player presses, whichever it is; every other page opens by itself once nothing else is open. A page waits until the player turns it, and no other key works until every message is read. Time at sea goes on meanwhile.
+Pages not yet read SHALL be saved with the crossing, so they are still there when the program was closed from outside.
 
-Known gap: pages that wait their turn are lost today if the program is closed from outside before they are read.
+The first message opens with the next key the player presses, whichever it is; every other page opens by itself once nothing else is open. A page waits until the player turns it, and no other key works until every message is read. Time at sea goes on meanwhile.
 
 #### Scenario: Back after a day of ferry work
 
@@ -628,13 +644,16 @@ When the finale of a crossing opens, the system SHALL settle the landfall (what 
 
 After that the Dock phase begins, or the era ends. The days SHALL run from the start of the crossing to its arrival at the Tree.
 
-Known gap: the days go on today until the player next looks at the Voyage, so a late look costs souls. A maiden voyage that arrived in the middle of day 38 and is seen three real days later counts 46 days, and the dark takes 3,170 people instead of 2,626.
-
 #### Scenario: The first landfall
 
 - **WHEN** the maiden voyage arrives on day 38 with 7 souls aboard and is seen at once
 - **THEN** the Colony is founded with 7 people and 43 Salvage
 - **AND** the dark takes 2,626 of the 99,993 people who still wait
+
+#### Scenario: Seen three real days later
+
+- **WHEN** the same maiden voyage is seen three real days after its arrival
+- **THEN** it counts 38 days, and the dark takes 2,626 people
 
 ### Requirement: Yards bought with Salvage
 
@@ -707,9 +726,7 @@ The chart SHALL also draw ports as dark: the share of the 36 ports between the L
 
 ### Requirement: Dock Phase Entry And Exit
 
-The system SHALL enter the Dock phase the moment any crossing's arrival finale delivers its souls and Salvage to the Colony — unless that delivery emptied the world (the Last Crossing, which ends the era with no further Dock phase) — and SHALL remain in the Dock phase — during which the existing Reckoning (Drive/Shipwright/Ward purchases) and Record views remain reachable exactly as before — until the player commits a wormhole jump. Only one crossing MAY be in progress and only one Dock phase MAY be active at a time; committing a jump SHALL end the Dock phase and begin the next crossing in the same action. Riftglass SHALL start to charge when the player sees the landfall, so the time between the arrival and the player's return does not count. The Dock view is opened from the harbor with `[N]` and SHALL show the charge and, below full charge, the provisions and scars a jump at that moment would start with. A jump SHALL take two presses of `[J]` or Enter, and any other key SHALL take back the first.
-
-Known gap: the Dock view says so too, but today only Esc does it. `[L]`, `[N]`, and `[R]` leave the view, and every other key does nothing.
+The system SHALL enter the Dock phase the moment any crossing's arrival finale delivers its souls and Salvage to the Colony — unless that delivery emptied the world (the Last Crossing, which ends the era with no further Dock phase) — and SHALL remain in the Dock phase — during which the existing Reckoning (Drive/Shipwright/Ward purchases) and Record views remain reachable exactly as before — until the player commits a wormhole jump. Only one crossing MAY be in progress and only one Dock phase MAY be active at a time; committing a jump SHALL end the Dock phase and begin the next crossing in the same action. Riftglass SHALL start to charge when the player sees the landfall, so the time between the arrival and the player's return does not count. The Dock view is opened from the harbor with `[N]` and SHALL show the charge and, below full charge, the provisions and scars a jump at that moment would start with. A jump SHALL take two presses of `[J]` or Enter, and any other key SHALL take back the first and do nothing else.
 
 #### Scenario: Arrival enters Dock
 
@@ -846,8 +863,6 @@ The system SHALL show five authored pilgrim ships sailing cyclic scripted routes
 ### Requirement: Act Milestones Are Recorded As Save Events
 
 The system SHALL record the Vessel's three act milestones as Time Vault save events: the launch burn, the first arrival at the Tree, and the Last Crossing, each once (see `time-vault`).
-
-Known gap: the launch is saved, but its snapshot is not made at once today, because the Voyage takes over before it is recorded. The snapshot comes when the player next leaves the Voyage with `[Q]`, and never when the program is closed in another way.
 
 #### Scenario: The burn is a vault moment
 

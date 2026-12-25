@@ -5,14 +5,18 @@ use crate::core::game_state::GameState;
 use crate::haven;
 
 /// Resolve Deep missions that completed while the game was closed.
+///
+/// Act 1 stands still for a hero on the Voyage, so the missions wait there for
+/// the account's next hero.
 pub fn resolve_deep_offline(
     deep: &mut crate::deep::DeepState,
     achievements: &mut crate::achievements::Achievements,
-    character_name: &str,
+    state: &GameState,
 ) {
-    if !deep.persistent.discovered {
+    if !deep.persistent.discovered || crate::vessel::on_voyage(state) {
         return;
     }
+    let character_name = state.character_name.as_str();
 
     let mut rng = rand::rng();
 
