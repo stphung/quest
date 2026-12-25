@@ -69,6 +69,8 @@ Generates a compact game state snapshot and opens a pre-filled GitHub issue.
 
 **Platform helpers:** `open_browser()` (macOS: `open`, Linux: `xdg-open`/`wslview`, Windows: `cmd /C start`), `copy_to_clipboard()` (macOS: `pbcopy`, Linux: `xclip`/`clip.exe`, Windows: `clip`).
 
+Unit tests are built without those two. They get the stand-ins in `bug_report::test_support` instead, so running the tests never opens a browser window or replaces the clipboard. To check what was opened or copied, hold a `FakeDesktop` and read `opened()` or `copied()`. `FakeDesktop::unavailable()` makes both fail, which reaches the fallbacks.
+
 ## Integration Points
 
 - **build_info.rs**: Referenced by `updater.rs`, `bug_report.rs`, `main.rs` (window title, splash screen)

@@ -184,3 +184,46 @@ impl CharacterSelectScreen {
         }
     }
 }
+
+/// Draw the note shown while the start screen waits for the cloud, before a
+/// hero starts or the game closes.
+pub fn draw_sync_wait(f: &mut Frame, area: Rect, quitting: bool) {
+    // Neither key may be one that led here. A second press or a held key would
+    // use it at once.
+    let (what, back) = if quitting {
+        ("Uploading your latest saves...", "  [Enter]")
+    } else {
+        ("Getting your latest saves...", "  [Esc]")
+    };
+    let width = 40u16.min(area.width);
+    let height = 6u16.min(area.height);
+    let x = area.x + (area.width - width) / 2;
+    let y = area.y + (area.height - height) / 2;
+    let area = Rect::new(x, y, width, height);
+    f.render_widget(Clear, area);
+
+    let key = Style::default()
+        .fg(Color::DarkGray)
+        .add_modifier(Modifier::BOLD);
+    let label = Style::default().fg(Color::Gray);
+    let spinner = crate::ui::throbber::spinner_char();
+    let lines = vec![
+        Line::from(""),
+        Line::from(vec![
+            Span::styled(format!("  {spinner} "), Style::default().fg(Color::Cyan)),
+            Span::styled(what, Style::default().fg(Color::White)),
+        ]),
+        Line::from(""),
+        Line::from(vec![
+            Span::styled("  [S]", key),
+            Span::styled(" Don't wait", label),
+            Span::styled(back, key),
+            Span::styled(" Back", label),
+        ]),
+    ];
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(ratatui::widgets::BorderType::Rounded)
+        .border_style(Style::default().fg(Color::Cyan));
+    f.render_widget(Paragraph::new(lines).block(block), area);
+}

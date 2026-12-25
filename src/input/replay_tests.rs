@@ -19,6 +19,7 @@ use crate::history::SaveEvent;
 use crate::items::{EquipmentSlot, Rarity};
 use crate::ui::achievement_browser_scene::AchievementBrowserState;
 use crate::ui::title_browser_scene::TitleBrowserState;
+use crate::utils::bug_report::{build_issue_url, test_support::FakeDesktop};
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 use ratatui::crossterm::event::KeyCode;
@@ -444,17 +445,74 @@ fn achievement_browser_t_opens_the_nested_title_browser() {
 
 #[test]
 fn bug_report_hotkey_opens_overlay_with_a_summary() {
+    let desktop = FakeDesktop::new();
     let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
     h.char('!');
     match &h.overlay {
-        GameOverlay::BugReport { summary, .. } => {
+        GameOverlay::BugReport {
+            summary,
+            clipboard_ready,
+            error,
+        } => {
             assert!(
                 summary.contains("Hero"),
                 "the bug report summary should mention the hero's name; got:\n{summary}"
             );
+            assert!(clipboard_ready);
+            assert_eq!(*error, None);
         }
         _ => panic!("['!'] should open the BugReport overlay"),
     }
+
+    let copied = desktop.copied();
+    assert_eq!(copied.len(), 1, "['!'] should copy the save data once");
+    assert!(copied[0].contains("<summary>Character Save</summary>"));
+    assert!(
+        desktop.opened().is_empty(),
+        "nothing should open until Enter is pressed"
+    );
+}
+
+#[test]
+fn bug_report_overlay_says_when_the_save_data_could_not_be_copied() {
+    let _desktop = FakeDesktop::unavailable();
+    let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+    h.char('!');
+    assert!(matches!(
+        h.overlay,
+        GameOverlay::BugReport {
+            clipboard_ready: false,
+            error: Some(_),
+            ..
+        }
+    ));
+}
+
+#[test]
+fn bug_report_enter_opens_an_issue_with_the_summary_filled_in() {
+    let desktop = FakeDesktop::new();
+    let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+    h.char('!');
+    let GameOverlay::BugReport { summary, .. } = &h.overlay else {
+        panic!("['!'] should open the BugReport overlay");
+    };
+    let issue = build_issue_url(summary);
+
+    h.press(KeyCode::Enter);
+    assert_eq!(desktop.opened(), [issue]);
+    assert!(h.overlay_is_none(), "the overlay closes once it has opened");
+}
+
+#[test]
+fn bug_report_enter_shows_the_link_when_no_browser_opens() {
+    let _desktop = FakeDesktop::unavailable();
+    let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+    h.char('!');
+    h.press(KeyCode::Enter);
+    let GameOverlay::BrowserLink { url } = &h.overlay else {
+        panic!("Enter should fall back to showing the link");
+    };
+    assert_eq!(url, "https://github.com/stphung/quest/issues/new");
 }
 
 #[test]
@@ -874,13 +932,27 @@ fn active_minigame_intercepts_background_hotkeys() {
 // -- Remaining base-game hotkeys ---------------------------------------
 
 #[test]
-fn wiki_hotkey_opens_browser_or_falls_back_to_a_link_modal() {
+fn wiki_hotkey_opens_the_wiki() {
+    let desktop = FakeDesktop::new();
     let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
     h.char('w');
-    assert!(
-        h.overlay_is_none() || matches!(h.overlay, GameOverlay::BrowserLink { .. }),
-        "[W] should either launch the browser (no overlay) or show the BrowserLink fallback"
+    assert_eq!(
+        desktop.opened(),
+        ["https://github.com/stphung/quest/wiki"],
+        "[W] should open the wiki once"
     );
+    assert!(h.overlay_is_none());
+}
+
+#[test]
+fn wiki_hotkey_shows_the_link_when_no_browser_opens() {
+    let _desktop = FakeDesktop::unavailable();
+    let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+    h.char('w');
+    let GameOverlay::BrowserLink { url } = &h.overlay else {
+        panic!("[W] should fall back to showing the link");
+    };
+    assert_eq!(url, "https://github.com/stphung/quest/wiki");
 }
 
 #[test]

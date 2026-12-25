@@ -63,11 +63,12 @@ scripts/drive.py --saves "$FX" --size 160x45 ./target/debug/quest -- \
 
 The first Enter picks the hero, the second dismisses the popup that follows.
 Run `scripts/drive.py --help` for every step (`key type wait gone expect absent
-sleep print shot exit`). Pass game flags after the binary: `./target/debug/quest
+opened sleep print shot exit`). Pass game flags after the binary: `./target/debug/quest
 --debug -- ...`, then `` 'key:`' `` opens the debug menu.
 
 `--saves` is required and `~/.quest` is refused, so a check can't touch a
-player's progress.
+player's progress. The game also gets stand-ins for the browser and clipboard,
+so `key:w` and `key:!` open no window. Check the link with `opened:quest/wiki`.
 
 Notes:
 - After selecting a character, an offline-progress modal usually appears —

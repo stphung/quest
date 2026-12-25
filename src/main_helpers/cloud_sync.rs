@@ -5,6 +5,7 @@
 
 use super::cloud_ops::{
     ask_about_waiting_conflict, finish_pull, refresh_after_sync, resolve_conflict,
+    status_after_upload,
 };
 use super::persistence::{finish_background_save, snapshot_current};
 use crate::achievements::Achievements;
@@ -34,7 +35,16 @@ pub struct CloudSyncState {
 impl CloudSyncState {
     /// Initialize cloud sync state from disk.
     pub fn new(quest_dir: &std::path::Path) -> Self {
-        let config = history::cloud::load_config(quest_dir);
+        Self::with_config(history::cloud::load_config(quest_dir))
+    }
+
+    /// No cloud, whatever is configured on disk. For a game without a save
+    /// history: it could not keep what a pull replaces.
+    pub fn offline() -> Self {
+        Self::with_config(None)
+    }
+
+    fn with_config(config: Option<CloudConfig>) -> Self {
         let status = if config.is_some() {
             CloudStatus::Linked
         } else {
@@ -74,8 +84,8 @@ pub struct CloudActionResult {
 /// fields to the surrounding game state before it saves.
 ///
 /// Applying a pull replaces the save files, so `autosave` is finished first.
-/// `snapshot` must put the running game's progress into a snapshot. It is called
-/// where the player hasn't agreed to lose any.
+/// `snapshot` must put the running game's progress into a snapshot. See
+/// [`finish_pull`] for when it is called.
 #[allow(clippy::too_many_arguments)]
 pub fn poll_cloud_result(
     cloud: &mut CloudSyncState,
@@ -89,6 +99,7 @@ pub fn poll_cloud_result(
     snapshot: impl FnOnce() -> Result<(), HistoryError>,
 ) -> Option<CloudActionResult> {
     if let Some(browser) = open_browser(overlay) {
+        browser.cloud_busy = cloud.op_in_flight;
         ask_about_waiting_conflict(quest_dir, browser);
     }
     if !cloud.op_in_flight {
@@ -98,6 +109,8 @@ pub fn poll_cloud_result(
     cloud.op_in_flight = false;
 
     let mut action_result = CloudActionResult::default();
+    let mut downloaded = false;
+    let mut linked = false;
 
     match result {
         CloudOpResult::TokenValidated {
@@ -126,54 +139,20 @@ pub fn poll_cloud_result(
         CloudOpResult::Linked(config) => {
             cloud.username = Some(config.username.clone());
             cloud.config = Some(config);
-            match history::cloud::check_divergence(quest_dir) {
-                Ok(Some(div)) => {
-                    cloud.status = CloudStatus::OutOfSync;
-                    if let Some(browser) = open_browser(overlay) {
-                        browser.ask_about(div);
-                    }
-                }
-                _ => {
-                    cloud.status = CloudStatus::Linked;
-                    // Auto-push local saves on first link
-                    if let Some(ref config) = cloud.config {
-                        super::cloud_ops::spawn_cloud_push(
-                            &mut cloud.op_in_flight,
-                            &cloud.tx,
-                            quest_dir,
-                            &config.token,
-                        );
-                        cloud.status = CloudStatus::Syncing;
-                    }
-                }
-            }
+            // Linking has downloaded what the cloud holds.
+            downloaded = true;
+            linked = true;
         }
+        // The cloud was unlinked while this ran.
+        CloudOpResult::Pushed | CloudOpResult::Fetched | CloudOpResult::LocalKept { .. }
+            if cloud.config.is_none() => {}
         CloudOpResult::Pushed => {
-            cloud.status = CloudStatus::Linked;
-            action_result.pushed = true;
+            cloud.status = status_after_upload(quest_dir);
+            action_result.pushed = matches!(cloud.status, CloudStatus::Linked);
         }
         result @ (CloudOpResult::Fetched | CloudOpResult::LocalKept { .. }) => {
-            finish_background_save(autosave);
-            let ready = match result {
-                CloudOpResult::LocalKept { pushed } => {
-                    action_result.pushed = pushed;
-                    snapshot()
-                }
-                _ => Ok(()),
-            };
-            match ready {
-                Ok(()) => {
-                    if finish_pull(quest_dir, &mut cloud.status, open_browser(overlay)) {
-                        action_result.account_state_reloaded = true;
-                        action_result.reloaded_state =
-                            reload_character(character_manager, character_name, enhancement);
-                    }
-                }
-                Err(e) => cloud.status = CloudStatus::Error(format!("Failed to back up: {e}")),
-            }
-            if let (Some(browser), Some(repo)) = (open_browser(overlay), history_repo) {
-                refresh_after_sync(repo, browser);
-            }
+            action_result.pushed = matches!(result, CloudOpResult::LocalKept { pushed: true });
+            downloaded = true;
         }
         CloudOpResult::Unlinked => {
             cloud.config = None;
@@ -192,6 +171,25 @@ pub fn poll_cloud_result(
                 cloud.status = CloudStatus::Error(msg);
             }
         }
+    }
+
+    if downloaded {
+        finish_background_save(autosave);
+        let browser = open_browser(overlay);
+        if finish_pull(quest_dir, snapshot, &mut cloud.status, browser) {
+            action_result.account_state_reloaded = true;
+            action_result.reloaded_state =
+                reload_character(character_manager, character_name, enhancement);
+        }
+        if let (Some(browser), Some(repo)) = (open_browser(overlay), history_repo) {
+            refresh_after_sync(repo, browser);
+        }
+    }
+    // Upload the local saves right after linking.
+    if let (true, CloudStatus::Linked, Some(config)) = (linked, &cloud.status, &cloud.config) {
+        let (in_flight, token) = (&mut cloud.op_in_flight, &config.token);
+        super::cloud_ops::spawn_cloud_push(in_flight, &cloud.tx, quest_dir, token);
+        cloud.status = CloudStatus::Syncing;
     }
 
     // Update Time Vault overlay if open
@@ -525,9 +523,16 @@ mod tests {
         dir
     }
 
-    fn poll_fetched(dir: &std::path::Path) -> (CloudActionResult, CloudStatus) {
+    /// Apply a finished download to a game with nothing new to snapshot.
+    /// Returns how often it was asked for one, too.
+    fn poll_fetched(dir: &std::path::Path) -> (CloudActionResult, CloudStatus, u32) {
+        let mut snapshots = 0;
         let manager = CharacterManager::with_dir(dir.to_path_buf()).unwrap();
-        let mut cloud = CloudSyncState::new(dir);
+        let mut cloud = CloudSyncState::with_config(Some(CloudConfig {
+            token: "token".to_string(),
+            username: "user".to_string(),
+            repo_url: String::new(),
+        }));
         cloud.op_in_flight = true;
         cloud.tx.send(CloudOpResult::Fetched).unwrap();
         let action = poll_cloud_result(
@@ -539,9 +544,12 @@ mod tests {
             &Default::default(),
             &mut None,
             None,
-            || panic!("a plain pull does not take a snapshot"),
+            || {
+                snapshots += 1;
+                Ok(())
+            },
         );
-        (action.unwrap(), cloud.status)
+        (action.unwrap(), cloud.status, snapshots)
     }
 
     /// The files are older than the running game, which may hold offline
@@ -549,8 +557,9 @@ mod tests {
     #[test]
     fn a_pull_that_changed_nothing_does_not_reload() {
         let dir = vault_behind_cloud(|_| {});
-        let (unchanged, status) = poll_fetched(dir.path());
+        let (unchanged, status, snapshots) = poll_fetched(dir.path());
         assert!(matches!(status, CloudStatus::Linked));
+        assert_eq!(snapshots, 0, "every launch would add one");
         assert!(!unchanged.account_state_reloaded);
         assert!(unchanged.reloaded_state.is_none());
     }
@@ -562,8 +571,9 @@ mod tests {
             hero.character_level = 42;
             manager.save_character(&hero).unwrap();
         });
-        let (pulled, status) = poll_fetched(dir.path());
+        let (pulled, status, snapshots) = poll_fetched(dir.path());
         assert!(matches!(status, CloudStatus::Linked));
+        assert_eq!(snapshots, 1);
         assert!(pulled.account_state_reloaded);
         assert_eq!(pulled.reloaded_state.unwrap().character_level, 42);
     }
@@ -573,7 +583,7 @@ mod tests {
         let dir = vault_behind_cloud(|manager| {
             manager.delete_character("my_hero.json").unwrap();
         });
-        let (pulled, _) = poll_fetched(dir.path());
+        let (pulled, _, _) = poll_fetched(dir.path());
         assert!(pulled.account_state_reloaded);
         assert!(pulled.reloaded_state.is_none());
     }

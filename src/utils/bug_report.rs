@@ -189,7 +189,12 @@ pub fn build_issue_url(summary: &str) -> String {
 // Platform helpers
 // ---------------------------------------------------------------------------
 
+// Unit tests are built with the stand-ins instead of the two functions below.
+#[cfg(test)]
+pub use test_support::{copy_to_clipboard, open_browser};
+
 /// Open `url` in the default browser. Uses platform-specific commands.
+#[cfg(not(test))]
 pub fn open_browser(url: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let result = std::process::Command::new("open").arg(url).spawn();
@@ -215,6 +220,7 @@ pub fn open_browser(url: &str) -> Result<(), String> {
 }
 
 /// Copy `text` to the system clipboard. Uses platform-specific commands.
+#[cfg(not(test))]
 pub fn copy_to_clipboard(text: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let mut child = std::process::Command::new("pbcopy")
@@ -279,6 +285,80 @@ pub fn url_encode(s: &str) -> String {
 }
 
 const HEX_UPPER: &[u8; 16] = b"0123456789ABCDEF";
+
+/// Test-only stand-ins for the browser and the clipboard.
+///
+/// Every unit test gets these without asking, so running the tests can't open
+/// browser windows or replace what the developer last copied. A test that wants
+/// to know what was opened or copied holds a [`FakeDesktop`].
+///
+/// [`FakeDesktop`]: test_support::FakeDesktop
+#[cfg(test)]
+pub(crate) mod test_support {
+    use std::cell::{Cell, RefCell};
+    use std::thread::LocalKey;
+
+    type Requests = RefCell<Vec<String>>;
+
+    // Per thread, because tests run in parallel threads.
+    thread_local! {
+        static OPENED: Requests = const { RefCell::new(Vec::new()) };
+        static COPIED: Requests = const { RefCell::new(Vec::new()) };
+        static UNAVAILABLE: Cell<bool> = const { Cell::new(false) };
+    }
+
+    pub fn open_browser(url: &str) -> Result<(), String> {
+        request(&OPENED, url)
+    }
+
+    pub fn copy_to_clipboard(text: &str) -> Result<(), String> {
+        request(&COPIED, text)
+    }
+
+    fn request(requests: &'static LocalKey<Requests>, what: &str) -> Result<(), String> {
+        if UNAVAILABLE.get() {
+            return Err("command not found".to_string());
+        }
+        requests.with_borrow_mut(|r| r.push(what.to_string()));
+        Ok(())
+    }
+
+    /// Records what this test opens and copies, starting from nothing.
+    pub(crate) struct FakeDesktop(());
+
+    impl FakeDesktop {
+        pub(crate) fn new() -> Self {
+            Self::reset(false);
+            Self(())
+        }
+
+        /// A machine where no browser or clipboard command can be started.
+        pub(crate) fn unavailable() -> Self {
+            Self::reset(true);
+            Self(())
+        }
+
+        pub(crate) fn opened(&self) -> Vec<String> {
+            OPENED.with_borrow(Clone::clone)
+        }
+
+        pub(crate) fn copied(&self) -> Vec<String> {
+            COPIED.with_borrow(Clone::clone)
+        }
+
+        fn reset(unavailable: bool) {
+            OPENED.take();
+            COPIED.take();
+            UNAVAILABLE.set(unavailable);
+        }
+    }
+
+    impl Drop for FakeDesktop {
+        fn drop(&mut self) {
+            Self::reset(false);
+        }
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -518,27 +598,15 @@ mod tests {
         );
     }
 
+    /// Fails if a test build ever gets the real functions back, which open a
+    /// browser window and replace the clipboard on every test run.
     #[test]
-    fn test_open_browser_returns_result_without_panicking() {
-        // No real browser/display is available in a CI sandbox, so this
-        // exercises the spawn-and-report-failure path deterministically:
-        // the call must not panic, and it always yields a Result either way.
-        let result = open_browser("https://example.com/does-not-open");
-        match result {
-            Ok(()) | Err(_) => {}
-        }
-    }
-
-    #[test]
-    fn test_copy_to_clipboard_returns_result_without_panicking() {
-        // No clipboard utility (xclip/pbcopy/clip) is available in a CI
-        // sandbox, so this exercises the spawn-failure path deterministically.
-        // A machine with a clipboard tool installed would additionally cover
-        // the stdin-write success path, which is legitimately untestable here.
-        let result = copy_to_clipboard("bug report contents");
-        match result {
-            Ok(()) | Err(_) => {}
-        }
+    fn test_unit_tests_cannot_reach_the_browser_or_clipboard() {
+        let desktop = test_support::FakeDesktop::new();
+        assert_eq!(open_browser("quest-test:link"), Ok(()));
+        assert_eq!(copy_to_clipboard("quest-test:text"), Ok(()));
+        assert_eq!(desktop.opened(), ["quest-test:link"]);
+        assert_eq!(desktop.copied(), ["quest-test:text"]);
     }
 
     #[test]

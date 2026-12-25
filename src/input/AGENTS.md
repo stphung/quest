@@ -93,7 +93,9 @@ assert!(!h.haven_ui.showing);
 
 **Per-handler tests** for `soulforge_input.rs`, `stormglass_input.rs`, `haven_input.rs`, and `minigame_input.rs` live in each file's own `mod tests` and also drive `InputHarness`. Handlers that read the time use `ui::clock::now_millis()`, so tests pin animation boundaries with `ui::clock::freeze_at_millis`. Any test that reaches disk must hold `core::paths::test_support::QuestDirGuard`, which points `QUEST_DIR` at a temp dir and serializes every test that sets it.
 
-**`fuzz_tests.rs`** complements the scripted replay tests: instead of asserting a specific outcome, it feeds `InputHarness` hundreds of random key presses per seed (weighted toward navigation keys), then renders the final frame. The only assertion is "no panic" — this catches index-out-of-bounds and arithmetic-overflow bugs in input paths nobody thought to script, the same value a human mashing keys in `drive-game` provides, but exhaustive and reproducible from a printed seed. `w`/`W`/`!` are excluded from its key pool because they shell out to a real browser/clipboard process (`bug_report::open_browser`/`copy_to_clipboard`) — not safe to fire at random in a hermetic test.
+**Links and the clipboard** are never real in unit tests, so any key is safe to press. To check what a key opens or copies, hold a `utils::bug_report::test_support::FakeDesktop`.
+
+**`fuzz_tests.rs`** complements the scripted replay tests: instead of asserting a specific outcome, it feeds `InputHarness` hundreds of random key presses per seed (weighted toward navigation keys), then renders the final frame. The only assertion is "no panic" — this catches index-out-of-bounds and arithmetic-overflow bugs in input paths nobody thought to script, the same value a human mashing keys in `drive-game` provides, but exhaustive and reproducible from a printed seed.
 
 Scenarios cover the key states of Act 1 plus a dedicated Act 2 net (Act 2/Vessel is a separate, dark-shipped system with its own input dispatcher — see `voyage_input.rs`):
 
