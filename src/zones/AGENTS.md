@@ -66,8 +66,8 @@ Enum returned by `on_boss_defeated_with_cap()` (and by the test-only `on_boss_de
 - **StormsEnd** -- completed Zone 10, unlocks Zone 11
 - **ExpanseCycle** -- completed Zone 11 cycle, loops back to subzone 1
 - **FractureCycle { zone_id }** -- completed a fracture zone that is the cap zone, or whose next zone needs a higher prestige rank; loops back to subzone 1
-- **LoomZoneCycle { zone_id }** -- completed a Loom zone that is the cap zone, or whose next zone needs a higher prestige rank; loops back to subzone 1
-- **FrontierBackoff { zone_id, blocked_zone_id }** -- zone completed, but the next zone recently caused a death-loop retreat; cycles the current zone until the frontier cooldown is consumed (max `FRONTIER_BACKOFF_MAX_CYCLES` cycles, growing with repeated retreats). The Zone 10 branch returns before this check, so Zone 10 always leads into Zone 11
+- **LoomZoneCycle { zone_id }** -- completed a Loom zone that is the cap zone, or whose next zone needs a higher prestige rank or Ascension level; loops back to subzone 1
+- **FrontierBackoff { zone_id, blocked_zone_id }** -- zone completed, but the next zone recently caused a death-loop retreat; cycles the current zone until the frontier cooldown is consumed (max `FRONTIER_BACKOFF_MAX_CYCLES` cycles, growing with repeated retreats).
 
 ### `FractureRegion` (`fracture.rs`)
 Named fracture chapters, each containing 3-4 zones:
@@ -135,7 +135,7 @@ Boss enrage -> subzone 1 of the current zone
 (both reset kills_in_subzone and fighting_boss)
 ```
 
-The diagram shows Zones 1-9. Zone 10 always leads to Zone 11. From Zone 11 on, a zone whose next zone is not open yet cycles back to its subzone 1 instead of returning `ZoneCompleteButGated`.
+The diagram shows Zones 1-9. Zone 10 leads to Zone 11 at any prestige rank, unless the frontier backoff holds the hero back. From Zone 11 on, a zone whose next zone is not open yet cycles back to its subzone 1 instead of returning `ZoneCompleteButGated`.
 
 ## Weapon Gate (Stormbreaker)
 

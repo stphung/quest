@@ -177,9 +177,6 @@ impl ZoneProgression {
         if zone_id == FINAL_ZONE_ID {
             achievements.unlock(AchievementId::StormsEnd, None);
             self.unlock_zone(EXPANSE_ZONE_ID);
-            self.current_zone_id = EXPANSE_ZONE_ID;
-            self.current_subzone_id = 1;
-            return BossDefeatResult::StormsEnd;
         }
 
         // Frontier backoff: the next zone recently death-looped us. Consume one
@@ -194,6 +191,12 @@ impl ZoneProgression {
                 zone_id,
                 blocked_zone_id: next_zone_id,
             };
+        }
+
+        if zone_id == FINAL_ZONE_ID {
+            self.current_zone_id = EXPANSE_ZONE_ID;
+            self.current_subzone_id = 1;
+            return BossDefeatResult::StormsEnd;
         }
 
         // Zones 12 and 31 open through the unlocked set. Prestige ranks can also
@@ -1346,5 +1349,30 @@ mod tests {
         assert_eq!(state.zone_progression.current_zone_id, 11);
         kill_zone_boss(&mut state, 30, 30, 30);
         assert_eq!(state.zone_progression.current_zone_id, 30);
+    }
+
+    #[test]
+    fn test_frontier_backoff_holds_between_zones_10_and_11() {
+        let mut state = hero(25, 0);
+        state.zone_progression.current_zone_id = 11;
+        state.zone_progression.record_death_retreat();
+        state.zone_progression.record_death_retreat();
+
+        for _ in 0..2 {
+            assert_eq!(
+                kill_zone_boss(&mut state, 10, 11, 30),
+                BossDefeatResult::FrontierBackoff {
+                    zone_id: 10,
+                    blocked_zone_id: 11
+                }
+            );
+            assert_eq!(state.zone_progression.current_zone_id, 10);
+            assert_eq!(state.zone_progression.current_subzone_id, 1);
+        }
+        assert_eq!(
+            kill_zone_boss(&mut state, 10, 11, 30),
+            BossDefeatResult::StormsEnd
+        );
+        assert_eq!(state.zone_progression.current_zone_id, 11);
     }
 }

@@ -263,8 +263,6 @@ The system SHALL, on prestige reset, return the player to Zone 1, Subzone 1, cle
 
 The system SHALL, when a zone-boss defeat would otherwise advance the player into a zone that recently caused a death-loop retreat, instead cycle the current zone back to Subzone 1 and consume one cooldown cycle, up to a capped number of cycles (maximum 8) that grows with repeated retreats. A death-loop retreat is a retreat caused by death: one death to a boss, or the third death in a row to an ordinary enemy (see the `combat` capability). Stalemates and boss enrages SHALL NOT count. The number of cooldown cycles SHALL equal the number of death-loop retreats in a row from the same zone, and a retreat from another zone SHALL start the count again at 1. The backoff SHALL be cleared when the player defeats any boss in the recorded retreat zone or on prestige reset, and SHALL only affect the specific zone that was retreated from. It is not saved, so loading the hero again also clears it.
 
-Known gap: the backoff has no effect between Zones 10 and 11 today. A hero who keeps dying in Zone 11 goes straight back into it each time it completes Zone 10.
-
 #### Scenario: Backoff cycles instead of advancing into a killer zone
 
 - **WHEN** the player has recorded death-loop retreats from the next zone and then defeats the current zone's boss
@@ -274,6 +272,11 @@ Known gap: the backoff has no effect between Zones 10 and 11 today. A hero who k
 
 - **WHEN** a hero retreats from Zone 6 to Zone 5 for the second time in a row, without having defeated a boss in Zone 6
 - **THEN** the next two times it completes Zone 5 it starts Zone 5 again, and the third time it enters Zone 6
+
+#### Scenario: Backoff holds between Zones 10 and 11
+
+- **WHEN** a hero has just retreated from Zone 11 to Zone 10 because of a death, and completes Zone 10
+- **THEN** it starts Zone 10 again, and enters Zone 11 the next time it completes Zone 10
 
 #### Scenario: Backoff clears once the zone is survived
 
