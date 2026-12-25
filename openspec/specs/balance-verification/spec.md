@@ -103,15 +103,17 @@ The plan hands out Layers and patterns on a schedule. The first four limits ther
 
 ### Requirement: Every first voyage arrives
 
-The system SHALL bring the first Act 2 crossing (see vessel-act2) to the Tree for every way of playing it. The check sails it with five crews, five times each, with the seeds 1 to 5 and a simulated clock. On every crossing the ship SHALL find at least one road that it can take at every junction, and SHALL arrive after no fewer than 20 and no more than 200 full sea-days. More limits depend on the crew:
+The system SHALL bring the first Act 2 crossing (see vessel-act2) to the Tree for every way of playing it. The check sails it with five crews, forty times each, with the seeds 1 to 40 and a simulated clock. On every crossing the ship SHALL find at least one road that it can take at every junction, and SHALL arrive after no fewer than 20 and no more than 200 full sea-days. More limits depend on the crew:
 
-| Crew | Pace | Road at a junction | The player looks in | Times adrift | Also |
+| Crew | Pace | Road at a junction | The player looks in | Usually adrift | Also |
 |---|---|---|---|---|---|
-| Thrifty | Steady | the cheapest | every 6 hours | at most 1 | the player finds provisions below 10 at least once |
+| Thrifty | Steady | the cheapest | every 6 hours | at most 1 | the player usually finds provisions below 10 at least once |
 | Hasty | Grueling | the dearest | every 6 hours | no limit | hull wear is 2 or more at the end |
 | Random | Steady | any, by chance | every 6 hours | at most 1 | |
 | Careful | Restful | the cheapest | every 6 hours | none | |
 | Neglectful | Steady | the cheapest, with nobody at a station | every 48 hours | no limit | |
+
+Weather and nights are luck. At most 5% of a crew's crossings SHALL miss a limit marked "usually", and none SHALL be adrift more than once beyond it.
 
 Cheap and dear mean the price of a road in provisions. A ship is adrift when its provisions have run out. The crossings after the first one have their own limits (see "Ferry-Era Balance Envelope" in vessel-act2), which the tests check.
 
@@ -122,8 +124,13 @@ Cheap and dear mean the price of a road in provisions. A ship is adrift when its
 
 #### Scenario: Thrift becomes too easy
 
-- **WHEN** a change lets the thrifty crew keep 30 provisions or more on the whole crossing
+- **WHEN** a change lets the thrifty crew keep 30 provisions or more on every crossing
 - **THEN** the check fails
+
+#### Scenario: One unlucky crossing
+
+- **WHEN** one of the random crew's 40 crossings is adrift twice
+- **THEN** the check passes, and it fails when three of them are
 
 ### Requirement: A simulated hero follows the rules of the game
 

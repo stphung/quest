@@ -756,6 +756,16 @@ fn main() -> io::Result<()> {
                                         col.souls_delivered, col.souls_remaining
                                     ),
                                 });
+                                if delivery.beacon_built_drive {
+                                    v.pages.waiting.push_back(vessel::SceneModal {
+                                        title: "The Beacon burns".to_string(),
+                                        body: format!(
+                                            "She steered home by its light, and the yard \
+                                             learned from it. The Drive is at level {}.",
+                                            col.drive_level
+                                        ),
+                                    });
+                                }
                                 for d in delivery.new_districts {
                                     v.pages.waiting.push_back(vessel::SceneModal {
                                         title: format!("The colony raises {}", d.name()),
@@ -927,17 +937,11 @@ fn main() -> io::Result<()> {
                                                         let now = Utc::now();
                                                         let charge = col.riftglass_charge(now);
                                                         col.undock();
-                                                        let crew = v.souls.clone();
                                                         let seed = col.era_seed
                                                             ^ (col.crossings_completed as u64 + 1)
                                                                 .wrapping_mul(0x9E3779B9);
                                                         *v = vessel::voyage::VoyageState::begin_ferry(
-                                                            state.character_id.clone(),
-                                                            seed,
-                                                            now,
-                                                            col,
-                                                            crew,
-                                                            charge,
+                                                            v, seed, now, col, charge,
                                                         );
                                                         voyage_ui =
                                                             vessel::VoyageUiState::default();

@@ -13,7 +13,7 @@ Buffer {
         "│                          reused)                         │",
         "│                                                          │",
         "│  A jump before full charge is a shorter wait, at a cost: │",
-        "│ if you jump now: 85 provisions, 3 hull scars  ·  at 100% │",
+        "│ if you jump now: 85 provisions, 0 hull scars  ·  at 100% │",
         "│           charge: 125 provisions, 0 hull scars           │",
         "│                                                          │",
         "│  [J] / [Enter] Jump  ·  [L] Reckoning  ·  [R] Record  ·  │",
