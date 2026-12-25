@@ -9,7 +9,7 @@ use quest::dungeon::logic::{
     on_treasure_room_entered, update_dungeon, DungeonEvent, ROOM_MOVE_INTERVAL,
 };
 use quest::dungeon::{Dungeon, DungeonSize, RoomState, RoomType};
-use quest::items::generation::generate_item;
+use quest::items::generation::generate_item_with_rng;
 use quest::GameState;
 use quest::{EquipmentSlot, Rarity};
 use rand::SeedableRng;
@@ -58,7 +58,12 @@ fn test_complete_dungeon_run() {
     state.character_level = 10;
 
     // Generate a dungeon
-    let dungeon = generate_dungeon(state.character_level, state.prestige_rank, 1);
+    let dungeon = generate_dungeon(
+        state.character_level,
+        state.prestige_rank,
+        1,
+        &mut rand::rng(),
+    );
     state.active_dungeon = Some(dungeon);
 
     // Verify dungeon structure
@@ -188,7 +193,7 @@ fn test_complete_dungeon_run() {
 #[test]
 fn test_dungeon_enemy_stat_multipliers() {
     let mut state = GameState::new("Test Hero".to_string(), 0);
-    state.active_dungeon = Some(generate_dungeon(10, 0, 1));
+    state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
 
     let dungeon = state.active_dungeon.as_mut().unwrap();
 
@@ -229,7 +234,7 @@ fn test_dungeon_enemy_stat_multipliers() {
 #[test]
 fn test_elite_grants_key_for_boss() {
     let mut state = GameState::new("Key Seeker".to_string(), 0);
-    state.active_dungeon = Some(generate_dungeon(10, 0, 1));
+    state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
 
     let dungeon = state.active_dungeon.as_mut().unwrap();
 
@@ -257,7 +262,7 @@ fn test_dungeon_death_safe_exit() {
     let mut state = GameState::new("Doomed Hero".to_string(), 0);
     state.prestige_rank = 5; // Should be preserved
 
-    state.active_dungeon = Some(generate_dungeon(10, 0, 1));
+    state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
     assert!(state.active_dungeon.is_some());
 
     // Simulate death
@@ -288,7 +293,7 @@ fn test_dungeon_size_scaling() {
     // - Random variation: ±1 tier
 
     // Low prestige, low level - expect Small with possible Medium (20% chance)
-    let dungeon_p0 = generate_dungeon(10, 0, 1);
+    let dungeon_p0 = generate_dungeon(10, 0, 1, &mut rand::rng());
     assert!(
         dungeon_p0.size == DungeonSize::Small || dungeon_p0.size == DungeonSize::Medium,
         "Prestige 0, level 10 should get Small or Medium (got {:?})",
@@ -299,7 +304,7 @@ fn test_dungeon_size_scaling() {
     // bounded to {-1, 0, +1}, so final_tier = max(0, 2 + variation) >= 1 always.
     // DungeonSize::Small (tier 0) is mathematically impossible for these
     // inputs regardless of RNG, so no retry loop is needed.
-    let dungeon = generate_dungeon(10, 5, 1);
+    let dungeon = generate_dungeon(10, 5, 1, &mut rand::rng());
     assert_ne!(
         dungeon.size,
         DungeonSize::Small,
@@ -315,7 +320,7 @@ fn test_treasure_room_rewards() {
     state.character_level = 20;
     state.prestige_rank = 3;
 
-    state.active_dungeon = Some(generate_dungeon(20, 3, 1));
+    state.active_dungeon = Some(generate_dungeon(20, 3, 1, &mut rand::rng()));
 
     // Simulate entering treasure room
     let result = on_treasure_room_entered(&mut rng, &mut state, 0.0);
@@ -342,7 +347,7 @@ fn test_treasure_room_rewards() {
 fn test_dungeon_room_distribution() {
     // Generate several dungeons and verify structure
     for _ in 0..10 {
-        let dungeon = generate_dungeon(10, 0, 1);
+        let dungeon = generate_dungeon(10, 0, 1, &mut rand::rng());
 
         // Must have exactly one entrance
         assert_eq!(count_rooms_of_type(&dungeon, RoomType::Entrance), 1);
@@ -373,7 +378,7 @@ fn test_dungeon_pathfinding_completeness() {
     // So we test by revealing all rooms first
 
     for _ in 0..5 {
-        let mut dungeon = generate_dungeon(10, 0, 1);
+        let mut dungeon = generate_dungeon(10, 0, 1, &mut rand::rng());
 
         // Reveal all rooms for testing reachability
         let grid_size = dungeon.size.grid_size();
@@ -412,7 +417,7 @@ fn test_dungeon_pathfinding_completeness() {
 #[test]
 fn test_dungeon_xp_tracking() {
     let mut state = GameState::new("XP Tracker".to_string(), 0);
-    state.active_dungeon = Some(generate_dungeon(10, 0, 1));
+    state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
 
     // Add XP from various sources
     add_dungeon_xp(&mut state, 100);
@@ -427,11 +432,11 @@ fn test_dungeon_xp_tracking() {
 #[test]
 fn test_dungeon_item_collection() {
     let mut state = GameState::new("Collector".to_string(), 0);
-    state.active_dungeon = Some(generate_dungeon(10, 0, 1));
+    state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
 
     // Collect some items
-    let item1 = generate_item(EquipmentSlot::Weapon, Rarity::Rare, 10);
-    let item2 = generate_item(EquipmentSlot::Armor, Rarity::Magic, 10);
+    let item1 = generate_item_with_rng(EquipmentSlot::Weapon, Rarity::Rare, 10, &mut rand::rng());
+    let item2 = generate_item_with_rng(EquipmentSlot::Armor, Rarity::Magic, 10, &mut rand::rng());
 
     collect_dungeon_item(&mut state, item1);
     collect_dungeon_item(&mut state, item2);
@@ -444,12 +449,12 @@ fn test_dungeon_item_collection() {
 #[test]
 fn test_boss_defeat_completion_report() {
     let mut state = GameState::new("Boss Slayer".to_string(), 0);
-    state.active_dungeon = Some(generate_dungeon(10, 0, 1));
+    state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
 
     // Simulate dungeon progress
     add_dungeon_xp(&mut state, 1500);
 
-    let item = generate_item(EquipmentSlot::Weapon, Rarity::Epic, 10);
+    let item = generate_item_with_rng(EquipmentSlot::Weapon, Rarity::Epic, 10, &mut rand::rng());
     collect_dungeon_item(&mut state, item);
 
     // Defeat boss
