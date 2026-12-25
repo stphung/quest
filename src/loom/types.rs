@@ -102,6 +102,24 @@ pub enum Resource {
     WovenReality,
 }
 
+impl Resource {
+    pub const ALL: [Resource; 13] = [
+        Resource::Ember,
+        Resource::Reflection,
+        Resource::VoidEssence,
+        Resource::Memory,
+        Resource::Silence,
+        Resource::Resonance,
+        Resource::ForgedLight,
+        Resource::EchoGlass,
+        Resource::StillbornSong,
+        Resource::CondensedEmber,
+        Resource::EmberEcho,
+        Resource::PurifiedVoid,
+        Resource::WovenReality,
+    ];
+}
+
 /// Unified address for any node in the Loom — either a fixed Extractor or a built Shuttle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum LoomNodeRef {
@@ -353,6 +371,11 @@ pub struct LoomPersistent {
     /// Unix timestamp of last WR→PR grant (wall-clock, like Power Cores).
     #[serde(default)]
     pub wr_pr_last_granted_at: i64,
+    /// Unix time in milliseconds up to which the Loom has been simulated. See
+    /// `clock.rs`. Zero means unknown: a Loom that is not discovered yet, or a
+    /// file from before this field, where `load_loom()` fills it in.
+    #[serde(default)]
+    pub advanced_to_ms: i64,
     /// Pattern milestones awaiting consumption by the tick pipeline.
     /// Set by offline resolution or tick_stages; consumed by tick.rs to emit events.
     #[serde(skip)]
@@ -407,6 +430,7 @@ impl Default for LoomPersistent {
             second_node_unlock_elapsed: None,
             shuttles: Vec::new(),
             wr_pr_last_granted_at: 0,
+            advanced_to_ms: 0,
             pending_pattern_milestones: Vec::new(),
         }
     }
@@ -425,10 +449,6 @@ pub struct LoomState {
     /// Signals the UI to rebuild the graph layout (set by tick-path logic, consumed by UI).
     #[serde(skip)]
     pub graph_dirty: bool,
-    /// Wall-clock timestamp of the last Loom tick, for computing real elapsed time.
-    /// Transient — initialized on first tick after load.
-    #[serde(skip)]
-    pub last_tick_at: Option<chrono::DateTime<chrono::Utc>>,
     /// Reusable per-tick scratch buffer for shuttle consumer counts.
     /// Cleared and refilled by `tick_shuttle_pull` each tick to avoid a
     /// fresh HashMap allocation 10x/sec (transient, not serialized).
@@ -452,7 +472,6 @@ impl LoomState {
             rate_trackers: HashMap::new(),
             time_warp: 1.0,
             graph_dirty: false,
-            last_tick_at: None,
             scratch_consumer_count: HashMap::new(),
             scratch_shuttle_rates: Vec::new(),
             scratch_rates: HashMap::new(),
@@ -550,46 +569,60 @@ impl Default for LoomUiState {
 
 /// Rolling window rate tracker for measuring resource production over 20 seconds.
 ///
-/// Uses a circular buffer of 200 ticks (at 100ms/tick = 20 seconds).
-/// The running sum gives O(1) per-tick updates. Not serialized — on load,
-/// it starts empty and ramps up over 20 seconds.
-const RATE_WINDOW_SIZE: usize = 200;
-const TICKS_PER_HOUR: f64 = 36_000.0;
+/// Every sample carries the time it stands for, because a tick can take longer
+/// than 100ms, and time away is simulated in longer steps. The running sums
+/// give O(1) updates. Not serialized: it starts empty on load, and the first
+/// sample already gives the right rate.
+const RATE_WINDOW_SECONDS: f64 = 20.0;
+/// Bounds the memory when ticks are much shorter than 100ms (the simulator).
+const RATE_WINDOW_SAMPLES: usize = 200;
 
 #[derive(Debug, Clone)]
 pub struct RateTracker {
-    buffer: VecDeque<f64>,
-    sum: f64,
+    /// (amount produced, seconds it took)
+    samples: VecDeque<(f64, f64)>,
+    amount: f64,
+    seconds: f64,
 }
 
 impl RateTracker {
     pub fn new() -> Self {
         Self {
-            buffer: VecDeque::new(),
-            sum: 0.0,
+            samples: VecDeque::new(),
+            amount: 0.0,
+            seconds: 0.0,
         }
     }
 
-    /// Push one tick's production amount, evicting the oldest value if the window is full.
-    pub fn push(&mut self, amount: f64) {
-        if self.buffer.len() >= RATE_WINDOW_SIZE {
-            if let Some(old) = self.buffer.pop_front() {
-                self.sum -= old;
+    /// Add what was produced in the last `seconds`, and drop the samples that
+    /// are no longer needed to cover the window.
+    pub fn push(&mut self, amount: f64, seconds: f64) {
+        if seconds <= 0.0 {
+            return;
+        }
+        self.samples.push_back((amount, seconds));
+        self.amount += amount;
+        self.seconds += seconds;
+        while let Some(&(old_amount, old_seconds)) = self.samples.front() {
+            let covered = self.seconds - old_seconds >= RATE_WINDOW_SECONDS;
+            if !covered && self.samples.len() <= RATE_WINDOW_SAMPLES {
+                break;
             }
+            self.samples.pop_front();
+            self.amount -= old_amount;
+            self.seconds -= old_seconds;
         }
-        self.buffer.push_back(amount);
-        self.sum += amount;
     }
 
-    /// Returns the estimated production rate per hour based on the rolling window.
-    /// Divides by actual sample count (not window capacity) to avoid suppressed rates
-    /// during cold start / ramp-up.
+    /// The production rate in units per hour, measured over the window or over
+    /// the time so far if that is shorter.
     pub fn rate_per_hour(&self) -> f64 {
-        let count = self.buffer.len();
-        if count == 0 {
+        if self.samples.is_empty() {
             return 0.0;
         }
-        (self.sum / count as f64) * TICKS_PER_HOUR
+        // Without the noise in the last digits, a steady 37.5/hr would flicker
+        // between 37 and 38 on screen.
+        (self.amount / self.seconds * 3600.0 * 1e6).round() / 1e6
     }
 }
 
@@ -748,7 +781,7 @@ mod tests {
     #[test]
     fn test_rate_tracker_push_single_value() {
         let mut tracker = RateTracker::new();
-        tracker.push(1.0);
+        tracker.push(1.0, 0.1);
         let rate = tracker.rate_per_hour();
         // 1 sample of 1.0 unit per tick → 1.0 * 36000 ticks/hr = 36000/hr
         assert!((rate - 36000.0).abs() < 1e-6, "rate was {}", rate);
@@ -759,7 +792,7 @@ mod tests {
         let mut tracker = RateTracker::new();
         let per_tick = 50.0 / 36000.0;
         for _ in 0..600 {
-            tracker.push(per_tick);
+            tracker.push(per_tick, 0.1);
         }
         let rate = tracker.rate_per_hour();
         assert!((rate - 50.0).abs() < 0.1, "rate was {}", rate);
@@ -769,10 +802,10 @@ mod tests {
     fn test_rate_tracker_evicts_old_values() {
         let mut tracker = RateTracker::new();
         for _ in 0..600 {
-            tracker.push(1.0);
+            tracker.push(1.0, 0.1);
         }
         for _ in 0..600 {
-            tracker.push(0.0);
+            tracker.push(0.0, 0.1);
         }
         assert!((tracker.rate_per_hour()).abs() < 1e-9);
     }
@@ -1034,7 +1067,7 @@ mod tests {
         assert!(!state.persistent.discovered);
         assert!((state.time_warp - 1.0).abs() < 1e-9);
         assert!(!state.graph_dirty);
-        assert!(state.last_tick_at.is_none());
+        assert_eq!(state.persistent.advanced_to_ms, 0);
     }
 
     #[test]
@@ -1054,7 +1087,6 @@ mod tests {
         assert!((loaded.time_warp - 1.0).abs() < 1e-9);
         assert!(!loaded.graph_dirty);
         assert!(loaded.rate_trackers.is_empty());
-        assert!(loaded.last_tick_at.is_none());
         // Persistent data survives the round trip.
         assert_eq!(loaded.persistent.nodes.len(), state.persistent.nodes.len());
     }

@@ -222,6 +222,18 @@ fn loom_corpus_loads() {
         loom.persistent.nodes.iter().filter(|n| n.unlocked).count(),
         2
     );
+    // The corpus is older than the Loom's own clock, which then starts at the
+    // last save of a hero that was played.
+    let heroes = CharacterManager::with_dir(corpus_dir())
+        .unwrap()
+        .list_characters()
+        .unwrap();
+    let played = heroes.iter().filter(|hero| hero.play_time_seconds > 0);
+    let last_save = played.map(|hero| hero.last_save_time).max();
+    assert_eq!(
+        loom.persistent.advanced_to_ms,
+        last_save.unwrap_or(0) * 1000
+    );
 }
 
 /// Pre-version-2 loom saves are intentionally reset (pattern definitions

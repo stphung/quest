@@ -265,6 +265,7 @@ mod tests {
             deep.persistent.discovered = discovered;
             let mut loom = fixtures::loom_state_with_shuttle();
             loom.persistent.discovered = discovered;
+            loom.persistent.advanced_to_ms = 1_700_000_000_123;
             Self {
                 manager,
                 state,
