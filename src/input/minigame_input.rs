@@ -492,12 +492,9 @@ mod tests {
     #[test]
     fn esc_arms_an_unmapped_key_cancels_and_a_second_esc_forfeits() {
         for (name, mut h) in all_games() {
-            // Real-time games ignore everything but Space until started.
-            if matches!(name, "flappy" | "snake" | "jezzball" | "runic_shift") {
-                h.replay("Space");
-            }
             h.replay("Esc");
             assert!(forfeit_pending(&h), "{name}: Esc did not arm");
+            assert!(h.render(160, 45).contains("Forfeit game?"), "{name}");
             h.replay("z");
             assert!(!forfeit_pending(&h), "{name}: z did not cancel");
 
@@ -506,6 +503,31 @@ mod tests {
             assert_eq!(h.replay("Esc"), InputResult::Continue);
             assert!(over(&h), "{name}: second Esc did not forfeit");
         }
+    }
+
+    #[test]
+    fn the_key_that_cancels_a_forfeit_does_nothing_else() {
+        for key in ["Up", "Down", "Left", "Right", "Enter", "Space", "f", "z"] {
+            for (name, mut h) in all_games() {
+                let before = format!("{:?}", h.state.active_minigame);
+                h.replay("Esc");
+                assert!(forfeit_pending(&h), "{name}: Esc did not arm");
+                h.replay(key);
+                let after = format!("{:?}", h.state.active_minigame);
+                assert_eq!(after, before, "{name}: {key}");
+            }
+        }
+    }
+
+    #[test]
+    fn esc_puts_down_a_chess_piece_before_it_asks_about_giving_up() {
+        let mut h = harness("chess");
+        h.replay("Esc Enter");
+        assert!(!forfeit_pending(&h));
+        assert_eq!(game!(h, Chess).selected_square, None);
+        h.replay("Enter Esc Esc");
+        assert!(forfeit_pending(&h));
+        assert!(!over(&h));
     }
 
     // ── Key maps ────────────────────────────────────────────────────

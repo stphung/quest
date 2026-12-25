@@ -29,7 +29,7 @@ pub fn process_input(game: &mut RunicShiftGame, input: RunicShiftInput) {
         return;
     }
 
-    if game.waiting_to_start {
+    if game.waiting_to_start && !game.forfeit_pending && input != RunicShiftInput::Forfeit {
         if matches!(input, RunicShiftInput::Swap) {
             game.waiting_to_start = false;
         }

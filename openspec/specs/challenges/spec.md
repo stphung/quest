@@ -198,8 +198,6 @@ The system SHALL use a two-step forfeit confirmation shared by all minigames. Th
 
 The key that cancels SHALL do nothing else. In Chess and Morris, Esc SHALL first put down a selected piece, and only the next Esc SHALL ask about giving up. While a computer opponent is thinking, all keys SHALL be ignored, Esc included.
 
-Known gaps: in Chess and Morris the arrow keys and Enter do not cancel a pending forfeit today. They do their normal job, and the next Esc ends the game. In the four real-time minigames Esc does nothing on the opening page, although the screen offers it, so the player has to start a run before giving up.
-
 #### Scenario: First forfeit input arms confirmation
 
 - **WHEN** the player presses the forfeit key once during a game

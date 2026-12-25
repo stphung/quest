@@ -30,6 +30,12 @@ pub fn process_input(game: &mut MorrisGame, input: MorrisInput) -> bool {
         return false;
     }
 
+    // Any key but Esc only cancels a pending forfeit
+    if game.forfeit_pending && input != MorrisInput::Forfeit {
+        crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
+        return true;
+    }
+
     match input {
         MorrisInput::Up => game.move_cursor(CursorDirection::Up),
         MorrisInput::Down => game.move_cursor(CursorDirection::Down),
@@ -41,9 +47,7 @@ pub fn process_input(game: &mut MorrisGame, input: MorrisInput) -> bool {
         MorrisInput::Forfeit => {
             process_cancel(game);
         }
-        MorrisInput::Other => {
-            crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-        }
+        MorrisInput::Other => {}
     }
     true
 }

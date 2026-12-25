@@ -30,7 +30,7 @@ pub fn process_input(game: &mut SnakeGame, input: SnakeInput) {
     }
 
     // Waiting screen: Space starts the game
-    if game.waiting_to_start {
+    if game.waiting_to_start && !game.forfeit_pending && input != SnakeInput::Forfeit {
         if matches!(input, SnakeInput::Select) {
             game.waiting_to_start = false;
         }

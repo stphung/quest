@@ -28,6 +28,12 @@ pub fn process_input(game: &mut ChessGame, input: ChessInput) -> bool {
         return false;
     }
 
+    // Any key but Esc only cancels a pending forfeit
+    if game.forfeit_pending && input != ChessInput::Forfeit {
+        crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
+        return true;
+    }
+
     match input {
         ChessInput::Up => game.move_cursor(0, 1),
         ChessInput::Down => game.move_cursor(0, -1),
@@ -39,9 +45,7 @@ pub fn process_input(game: &mut ChessGame, input: ChessInput) -> bool {
         ChessInput::Forfeit => {
             process_cancel(game);
         }
-        ChessInput::Other => {
-            crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-        }
+        ChessInput::Other => {}
     }
     true
 }

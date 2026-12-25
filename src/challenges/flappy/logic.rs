@@ -24,7 +24,7 @@ pub fn process_input(game: &mut FlappyBirdGame, input: FlappyBirdInput) {
     }
 
     // Waiting screen: Space starts the game
-    if game.waiting_to_start {
+    if game.waiting_to_start && !game.forfeit_pending && input != FlappyBirdInput::Forfeit {
         if matches!(input, FlappyBirdInput::Flap) {
             game.waiting_to_start = false;
             game.flap_queued = true; // First flap to get the bird moving

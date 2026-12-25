@@ -36,7 +36,7 @@ pub fn process_input(game: &mut JezzballGame, input: JezzballInput) {
         return;
     }
 
-    if game.waiting_to_start {
+    if game.waiting_to_start && !game.forfeit_pending && input != JezzballInput::Forfeit {
         if matches!(input, JezzballInput::Select) {
             game.waiting_to_start = false;
         }
