@@ -836,6 +836,7 @@ fn trigger_dungeon(state: &mut GameState) -> &'static str {
         state.character_level,
         state.prestige_rank,
         zone_id,
+        &mut rand::rng(),
     ));
     "Dungeon discovered!"
 }
@@ -1922,7 +1923,7 @@ mod tests {
         let mut state = GameState::new("Test".to_string(), 0);
         let enhancement = EnhancementProgress::new();
         let mut deep = DeepState::new();
-        state.active_dungeon = Some(generate_dungeon(1, 0, 1));
+        state.active_dungeon = Some(generate_dungeon(1, 0, 1, &mut rand::rng()));
 
         trigger_travel_to_zone(&mut state, &enhancement, &mut deep, 1);
         assert!(state.active_dungeon.is_none());

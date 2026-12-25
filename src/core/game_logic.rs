@@ -38,7 +38,7 @@ mod tests {
         let _processed = process_level_ups_from_current_xp(&mut rng, &mut state);
 
         // Enemy spawning - actually invoke it via the re-exported path.
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
         assert!(state.combat_state.current_enemy.is_some());
 
         // Dungeon discovery - actually invoke it via the re-exported path.

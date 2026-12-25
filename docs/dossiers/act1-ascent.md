@@ -327,7 +327,7 @@ get one: the way to forge them was designed and is on hold (#235).
 
 ## Balance Evidence
 
-Measured on 2026-12-24 at 7dacfb8. Two runs with the same seed are alike but
+Measured on 2026-12-24 at 7dacfb8. Two runs with the same seed were alike but
 not equal, so read these as sizes, not as exact values.
 
 ### The progression check
