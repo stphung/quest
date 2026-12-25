@@ -293,7 +293,7 @@ mod tests {
             let git = git2::Repository::open(self.dir.path()).unwrap();
             let base = git.head().unwrap().peel_to_commit().unwrap();
             self.play("theirs");
-            cloud::push_all_branches(self.dir.path(), "token").unwrap();
+            cloud::push_all_branches(self.dir.path(), "token", &mut vec![]).unwrap();
             git.reset(base.as_object(), git2::ResetType::Hard, None)
                 .unwrap();
         }
@@ -590,7 +590,7 @@ mod tests {
         }
         assert_eq!(note(&computer, false, &CloudStatus::Offline), "");
 
-        cloud::push_all_branches(computer.dir.path(), "token").unwrap();
+        cloud::push_all_branches(computer.dir.path(), "token", &mut vec![]).unwrap();
         for status in [CloudStatus::Linked, CloudStatus::Error("late".into())] {
             assert_eq!(note(&computer, true, &status), "");
         }

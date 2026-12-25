@@ -11,6 +11,7 @@ pub mod game_state;
 pub mod offline;
 pub mod paths;
 pub mod recent_drops;
+pub mod save_file;
 pub mod tick;
 pub mod tick_stages;
 pub mod tick_types;

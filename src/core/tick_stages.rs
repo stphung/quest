@@ -20,7 +20,6 @@ use crate::dungeon::logic::{
     on_boss_defeated, on_elite_defeated, on_room_enemy_defeated, update_dungeon,
 };
 use crate::dungeon::rewards::{add_dungeon_xp, calculate_boss_xp_reward, on_treasure_room_entered};
-use crate::dungeon::types::RoomType;
 use crate::fishing::{
     check_rank_up_with_max, get_max_fishing_rank, tick_fishing_with_haven_result,
     HavenFishingBonuses,
@@ -81,59 +80,39 @@ pub fn process_dungeon_events<R: Rng>(
                 result
                     .events
                     .push(TickEvent::DungeonRoomEntered { room_type, message });
+            }
+            // Sent only on the first visit, so a room pays once
+            crate::dungeon::logic::DungeonEvent::TreasureFound => {
+                if let Some((item, equipped)) =
+                    on_treasure_room_entered(rng, state, haven_bonuses.item_rarity_percent)
+                {
+                    let power = item.power();
+                    let treasure_rarity = item.rarity;
+                    let treasure_name = item.display_name.clone();
+                    result.events.push(TickEvent::DungeonTreasureFound {
+                        item_name: item.display_name,
+                        rarity: item.rarity,
+                        tier: item.tier,
+                        ilvl: item.ilvl,
+                        power,
+                        equipped,
+                    });
 
-                // Handle treasure room
-                if room_type == RoomType::Treasure {
-                    if let Some((item, equipped)) =
-                        on_treasure_room_entered(rng, state, haven_bonuses.item_rarity_percent)
-                    {
-                        let power = item.power();
-                        let treasure_rarity = item.rarity;
-                        let treasure_name = item.display_name.clone();
-                        result.events.push(TickEvent::DungeonTreasureFound {
-                            item_name: item.display_name,
-                            rarity: item.rarity,
-                            tier: item.tier,
-                            ilvl: item.ilvl,
-                            power,
-                            equipped,
-                        });
-
-                        // Stormglass: salvage non-equipped treasure items
-                        // Discovery requires P15+; once discovered, salvage always works
-                        if !equipped
-                            && (state.stormglass_discovered
-                                || state.prestige_rank >= STORMGLASS_MIN_PRESTIGE_RANK)
-                        {
-                            let sg_amount =
-                                crate::stormglass::earning::salvage_value(treasure_rarity);
-                            state.stormglass += sg_amount;
-
-                            if !state.stormglass_discovered {
-                                state.stormglass_discovered = true;
-                                result.events.push(TickEvent::StormglassDiscovered);
-                            }
-
-                            result.events.push(TickEvent::StormglassSalvaged {
-                                item_name: treasure_name,
-                                rarity: treasure_rarity,
-                                amount: sg_amount,
-                            });
-                        }
+                    if !equipped {
+                        salvage_item(state, treasure_name, treasure_rarity, result);
                     }
+                }
 
-                    // Stormglass: dungeon cache from treasure room
-                    if state.stormglass_discovered
-                        || state.prestige_rank >= STORMGLASS_MIN_PRESTIGE_RANK
-                    {
-                        if let Some(dungeon) = &state.active_dungeon {
-                            let cache_amount =
-                                crate::stormglass::earning::dungeon_cache(dungeon.size);
-                            state.stormglass += cache_amount;
-                            result.events.push(TickEvent::StormglassDungeonCache {
-                                amount: cache_amount,
-                            });
-                        }
+                // Stormglass: dungeon cache from treasure room
+                if state.stormglass_discovered
+                    || state.prestige_rank >= STORMGLASS_MIN_PRESTIGE_RANK
+                {
+                    if let Some(dungeon) = &state.active_dungeon {
+                        let cache_amount = crate::stormglass::earning::dungeon_cache(dungeon.size);
+                        state.stormglass += cache_amount;
+                        result.events.push(TickEvent::StormglassDungeonCache {
+                            amount: cache_amount,
+                        });
                     }
                 }
             }
@@ -201,6 +180,7 @@ pub fn process_fishing_tick<R: Rng>(
     }
 
     // Process fishing messages
+    let mut items_found = fishing_result.items_found.into_iter();
     for message in &fishing_result.messages {
         let prefixed = format!("\u{1f3a3} {}", message);
 
@@ -237,24 +217,30 @@ pub fn process_fishing_tick<R: Rng>(
                 message: prefixed,
             });
         } else if message.contains("Found item:") {
-            let item_name = message
-                .split("Found item: ")
-                .nth(1)
-                .map(|s| s.trim_end_matches('!'))
-                .unwrap_or("Item")
-                .to_string();
+            let Some(item) = items_found.next() else {
+                continue;
+            };
+            let item_name = item.display_name.clone();
+            let rarity = item.rarity;
+            let slot = item.slot_name().to_string();
+            let stats = item.stat_summary();
+            let equipped = auto_equip_if_better(item, state);
             state.add_recent_drop(
                 item_name.clone(),
-                Rarity::Rare,
-                false,
+                rarity,
+                equipped,
                 "\u{1f4e6}",
-                String::new(),
-                String::new(),
+                slot,
+                stats,
             );
             result.events.push(TickEvent::FishingItemFound {
-                item_name,
+                item_name: item_name.clone(),
+                equipped,
                 message: prefixed,
             });
+            if !equipped {
+                salvage_item(state, item_name, rarity, result);
+            }
         } else {
             result
                 .events
@@ -380,7 +366,7 @@ pub fn process_combat_events<R: Rng>(
                 }
 
                 // Item drops
-                process_item_drop(state, haven_bonuses, result, rng);
+                process_item_drop(state, None, haven_bonuses, result, rng);
 
                 // Discovery: dungeon, then fishing
                 process_discoveries(state, rng, result);
@@ -487,6 +473,14 @@ pub fn process_combat_events<R: Rng>(
                     continue;
                 }
 
+                // The defeat has already moved the hero on, but the item has the
+                // level of the zone the boss was in.
+                let boss_zone_id = match &defeat_result {
+                    BossDefeatResult::ZoneComplete { old_zone_id, .. } => *old_zone_id,
+                    BossDefeatResult::StormsEnd => FINAL_ZONE_ID,
+                    _ => state.zone_progression.current_zone_id,
+                };
+
                 // Deep discovery: first Endless kill at P15+
                 // Check before moving defeat_result into the event
                 let is_expanse_cycle = matches!(defeat_result, BossDefeatResult::ExpanseCycle);
@@ -500,6 +494,8 @@ pub fn process_combat_events<R: Rng>(
                     xp_gained,
                     result: defeat_result,
                 });
+
+                process_item_drop(state, Some(boss_zone_id), haven_bonuses, result, rng);
 
                 if is_expanse_cycle
                     && !deep.persistent.discovered
@@ -529,15 +525,21 @@ pub fn process_combat_events<R: Rng>(
     }
 }
 
-/// Process item drops after killing a mob/boss in overworld combat.
+/// Process the item drop of a defeated enemy.
+///
+/// `boss_zone_id` is the zone of the subzone boss that fell, or `None` for an
+/// ordinary enemy. `zone_progression` can't tell: the tenth ordinary kill has
+/// already marked the next boss as due, and a boss defeat has already moved the
+/// hero on.
 pub(super) fn process_item_drop<R: Rng>(
     state: &mut GameState,
+    boss_zone_id: Option<u32>,
     haven_bonuses: &HavenBonuses,
     result: &mut TickResult,
     rng: &mut R,
 ) {
-    let zone_id = state.zone_progression.current_zone_id as usize;
-    let was_boss = state.zone_progression.fighting_boss;
+    let was_boss = boss_zone_id.is_some();
+    let zone_id = boss_zone_id.unwrap_or(state.zone_progression.current_zone_id) as usize;
     let is_final_zone = zone_id == FINAL_ZONE_ID as usize;
 
     let dropped_item = if was_boss {
@@ -562,14 +564,7 @@ pub(super) fn process_item_drop<R: Rng>(
         let stats = item.stat_summary();
         let icon = if was_boss { "\u{1f451}" } else { "\u{1f381}" };
         let equipped = auto_equip_if_better(item, state);
-        if equipped {
-            state.invalidate_derived_stats();
-        }
-        // Check if stormglass salvage will occur (needs item_name later)
-        let will_salvage = !equipped
-            && (state.stormglass_discovered || state.prestige_rank >= STORMGLASS_MIN_PRESTIGE_RANK);
 
-        // Clone for add_recent_drop; move originals into events
         state.add_recent_drop(
             item_name.clone(),
             rarity,
@@ -579,48 +574,46 @@ pub(super) fn process_item_drop<R: Rng>(
             stats.clone(),
         );
 
-        // If stormglass salvage needs item_name too, clone for ItemDropped and move into salvage
-        if will_salvage {
-            result.events.push(TickEvent::ItemDropped {
-                item_name: item_name.clone(),
-                rarity,
-                tier,
-                ilvl,
-                power,
-                equipped,
-                slot,
-                stats,
-                from_boss: was_boss,
-            });
+        result.events.push(TickEvent::ItemDropped {
+            item_name: item_name.clone(),
+            rarity,
+            tier,
+            ilvl,
+            power,
+            equipped,
+            slot,
+            stats,
+            from_boss: was_boss,
+        });
 
-            let sg_amount = crate::stormglass::earning::salvage_value(rarity);
-            state.stormglass += sg_amount;
-
-            // First salvage triggers discovery
-            if !state.stormglass_discovered {
-                state.stormglass_discovered = true;
-                result.events.push(TickEvent::StormglassDiscovered);
-            }
-
-            result.events.push(TickEvent::StormglassSalvaged {
-                item_name,
-                rarity,
-                amount: sg_amount,
-            });
-        } else {
-            result.events.push(TickEvent::ItemDropped {
-                item_name,
-                rarity,
-                tier,
-                ilvl,
-                power,
-                equipped,
-                slot,
-                stats,
-                from_boss: was_boss,
-            });
+        if !equipped {
+            salvage_item(state, item_name, rarity, result);
         }
     }
+}
+
+/// Turns an item that wasn't equipped into Stormglass, if the hero can earn it.
+///
+/// The first salvage discovers Stormglass, which takes P15+. Once discovered,
+/// salvage works at any rank.
+fn salvage_item(state: &mut GameState, item_name: String, rarity: Rarity, result: &mut TickResult) {
+    if !state.stormglass_discovered && state.prestige_rank < STORMGLASS_MIN_PRESTIGE_RANK {
+        return;
+    }
+
+    let amount = crate::stormglass::earning::salvage_value(rarity);
+    state.stormglass += amount;
+
+    if !state.stormglass_discovered {
+        state.stormglass_discovered = true;
+        result.events.push(TickEvent::StormglassDiscovered);
+    }
+
+    result.events.push(TickEvent::StormglassSalvaged {
+        item_name,
+        rarity,
+        amount,
+    });
 }
 
 /// Try to discover dungeon or fishing spot after killing an enemy.
@@ -779,8 +772,6 @@ pub(super) fn sync_derived_stats(
     if state.derived_stats_dirty {
         state.recalculate_derived_stats(&enhancement.levels);
         state.recalculate_prestige_bonuses();
-        state.cached_god_item_bonuses =
-            crate::god_items::CachedGodItemBonuses::compute(&state.equipment);
     }
     let derived = state.cached_derived_stats;
     let mut max_hp = derived.max_hp;
@@ -2194,6 +2185,13 @@ mod tests {
             .events
             .iter()
             .any(|e| matches!(e, TickEvent::SubzoneBossDefeated { .. })));
+        assert!(
+            !result
+                .events
+                .iter()
+                .any(|e| matches!(e, TickEvent::ItemDropped { .. })),
+            "a boss that doesn't count as defeated gives no item"
+        );
         assert_eq!(state.session_kills, 1);
     }
 
@@ -2281,7 +2279,6 @@ mod tests {
         let mut state = GameState::new("Hero".to_string(), 0);
         state.prestige_rank = 20;
         state.zone_progression.current_zone_id = 3;
-        state.zone_progression.fighting_boss = true;
 
         for slot in [
             EquipmentSlot::Weapon,
@@ -2299,7 +2296,7 @@ mod tests {
         let haven_bonuses = Haven::new().compute_bonuses();
         let mut result = TickResult::default();
 
-        process_item_drop(&mut state, &haven_bonuses, &mut result, &mut rng);
+        process_item_drop(&mut state, Some(3), &haven_bonuses, &mut result, &mut rng);
 
         assert!(result.events.iter().any(|e| matches!(
             e,
@@ -2327,12 +2324,11 @@ mod tests {
         let mut state = GameState::new("Hero".to_string(), 0);
         state.prestige_rank = 20;
         state.zone_progression.current_zone_id = 10;
-        state.zone_progression.fighting_boss = true;
 
         let haven_bonuses = Haven::new().compute_bonuses();
         let mut result = TickResult::default();
 
-        process_item_drop(&mut state, &haven_bonuses, &mut result, &mut rng);
+        process_item_drop(&mut state, Some(10), &haven_bonuses, &mut result, &mut rng);
 
         assert!(result
             .events
@@ -2352,7 +2348,6 @@ mod tests {
         let mut rng = ChaCha8Rng::seed_from_u64(82);
         let mut state = GameState::new("Hero".to_string(), 0);
         state.zone_progression.current_zone_id = 10;
-        state.zone_progression.fighting_boss = true;
         // prestige_rank stays 0 (< STORMGLASS_MIN_PRESTIGE_RANK) and stormglass undiscovered.
 
         for slot in [
@@ -2371,7 +2366,7 @@ mod tests {
         let haven_bonuses = Haven::new().compute_bonuses();
         let mut result = TickResult::default();
 
-        process_item_drop(&mut state, &haven_bonuses, &mut result, &mut rng);
+        process_item_drop(&mut state, Some(10), &haven_bonuses, &mut result, &mut rng);
 
         assert!(result.events.iter().any(|e| matches!(
             e,
@@ -2401,7 +2396,7 @@ mod tests {
         let mut dropped = false;
         for _ in 0..100 {
             let mut result = TickResult::default();
-            process_item_drop(&mut state, &haven_bonuses, &mut result, &mut rng);
+            process_item_drop(&mut state, None, &haven_bonuses, &mut result, &mut rng);
             if result.events.iter().any(|e| {
                 matches!(
                     e,
@@ -3062,6 +3057,101 @@ mod tests {
 
         assert!(result.deep_changed);
         assert!(!deep.session.available_missions.is_empty());
+    }
+
+    /// A discovered Deep whose frontier is Layer `frontier`, with an offer list
+    /// that a first tick has already drawn up.
+    fn deep_with_frontier(frontier: u32) -> crate::deep::DeepState {
+        let mut deep = crate::deep::DeepState::new();
+        deep.persistent.discovered = true;
+        deep.persistent.deepest_layer_reached = frontier;
+        for layer in 1..frontier {
+            deep.persistent.layer_record_mut(layer).cleared = true;
+        }
+        let _ = deep.persistent.layer_record_mut(frontier);
+        deep.session.warband_marks = 5_000;
+        deep_tick(&mut deep);
+        deep
+    }
+
+    fn deep_tick(deep: &mut crate::deep::DeepState) -> TickResult {
+        let mut result = TickResult::default();
+        tick_deep_missions(
+            &GameState::new("Hero".to_string(), 0),
+            deep,
+            &mut Achievements::default(),
+            false,
+            &mut result,
+            &mut ChaCha8Rng::seed_from_u64(173),
+        );
+        result
+    }
+
+    #[test]
+    fn running_construction_is_not_offered_again_and_does_not_save_every_tick() {
+        use crate::deep::{Infrastructure, Mission, MissionStatus, MissionType};
+        use chrono::{Duration, Utc};
+
+        let mut deep = deep_with_frontier(2);
+        let outpost = MissionType::Construction(Infrastructure::Outpost);
+        deep.session.active_missions.push(Mission {
+            id: 1,
+            mission_type: outpost,
+            layer: 1,
+            squad: vec![],
+            started_at: Utc::now(),
+            ends_at: Utc::now() + Duration::hours(2),
+            events: vec![],
+            pending_event_index: 0,
+            status: MissionStatus::Active,
+            result: None,
+            is_first_orders: false,
+        });
+
+        assert!(deep_tick(&mut deep).deep_changed, "the offer is withdrawn");
+        for _ in 0..10 {
+            assert!(
+                !deep_tick(&mut deep).deep_changed,
+                "nothing happened, so nothing may be saved"
+            );
+        }
+        let offers = &deep.session.available_missions;
+        assert!(!offers
+            .iter()
+            .any(|m| m.layer == 1 && m.mission_type == outpost));
+        assert_eq!(
+            offers
+                .iter()
+                .filter(|m| matches!(m.mission_type, MissionType::Construction(_)))
+                .count(),
+            3,
+            "the other three pieces stay on offer"
+        );
+    }
+
+    #[test]
+    fn old_gateway_offer_gives_way_to_the_breakthrough_once_the_gateway_is_open() {
+        use crate::deep::{MissionType, GATEWAY_LAYER};
+
+        let mut deep = deep_with_frontier(GATEWAY_LAYER);
+        let offered = |deep: &crate::deep::DeepState, mission_type| {
+            deep.session
+                .available_missions
+                .iter()
+                .any(|m| m.layer == GATEWAY_LAYER && m.mission_type == mission_type)
+        };
+        assert!(offered(&deep, MissionType::GatewayExpedition));
+        assert!(!offered(&deep, MissionType::Breakthrough));
+
+        // Also the state of a save made by a version that left the offer behind.
+        deep.persistent.gateway_opened = true;
+        let saved = serde_json::to_string(&deep).unwrap();
+        let mut deep: crate::deep::DeepState = serde_json::from_str(&saved).unwrap();
+        deep_tick(&mut deep);
+
+        assert!(!offered(&deep, MissionType::GatewayExpedition));
+        assert!(offered(&deep, MissionType::Breakthrough));
+        assert!(!deep_tick(&mut deep).deep_changed, "the list settles");
     }
 
     #[test]

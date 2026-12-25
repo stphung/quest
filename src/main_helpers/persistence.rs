@@ -313,6 +313,39 @@ mod tests {
         account.assert_everything_loads_back();
     }
 
+    /// A file opened before a save still holds the whole old version after it.
+    /// If the save had written over it, a crash halfway would have ruined it.
+    #[cfg(unix)]
+    #[test]
+    fn a_save_never_writes_over_the_last_good_version() {
+        use std::io::Read;
+        let mut account = Account::new(true);
+        account.save_files();
+        let path = |file: &str| account.dir.path().join(file);
+        let before = ALL_FILES.map(|file| {
+            let content = std::fs::read_to_string(path(file)).unwrap();
+            (file, content, std::fs::File::open(path(file)).unwrap())
+        });
+
+        account.state.character_level = 43;
+        account
+            .achievements
+            .unlock(AchievementId::SlayerII, Some("Hero".into()));
+        account.haven.build_room(HavenRoomId::Hearthstone);
+        account.enhancement.set_level(3, 7);
+        account.deep.persistent.deepest_layer_reached = 13;
+        account.loom.persistent.nodes[0].level += 1;
+        account.save_files();
+
+        for (file, content, mut old) in before {
+            let mut still_there = String::new();
+            old.read_to_string(&mut still_there).unwrap();
+            assert_eq!(still_there, content, "{file} was written in place");
+            let now = std::fs::read_to_string(path(file)).unwrap();
+            assert_ne!(now, content, "{file} was not saved");
+        }
+    }
+
     #[test]
     fn save_files_skips_undiscovered_systems() {
         let account = Account::new(false);
@@ -380,6 +413,30 @@ mod tests {
         for file in ALL_FILES {
             assert!(tree.get_name(file).is_some(), "{file} was not committed");
         }
+    }
+
+    /// A killed game can leave one behind, and an autosave can be writing one.
+    #[test]
+    fn a_temporary_save_file_is_neither_a_hero_nor_a_change_to_commit() {
+        let account = Account::new(true);
+        account.save_files();
+        let hero = account.dir.path().join("hero.json");
+        let temp = account.dir.path().join(".quest-save-1-0.tmp");
+        std::fs::copy(hero, &temp).unwrap();
+        assert_eq!(account.manager.list_characters().unwrap().len(), 1);
+
+        // Both a new history and an existing one.
+        for _ in 0..2 {
+            let repo = HistoryRepo::init(account.dir.path()).unwrap();
+            repo.commit_raw("Auto-save").unwrap_err();
+        }
+        let repo = HistoryRepo::init(account.dir.path()).unwrap();
+        std::fs::write(account.dir.path().join("haven.json"), "{}").unwrap();
+        repo.commit_raw("Auto-save").unwrap();
+        let git = git2::Repository::open(account.dir.path()).unwrap();
+        let tree = git.head().unwrap().peel_to_tree().unwrap();
+        assert!(tree.get_name(".quest-save-1-0.tmp").is_none());
+        assert!(tree.get_name("hero.json").is_some());
     }
 
     #[test]

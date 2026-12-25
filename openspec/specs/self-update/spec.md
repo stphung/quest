@@ -199,11 +199,14 @@ A game that is already running continues with the old version. The player starts
 
 ### Requirement: Failure part way
 
-When a step before the replacement fails, the system SHALL stop, show the reason, exit with status 1, and leave the installed program and the saves unchanged. The backup and any temporary files stay, and the next attempt starts again from the check. When the replacement itself fails, the system SHALL put the old program back.
-
-Known gap: the old program is not put back today. If the new one cannot be copied, for example because the disk is full, `quest` is missing or incomplete, the old program is left as `quest.old`, and the player has to rename it by hand.
+When a step before the replacement fails, the system SHALL stop, show the reason, exit with status 1, and leave the installed program and the saves unchanged. The backup and any temporary files stay, and the next attempt starts again from the check. When the replacement itself fails, the system SHALL put the old program back, show the reason, and exit with status 1. When the old program cannot be put back either, the error SHALL say where it is and where it belongs.
 
 #### Scenario: Download is interrupted
 
 - **WHEN** the connection drops during the download
+- **THEN** the command shows the error and exits with status 1, and `quest` still starts the old version
+
+#### Scenario: Disk is full during the replacement
+
+- **WHEN** the new program cannot be copied because the disk is full
 - **THEN** the command shows the error and exits with status 1, and `quest` still starts the old version

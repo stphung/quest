@@ -540,9 +540,10 @@ pub fn render_save_indicator(
     last_push_time: Option<chrono::DateTime<chrono::Local>>,
     has_history_repo: bool,
     has_cloud_config: bool,
+    vault_needs_attention: bool,
     _ctx: &super::responsive::LayoutContext,
 ) {
-    let segments = build_save_indicator_segments(
+    let mut segments = build_save_indicator_segments(
         is_saving,
         last_save_time,
         is_committing,
@@ -552,6 +553,15 @@ pub fn render_save_indicator(
         has_history_repo,
         has_cloud_config,
     );
+
+    // The Time Vault says what is wrong. As wide as a time, so nothing moves.
+    if let (true, Some(commit)) = (
+        vault_needs_attention && has_history_repo,
+        segments.get_mut(1),
+    ) {
+        commit.content = "\u{1F4DD} see [T] ".to_string();
+        commit.color = Color::Red;
+    }
 
     // Save segment is always present, so segments is never empty.
     if segments.is_empty() {
@@ -588,6 +598,36 @@ mod tests {
 
     fn make_time() -> chrono::DateTime<chrono::Local> {
         Local::now()
+    }
+
+    #[test]
+    fn a_problem_with_the_snapshots_points_to_the_time_vault() {
+        let draw = |needs_attention| {
+            let backend = ratatui::backend::TestBackend::new(80, 24);
+            let mut terminal = ratatui::Terminal::new(backend).unwrap();
+            terminal
+                .draw(|f| {
+                    let ctx = crate::ui::responsive::LayoutContext::from_frame(f);
+                    render_save_indicator(
+                        f,
+                        f.area(),
+                        false,
+                        None,
+                        false,
+                        None,
+                        false,
+                        None,
+                        true,
+                        true,
+                        needs_attention,
+                        &ctx,
+                    );
+                })
+                .unwrap();
+            terminal.backend().to_string()
+        };
+        assert!(draw(true).contains("see [T]"), "{}", draw(true));
+        assert!(!draw(false).contains("see [T]"));
     }
 
     #[test]

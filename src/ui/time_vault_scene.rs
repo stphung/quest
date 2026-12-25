@@ -39,6 +39,9 @@ const SNAPSHOT_PANEL_WIDTH: usize = 53;
 /// Columns that a long title leaves for the cloud status. Fits every status
 /// but those that name the repo or explain an error.
 const CLOUD_STATUS_WIDTH: usize = 17;
+/// Rows that the panels keep when a message is shown below them: their titles
+/// and the first timelines.
+const MIN_PANEL_HEIGHT: usize = 4;
 /// Width of the date and time that end the name of a backup, as in
 /// `backup-main-20261224-1430`.
 const BACKUP_TIME_WIDTH: usize = 13;
@@ -128,6 +131,11 @@ pub struct TimeVaultState {
     pub conflict_waiting: bool,
     /// Why the last action failed. Shown until the next key.
     pub error: Option<String>,
+    /// What happened to the snapshots without the player's doing. Shown until
+    /// the vault is closed.
+    pub news: Option<String>,
+    /// Why the last snapshot failed. Shown until one succeeds.
+    pub snapshot_error: Option<String>,
     /// A cloud operation is running. A conflict can't be settled meanwhile,
     /// because the versions may be about to change.
     pub cloud_busy: bool,
@@ -165,6 +173,8 @@ impl TimeVaultState {
             cloud_divergence: None,
             conflict_waiting: false,
             error: None,
+            news: None,
+            snapshot_error: None,
             cloud_busy: false,
             conflict_keys_since: 0,
             cloud_current_repo: None,
@@ -373,12 +383,27 @@ fn shorten_end(text: &str, max: usize) -> String {
     }
 }
 
+/// A GitHub token with only its last four characters readable.
+pub fn mask_token(token: &str) -> String {
+    // Counted in characters: players can type any letter, and cutting one in
+    // the middle panics.
+    let hidden = token.chars().count().saturating_sub(4);
+    let end = token.chars().skip(hidden);
+    std::iter::repeat_n('\u{2022}', hidden).chain(end).collect()
+}
+
 /// Break a timeline name into lines of at most `max` columns, after a separator
 /// if possible.
 fn wrap_name(name: &str, max: usize) -> Vec<String> {
+    wrap_after(&['-', '_', '/'], name, max)
+}
+
+/// Break a text into lines of at most `max` columns, after one of the
+/// separators if possible.
+fn wrap_after(separators: &[char], text: &str, max: usize) -> Vec<String> {
     let mut lines = Vec::new();
     let mut line = String::new();
-    for part in name.split_inclusive(['-', '_', '/']) {
+    for part in text.split_inclusive(separators) {
         if display_width(&line) + display_width(part) > max {
             lines.push(std::mem::take(&mut line));
         }
@@ -452,8 +477,11 @@ pub fn draw_time_vault(
     let snap_x = branch_width + 1; // 1 col gap
     let snap_w = buf_w.saturating_sub(snap_x);
 
-    paint_branch_panel(&mut buffer, state, branch_width);
-    paint_snapshot_panel(&mut buffer, state, snap_x, snap_w);
+    let notice = notice_lines(state, snap_w, buf_w, buf_h);
+    let (panels, notice_rows) = buffer.split_at_mut(buf_h - notice.len());
+    paint_branch_panel(panels, state, branch_width);
+    paint_snapshot_panel(panels, state, snap_x, snap_w);
+    paint_notice(notice_rows, &notice);
 
     // Overlay confirmation dialog when not browsing
     if state.mode != BrowserMode::Browse {
@@ -477,6 +505,46 @@ pub fn draw_time_vault(
         1,
     );
     draw_controls(frame, controls_area, state);
+}
+
+/// What went wrong, for the rows below the panels. Those are the only place
+/// with enough room for a whole message.
+fn notice_lines(
+    state: &TimeVaultState,
+    snapshot_width: usize,
+    width: usize,
+    height: usize,
+) -> Vec<String> {
+    use crate::history::cloud::{sanitize_cloud_error, CloudStatus};
+    let text = [&state.error, &state.news, &state.snapshot_error];
+    let text = text.into_iter().flatten().next();
+    let message = match (text, &state.cloud_status) {
+        (Some(text), _) => text.clone(),
+        // Nothing to add if the message fits next to the title.
+        (None, CloudStatus::Error(_)) if cloud_status_fits(state, snapshot_width) => String::new(),
+        (None, CloudStatus::Error(error)) => sanitize_cloud_error(error),
+        _ => String::new(),
+    };
+    // One column is free on both sides. The space after the last word of a row
+    // may be in it.
+    let lines = wrap_after(&[' ', '/', '\\'], &message, width.saturating_sub(2));
+    let room = height.saturating_sub(MIN_PANEL_HEIGHT);
+    let cut = lines.len() > room;
+    let mut lines: Vec<String> = lines.into_iter().take(room).collect();
+    if let (true, Some(last)) = (cut, lines.last_mut()) {
+        *last = shorten_end(&format!("{last}\u{2026}"), width.saturating_sub(1));
+    }
+    lines
+}
+
+/// Paint the rows below the panels. The backdrop must not show between words.
+fn paint_notice(rows: &mut [Vec<SceneCell>], lines: &[String]) {
+    for (row, line) in lines.iter().enumerate() {
+        for cell in rows[row].iter_mut() {
+            cell.ch = ' ';
+        }
+        put_text(rows, row as i32, 1, line, Color::Red);
+    }
 }
 
 /// Width of the timeline list: wide enough for every name, as long as the
@@ -591,6 +659,21 @@ fn snapshot_title(state: &TimeVaultState, max: usize) -> String {
     line_with_name("Snapshots (", name, ")", max)
 }
 
+/// The title of the snapshot panel, and how many columns it leaves for the
+/// cloud status.
+fn title_and_status_room(state: &TimeVaultState, status: &str, width: usize) -> (String, usize) {
+    let status_room = display_width(status).min(CLOUD_STATUS_WIDTH) + 2; // 1 col gap on both sides
+    let title = snapshot_title(state, width.saturating_sub(1 + status_room));
+    let room = width.saturating_sub(3 + display_width(&title));
+    (title, room)
+}
+
+/// Whether the whole cloud status fits next to the title.
+fn cloud_status_fits(state: &TimeVaultState, width: usize) -> bool {
+    let (status, _) = cloud_status_label(state);
+    display_width(&status) <= title_and_status_room(state, &status, width).1
+}
+
 /// Paint the snapshot timeline into the scene buffer.
 fn paint_snapshot_panel(
     buffer: &mut [Vec<SceneCell>],
@@ -598,18 +681,21 @@ fn paint_snapshot_panel(
     x_offset: usize,
     width: usize,
 ) {
+    use crate::history::cloud::CloudStatus;
     let height = buffer.len();
     let focused = state.focus == PanelFocus::Right;
 
     // Panel title — shows which branch is being viewed
     let title_color = if focused { Color::Cyan } else { Color::White };
-    let (status, status_color) = cloud_status_label(state);
-    let status_room = display_width(&status).min(CLOUD_STATUS_WIDTH) + 2; // 1 col gap on both sides
-    let title = snapshot_title(state, width.saturating_sub(1 + status_room));
+    let (mut status, status_color) = cloud_status_label(state);
+    let (title, status_room) = title_and_status_room(state, &status, width);
     put_text(buffer, 0, x_offset as i32 + 1, &title, title_color);
+    if matches!(state.cloud_status, CloudStatus::Error(_)) && !cloud_status_fits(state, width) {
+        status = "\u{2601} \u{2717} cloud error".to_string(); // The rest is below the panels.
+    }
 
     // Cloud status in the top-right corner, in what the title leaves
-    let status = shorten_end(&status, width.saturating_sub(3 + display_width(&title)));
+    let status = shorten_end(&status, status_room);
     let status_x = (x_offset + width).saturating_sub(display_width(&status) + 1);
     put_text(buffer, 0, status_x as i32, &status, status_color);
 
@@ -1201,13 +1287,7 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
             );
 
             put_text(buffer, cy + 4, cx, "Token:", Color::DarkGray);
-            let raw = &state.cloud_token_input;
-            let masked = if raw.len() <= 4 {
-                format!("{}_", raw)
-            } else {
-                let dots: String = "\u{2022}".repeat(raw.len() - 4);
-                format!("{}{}_", dots, &raw[raw.len() - 4..])
-            };
+            let masked = mask_token(&state.cloud_token_input) + "_";
             put_text(buffer, cy + 4, cx + 7, &masked, Color::Yellow);
 
             if let Some(ref err) = state.cloud_token_error {
@@ -1245,13 +1325,7 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
 
             // Token input.
             put_text(buffer, cy + 7, cx, "Token:", Color::DarkGray);
-            let raw = &state.cloud_token_input;
-            let masked = if raw.len() <= 4 {
-                format!("{}_", raw)
-            } else {
-                let dots: String = "\u{2022}".repeat(raw.len() - 4);
-                format!("{}{}_", dots, &raw[raw.len() - 4..])
-            };
+            let masked = mask_token(&state.cloud_token_input) + "_";
             put_text(buffer, cy + 7, cx + 7, &masked, Color::Yellow);
 
             let mut ctrl_row = cy + 9;
@@ -1473,10 +1547,6 @@ fn draw_controls(frame: &mut Frame, area: Rect, state: &TimeVaultState) {
         | BrowserMode::ConfirmUnlink
         | BrowserMode::DivergenceResolution
         | BrowserMode::GitHubMenu => return,
-        BrowserMode::Browse if state.error.is_some() => {
-            let error = state.error.clone().unwrap_or_default();
-            Line::from(Span::styled(error, Style::default().fg(Color::Red)))
-        }
         BrowserMode::Browse => {
             let dot = Span::styled("  \u{00b7}  ", Style::default().fg(Color::Rgb(40, 80, 120)));
             match state.focus {
@@ -1869,6 +1939,78 @@ mod tests {
                 state.delete_confirm_input = "wrong".repeat(50);
                 let lines = dialog_lines(&state, width, height);
                 assert!(lines.iter().any(|line| line.ends_with("wrong_")));
+            }
+        }
+    }
+
+    /// What the whole Time Vault looks like, one string for each row.
+    fn screen_rows(state: &TimeVaultState, width: u16, height: u16) -> Vec<String> {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal
+            .draw(|frame| {
+                let layout_ctx = LayoutContext::from_frame(frame);
+                draw_time_vault(frame, frame.area(), state, &layout_ctx)
+            })
+            .unwrap();
+        buffer_text(&terminal).lines().map(str::to_string).collect()
+    }
+
+    /// The words inside the border, without the line breaks.
+    fn words(rows: &[String]) -> String {
+        let rows = rows.iter().map(|row| row.trim().trim_matches('\u{2551}'));
+        let words: Vec<&str> = rows.flat_map(str::split_whitespace).collect();
+        words.join(" ")
+    }
+
+    /// The path is no use if a part of it is missing.
+    #[test]
+    fn the_file_to_delete_can_be_read_in_full() {
+        let path = "/Users/somebody/.quest/.git/refs/heads/before-ascension.lock";
+        let error = format!("failed to lock file '{path}' for writing");
+        let note = crate::history::git::locked_note(&error).unwrap();
+        for (width, height) in [(120, 40), (80, 24), (40, 16)] {
+            let mut state = vault_with(&["main"], 0);
+            state.snapshot_error = Some(format!("The last snapshot failed. {note}"));
+            let shown = words(&screen_rows(&state, width, height));
+            let shown = shown.replace("/ ", "/"); // Broken into rows.
+            assert!(shown.contains(path), "{width}x{height}: {shown}");
+        }
+    }
+
+    #[test]
+    fn the_news_can_be_read_in_full_before_a_cloud_error() {
+        use crate::history::cloud::{replaced_note, CloudStatus};
+        let news = replaced_note(&["main".to_string()]);
+        for (width, height) in [(120, 40), (80, 24), (40, 16)] {
+            let mut state = vault_with(&["main"], 0);
+            state.cloud_status = CloudStatus::Error("status code 503".to_string());
+            state.news = Some(news.clone());
+            let shown = words(&screen_rows(&state, width, height));
+            assert!(shown.contains(&news), "{width}x{height}: {shown}");
+        }
+    }
+
+    /// #879: only a part of a message fits next to the title.
+    #[test]
+    fn every_cloud_error_can_be_read_in_full() {
+        use crate::history::cloud::{sanitize_cloud_error, CloudStatus};
+        for raw in [
+            "API rate limit exceeded",
+            "status code 503",
+            "connection refused",
+            "dns error",
+            "operation timed out",
+            "status code 401: Bad credentials",
+            "an error that git has never reported before, with a long explanation",
+        ] {
+            for (width, height) in [(160, 45), (120, 40), (80, 24), (60, 20), (40, 16)] {
+                for selected in [0, 3] {
+                    let mut state = vault_with(&NAMES[..4], selected);
+                    state.cloud_status = CloudStatus::Error(raw.to_string());
+                    let message = sanitize_cloud_error(raw);
+                    let shown = words(&screen_rows(&state, width, height));
+                    assert!(shown.contains(&message), "{width}x{height}: {shown}");
+                }
             }
         }
     }

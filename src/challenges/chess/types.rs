@@ -157,7 +157,7 @@ impl ChessGame {
             }
 
             // Find all legal moves from this position
-            let all_moves = self.board.get_legal_moves();
+            let all_moves = super::rules::legal_moves(&self.board);
             let mut destinations = Vec::new();
 
             for m in all_moves {
@@ -245,51 +245,19 @@ impl ChessGame {
         let notation = Self::move_to_algebraic(&self.board, &player_move, is_capture);
 
         // Apply the move
-        match self.board.play_move(player_move) {
-            chess_engine::GameResult::Continuing(new_board) => {
-                // Record the move
-                self.record_move((sel_file, sel_rank), (dest_file, dest_rank), notation);
+        self.record_move((sel_file, sel_rank), (dest_file, dest_rank), notation);
+        self.board = self.board.apply_eval_move(player_move);
+        self.clear_selection();
+        super::logic::check_game_over(self);
 
-                self.board = new_board;
-                self.selected_square = None;
-                self.legal_move_destinations.clear();
-
-                // Start AI thinking
-                self.ai_thinking = true;
-                self.ai_think_ticks = 0;
-                self.ai_pending_board = None;
-                self.ai_pending_move = None;
-                true
-            }
-            chess_engine::GameResult::Victory(winner) => {
-                // Record the move
-                self.record_move((sel_file, sel_rank), (dest_file, dest_rank), notation);
-
-                self.selected_square = None;
-                self.legal_move_destinations.clear();
-
-                // Determine winner
-                self.game_result = Some(if winner == self.player_color() {
-                    ChessResult::Win
-                } else {
-                    ChessResult::Loss
-                });
-                true
-            }
-            chess_engine::GameResult::Stalemate => {
-                // Record the move
-                self.record_move((sel_file, sel_rank), (dest_file, dest_rank), notation);
-
-                self.selected_square = None;
-                self.legal_move_destinations.clear();
-                self.game_result = Some(ChessResult::Draw);
-                true
-            }
-            chess_engine::GameResult::IllegalMove(_) => {
-                // Should not happen since we're using legal moves
-                false
-            }
+        if self.game_result.is_none() {
+            // Start AI thinking
+            self.ai_thinking = true;
+            self.ai_think_ticks = 0;
+            self.ai_pending_board = None;
+            self.ai_pending_move = None;
         }
+        true
     }
 
     /// Clear selection

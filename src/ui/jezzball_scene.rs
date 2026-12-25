@@ -77,7 +77,7 @@ pub fn render_jezzball_scene(
 
     render_board(frame, layout.content, game);
 
-    if game.waiting_to_start {
+    if game.waiting_to_start && !game.forfeit_pending {
         render_start_prompt(frame, layout.content);
     }
 
@@ -279,6 +279,10 @@ fn render_status_bar_content(frame: &mut Frame, area: Rect, game: &JezzballGame)
         axis_glyph(game.orientation)
     );
 
+    if render_forfeit_status_bar(frame, area, game.forfeit_pending) {
+        return;
+    }
+
     if game.waiting_to_start {
         render_status_bar(
             frame,
@@ -292,10 +296,6 @@ fn render_status_bar_content(frame: &mut Frame, area: Rect, game: &JezzballGame)
                 ("[Esc]", "Forfeit"),
             ],
         );
-        return;
-    }
-
-    if render_forfeit_status_bar(frame, area, game.forfeit_pending) {
         return;
     }
 

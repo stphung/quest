@@ -240,7 +240,7 @@ Starts ~1:1 at low rates, scales superlinearly as WR increases:
 - **Ticked by**: `src/core/tick_stages.rs` `tick_loom()` — calls shuttle construction, `tick_shuttle_pull`, stall detection, extractor upgrades, base production, neighbor unlocking, pattern sustain, and the WR→PR grant
 - **Input from**: `src/input/loom_input.rs` dispatches keyboard events
 - **Rendered by**: `src/ui/loom_scene.rs` + `src/ui/loom_graph.rs` render GraphView
-- **Persisted to**: `~/.quest/loom.json` via `persistence.rs`
+- **Persisted to**: `~/.quest/loom.json` via `persistence.rs`. Give a new saved `f64` the attribute `deserialize_with = "null_as_nan"` and a default in `repair_numbers()`: JSON turns a number that is not finite into `null`, and one `null` would otherwise wipe the whole Loom. A test checks every saved number
 - **Discovery**: Triggered by Deep Gateway Expedition completion at Layer 30 (`core/tick_stages.rs::tick_loom()`, gated on `deep.persistent.gateway_opened`)
 - **Ascension** (`ascension/types.rs`): `ascension_pattern_gate()` checks pattern count for VII-X eligibility; `max_shuttle_level()` is used only by the simulator (see "Shuttle Upgrades")
 - **Zones** (`zones/`): `loom_zone_cap_for_patterns()` unlocks Loom Zones 31-50 based on completed pattern count

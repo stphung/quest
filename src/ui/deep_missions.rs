@@ -1,10 +1,9 @@
 //! The Deep — Hub and New Mission sub-view rendering.
 
 use crate::deep::{
-    base_marks_earned, event_trigger_points, familiarity_gain, promotion_cost,
-    promotion_guild_rank_required, promotion_missions_required, AvailableMission, DeepState,
-    DeepUiState, LayerTier, MercArchetype, MercQuality, MercStatus, Mission, MissionStatus,
-    MissionType,
+    base_marks_earned, familiarity_gain, promotion_cost, promotion_guild_rank_required,
+    promotion_missions_required, AvailableMission, DeepState, DeepUiState, LayerTier,
+    MercArchetype, MercQuality, MercStatus, Mission, MissionStatus, MissionType,
 };
 use ratatui::style::Color;
 
@@ -1056,17 +1055,11 @@ fn render_active_missions_content(
             );
 
             let content_row2 = card_top + 2;
-            let tier = LayerTier::from_layer(mission.layer);
-            let triggers = event_trigger_points(mission.mission_type, tier);
+            // Missions run without check-in events, so there is none to count down to.
             let event_hint = if mission.has_pending_event() {
-                "\u{26a1} Event now!".to_string()
-            } else if triggers.is_empty() {
-                String::new()
-            } else if let Some(&next_trigger) = triggers.iter().find(|&&t| t > progress) {
-                let secs_to_event = ((next_trigger - progress) * total_secs as f64).round() as u64;
-                format!("Evt ~{}", format_hours(secs_to_event))
+                "\u{26a1} Event now!"
             } else {
-                String::new()
+                ""
             };
 
             let time_str =
@@ -1116,7 +1109,7 @@ fn render_active_missions_content(
                         buffer,
                         content_row2,
                         line_col + bar_width as i32 + pos as i32,
-                        &event_hint,
+                        event_hint,
                         Color::Yellow,
                     );
                 }
@@ -1187,14 +1180,6 @@ fn render_new_mission_compact(
             }
             if row < content_bottom {
                 let mut detail = format!("Pwr: {}  ", m.min_squad_power);
-                if let Some(req) = m.required_archetype {
-                    let in_roster = deep.session.roster.values().any(|r| r.archetype == req);
-                    if in_roster {
-                        detail.push_str(&format!("\u{2713} {} req  ", req.display_name()));
-                    } else {
-                        detail.push_str(&format!("\u{26a0} {} missing!  ", req.display_name()));
-                    }
-                }
                 if m.marks_cost > 0 {
                     let marks = deep.session.warband_marks;
                     let afford = if marks >= m.marks_cost { "" } else { " LOW" };
@@ -1204,21 +1189,6 @@ fn render_new_mission_compact(
                     ));
                 }
                 put_text(buffer, row, 1, &detail, Color::DarkGray);
-                // Color archetype warning
-                if let Some(req) = m.required_archetype {
-                    let in_roster = deep.session.roster.values().any(|r| r.archetype == req);
-                    if !in_roster {
-                        if let Some(pos) = detail.find('\u{26a0}') {
-                            put_text(
-                                buffer,
-                                row,
-                                1 + pos as i32,
-                                &format!("\u{26a0} {} missing!", req.display_name()),
-                                Color::Yellow,
-                            );
-                        }
-                    }
-                }
                 row += 1;
             }
             if row < content_bottom {
@@ -1360,46 +1330,20 @@ fn render_new_mission_compact(
                 };
                 let ratio_pct = (squad_power * 100).checked_div(min).unwrap_or(999);
 
-                // Archetype check line
-                let mut arch_info = String::new();
-                if let Some(req) = m.required_archetype {
-                    let squad_archs: Vec<MercArchetype> = ui
-                        .staged_squad
-                        .iter()
-                        .filter_map(|id| deep.session.find_merc(*id))
-                        .map(|merc| merc.archetype)
-                        .collect();
-                    if squad_archs.contains(&req) {
-                        arch_info = format!("  \u{2713}{}", req.display_name());
-                    } else {
-                        arch_info = format!("  (!) {} missing", req.display_name());
-                    }
-                }
-
                 let summary_row = content_bottom - 2;
                 put_text(
                     buffer,
                     summary_row,
                     1,
                     &format!(
-                        "Pwr: {}/{} ({}%)  {}{}",
-                        squad_power, min, ratio_pct, forecast, arch_info
+                        "Pwr: {}/{} ({}%)  {}",
+                        squad_power, min, ratio_pct, forecast
                     ),
                     power_color,
                 );
                 let forecast_col =
                     format!("Pwr: {}/{} ({}%)  ", squad_power, min, ratio_pct).len() as i32 + 1;
                 put_text(buffer, summary_row, forecast_col, forecast, fc);
-                // Color the archetype info
-                if !arch_info.is_empty() {
-                    let arch_col = forecast_col + forecast.len() as i32;
-                    let arch_color = if arch_info.contains("(!)") {
-                        Color::Yellow
-                    } else {
-                        Color::Green
-                    };
-                    put_text(buffer, summary_row, arch_col, &arch_info, arch_color);
-                }
             }
         }
     }
@@ -1707,9 +1651,7 @@ fn mission_type_hint(mt: MissionType) -> &'static str {
     match mt {
         MissionType::SupplyRun => "Baseline run: best Warband Marks per hour on cleared ground",
         MissionType::Recon => "Quick scout: raises Familiarity efficiently to cut future times",
-        MissionType::Expedition => {
-            "Deep push: best Familiarity per mission, with more risk and events"
-        }
+        MissionType::Expedition => "Deep push: best Familiarity per mission, with more risk",
         MissionType::Breakthrough => "Progression run: clears the frontier to open next layer",
         MissionType::GatewayExpedition => "The final expedition \u{2014} breach the sealed gateway",
         MissionType::Construction(_) => {
@@ -1870,35 +1812,6 @@ fn render_mission_detail_phase1(
             Color::White,
         );
         row += 1;
-    }
-
-    // Required archetype
-    if let Some(req_arch) = mission.required_archetype {
-        if row < content_bottom {
-            let in_roster = deep
-                .session
-                .roster
-                .values()
-                .any(|m| m.archetype == req_arch);
-            let (prefix, label_color) = if in_roster {
-                ("\u{2713} ", Color::Green)
-            } else {
-                ("\u{26a0} ", Color::Yellow)
-            };
-            let suffix = if !in_roster {
-                " (not in roster!)"
-            } else {
-                " (required)"
-            };
-            put_text(
-                buffer,
-                row,
-                detail_inner_left,
-                &format!("  {}{}{}", prefix, req_arch.display_name(), suffix),
-                label_color,
-            );
-            row += 1;
-        }
     }
 
     // Recommended archetype
@@ -2246,32 +2159,6 @@ fn render_squad_summary_panel(
         forecast_color,
     );
     row += 1;
-
-    // Required archetype check
-    if let Some(req_arch) = mission.required_archetype {
-        let squad_archetypes: Vec<crate::deep::MercArchetype> = ui
-            .staged_squad
-            .iter()
-            .filter_map(|id| deep.session.find_merc(*id))
-            .map(|m| m.archetype)
-            .collect();
-        let req_present = squad_archetypes.contains(&req_arch);
-        if row < content_bottom - 3 {
-            let (prefix, color, suffix) = if req_present {
-                ("\u{2713} ", Color::Green, " (required)")
-            } else {
-                ("(!) ", Color::Yellow, " (required \u{2014} missing!)")
-            };
-            put_text(
-                buffer,
-                row,
-                detail_inner_left,
-                &format!("  {}{}{}", prefix, req_arch.display_name(), suffix),
-                color,
-            );
-            row += 1;
-        }
-    }
 
     // Recommended archetype check
     if let Some(rec_arch) = mission.recommended_archetype {

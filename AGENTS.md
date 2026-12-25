@@ -184,7 +184,7 @@ module/
 All challenge minigames use 4 difficulty levels: Novice, Apprentice, Journeyman, Master.
 
 ### Forfeit Pattern
-All interactive minigames: first Esc sets `forfeit_pending`, second Esc confirms, any other key cancels. Don't copy it from Chess or Morris: there the arrow keys and Enter don't cancel yet.
+All interactive minigames: first Esc sets `forfeit_pending`, second Esc confirms, any other key cancels and does nothing else. Real-time games do this on their opening page too.
 
 ### Haven Bonus Injection
 Haven bonuses are passed as explicit parameters rather than accessed globally. This keeps modules decoupled.

@@ -245,8 +245,6 @@ Known gap: a hero can still get stuck today. An item with more power can lower t
 
 The system SHALL enrage a boss after 60 seconds of continuous boss combat, instantly defeating the player. On enrage the player SHALL be restored to full HP and retreat to subzone 1 of the current zone with the subzone kill count reset, and the encounter SHALL indicate whether the boss was weapon-gated. An enrage SHALL NOT count as a death: it does not add to the count of consecutive deaths and is not remembered for the frontier backoff. The player SHALL see the seconds left while the boss is alive. The enrage applies to overworld bosses; dungeon elites and dungeon bosses have the limit in "End a stalemate" instead.
 
-Known gap: in a dungeon found with the kill that brings out a boss, the enrage, and in Zone 10 also the weapon gate below, reach into the dungeon today (see `dungeon`). A death there also uses up part of the 60 seconds against the boss that waits outside.
-
 #### Scenario: Boss fight exceeds the enrage timer
 
 - **WHEN** a boss fight has been ongoing for at least 60 seconds

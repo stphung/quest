@@ -92,6 +92,7 @@ pub fn auto_equip_if_better(item: Item, game_state: &mut GameState) -> bool {
 
     if new_power > current_power {
         game_state.equipment.set(item.slot, Some(item));
+        game_state.invalidate_derived_stats();
         true
     } else {
         false

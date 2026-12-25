@@ -95,7 +95,7 @@ pub fn render_flappy_scene(
     render_play_field(frame, layout.content, game);
 
     // Overlay "Press Space to Start" centered on the play field
-    if game.waiting_to_start {
+    if game.waiting_to_start && !game.forfeit_pending {
         render_start_prompt(frame, layout.content);
     }
 
@@ -627,6 +627,10 @@ fn render_hud(
 
 /// Render the status bar below the play field.
 fn render_status_bar_content(frame: &mut Frame, area: Rect, game: &FlappyBirdGame) {
+    if render_forfeit_status_bar(frame, area, game.forfeit_pending) {
+        return;
+    }
+
     if game.waiting_to_start {
         render_status_bar(
             frame,
@@ -635,10 +639,6 @@ fn render_status_bar_content(frame: &mut Frame, area: Rect, game: &FlappyBirdGam
             Color::LightCyan,
             &[("[Space]", "Start"), ("[Esc]", "Forfeit")],
         );
-        return;
-    }
-
-    if render_forfeit_status_bar(frame, area, game.forfeit_pending) {
         return;
     }
 

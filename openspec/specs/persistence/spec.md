@@ -177,9 +177,12 @@ When enumerating characters, the system SHALL scan `.json` files in the save dir
 
 ### Requirement: Loom Version-Gated Reset and Load Sanitization
 
-The Loom account loader SHALL compare the loaded file's stored version against the current Loom save version and, when the stored version is older, SHALL discard the file and return a fresh Loom state rather than loading incompatible data — performing this reset cleanly without erroring. On loading a current-version Loom file, the loader SHALL also repair broken values: a number that is not finite, such as infinity, gets a safe default, an active pattern that does not exist becomes the first pattern, and a Shuttle's link to a Shuttle that does not exist is removed.
+The Loom account loader SHALL compare the loaded file's stored version against the current Loom save version and, when the stored version is older, SHALL discard the file and return a fresh Loom state rather than loading incompatible data — performing this reset cleanly without erroring. On loading a current-version Loom file, the loader SHALL also repair broken values: a number that is not finite, such as infinity, gets a safe default, an active pattern that does not exist becomes the first pattern, and a Shuttle's link to a Shuttle that does not exist is removed. JSON cannot hold a number that is not finite, so the system SHALL repair one before it writes the file as well. Older versions of the game wrote it as an empty value (`null`). The loader SHALL read an empty value in place of a number as a number that is not finite, and repair it, too.
 
-Known gap: one number that is not finite costs the whole Loom today. It is written to the file as an empty value (`null`), a Loom file with an empty value in place of a number does not load, and the Loom starts over like any damaged account file.
+#### Scenario: Empty value in place of a number
+
+- **WHEN** a current-version Loom file holds `null` as the stock of one Extractor
+- **THEN** that Extractor is empty, and the rest of the Loom loads as it was saved
 
 #### Scenario: Legacy Loom save resets cleanly
 
@@ -226,11 +229,14 @@ A save SHALL write the character file plus the applicable account files together
 
 The system SHALL go on playing when a save file cannot be written, and shows no error for it. The next save tries again. Only creating and renaming a hero report a failed write (see character-roster).
 
-A save writes one file after the other: the hero, the achievements, the Haven, the Soulforge, the Deep, and the Loom. A save that is interrupted or fails SHALL leave the last good version of the file it was writing.
+A save writes one file after the other: the hero, the achievements, the Haven, the Soulforge, the Deep, and the Loom. A save that is interrupted or fails SHALL leave the last good version of the file it was writing. To do so, the system writes the new version to a temporary file in the same folder and then puts it in the place of the old one. A temporary file that a killed game leaves behind is never listed as a hero and never becomes part of the save history, and a later start of the game removes it.
 
 The game does not notice when it runs twice on the same save directory. Each copy then overwrites what the other one saved.
 
-Known gap: each file is overwritten in place today, without a temporary file or a copy of the old version. If the program is killed or the disk is full in the middle of a write, that file can be left incomplete, and the next start treats it as a damaged file. The save history is then the way back (see time-vault).
+#### Scenario: Killed during a save
+
+- **WHEN** the game is killed while it writes a hero's file
+- **THEN** the file holds either the version from before that save or the new one, and the hero can be opened
 
 #### Scenario: Disk is full
 

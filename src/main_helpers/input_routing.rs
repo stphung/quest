@@ -373,8 +373,13 @@ pub fn dispatch_time_vault_action(
 
         InputResult::DeleteSaveBranch { ref branch_name } => {
             if let Some(repo) = history_repo {
-                if repo.delete_timeline(branch_name).is_ok() {
-                    refresh_vault_browser(overlay, repo, None);
+                match repo.delete_timeline(branch_name) {
+                    Ok(()) => refresh_vault_browser(overlay, repo, None),
+                    Err(error) => {
+                        if let GameOverlay::TimeVault { ref mut browser } = overlay {
+                            browser.error = Some(super::cloud_ops::vault_error(&error));
+                        }
+                    }
                 }
             }
             TimeVaultAction::Handled
@@ -1104,20 +1109,50 @@ mod tests {
                 let branches = active(&[("main", true), ("old", false)]);
                 assert_eq!(s.branches(), branches, "{what}");
                 let error = s.browser().error.clone().unwrap();
-                assert!(error.ends_with("the saves are locked"), "{what}: {error}");
+                let file = format!("/.git/{lock}");
+                assert!(error.contains(&file), "{what}: {error}");
+                assert!(error.contains("delete this file"), "{what}: {error}");
+                // The next key hides the message.
+                s.press("Tab");
+                assert!(s.browser().error.is_none(), "{what}");
                 let has_snapshot = s.levels("main")[0] == 30;
                 assert_eq!(has_snapshot, lock == "HEAD.lock", "{what}");
                 assert_eq!(s.last_commit_time.is_some(), has_snapshot, "{what}");
+                // The player finds out also after closing the vault.
+                let attention = |s: &Session| s.repo.as_ref().unwrap().needs_attention();
+                assert_eq!(attention(&s), !has_snapshot, "{what}");
+                s.press("Esc t");
+                let told = s.browser().snapshot_error.clone();
+                assert_eq!(told.is_some(), !has_snapshot, "{what}");
+                assert!(told.is_none_or(|told| told.contains(&file)), "{what}");
 
-                // The next key hides the message. It works without the lock.
+                // It works without the lock.
                 std::fs::remove_file(&lock_file).unwrap();
-                s.press("Tab");
-                assert!(s.browser().error.is_none(), "{what}");
                 s.press("Esc t");
                 s.press_and_reload(keys);
                 assert!(s.levels("main").contains(&30), "{what}");
+                assert!(!attention(&s), "{what}");
             }
         }
+    }
+
+    /// Nothing happened, and nothing said why.
+    #[test]
+    fn a_timeline_that_cannot_be_deleted_says_why() {
+        let mut s = Session::with_history();
+        let first = s.browser().commits[1].id.clone();
+        let repo = s.repo.as_ref().unwrap();
+        repo.fork_timeline("old", &first).unwrap();
+        repo.switch_timeline("main").unwrap();
+        let lock_file = s.dir.path().join(".git/refs/heads/old.lock");
+        std::fs::write(&lock_file, "").unwrap();
+        s.press("Esc t");
+        s.press("Down d o l d Enter");
+        let error = s.browser().error.clone().unwrap();
+        assert!(error.contains("/.git/refs/heads/old.lock"), "{error}");
+        std::fs::remove_file(&lock_file).unwrap();
+        s.press("d o l d Enter");
+        assert_eq!(s.branches(), active(&[("main", true)]));
     }
 
     #[test]

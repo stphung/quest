@@ -4,6 +4,7 @@
 //! save-state versioning: initializing a repo, committing snapshots, listing
 //! branches/commits, and restoring to earlier states.
 
+use std::cell::RefCell;
 use std::path::Path;
 
 use git2::{
@@ -48,16 +49,53 @@ pub(super) fn replace_saves(
 /// notices the lock. That looks as if nothing had changed, so the game would
 /// keep its old progress and save it over the new files.
 pub(super) fn check_unlocked(repo: &Repository) -> Result<(), git2::Error> {
-    let mut locks = vec!["index.lock".to_string(), "HEAD.lock".to_string()];
-    if let Ok(name) = repo.find_reference("HEAD").and_then(|head| {
+    let active = repo.find_reference("HEAD").and_then(|head| {
         let target = head.symbolic_target()?;
         Ok(target.map(str::to_string))
-    }) {
-        locks.extend(name.map(|name| format!("{name}.lock")));
+    });
+    let active = active.ok().flatten();
+    for name in ["index", "HEAD"].into_iter().chain(active.as_deref()) {
+        check_file_unlocked(repo, name)?;
     }
-    match locks.iter().find(|lock| repo.path().join(lock).exists()) {
-        Some(lock) => Err(git2::Error::from_str(&format!("locked by .git/{lock}"))),
-        None => Ok(()),
+    Ok(())
+}
+
+/// Fail if this file of the history, such as `refs/heads/main`, is locked.
+pub(super) fn check_file_unlocked(repo: &Repository, name: &str) -> Result<(), git2::Error> {
+    let lock = repo.path().join(format!("{name}.lock"));
+    if !lock.exists() {
+        return Ok(());
+    }
+    // The same text as git's own, for `locked_note()`.
+    let text = format!("{LOCKED}'{}' for writing", lock.display());
+    Err(git2::Error::from_str(&text))
+}
+
+/// How git starts the error text for a file that is locked. The path of the lock
+/// file comes next, in quotes.
+const LOCKED: &str = "failed to lock file ";
+
+/// What the player can do if `error` says that the history is locked.
+///
+/// The game never deletes a lock file itself. A program that was killed leaves
+/// the same empty file behind as one that is still at work, and nothing in it,
+/// or its age, tells which.
+pub fn locked_note(error: &str) -> Option<String> {
+    let (_, path) = error.split_once(LOCKED)?;
+    let path = path.strip_prefix('\'')?;
+    let end = path.rfind(".lock'")? + ".lock".len();
+    Some(format!(
+        "The save history is locked by {}. If no other program is using your saves, \
+         delete this file.",
+        &path[..end]
+    ))
+}
+
+impl HistoryError {
+    /// The error in words that help the player.
+    pub fn explain(&self) -> String {
+        let text = self.to_string();
+        locked_note(&text).unwrap_or(text)
     }
 }
 
@@ -94,6 +132,11 @@ const RESTORED_PREFIX: &str = "Restored: ";
 /// A git repository used for save-state history tracking.
 pub struct HistoryRepo {
     repo: Repository,
+    /// What the player hasn't been told yet.
+    news: RefCell<Option<String>>,
+    /// Why the last snapshot failed. The save files hold progress that no
+    /// snapshot has, until the next one succeeds.
+    snapshot_error: RefCell<Option<String>>,
 }
 
 impl HistoryRepo {
@@ -110,6 +153,10 @@ impl HistoryRepo {
         } else {
             Repository::open(quest_dir)?
         };
+
+        // Not in .gitignore: changing that file would count as progress that is
+        // in no snapshot, and the next download would become a conflict.
+        repo.add_ignore_rule(crate::core::save_file::TEMP_IGNORE_RULE)?;
 
         // Ensure .gitignore exists with .cloud.json excluded.
         Self::ensure_gitignore(quest_dir);
@@ -150,7 +197,32 @@ impl HistoryRepo {
             }
         }
 
-        Ok(Self { repo })
+        Ok(Self {
+            repo,
+            news: RefCell::new(None),
+            snapshot_error: RefCell::new(None),
+        })
+    }
+
+    /// Tell the player something about the history. The game says that there is
+    /// news until the Time Vault, or the end of the game, has shown it.
+    pub fn add_news(&self, text: String) {
+        *self.news.borrow_mut() = Some(text);
+    }
+
+    /// The news, which the caller must show.
+    pub fn take_news(&self) -> Option<String> {
+        self.news.borrow_mut().take()
+    }
+
+    /// Whether the player should open the Time Vault, which says why.
+    pub fn needs_attention(&self) -> bool {
+        self.news.borrow().is_some() || self.snapshot_error.borrow().is_some()
+    }
+
+    /// Why the last snapshot failed, if it did.
+    pub fn snapshot_error(&self) -> Option<String> {
+        self.snapshot_error.borrow().clone()
     }
 
     /// Ensure a `.gitignore` exists that excludes `.cloud.json`.
@@ -177,19 +249,6 @@ impl HistoryRepo {
     /// Returns `Err(HistoryError::NothingToCommit)` if the working tree has no
     /// changes since the last commit.
     pub fn commit(&self, event: &SaveEvent, meta: &CommitMetadata) -> Result<(), HistoryError> {
-        // Check if there are any changes.
-        if !self.has_changes()? {
-            return Err(HistoryError::NothingToCommit);
-        }
-
-        // Stage everything.
-        let mut index = self.repo.index()?;
-        index.add_all(["*"].iter(), IndexAddOption::DEFAULT, None)?;
-        index.write()?;
-
-        let tree_oid = index.write_tree()?;
-        let tree = self.repo.find_tree(tree_oid)?;
-        let sig = Self::signature()?;
         let message = event.commit_message(
             meta.level,
             meta.prestige,
@@ -198,12 +257,7 @@ impl HistoryRepo {
             meta.play_time_seconds,
             &meta.character_name,
         );
-
-        let parent = self.head_commit()?;
-        self.repo
-            .commit(Some("HEAD"), &sig, &sig, &message, &tree, &[&parent])?;
-
-        Ok(())
+        self.commit_raw(&message)
     }
 
     /// Create a commit with a raw message string.
@@ -211,9 +265,20 @@ impl HistoryRepo {
     /// Used for auto-saves (e.g. before switching branches) when full game
     /// state metadata may not be available. No-op if there are no changes.
     pub fn commit_raw(&self, message: &str) -> Result<(), HistoryError> {
+        let result = self.add_commit(message);
+        *self.snapshot_error.borrow_mut() = match &result {
+            Ok(()) | Err(HistoryError::NothingToCommit) => None,
+            Err(error) => Some(format!("The last snapshot failed. {}", error.explain())),
+        };
+        result
+    }
+
+    fn add_commit(&self, message: &str) -> Result<(), HistoryError> {
         if !self.has_changes()? {
             return Err(HistoryError::NothingToCommit);
         }
+        // For this file, git's own error doesn't say which one it is.
+        check_file_unlocked(&self.repo, "index")?;
 
         let mut index = self.repo.index()?;
         index.add_all(["*"].iter(), IndexAddOption::DEFAULT, None)?;
@@ -665,5 +730,38 @@ mod tests {
     #[test]
     fn validate_name_spaces() {
         assert!(validate_branch_name("my branch").is_err());
+    }
+
+    /// Git's own error text must name the file, too.
+    #[test]
+    fn a_locked_history_names_the_file_to_delete() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = HistoryRepo::init(dir.path()).unwrap();
+        for (name, blocks_snapshots) in [
+            ("index.lock", true),
+            ("refs/heads/main.lock", true),
+            ("HEAD.lock", false),
+        ] {
+            let lock = vault.repo.path().join(name);
+            std::fs::write(dir.path().join("hero.json"), name).unwrap();
+            std::fs::write(&lock, "").unwrap();
+            let result = vault.commit_raw("snapshot");
+            assert_eq!(result.is_err(), blocks_snapshots, "{name}");
+            assert_eq!(vault.needs_attention(), blocks_snapshots, "{name}");
+            let checked = HistoryError::Git(check_unlocked(&vault.repo).unwrap_err());
+            let notes = result.err().map(|error| error.explain());
+            for note in notes.into_iter().chain([checked.explain()]) {
+                let path = lock.display().to_string();
+                assert!(note.contains(&path), "{note}");
+                assert!(note.contains("delete this file"), "{note}");
+            }
+            assert!(lock.exists(), "a program may still hold it");
+
+            // The next snapshot has what the last one could not take.
+            std::fs::remove_file(&lock).unwrap();
+            assert_eq!(vault.commit_raw("snapshot").is_ok(), blocks_snapshots);
+            assert_eq!(vault.snapshot_error(), None);
+            assert!(!vault.has_changes().unwrap(), "{name}");
+        }
     }
 }

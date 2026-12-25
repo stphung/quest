@@ -96,7 +96,7 @@ pub fn generate_dungeon(level: u32, prestige_rank: u32, zone_id: u32) -> Dungeon
 Winning a fight sets `current_room_cleared`, which lets the explorer move on.
 
 1. **Combat room**: Defeat enemy → player can move on
-2. **Treasure room**: Auto-clear, generate an item and, if the hero can earn Stormglass, a cache of it. This happens on every `EnteredRoom` event, so also when the explorer walks back through a cleared one
+2. **Treasure room**: Auto-clear, generate an item and, if the hero can earn Stormglass, a cache of it. This happens on `TreasureFound`, which `move_to_room()` sends only on the first visit. `EnteredRoom` also comes when the explorer walks back through
 3. **Elite room**: Defeat guardian → get key (`has_key = true`) → player can move on
 4. **Boss room**: Only `find_next_room()` keeps the player out without `has_key`; nothing checks it at the door. Defeat boss → dungeon over (`state.active_dungeon = None`). The tick discards the `DungeonEvent::DungeonComplete` this returns; what the rest of the game sees is `TickEvent::DungeonBossDefeated`
 

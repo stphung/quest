@@ -172,7 +172,7 @@ The system SHALL give items only from the four sources below, and each source SH
 | Dungeon Treasure room | Mob rarity roll, then raised by the dungeon's size, at most Legendary |
 | Fish catch | The same step as the fish's rarity, from Common to Legendary |
 
-Dungeon Elites, dungeon bosses, challenges, the Deep, the Loom, and time spent away from the game SHALL NOT give items. `dungeon` names a case in which Combat rooms give items from the boss table today.
+Dungeon Elites, dungeon bosses, challenges, the Deep, the Loom, and time spent away from the game SHALL NOT give items.
 
 #### Scenario: Items inside a dungeon
 
@@ -231,8 +231,6 @@ The system SHALL roll mob drop rarity from a base distribution of 60% Common, 28
 
 The system SHALL always drop exactly one item when the boss of any subzone is defeated, independent of drop-chance rolls. Boss drops SHALL ignore Haven, sigil, and prestige bonuses and SHALL use fixed rarity tables. A normal boss SHALL roll 40% Magic, 35% Rare, 23% Epic, 2% Legendary. Every boss in Zone 10 SHALL roll 20% Magic, 40% Rare, 35% Epic, 5% Legendary. Bosses in Zones 11 to 50 SHALL use the normal table. Bosses SHALL never drop Common items.
 
-Known gap: the item comes one fight too early today. The tenth ordinary enemy in a subzone, whose defeat brings out the boss, always drops it, and the boss itself drops nothing. A hero who loses to the boss gets another one after 10 more kills.
-
 #### Scenario: Boss always drops
 
 - **WHEN** the boss of any subzone is defeated
@@ -280,11 +278,10 @@ Every equipped item SHALL add its attributes to the hero's own attributes before
 
 Wisdom and Charisma on items SHALL raise experience in the same way as the hero's own. Affix types that were removed from the game SHALL stay on items from old saves and do nothing.
 
-Known gaps: three of these rules do not hold today.
+Known gaps: two of these rules do not hold today.
 
 - A Crit Multiplier affix adds only one hundredth of its value, so the best roll in Zone 10 raises the multiplier from 2.0× to 2.014×.
 - XP Gain affixes, and Wisdom and Charisma on items, change nothing. Experience depends only on the hero's own attributes.
-- An upgrade from a Treasure room is worn at once, but the hero fights with the old stats until the next level-up, equipped enemy drop, enhancement attempt, or change of Prestige Rank.
 
 #### Scenario: Item attributes count in combat
 
@@ -363,7 +360,7 @@ Roll quality SHALL range from 0 to 1. It is the sum of the item's attribute tota
 
 ### Requirement: Auto-Equip Higher-Power Items
 
-The system SHALL automatically equip a newly acquired item into its slot when the item's intrinsic power is strictly greater than the currently equipped item's power (treating an empty slot as power 0); on equal power it SHALL keep the incumbent. Only power SHALL count, so an upgrade can still lower the hero's damage. An item found while fishing is the exception today (see "Keep no spare items"). A Mythic ("God") item SHALL never be auto-replaced by an item of any lower rarity.
+The system SHALL automatically equip a newly acquired item into its slot when the item's intrinsic power is strictly greater than the currently equipped item's power (treating an empty slot as power 0); on equal power it SHALL keep the incumbent. Only power SHALL count, so an upgrade can still lower the hero's damage. A Mythic ("God") item SHALL never be auto-replaced by an item of any lower rarity.
 
 #### Scenario: Upgrade replaces incumbent
 
@@ -383,8 +380,6 @@ The system SHALL automatically equip a newly acquired item into its slot when th
 ### Requirement: Keep no spare items
 
 The system SHALL have no inventory, and the player SHALL NOT be able to equip or remove an item by hand. An item that is not equipped, whether from an enemy, a Treasure room, or a fish, SHALL be gone at once, and SHALL be salvaged for Stormglass if the hero can earn it (see `stormglass`). An item that an upgrade replaces SHALL be gone as well, without any Stormglass.
-
-Known gap: an item found while fishing is only announced today. It is never equipped or salvaged, even when its slot is empty.
 
 #### Scenario: Weaker drop is salvaged
 

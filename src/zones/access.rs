@@ -3,14 +3,25 @@
 use super::progression::ZoneProgression;
 use crate::core::constants::EXPANSE_ZONE_ID;
 
+/// Ascension level a zone needs, on top of its other gates (0 = none).
+pub fn required_ascension(zone_id: u32) -> u32 {
+    match zone_id {
+        35..=38 => 7,
+        39..=42 => 8,
+        43..=46 => 9,
+        47..=50 => 10,
+        _ => 0,
+    }
+}
+
 /// Synchronize zone unlocks from account-level state.
 ///
-/// Called at: character load, prestige reset, StormsEnd, fracture region unlock,
-/// Loom pattern completion.
+/// Called at: prestige reset, Ascension, fracture region unlock, Loom pattern
+/// completion, and the defeat of the Zone 11 and Zone 30 bosses.
 ///
 /// - If `storms_end_unlocked` and prestige >= 25, unlocks Zone 11
 /// - Unlocks every zone in `12..=fracture_zone_cap` whose prestige requirement is met
-/// - Unlocks every zone in `31..=loom_zone_cap` whose prestige requirement is met
+/// - Unlocks every zone in `31..=loom_zone_cap` whose prestige and Ascension requirements are met
 /// - Never unlocks above cap, never removes earlier unlocks
 pub fn sync_account_zone_unlocks(
     prog: &mut ZoneProgression,
@@ -36,16 +47,7 @@ pub fn sync_account_zone_unlocks(
     }
     // Loom zones 31..=loom_zone_cap
     for zone_id in 31..=loom_zone_cap {
-        // Determine required ascension level for this zone
-        let required_ascension = match zone_id {
-            31..=34 => 0,  // No ascension required for Ch.7
-            35..=38 => 7,  // Ascension VII
-            39..=42 => 8,  // Ascension VIII
-            43..=46 => 9,  // Ascension IX
-            47..=50 => 10, // Ascension X
-            _ => 0,
-        };
-        if ascension_level < required_ascension {
+        if ascension_level < required_ascension(zone_id) {
             continue;
         }
         if let Some(zone) = crate::zones::data::get_zone(zone_id) {

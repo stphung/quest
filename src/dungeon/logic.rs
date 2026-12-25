@@ -35,7 +35,7 @@ pub enum DungeonEvent {
     DungeonFailed,
     /// Combat started in current room
     CombatStarted { is_elite: bool, is_boss: bool },
-    /// Found treasure
+    /// Entered a Treasure room for the first time
     TreasureFound,
 }
 

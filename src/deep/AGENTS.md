@@ -8,7 +8,7 @@ An endgame (P15+) system where players recruit and manage a mercenary company, s
 - **Optional engagement**: Finished missions wait for the player without a time limit
 - **Wall-clock time**: Missions progress in real time, including while the game is closed
 
-**Written but not connected.** `input/deep_input.rs` launches missions itself. It does not call `start_mission()` or `validate_squad_assignment()`, and it gives every mission an empty event list. In the running game there are therefore no check-in events, no minimum Power, and no required archetype. The Deep simulator and the tests do use those functions, so what they show is not always what a player gets. Other code the game never reaches is marked as such below.
+**Written but not connected.** `input/deep_input.rs` launches missions itself. It does not call `start_mission()` or `validate_squad_assignment()`, and it gives every mission an empty event list. In the running game there are therefore no check-in events, no minimum Power, and no required archetype (offers still carry `required_archetype`, but no screen shows it). The Deep simulator and the tests do use those functions, so what they show is not always what a player gets. Other code the game never reaches is marked as such below.
 
 ## Module Structure
 

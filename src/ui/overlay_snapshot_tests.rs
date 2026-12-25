@@ -578,6 +578,27 @@ fn snapshot_time_vault_long_names() {
     }
 }
 
+/// A message that doesn't fit next to the title is below the panels (#879).
+#[test]
+fn snapshot_time_vault_cloud_error() {
+    for (name, width, height) in [
+        ("overlay_time_vault_cloud_error_120x40", 120, 40),
+        ("overlay_time_vault_cloud_error_80x24", 80, 24),
+    ] {
+        assert_overlay_snapshot(name, || {
+            let mut vault = vault_with_backups();
+            vault.selected_branch = 0;
+            let outage = "GitHub API error: status code 503: ".to_string();
+            vault.cloud_status = crate::history::cloud::CloudStatus::Error(outage);
+            render_overlay_sized(width, height, |f| {
+                let area = f.area();
+                let ctx = LayoutContext::from_frame(f);
+                time_vault_scene::draw_time_vault(f, area, &vault, &ctx);
+            })
+        });
+    }
+}
+
 /// The dialog grows so that the player can read the name to type (#865).
 #[test]
 fn snapshot_time_vault_delete_long_name() {

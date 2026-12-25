@@ -49,9 +49,7 @@ impl CharacterManager {
 
         let filename = format!("{}.json", sanitize_name(&state.character_name));
         let filepath = self.quest_dir.join(filename);
-        fs::write(filepath, json)?;
-
-        Ok(())
+        crate::core::save_file::write_save_file(&filepath, &json)
     }
 
     /// Save a new character. Fails if another character already uses the file:

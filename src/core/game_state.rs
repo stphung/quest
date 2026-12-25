@@ -231,13 +231,21 @@ impl GameState {
             + (self.prestige_rank * crate::core::constants::ATTRIBUTE_CAP_PER_PRESTIGE)
     }
 
-    /// Recalculate and cache derived stats from current attributes, equipment, and enhancement levels.
+    /// True while the current fight is against a subzone boss. During a dungeon
+    /// run a boss that is due waits outside, so its rules don't apply there.
+    pub fn is_fighting_subzone_boss(&self) -> bool {
+        self.active_dungeon.is_none() && self.zone_progression.fighting_boss
+    }
+
+    /// Recalculate and cache derived stats from current attributes, equipment, and enhancement
+    /// levels, along with the god item bonuses, which depend on the equipment too.
     pub fn recalculate_derived_stats(&mut self, enhancement_levels: &[u8; 7]) {
         self.cached_derived_stats = DerivedStats::calculate_derived_stats(
             &self.attributes,
             &self.equipment,
             enhancement_levels,
         );
+        self.cached_god_item_bonuses = CachedGodItemBonuses::compute(&self.equipment);
         self.derived_stats_dirty = false;
     }
 

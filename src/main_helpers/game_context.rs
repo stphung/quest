@@ -44,6 +44,8 @@ pub struct OverlayExtras<'a> {
     pub last_push_time: Option<chrono::DateTime<chrono::Local>>,
     pub has_history_repo: bool,
     pub has_cloud_config: bool,
+    /// Whether to send the player to the Time Vault, which says why.
+    pub vault_needs_attention: bool,
     pub chrono_surge: Option<&'a ChronoSurgeState>,
     pub chrono_summary: Option<&'a ChronoSurgeSummary>,
     pub layout_ctx: &'a LayoutContext,

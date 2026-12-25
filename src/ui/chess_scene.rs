@@ -407,12 +407,7 @@ fn render_chess_game_over(
                 (GameResultType::Loss, "DEFEAT", "Checkmate", String::new())
             }
         }
-        ChessResult::Draw => (
-            GameResultType::Draw,
-            "DRAW",
-            "Stalemate",
-            "+5000 XP".to_string(),
-        ),
+        ChessResult::Draw => (GameResultType::Draw, "DRAW", "Stalemate", String::new()),
     };
 
     // Render banner at bottom of board area

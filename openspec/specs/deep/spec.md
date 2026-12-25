@@ -30,8 +30,6 @@ The system SHALL keep The Deep undiscovered and inaccessible until the player de
 
 The system SHALL keep all Deep state across prestige resets: mercenaries, active missions, uncollected results, mission offers, recruits, Warband Marks, guild rank, Layer clears, familiarity (how well each Layer is known), and infrastructure. None of it is wiped when the player prestiges. All of it SHALL belong to the account and be saved in one file, `deep.json`. Every hero therefore uses the same guild, and once The Deep is discovered any hero can open it, whatever their prestige rank. On each prestige the system SHALL only advance the generation counter and add a generation record to that file. A record holds the account's totals up to that moment, because the totals are never reset. Records are not shown in the game.
 
-Known gap: after a prestige, The Deep opens with a farewell window today that lists every mercenary as fallen or retired. They are all still there.
-
 #### Scenario: Prestige preserves operational state
 
 - **WHEN** the player prestiges after building up mercenaries, marks, and cleared Layers
@@ -268,8 +266,6 @@ An offer's cost, recommended Power, and duration SHALL be set when the offer app
 
 Each offer SHALL recommend one archetype, picked at random from those that suit the tier. Following the advice changes no result.
 
-Known gap: a Construction is offered again at once today. Launching it a second time costs the full price and adds nothing. While a Construction runs, the game also saves all its files on every tick, ten times a second.
-
 #### Scenario: Offers right after discovery
 
 - **WHEN** The Deep has just been discovered
@@ -279,6 +275,11 @@ Known gap: a Construction is offered again at once today. Launching it a second 
 
 - **WHEN** the frontier is Layer 5, and Layers 3 and 4 have no infrastructure
 - **THEN** there are 18 offers: a Supply Run, a Recon, and an Expedition on each of Layers 3, 4, and 5, four Constructions on each of Layers 3 and 4, and one Breakthrough on Layer 5
+
+#### Scenario: A Construction is running
+
+- **WHEN** the player launches the Construction of an Outpost on Layer 3
+- **THEN** no Outpost is offered on Layer 3 while it runs, and the other three pieces stay on offer
 
 #### Scenario: A Layer leaves the offer window
 
@@ -308,8 +309,6 @@ The system SHALL allow up to four distinct infrastructure types to be built, one
 
 The system SHALL let the player send a squad of 1 to 5 mercenaries, chosen from those who are Available. It SHALL reject the launch when the squad is empty, when the effective concurrent-mission limit is already reached, or when Warband Marks are insufficient for the launch cost. A squad below the recommended Power SHALL still be allowed to go: the screen shows the expected result, and the player decides. Launch costs SHALL be Supply Run 5+Layer, Recon 30+Layer, Expedition 80+3×Layer, Breakthrough/Gateway 300+25×Layer, and Construction equal to the infrastructure build cost. On launch the system SHALL deduct the cost, set each assigned mercenary to on-mission, and compute the mission's wall-clock end time from the duration on the offer. A launched mission cannot be called back.
 
-Known gap: the squad screen says today that a Breakthrough on Layer 8 or deeper requires a Medic, which is not true.
-
 #### Scenario: A weak squad can still be sent
 
 - **WHEN** the player picks a squad with 10 effective Power for a Layer 1 Breakthrough, which recommends 25
@@ -329,8 +328,6 @@ Known gap: the squad screen says today that a Breakthrough on Layer 8 or deeper 
 ### Requirement: Wall-Clock Progression and Offline Resolution
 
 The system SHALL run missions on real wall-clock time using UTC timestamps, so missions advance even while the game is closed. The live tick SHALL NOT simulate mission progress; it SHALL only detect completed missions by comparing the current time to each mission's end time. When a hero is loaded, the system SHALL resolve every mission that finished while the game was closed, by the same rules as during play, and bring the mission offers and recruits up to date. Completed missions SHALL move into a pending-results queue for the player to review, and the warband log SHALL retain at most the 10 most recent mission outcomes.
-
-Known gap: the mission screen counts down to a check-in event today, and none ever comes. Such events, in which the player makes a choice part-way through a mission, are written but not connected.
 
 #### Scenario: Mission completes while game is closed
 
@@ -535,8 +532,6 @@ The system SHALL, when a Breakthrough clears one of the milestone Layers 3, 7, 1
 
 The system SHALL make a Gateway Expedition available once the frontier reaches Layer 30 (the Gateway Layer) and the Gateway is not yet opened. It SHALL cost 1,050 Warband Marks, recommend 1,000 squad Power, and last a fixed 72 hours regardless of infrastructure or familiarity. While the Gateway is closed, the Gateway Expedition SHALL take the place of the Layer 30 Breakthrough, so Layer 30 can only be cleared after the Gateway is open. Only a Success SHALL open the Gateway, once and for the whole account. After a Partial Success or a Failure the Gateway stays closed and the player can try again at full price. An open Gateway leads to the Loom (see the `loom` capability). It does not clear Layer 30. Once it is open, the Layer 30 Breakthrough SHALL be offered in place of the Gateway Expedition.
 
-Known gap: a Gateway Expedition that is still on offer when the Gateway opens stays in the list today, until all offers are drawn up again. Until then the Layer 30 Breakthrough is missing, and launching the old offer costs 1,050 Warband Marks for nothing.
-
 #### Scenario: Gateway Expedition offered at Layer 30
 
 - **WHEN** the frontier reaches Layer 30 and the Gateway has not been opened
@@ -546,7 +541,7 @@ Known gap: a Gateway Expedition that is still on offer when the Gateway opens st
 
 - **WHEN** a Gateway Expedition resolves as a Success
 - **THEN** the Gateway is marked opened and remains open thereafter across prestiges
-- **AND** Layer 30 is still uncleared and needs its own Breakthrough
+- **AND** Layer 30 is still uncleared and needs its own Breakthrough, which is offered at once in place of the Gateway Expedition
 
 #### Scenario: Gateway stays closed after a partial success
 

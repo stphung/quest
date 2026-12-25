@@ -11,6 +11,7 @@ use super::rank::get_max_fishing_rank;
 use super::types::{FishRarity, FishingPhase};
 use crate::character::prestige::get_prestige_tier;
 use crate::core::game_state::GameState;
+use crate::items::Item;
 use rand::{Rng, RngExt};
 
 /// Apply timer reduction from Garden bonus
@@ -37,6 +38,9 @@ pub struct HavenFishingBonuses {
 pub struct FishingTickResult {
     /// Messages to display to the player
     pub messages: Vec<String>,
+    /// Items found with this tick's catches, one for each "Found item" message.
+    /// The caller equips or salvages them.
+    pub items_found: Vec<Item>,
     /// True if the Storm Leviathan was caught this tick
     pub caught_storm_leviathan: bool,
     /// If set, a Leviathan encounter occurred (it escaped). Value is encounter number (1-10).
@@ -236,7 +240,8 @@ pub fn tick_fishing_with_haven_result(
                         result
                             .messages
                             .push(format!("📦 Found item: {}!", item.display_name));
-                        session.items_found.push(item);
+                        session.items_found.push(item.clone());
+                        result.items_found.push(item);
                     }
 
                     // Add fish to session

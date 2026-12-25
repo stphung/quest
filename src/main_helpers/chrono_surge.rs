@@ -135,7 +135,8 @@ fn tally_chrono_surge_events(
                 surge.kills += 1;
             }
             crate::core::tick::TickEvent::ItemDropped { equipped: true, .. }
-            | crate::core::tick::TickEvent::DungeonTreasureFound { equipped: true, .. } => {
+            | crate::core::tick::TickEvent::DungeonTreasureFound { equipped: true, .. }
+            | crate::core::tick::TickEvent::FishingItemFound { equipped: true, .. } => {
                 surge.items_equipped += 1;
             }
             crate::core::tick::TickEvent::LeveledUp { .. } => {

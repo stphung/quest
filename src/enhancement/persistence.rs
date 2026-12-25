@@ -25,6 +25,5 @@ pub fn save_enhancement(enhancement: &EnhancementProgress) -> io::Result<()> {
     }
     let json = serde_json::to_string_pretty(enhancement)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-    fs::write(path, json)?;
-    Ok(())
+    crate::core::save_file::write_save_file(&path, &json)
 }

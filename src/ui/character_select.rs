@@ -136,20 +136,10 @@ impl CharacterSelectScreen {
             } else {
                 Color::DarkGray
             };
-            let raw = &self.cloud_restore_input;
-            let token_val = if self.cloud_restore_field == 0 {
-                if raw.len() <= 4 {
-                    format!("{}_", raw)
-                } else {
-                    let dots: String = "\u{2022}".repeat(raw.len() - 4);
-                    format!("{}{}_", dots, &raw[raw.len() - 4..])
-                }
-            } else if raw.len() <= 4 {
-                raw.clone()
-            } else {
-                let dots: String = "\u{2022}".repeat(raw.len() - 4);
-                format!("{}{}", dots, &raw[raw.len() - 4..])
-            };
+            let mut token_val = super::time_vault_scene::mask_token(&self.cloud_restore_input);
+            if self.cloud_restore_field == 0 {
+                token_val.push('_');
+            }
             lines.push(Line::from(vec![
                 Span::styled("Token: ", Style::default().fg(token_color)),
                 Span::styled(token_val, Style::default().fg(token_color)),
@@ -261,4 +251,33 @@ pub fn draw_sync_wait(f: &mut Frame, area: Rect, quitting: bool) {
         .border_type(ratatui::widgets::BorderType::Rounded)
         .border_style(Style::default().fg(Color::Cyan));
     f.render_widget(Paragraph::new(lines).block(block), area);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::{backend::TestBackend, Terminal};
+
+    #[test]
+    fn any_letter_can_be_typed_into_the_restore_prompt() {
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        for field in [0, 1] {
+            for (token, shown) in [
+                ("é", "é"),
+                ("abcé", "abcé"),
+                ("éabcé", "•abcé"),
+                ("aéééé", "•éééé"),
+                ("ghp_1234é", "•••••234é"),
+            ] {
+                let mut select = CharacterSelectScreen::new();
+                select.cloud_restore_field = field;
+                select.cloud_restore_input = token.to_string();
+                terminal
+                    .draw(|f| select.draw_cloud_restore_prompt(f, f.area()))
+                    .unwrap();
+                let screen = terminal.backend().to_string();
+                assert!(screen.contains(&format!("Token: {shown}")), "{screen}");
+            }
+        }
+    }
 }

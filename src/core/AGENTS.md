@@ -23,7 +23,8 @@ src/core/
 ├── tick_context.rs  # TickContext struct — bundles all mutable references (state, haven, deep, loom, etc.) for game_tick_with_context()
 ├── game_state_serde.rs # FlatGameState intermediate for backward-compatible JSON serialization during sub-struct migration; the sole Serialize/Deserialize impl for GameState, used by bug reports (`utils/bug_report.rs`) and tests. Saves don't use it: that path is `character/manager.rs` + `character/persistence.rs`
 ├── discovery_facade.rs # DiscoveryInput/DiscoveryResult structs and roll_discoveries_facade() for decoupled discovery rolls; only tests use it
-└── paths.rs             # Save directory resolution: QUEST_DIR if it is set, otherwise ~/.quest/
+├── paths.rs             # Save directory resolution: QUEST_DIR if it is set, otherwise ~/.quest/
+└── save_file.rs         # write_save_file(): how every save file is written, through a temporary file (.quest-save-*) that then replaces the old one
 ```
 
 ## Key Types
@@ -93,6 +94,7 @@ Key methods:
 - `new(name, time)` -- Creates fresh character with base stats (level 1, 50 HP, all attributes 10)
 - `get_attribute_cap()` -- Returns `20 + prestige_rank * 5`
 - `add_recent_drop(...)` -- Push to front of bounded deque (max 10, evicts oldest)
+- `is_fighting_subzone_boss()` -- True while the current fight is against a subzone boss. Use this instead of `zone_progression.fighting_boss` for the rules of a fight: that flag is also set during a dungeon run while a boss waits outside
 - `is_in_dungeon()` -- Checks `active_dungeon.is_some()` (only tests use it)
 - `xp_per_hour()` -- Returns XP/hr from the last 900 seconds with a kill (None if fewer than 10). Seconds without a kill are left out, so it reads higher than the real rate
 
@@ -227,7 +229,8 @@ The old `game_tick()` function with individual parameters is `#[deprecated]` —
 - `process_dungeon_events(state, dt, haven, result, rng)` -- Stage 4: dungeon exploration events
 - `process_fishing_tick(state, tick_counter, dt, haven, achievements, debug, result, rng)` -- Stage 5: fishing tick processing
 - `process_combat_events(state, events, haven, achievements, deep, debug_mode, result, rng)` -- Stage 6: combat event mapping + Deep discovery trigger
-- `process_item_drop(state, haven, result, rng)` -- Runs after an ordinary enemy dies: rolls the drop (from the boss table while a boss is due), auto-equips, salvages the rest for Stormglass, adds to recent drops
+- `process_item_drop(state, boss_zone_id, haven, result, rng)` -- Runs after an ordinary enemy or a subzone boss dies: rolls the drop (from the boss table for `Some(zone of the boss)`), auto-equips, salvages the rest for Stormglass, adds to recent drops
+- `salvage_item(state, item_name, rarity, result)` -- Turns an item that wasn't equipped into Stormglass, if the hero can earn it. Enemy drops, Treasure rooms, and fishing finds all use it
 - `process_discoveries(state, rng, result)` -- Rolls dungeon and fishing spot discovery after kills
 - `process_zone_achievements(defeat_result, achievements, name)` -- Tracks zone completion achievements
 - `collect_achievement_events(achievements, result)` -- Drains unlock queue into TickResult events

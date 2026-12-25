@@ -4,6 +4,7 @@
 
 use quest::challenges::chess::logic::{apply_game_result, start_chess_game};
 use quest::challenges::ActiveMinigame;
+use quest::core::constants::MAX_FISHING_RANK;
 use quest::GameState;
 use quest::{ChessDifficulty, ChessResult};
 
@@ -27,7 +28,7 @@ fn test_complete_chess_win_flow() {
     }
 
     // Apply result
-    let processed = apply_game_result(&mut state);
+    let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
     assert!(processed.is_some()); // Win returns Some(MinigameWinInfo)
     assert_eq!(state.prestige_rank, 10); // 5 + 5 (Master reward)
     assert!(state.active_minigame.is_none());
@@ -45,7 +46,7 @@ fn test_chess_loss_no_penalty() {
         panic!("expected chess");
     }
 
-    let processed = apply_game_result(&mut state);
+    let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
     assert!(processed.is_none()); // Loss returns None
     assert_eq!(state.prestige_rank, 3); // Unchanged
 }
@@ -62,7 +63,7 @@ fn test_chess_draw_no_penalty() {
         panic!("expected chess");
     }
 
-    let processed = apply_game_result(&mut state);
+    let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
     assert!(processed.is_none()); // Draw returns None
     assert_eq!(state.prestige_rank, 7); // Unchanged
 }
@@ -79,7 +80,7 @@ fn test_chess_forfeit_counts_as_loss() {
         panic!("expected chess");
     }
 
-    let processed = apply_game_result(&mut state);
+    let processed = apply_game_result(&mut state, MAX_FISHING_RANK);
     assert!(processed.is_none()); // Forfeit returns None
     assert_eq!(state.prestige_rank, 2); // Unchanged
     assert_eq!(state.chess_stats.games_lost, 1);
@@ -113,7 +114,7 @@ fn test_chess_stats_tracking() {
     } else {
         panic!("expected chess");
     }
-    apply_game_result(&mut state);
+    apply_game_result(&mut state, MAX_FISHING_RANK);
 
     // Lose a game
     start_chess_game(&mut state, ChessDifficulty::Master);
@@ -122,7 +123,7 @@ fn test_chess_stats_tracking() {
     } else {
         panic!("expected chess");
     }
-    apply_game_result(&mut state);
+    apply_game_result(&mut state, MAX_FISHING_RANK);
 
     // Draw a game
     start_chess_game(&mut state, ChessDifficulty::Apprentice);
@@ -131,7 +132,7 @@ fn test_chess_stats_tracking() {
     } else {
         panic!("expected chess");
     }
-    apply_game_result(&mut state);
+    apply_game_result(&mut state, MAX_FISHING_RANK);
 
     assert_eq!(state.chess_stats.games_played, 3);
     assert_eq!(state.chess_stats.games_won, 1);
@@ -153,7 +154,7 @@ fn test_prestige_accumulates_from_multiple_wins() {
         } else {
             panic!("expected chess");
         }
-        apply_game_result(&mut state);
+        apply_game_result(&mut state, MAX_FISHING_RANK);
     }
 
     // Total prestige: 1 + 2 + 3 + 5 = 11

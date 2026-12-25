@@ -1194,7 +1194,7 @@ fn draw_status_strip_table(
         } else {
             0.0
         };
-        let is_boss = game_state.zone_progression.fighting_boss || enemy.name.starts_with("Boss ");
+        let is_boss = game_state.is_fighting_subzone_boss() || enemy.name.starts_with("Boss ");
         let hp_color = if is_boss {
             Color::LightRed
         } else {
@@ -1221,7 +1221,7 @@ fn draw_status_strip_table(
         let enemy_interval = effective_enemy_attack_interval(game_state);
 
         // Boss enrage uses the timer column; normal enemies use LineGauge
-        if game_state.zone_progression.fighting_boss {
+        if game_state.is_fighting_subzone_boss() {
             let remaining = (BOSS_ENRAGE_SECONDS - hp.boss_fight_timer).max(0.0);
             let enrage_style = if remaining < 5.0 {
                 Style::default().fg(Color::Red).add_modifier(Modifier::BOLD)
@@ -1299,7 +1299,14 @@ fn draw_right_content(
             rune_scene::render_rune(frame, area, game, ctx, show_dismiss_hint, sg_discovered);
         }
         Some(ActiveMinigame::Minesweeper(game)) => {
-            minesweeper_scene::render_minesweeper(frame, area, game, ctx, show_dismiss_hint);
+            minesweeper_scene::render_minesweeper(
+                frame,
+                area,
+                game,
+                ctx,
+                show_dismiss_hint,
+                sg_discovered,
+            );
         }
         Some(ActiveMinigame::Gomoku(game)) => {
             gomoku_scene::render_gomoku_scene(

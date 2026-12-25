@@ -24,7 +24,7 @@ pub fn process_input(game: &mut FlappyBirdGame, input: FlappyBirdInput) {
     }
 
     // Waiting screen: Space starts the game
-    if game.waiting_to_start {
+    if game.waiting_to_start && !game.forfeit_pending && input != FlappyBirdInput::Forfeit {
         if matches!(input, FlappyBirdInput::Flap) {
             game.waiting_to_start = false;
             game.flap_queued = true; // First flap to get the bird moving
@@ -181,10 +181,11 @@ fn step_physics(game: &mut FlappyBirdGame) {
 
 /// Handle a collision: consume a life and reset, or end the game.
 fn handle_collision(game: &mut FlappyBirdGame) {
-    if game.lives > 0 {
+    if game.lives > 1 {
         game.lives -= 1;
         game.reset_for_retry();
     } else {
+        game.lives = 0;
         game.game_result = Some(FlappyBirdResult::Loss);
     }
 }
@@ -258,6 +259,7 @@ impl_apply_game_result! {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::constants::MAX_FISHING_RANK;
 
     /// Create a game that has already been started (skips the "Press Space" screen).
     fn started_game(difficulty: FlappyBirdDifficulty) -> FlappyBirdGame {
@@ -439,13 +441,17 @@ mod tests {
     }
 
     #[test]
-    fn test_collision_on_last_life_ends_game() {
+    fn test_third_crash_ends_game() {
         let mut game = started_game(FlappyBirdDifficulty::Novice);
-        game.lives = 0;
-        game.bird_y = 0.5;
-        game.bird_velocity = -2.0;
 
-        tick_flappy_bird(&mut game, PHYSICS_TICK_MS);
+        for lives_left in [2, 1, 0] {
+            assert!(game.game_result.is_none());
+            game.waiting_to_start = false;
+            game.bird_y = 0.5;
+            game.bird_velocity = -2.0;
+            tick_flappy_bird(&mut game, PHYSICS_TICK_MS);
+            assert_eq!(game.lives, lives_left);
+        }
 
         assert_eq!(game.game_result, Some(FlappyBirdResult::Loss));
     }
@@ -593,7 +599,7 @@ mod tests {
         game.score = 15;
         state.active_minigame = Some(ActiveMinigame::FlappyBird(game));
 
-        let result = apply_game_result(&mut state);
+        let result = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(result.is_some());
         let info = result.unwrap();
         assert_eq!(
@@ -617,7 +623,7 @@ mod tests {
         game.game_result = Some(FlappyBirdResult::Loss);
         state.active_minigame = Some(ActiveMinigame::FlappyBird(game));
 
-        let result = apply_game_result(&mut state);
+        let result = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(result.is_none());
         assert_eq!(state.character_xp, initial_xp);
         assert!(state.active_minigame.is_none());
@@ -628,7 +634,7 @@ mod tests {
         let mut state = GameState::new("Test".to_string(), 0);
         state.active_minigame = None;
 
-        let result = apply_game_result(&mut state);
+        let result = apply_game_result(&mut state, MAX_FISHING_RANK);
         assert!(result.is_none());
     }
 

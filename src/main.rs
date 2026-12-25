@@ -38,6 +38,7 @@ use main_helpers::character_screens::{
     handle_creation_frame, handle_delete_frame, handle_rename_frame, ScreenTransition,
 };
 use main_helpers::chrono_surge::run_chrono_surge_batch;
+use main_helpers::game_screen::GameScreen;
 use main_helpers::input_routing::{
     dispatch_chrono_surge, dispatch_time_vault_action, route_game_input, InputAction,
     TimeVaultAction,
@@ -52,10 +53,6 @@ use main_helpers::update::{
     jittered_update_interval, show_startup_splash_screen, StartupSplashResult,
 };
 use ratatui::crossterm::event::{self, Event, KeyEventKind};
-use ratatui::crossterm::terminal::{
-    disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
-};
-use ratatui::crossterm::ExecutableCommand;
 use ratatui::{
     backend::CrosstermBackend,
     layout::Rect,
@@ -121,7 +118,8 @@ fn tally_chrono_surge_events(surge: &mut ChronoSurgeState, events: &[core::tick:
                 surge.kills += 1;
             }
             core::tick::TickEvent::ItemDropped { equipped: true, .. }
-            | core::tick::TickEvent::DungeonTreasureFound { equipped: true, .. } => {
+            | core::tick::TickEvent::DungeonTreasureFound { equipped: true, .. }
+            | core::tick::TickEvent::FishingItemFound { equipped: true, .. } => {
                 surge.items_equipped += 1;
             }
             core::tick::TickEvent::LeveledUp { .. } => {
@@ -231,6 +229,7 @@ fn main() -> io::Result<()> {
 
     // Quest data directory
     let quest_dir = core::paths::get_quest_dir()?;
+    core::save_file::remove_leftovers(&quest_dir);
 
     // Initialize Time Vault (non-fatal — game works without it)
     let history_repo = if !debug_mode {
@@ -275,10 +274,8 @@ fn main() -> io::Result<()> {
     let mut title_browser = TitleBrowserState::new();
 
     // Setup terminal
-    enable_raw_mode()?;
-    let mut stdout = io::stdout();
-    stdout.execute(EnterAlternateScreen)?;
-    let backend = CrosstermBackend::new(stdout);
+    let screen = GameScreen::enter()?;
+    let backend = CrosstermBackend::new(io::stdout());
     let mut terminal = Terminal::new(backend)?;
 
     // Main loop: splash screen → sub-screens → game → back to splash
@@ -1174,6 +1171,9 @@ fn main() -> io::Result<()> {
                                     last_push_time,
                                     has_history_repo: history_repo.is_some(),
                                     has_cloud_config: cloud.config.is_some(),
+                                    vault_needs_attention: history_repo
+                                        .as_ref()
+                                        .is_some_and(|repo| repo.needs_attention()),
                                     chrono_surge: chrono_surge.as_ref(),
                                     chrono_summary: chrono_summary.as_ref(),
                                     layout_ctx: &ctx,
@@ -1871,8 +1871,7 @@ fn main() -> io::Result<()> {
     };
 
     // Cleanup terminal
-    disable_raw_mode()?;
-    terminal.backend_mut().execute(LeaveAlternateScreen)?;
+    drop(screen);
 
     if let Some(note) = note {
         println!("{note}");

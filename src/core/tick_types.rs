@@ -126,7 +126,11 @@ pub enum TickEvent {
     },
 
     /// An item was found while fishing.
-    FishingItemFound { item_name: String, message: String },
+    FishingItemFound {
+        item_name: String,
+        equipped: bool,
+        message: String,
+    },
 
     /// Fishing rank increased.
     FishingRankUp { message: String },

@@ -3,11 +3,12 @@
 //! Uses `ureq` for GitHub API calls and `git2` for remote operations.
 //! All functions return `Result<T, String>` for simplicity.
 
+use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::time::Duration;
 
-use super::git::{check_unlocked, replace_saves};
-use git2::{BranchType, Repository};
+use super::git::{check_file_unlocked, check_unlocked, locked_note, replace_saves};
+use git2::{BranchType, Oid, Repository};
 use serde::{Deserialize, Serialize};
 
 // ── Constants ────────────────────────────────────────────────────────────
@@ -40,6 +41,15 @@ pub const GIT_SERVER_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Error text for a token that the git server doesn't accept.
 const TOKEN_REJECTED: &str = "the server rejected the token";
+
+/// Label of the snapshot that replaces those of a timeline.
+const REPLACED_LABEL: &str = "Older snapshots removed: they held your token";
+
+/// Starts the error text for an upload that GitHub refused.
+const UPLOAD_REFUSED: &str = "GitHub refused the upload";
+
+/// How often to try again to replace a timeline while the game adds snapshots.
+const MAX_REPLACE_TRIES: usize = 3;
 
 /// Limit how long git waits for a server. Without this it waits forever, and
 /// the cloud stays "syncing" until the game is restarted (#862).
@@ -148,6 +158,13 @@ pub enum CloudOpResult {
     },
     /// All branches pushed to remote.
     Pushed,
+    /// The snapshots of these timelines were replaced with a single one, because
+    /// an old one held the token. Tell the player, then handle `then`, which is
+    /// how the upload ended.
+    Replaced {
+        branches: Vec<String>,
+        then: Box<CloudOpResult>,
+    },
     /// "Keep local" is done, and the pull it interrupted can go on. Handle this
     /// like [`Fetched`](Self::Fetched), but commit the current progress first:
     /// the game went on during the upload, and the player only agreed to keep
@@ -226,7 +243,7 @@ pub fn load_config(quest_dir: &Path) -> Option<CloudConfig> {
 pub fn save_config(quest_dir: &Path, config: &CloudConfig) -> Result<(), String> {
     let path = quest_dir.join(".cloud.json");
     let data = serde_json::to_string_pretty(config).map_err(|e| e.to_string())?;
-    std::fs::write(path, data).map_err(|e| e.to_string())
+    crate::core::save_file::write_save_file(&path, &data).map_err(|e| e.to_string())
 }
 
 /// Delete cloud config from `~/.quest/.cloud.json`.
@@ -555,48 +572,118 @@ fn make_callbacks(token: &str) -> git2::RemoteCallbacks<'_> {
     callbacks
 }
 
+/// Why a branch was not uploaded.
+enum PushError {
+    /// The cloud received the branch but did not accept it.
+    Refused {
+        /// What the cloud said about this branch.
+        status: String,
+        /// Whether it said that the reason is a secret in the snapshots.
+        found_secret: bool,
+        /// What the cloud has instead. Zero if it doesn't have the branch.
+        cloud_tip: Oid,
+    },
+    Failed(String),
+}
+
+impl From<PushError> for String {
+    fn from(error: PushError) -> Self {
+        match error {
+            PushError::Refused {
+                found_secret: true, ..
+            } => format!("{UPLOAD_REFUSED}: it found a secret in your snapshots"),
+            PushError::Refused { status, .. } => format!("{UPLOAD_REFUSED}: {status}"),
+            PushError::Failed(message) => message,
+        }
+    }
+}
+
+/// Whether GitHub names a secret as the reason for refusing an upload.
+///
+/// The status of the branch doesn't tell: it is "push declined due to repository
+/// rule violations" for every rule. The text that git prints does.
+fn names_a_secret(text: &str) -> bool {
+    let text = text.to_lowercase();
+    [
+        "push cannot contain secrets",
+        "secrets detected",
+        "detected secret",
+    ]
+    .iter()
+    .any(|reason| text.contains(reason))
+}
+
 /// Push a single branch to the cloud remote.
 fn push_branch(
     repo: &Repository,
     branch_name: &str,
     token: &str,
     force: bool,
-) -> Result<(), String> {
+) -> Result<(), PushError> {
+    let prefix = if force { "+" } else { "" };
+    let source = format!("{prefix}refs/heads/{branch_name}");
+    push_to_branch(repo, &source, branch_name, token, None)
+}
+
+/// Push `source`, a branch or a commit, to a branch of the cloud remote. With
+/// `expected`, only if that is what the cloud has now.
+fn push_to_branch(
+    repo: &Repository,
+    source: &str,
+    branch_name: &str,
+    token: &str,
+    expected: Option<Oid>,
+) -> Result<(), PushError> {
     let mut remote = repo
         .find_remote(REMOTE_NAME)
-        .map_err(|e| format!("Remote '{REMOTE_NAME}' not found: {e}"))?;
+        .map_err(|e| PushError::Failed(format!("Remote '{REMOTE_NAME}' not found: {e}")))?;
+    let refspec = format!("{source}:refs/heads/{branch_name}");
 
-    let prefix = if force { "+" } else { "" };
-    let refspec = format!("{prefix}refs/heads/{branch_name}:refs/heads/{branch_name}");
-
-    // Capture per-ref push errors via callback. git2's remote.push() can
-    // return Ok(()) even when the remote rejects refs — the only way to
-    // detect rejection is through push_update_reference.
-    let push_error: std::sync::Arc<std::sync::Mutex<Option<String>>> =
-        std::sync::Arc::new(std::sync::Mutex::new(None));
-    let push_error_cb = push_error.clone();
+    // git2's remote.push() can return Ok(()) even when the remote rejects refs.
+    // The only way to detect that is through push_update_reference.
+    let refused = RefCell::new(None);
+    // What git prints after "remote:". It can arrive in pieces.
+    let remote_text = RefCell::new(Vec::new());
+    let cloud_tip = Cell::new(Oid::ZERO_SHA1);
 
     let mut callbacks = make_callbacks(token);
-    callbacks.push_update_reference(move |refname, status| {
-        if let Some(msg) = status {
-            *push_error_cb.lock().unwrap() = Some(format!("Remote rejected {refname}: {msg}"));
+    callbacks.push_update_reference(|_, status| {
+        if let Some(status) = status {
+            *refused.borrow_mut() = Some(status.to_string());
+        }
+        Ok(())
+    });
+    callbacks.sideband_progress(|text| {
+        remote_text.borrow_mut().extend_from_slice(text);
+        true
+    });
+    callbacks.push_negotiation(|updates| {
+        let tip = updates.first().map(|update| update.src());
+        let tip = tip.unwrap_or(Oid::ZERO_SHA1);
+        cloud_tip.set(tip);
+        if expected.is_some_and(|expected| expected != tip) {
+            return Err(git2::Error::from_str("the cloud has changed meanwhile"));
         }
         Ok(())
     });
 
     let mut push_opts = git2::PushOptions::new();
     push_opts.remote_callbacks(callbacks);
+    let pushed = remote.push(&[&refspec], Some(&mut push_opts));
+    drop(push_opts);
+    pushed.map_err(|e| PushError::Failed(format!("Failed to push branch '{branch_name}': {e}")))?;
 
-    remote
-        .push(&[&refspec], Some(&mut push_opts))
-        .map_err(|e| format!("Failed to push branch '{branch_name}': {e}"))?;
-
-    // Check if the remote rejected the ref.
-    if let Some(err) = push_error.lock().unwrap().take() {
-        return Err(err);
+    match refused.into_inner() {
+        None => Ok(()),
+        Some(status) => {
+            let text = String::from_utf8_lossy(&remote_text.borrow()).into_owned();
+            Err(PushError::Refused {
+                found_secret: names_a_secret(&status) || names_a_secret(&text),
+                status,
+                cloud_tip: cloud_tip.get(),
+            })
+        }
     }
-
-    Ok(())
 }
 
 /// Push all local branches to the cloud remote, except those for which it has a
@@ -604,7 +691,14 @@ fn push_branch(
 ///
 /// Fails if the cloud has a newer version that isn't downloaded yet. Never force
 /// that: it would delete progress made on another computer.
-pub fn push_all_branches(quest_dir: &Path, token: &str) -> Result<(), String> {
+///
+/// `replaced` gets the timelines whose snapshots were replaced with a single
+/// one, also if the upload fails later. The player must be told.
+pub fn push_all_branches(
+    quest_dir: &Path,
+    token: &str,
+    replaced: &mut Vec<String>,
+) -> Result<(), String> {
     let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
 
     // Safety: ensure .cloud.json is not in the index before pushing.
@@ -633,58 +727,107 @@ pub fn push_all_branches(quest_dir: &Path, token: &str) -> Result<(), String> {
         }
         match push_branch(&repo, branch_name, token, false) {
             Ok(()) => {}
-            Err(e) if e.contains("push declined") || e.contains("repository rule") => {
-                // Push protection rejected the push — likely .cloud.json is
-                // in historical commits. Squash the branch to a single clean
-                // orphan commit and force-push.
-                squash_branch_clean(&repo, branch_name)?;
-                push_branch(&repo, branch_name, token, true)?;
+            // This deletes snapshots, so be sure that it is the reason and that
+            // it helps. Everything else is for the player to look at.
+            Err(PushError::Refused {
+                found_secret: true,
+                cloud_tip,
+                ..
+            }) if unsent_snapshots_hold_token(&repo, branch_name).unwrap_or(false) => {
+                replace_snapshots(&repo, branch_name, token, cloud_tip)?;
+                replaced.push(branch_name.clone());
             }
-            Err(e) => return Err(e),
+            Err(e) => return Err(e.into()),
         }
     }
 
     Ok(())
 }
 
-/// Squash a branch into a single orphan commit with `.cloud.json` removed.
+/// What the player is told when [`push_all_branches`] has replaced snapshots.
+pub fn replaced_note(branches: &[String]) -> String {
+    let names = branches.join(", ");
+    format!(
+        "GitHub refused your old snapshots because they held your access token. \
+         Only one, with your newest saves, is left on: {names}"
+    )
+}
+
+/// Whether a snapshot that the cloud doesn't have holds the cloud configuration,
+/// and with it the token.
+fn unsent_snapshots_hold_token(repo: &Repository, branch_name: &str) -> Result<bool, git2::Error> {
+    let mut walk = repo.revwalk()?;
+    walk.push_ref(&format!("refs/heads/{branch_name}"))?;
+    if let Ok(sent) = repo.refname_to_id(&format!("refs/remotes/{REMOTE_NAME}/{branch_name}")) {
+        walk.hide(sent)?;
+    }
+    for commit in walk {
+        let mut found = false;
+        // Also in folders: `quest update` used to copy it into its backups.
+        repo.find_commit(commit?)?
+            .tree()?
+            .walk(git2::TreeWalkMode::PreOrder, |_, entry| {
+                found |= entry.name() == Ok(".cloud.json");
+                git2::TreeWalkResult::Ok
+            })?;
+        if found {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Replace a branch, in the cloud and here, with a single commit that holds its
+/// newest saves without `.cloud.json`.
 ///
-/// This is a last-resort fix when push protection rejects the push because
-/// `.cloud.json` (containing the PAT) was committed in historical commits.
-/// The branch is replaced with a single parentless commit containing the
-/// latest tree, minus `.cloud.json`.
-fn squash_branch_clean(repo: &Repository, branch_name: &str) -> Result<(), String> {
-    let branch = repo
-        .find_branch(branch_name, BranchType::Local)
-        .map_err(|e| format!("Branch '{branch_name}' not found: {e}"))?;
-    let tip = branch
-        .get()
-        .peel_to_commit()
-        .map_err(|e| format!("Failed to get branch tip: {e}"))?;
-
-    // Build a clean tree (original tree minus .cloud.json).
-    let orig_tree = tip.tree().map_err(|e| format!("Failed to get tree: {e}"))?;
-    let clean_tree_oid = build_tree_without(repo, &orig_tree, ".cloud.json")?;
-    let clean_tree = repo
-        .find_tree(clean_tree_oid)
-        .map_err(|e| format!("Failed to find clean tree: {e}"))?;
-
-    // Reuse the tip's commit message and signature.
-    let sig = tip.author();
-    let message = tip.message().unwrap_or("Save state");
-
-    let new_oid = repo
-        .commit(None, &sig, &sig, message, &clean_tree, &[])
-        .map_err(|e| format!("Failed to create squashed commit: {e}"))?;
-
-    // Point the branch at the new orphan commit.
-    // Use reference_set_target instead of repo.branch() because the latter
-    // cannot force-update the branch HEAD currently points to.
+/// This is a last resort for snapshots that hold the token, which GitHub
+/// refuses. The cloud comes first: as long as it hasn't accepted the new commit,
+/// nothing is lost here. `cloud_tip` is what it had when it refused the branch.
+/// If it has something else by now, another computer has uploaded.
+fn replace_snapshots(
+    repo: &Repository,
+    branch_name: &str,
+    token: &str,
+    mut cloud_tip: Oid,
+) -> Result<(), String> {
+    let failed = |e: git2::Error| format!("Failed to replace the snapshots: {e}");
     let refname = format!("refs/heads/{branch_name}");
-    repo.reference(&refname, new_oid, true, "squash for clean cloud push")
-        .map_err(|e| format!("Failed to update branch '{branch_name}': {e}"))?;
+    for _ in 0..MAX_REPLACE_TRIES {
+        check_file_unlocked(repo, &refname).map_err(failed)?;
+        let tip = repo.refname_to_id(&refname).map_err(failed)?;
+        let newest = repo.find_commit(tip).map_err(failed)?;
+        let tree = newest.tree().map_err(failed)?;
+        let tree = build_tree_without(repo, &tree, ".cloud.json")?;
+        let tree = repo.find_tree(tree).map_err(failed)?;
+        // Say in the Time Vault why the others are gone. Keep the details that
+        // it reads from the end of the label.
+        let label = newest.message().unwrap_or_default();
+        let details = label.split_once(" | ").map(|(_, details)| details);
+        let label = match details {
+            Some(details) => format!("{REPLACED_LABEL} | {details}"),
+            None => REPLACED_LABEL.to_string(),
+        };
+        let author = newest.author();
+        let single = repo
+            .commit(None, &author, &author, &label, &tree, &[])
+            .map_err(failed)?;
 
-    Ok(())
+        push_to_branch(
+            repo,
+            &format!("+{single}"),
+            branch_name,
+            token,
+            Some(cloud_tip),
+        )?;
+        cloud_tip = single;
+        // Only if the game hasn't added a snapshot during the upload.
+        match repo.reference_matching(&refname, single, true, tip, REPLACED_LABEL) {
+            Ok(_) => return Ok(()),
+            Err(e) if e.code() == git2::ErrorCode::Modified => {}
+            Err(e) => return Err(failed(e)),
+        }
+    }
+    Err("New snapshots kept coming while the old ones were replaced".to_string())
 }
 
 /// Rebuild a tree object with one entry removed (by name).
@@ -1281,7 +1424,7 @@ pub fn keep_local(quest_dir: &Path, branch_name: &str, token: &str) -> Result<bo
 /// To settle a conflict, use [`keep_local`].
 pub fn force_push_branch(quest_dir: &Path, branch_name: &str, token: &str) -> Result<(), String> {
     let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
-    push_branch(&repo, branch_name, token, true)
+    push_branch(&repo, branch_name, token, true).map_err(String::from)
 }
 
 /// Reset a local branch to match the remote, discarding local commits.
@@ -1400,6 +1543,14 @@ pub fn is_auth_error(error_msg: &str) -> bool {
 
 /// Convert a raw cloud error message into a user-friendly string.
 pub fn sanitize_cloud_error(error_msg: &str) -> String {
+    // Before anything that could match a part of the path.
+    if let Some(note) = locked_note(error_msg) {
+        return note;
+    }
+    // GitHub's own words for why say more than anything below.
+    if error_msg.starts_with(UPLOAD_REFUSED) {
+        return error_msg.to_string();
+    }
     // Git writes "unexpected http status code: 503".
     let msg = error_msg.to_lowercase().replace("code: ", "code ");
     if msg.contains("rate limit") {
@@ -1432,9 +1583,6 @@ pub fn sanitize_cloud_error(error_msg: &str) -> String {
         || msg.contains("resource temporarily unavailable")
     {
         return "GitHub timed out — try again".to_string();
-    }
-    if msg.contains("push declined") || msg.contains("repository rule") {
-        return "Push blocked by GitHub push protection — see wiki".to_string();
     }
     if is_auth_error(error_msg) {
         return "GitHub rejected the token — enter a new one".to_string();

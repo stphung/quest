@@ -371,6 +371,10 @@ fn rune_style(color: RuneColor) -> Style {
 }
 
 fn render_status_bar_content(frame: &mut Frame, area: Rect, game: &RunicShiftGame) {
+    if render_forfeit_status_bar(frame, area, game.forfeit_pending) {
+        return;
+    }
+
     if game.waiting_to_start {
         let controls = controls_for_width(area.width, true);
         render_status_bar(
@@ -384,10 +388,6 @@ fn render_status_bar_content(frame: &mut Frame, area: Rect, game: &RunicShiftGam
             Color::LightMagenta,
             controls,
         );
-        return;
-    }
-
-    if render_forfeit_status_bar(frame, area, game.forfeit_pending) {
         return;
     }
 

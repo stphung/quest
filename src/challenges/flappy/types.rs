@@ -161,7 +161,7 @@ pub struct FlappyBirdGame {
     pub target_score: u32,
 
     // Lives
-    /// Remaining lives (0 = game over on next crash).
+    /// Remaining lives (0 = game over).
     pub lives: u32,
 
     // Timing

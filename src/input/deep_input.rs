@@ -23,14 +23,6 @@ pub(super) fn handle_deep(
     game_state: &mut GameState,
     achievements: &mut crate::achievements::Achievements,
 ) -> InputResult {
-    // Farewell modal: dismiss with Enter
-    if !deep_ui.farewell_mercs.is_empty() {
-        if matches!(key.code, KeyCode::Enter) {
-            deep_ui.farewell_mercs.clear();
-        }
-        return InputResult::Continue;
-    }
-
     // Mission-complete modal: capture Enter and block background input.
     if !deep_state.session.pending_results.is_empty() {
         if matches!(key.code, KeyCode::Enter)
@@ -440,10 +432,8 @@ fn handle_active_missions(
                             deep_ui.event_modal_open = true;
                             deep_ui.event_visit_count = deep_ui.event_visit_count.saturating_add(1);
                         } else {
-                            deep_ui.flash_message = Some(
-                                "No action yet. Wait for a check-in event or mission completion."
-                                    .to_string(),
-                            );
+                            deep_ui.flash_message =
+                                Some("No action yet. Wait for the mission to end.".to_string());
                         }
                     }
                 }

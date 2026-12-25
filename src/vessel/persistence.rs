@@ -36,7 +36,7 @@ pub fn save_voyage_to_path(voyage: &VoyageState, path: &Path) -> io::Result<()> 
     }
     let json = serde_json::to_string_pretty(voyage)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-    fs::write(path, json)
+    crate::core::save_file::write_save_file(path, &json)
 }
 
 // ── The Colony (spec 9) — persists across crossings, keyed like the voyage.
@@ -72,7 +72,7 @@ pub fn save_colony_to_path(colony: &ColonyState, path: &Path) -> io::Result<()> 
     }
     let json = serde_json::to_string_pretty(colony)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-    fs::write(path, json)
+    crate::core::save_file::write_save_file(path, &json)
 }
 
 #[cfg(test)]
@@ -108,6 +108,32 @@ mod tests {
         assert_eq!(loaded.processed_minutes, v.processed_minutes);
         assert_eq!(loaded.voyage_seed, v.voyage_seed);
         assert_eq!(loaded.visited, v.visited);
+    }
+
+    /// See `a_save_never_writes_over_the_last_good_version` for the other files.
+    #[cfg(unix)]
+    #[test]
+    fn a_save_never_writes_over_the_last_good_version() {
+        use std::io::Read;
+        let dir = tempfile::tempdir().unwrap();
+        for file in ["voyage.json", "colony.json"] {
+            let path = dir.path().join(file);
+            let save = |id: &str| match file {
+                "voyage.json" => {
+                    save_voyage_to_path(&VoyageState::begin(id.into(), 42, t0()), &path)
+                }
+                _ => save_colony_to_path(&ColonyState::found(id.into()), &path),
+            };
+            save("first").unwrap();
+            let before = fs::read_to_string(&path).unwrap();
+            let mut old = fs::File::open(&path).unwrap();
+            save("second").unwrap();
+
+            let mut still_there = String::new();
+            old.read_to_string(&mut still_there).unwrap();
+            assert_eq!(still_there, before, "{file} was written in place");
+            assert!(fs::read_to_string(&path).unwrap().contains("second"));
+        }
     }
 
     #[test]

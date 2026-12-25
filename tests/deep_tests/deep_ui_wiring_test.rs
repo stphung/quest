@@ -80,7 +80,6 @@ fn test_ui_state_defaults() {
     assert_eq!(ui.event_visit_count, 0);
     assert_eq!(ui.recruit_visit_count, 0);
     assert!(!ui.show_help);
-    assert!(ui.farewell_mercs.is_empty());
 }
 
 #[test]
@@ -231,20 +230,4 @@ fn test_view_next_prev_are_inverses() {
             tab
         );
     }
-}
-
-#[test]
-fn test_farewell_mercs_stores_tuples() {
-    let mut ui = quest::deep::DeepUiState::new();
-    ui.farewell_mercs
-        .push(("Gareth the Unyielding".to_string(), 5, 12));
-    ui.farewell_mercs.push(("Lyra the Swift".to_string(), 3, 7));
-
-    assert_eq!(ui.farewell_mercs.len(), 2);
-    assert_eq!(ui.farewell_mercs[0].0, "Gareth the Unyielding");
-    assert_eq!(ui.farewell_mercs[0].1, 5);
-    assert_eq!(ui.farewell_mercs[0].2, 12);
-    assert_eq!(ui.farewell_mercs[1].0, "Lyra the Swift");
-    assert_eq!(ui.farewell_mercs[1].1, 3);
-    assert_eq!(ui.farewell_mercs[1].2, 7);
 }
