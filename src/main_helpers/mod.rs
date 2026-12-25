@@ -8,6 +8,7 @@ pub mod cloud_sync;
 pub mod game_context;
 pub mod game_screen;
 pub mod input_routing;
+pub mod messages;
 pub mod offline;
 pub mod overlay;
 pub mod persistence;
