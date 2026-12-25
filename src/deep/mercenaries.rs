@@ -16,7 +16,7 @@ use super::types::{DeepSession, GuildRank, MercArchetype, MercStatus, Mercenary,
 use chrono::Utc;
 use rand::{Rng, RngExt};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 // ── Quality Tiers ─────────────────────────────────────────────────────────────
 
@@ -700,18 +700,18 @@ fn archetype_base_expertise(archetype: MercArchetype) -> u32 {
 // ── Roster Management ─────────────────────────────────────────────────────────
 
 /// Whether the roster has room for another mercenary.
-pub fn roster_has_capacity(roster: &HashMap<u64, Mercenary>, guild_rank: GuildRank) -> bool {
+pub fn roster_has_capacity(roster: &BTreeMap<u64, Mercenary>, guild_rank: GuildRank) -> bool {
     roster.len() < guild_rank.max_roster() as usize
 }
 
 /// Available (non-injured, non-on-mission) mercenaries in the roster.
-pub fn available_mercs(roster: &HashMap<u64, Mercenary>) -> Vec<&Mercenary> {
+pub fn available_mercs(roster: &BTreeMap<u64, Mercenary>) -> Vec<&Mercenary> {
     roster.values().filter(|m| m.is_available()).collect()
 }
 
 /// Remove permanently-lost mercs from the roster (after death notification acknowledged).
 /// Returns the number removed.
-pub fn purge_lost_mercs(roster: &mut HashMap<u64, Mercenary>) -> u32 {
+pub fn purge_lost_mercs(roster: &mut BTreeMap<u64, Mercenary>) -> u32 {
     let before = roster.len();
     roster.retain(|_, m| !matches!(m.status, MercStatus::Lost));
     (before - roster.len()) as u32
@@ -772,7 +772,7 @@ pub fn mark_merc_lost(merc: &mut Mercenary) {
 /// Call each game tick and on load (offline catch-up).
 /// Returns the number of mercs that recovered.
 pub fn check_injury_recovery(
-    roster: &mut HashMap<u64, Mercenary>,
+    roster: &mut BTreeMap<u64, Mercenary>,
     now: chrono::DateTime<Utc>,
 ) -> u32 {
     let mut recovered = 0;
@@ -1291,7 +1291,7 @@ mod tests {
         merc.status = MercStatus::Injured {
             recover_at: now - chrono::Duration::seconds(1),
         };
-        let mut roster: HashMap<u64, Mercenary> = vec![(1, merc)].into_iter().collect();
+        let mut roster: BTreeMap<u64, Mercenary> = vec![(1, merc)].into_iter().collect();
         let recovered = check_injury_recovery(&mut roster, now);
         assert_eq!(recovered, 1, "Merc past recover_at should heal");
         assert!(roster[&1].is_available());
@@ -1304,7 +1304,7 @@ mod tests {
         let mut merc = generate_mercenary(1, MercArchetype::Scout, MercQuality::Common, &mut rng);
         let recover_at = now + chrono::Duration::hours(3);
         merc.status = MercStatus::Injured { recover_at };
-        let mut roster: HashMap<u64, Mercenary> = vec![(1, merc)].into_iter().collect();
+        let mut roster: BTreeMap<u64, Mercenary> = vec![(1, merc)].into_iter().collect();
         let recovered = check_injury_recovery(&mut roster, now);
         assert_eq!(recovered, 0);
         assert!(
@@ -1318,7 +1318,7 @@ mod tests {
         let mut rng = seeded_rng(204);
         let m1 = generate_mercenary(1, MercArchetype::Vanguard, MercQuality::Common, &mut rng);
         let m2 = generate_mercenary(2, MercArchetype::Scout, MercQuality::Common, &mut rng);
-        let mut roster: HashMap<u64, Mercenary> = vec![(1, m1), (2, m2)].into_iter().collect();
+        let mut roster: BTreeMap<u64, Mercenary> = vec![(1, m1), (2, m2)].into_iter().collect();
         mark_merc_lost(roster.get_mut(&1).unwrap());
         assert!(matches!(roster[&1].status, MercStatus::Lost));
         let purged = purge_lost_mercs(&mut roster);
@@ -1332,7 +1332,7 @@ mod tests {
     #[test]
     fn test_roster_has_capacity() {
         let mut rng = seeded_rng(300);
-        let mut roster = HashMap::new();
+        let mut roster = BTreeMap::new();
         assert!(roster_has_capacity(&roster, GuildRank(1))); // 0/5
         for i in 0..5 {
             let merc =
@@ -1354,7 +1354,7 @@ mod tests {
         merc2.status = MercStatus::Injured {
             recover_at: Utc::now() + chrono::Duration::hours(6),
         };
-        let roster: HashMap<u64, Mercenary> = vec![(1, merc1), (2, merc2), (3, merc3)]
+        let roster: BTreeMap<u64, Mercenary> = vec![(1, merc1), (2, merc2), (3, merc3)]
             .into_iter()
             .collect();
         let available = available_mercs(&roster);
