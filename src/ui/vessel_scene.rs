@@ -10,8 +10,8 @@ use ratatui::Frame;
 
 use crate::core::game_state::GameState;
 use crate::loom::LoomState;
-use crate::ui::game_common::format_number;
 use crate::ui::responsive::LayoutContext;
+use crate::utils::format::format_number;
 use crate::vessel;
 
 /// The Vessel signal violet — matches the ticker whisper color.

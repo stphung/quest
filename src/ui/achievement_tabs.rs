@@ -9,7 +9,7 @@ use ratatui::{
 };
 
 use super::achievement_browser_scene::AchievementBrowserState;
-use super::game_common::format_number;
+use crate::utils::format::format_number;
 
 /// Build the label string for a single category tab.
 fn tab_label(cat: AchievementCategory, achievements: &Achievements) -> String {
