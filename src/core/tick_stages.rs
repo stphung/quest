@@ -3059,6 +3059,101 @@ mod tests {
         assert!(!deep.session.available_missions.is_empty());
     }
 
+    /// A discovered Deep whose frontier is Layer `frontier`, with an offer list
+    /// that a first tick has already drawn up.
+    fn deep_with_frontier(frontier: u32) -> crate::deep::DeepState {
+        let mut deep = crate::deep::DeepState::new();
+        deep.persistent.discovered = true;
+        deep.persistent.deepest_layer_reached = frontier;
+        for layer in 1..frontier {
+            deep.persistent.layer_record_mut(layer).cleared = true;
+        }
+        let _ = deep.persistent.layer_record_mut(frontier);
+        deep.session.warband_marks = 5_000;
+        deep_tick(&mut deep);
+        deep
+    }
+
+    fn deep_tick(deep: &mut crate::deep::DeepState) -> TickResult {
+        let mut result = TickResult::default();
+        tick_deep_missions(
+            &GameState::new("Hero".to_string(), 0),
+            deep,
+            &mut Achievements::default(),
+            false,
+            &mut result,
+            &mut ChaCha8Rng::seed_from_u64(173),
+        );
+        result
+    }
+
+    #[test]
+    fn running_construction_is_not_offered_again_and_does_not_save_every_tick() {
+        use crate::deep::{Infrastructure, Mission, MissionStatus, MissionType};
+        use chrono::{Duration, Utc};
+
+        let mut deep = deep_with_frontier(2);
+        let outpost = MissionType::Construction(Infrastructure::Outpost);
+        deep.session.active_missions.push(Mission {
+            id: 1,
+            mission_type: outpost,
+            layer: 1,
+            squad: vec![],
+            started_at: Utc::now(),
+            ends_at: Utc::now() + Duration::hours(2),
+            events: vec![],
+            pending_event_index: 0,
+            status: MissionStatus::Active,
+            result: None,
+            is_first_orders: false,
+        });
+
+        assert!(deep_tick(&mut deep).deep_changed, "the offer is withdrawn");
+        for _ in 0..10 {
+            assert!(
+                !deep_tick(&mut deep).deep_changed,
+                "nothing happened, so nothing may be saved"
+            );
+        }
+        let offers = &deep.session.available_missions;
+        assert!(!offers
+            .iter()
+            .any(|m| m.layer == 1 && m.mission_type == outpost));
+        assert_eq!(
+            offers
+                .iter()
+                .filter(|m| matches!(m.mission_type, MissionType::Construction(_)))
+                .count(),
+            3,
+            "the other three pieces stay on offer"
+        );
+    }
+
+    #[test]
+    fn old_gateway_offer_gives_way_to_the_breakthrough_once_the_gateway_is_open() {
+        use crate::deep::{MissionType, GATEWAY_LAYER};
+
+        let mut deep = deep_with_frontier(GATEWAY_LAYER);
+        let offered = |deep: &crate::deep::DeepState, mission_type| {
+            deep.session
+                .available_missions
+                .iter()
+                .any(|m| m.layer == GATEWAY_LAYER && m.mission_type == mission_type)
+        };
+        assert!(offered(&deep, MissionType::GatewayExpedition));
+        assert!(!offered(&deep, MissionType::Breakthrough));
+
+        // Also the state of a save made by a version that left the offer behind.
+        deep.persistent.gateway_opened = true;
+        let saved = serde_json::to_string(&deep).unwrap();
+        let mut deep: crate::deep::DeepState = serde_json::from_str(&saved).unwrap();
+        deep_tick(&mut deep);
+
+        assert!(!offered(&deep, MissionType::GatewayExpedition));
+        assert!(offered(&deep, MissionType::Breakthrough));
+        assert!(!deep_tick(&mut deep).deep_changed, "the list settles");
+    }
+
     #[test]
     fn tick_deep_missions_breakthrough_success_unlocks_fracture_region() {
         use crate::deep::{

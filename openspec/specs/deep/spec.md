@@ -268,8 +268,6 @@ An offer's cost, recommended Power, and duration SHALL be set when the offer app
 
 Each offer SHALL recommend one archetype, picked at random from those that suit the tier. Following the advice changes no result.
 
-Known gap: a Construction is offered again at once today. Launching it a second time costs the full price and adds nothing. While a Construction runs, the game also saves all its files on every tick, ten times a second.
-
 #### Scenario: Offers right after discovery
 
 - **WHEN** The Deep has just been discovered
@@ -279,6 +277,11 @@ Known gap: a Construction is offered again at once today. Launching it a second 
 
 - **WHEN** the frontier is Layer 5, and Layers 3 and 4 have no infrastructure
 - **THEN** there are 18 offers: a Supply Run, a Recon, and an Expedition on each of Layers 3, 4, and 5, four Constructions on each of Layers 3 and 4, and one Breakthrough on Layer 5
+
+#### Scenario: A Construction is running
+
+- **WHEN** the player launches the Construction of an Outpost on Layer 3
+- **THEN** no Outpost is offered on Layer 3 while it runs, and the other three pieces stay on offer
 
 #### Scenario: A Layer leaves the offer window
 
@@ -535,8 +538,6 @@ The system SHALL, when a Breakthrough clears one of the milestone Layers 3, 7, 1
 
 The system SHALL make a Gateway Expedition available once the frontier reaches Layer 30 (the Gateway Layer) and the Gateway is not yet opened. It SHALL cost 1,050 Warband Marks, recommend 1,000 squad Power, and last a fixed 72 hours regardless of infrastructure or familiarity. While the Gateway is closed, the Gateway Expedition SHALL take the place of the Layer 30 Breakthrough, so Layer 30 can only be cleared after the Gateway is open. Only a Success SHALL open the Gateway, once and for the whole account. After a Partial Success or a Failure the Gateway stays closed and the player can try again at full price. An open Gateway leads to the Loom (see the `loom` capability). It does not clear Layer 30. Once it is open, the Layer 30 Breakthrough SHALL be offered in place of the Gateway Expedition.
 
-Known gap: a Gateway Expedition that is still on offer when the Gateway opens stays in the list today, until all offers are drawn up again. Until then the Layer 30 Breakthrough is missing, and launching the old offer costs 1,050 Warband Marks for nothing.
-
 #### Scenario: Gateway Expedition offered at Layer 30
 
 - **WHEN** the frontier reaches Layer 30 and the Gateway has not been opened
@@ -546,7 +547,7 @@ Known gap: a Gateway Expedition that is still on offer when the Gateway opens st
 
 - **WHEN** a Gateway Expedition resolves as a Success
 - **THEN** the Gateway is marked opened and remains open thereafter across prestiges
-- **AND** Layer 30 is still uncleared and needs its own Breakthrough
+- **AND** Layer 30 is still uncleared and needs its own Breakthrough, which is offered at once in place of the Gateway Expedition
 
 #### Scenario: Gateway stays closed after a partial success
 
