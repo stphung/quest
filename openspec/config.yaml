@@ -1,73 +1,53 @@
 schema: spec-driven
 
-# Project context shown to AI when creating OpenSpec artifacts.
+# Project background that OpenSpec adds to every document it creates.
 context: |
-  Quest is a terminal-based idle RPG written in Rust. The hero auto-battles
-  through 50 zones, gains XP, levels up, explores dungeons, fishes, and
-  prestiges into layered endgame systems (Haven, Soulforge, the Deep, the Loom,
-  Ascension) plus a dark-shipped Act 2 (the Vessel / Voyage).
+  Quest is an idle RPG for the terminal, written in Rust. The hero fights through 50 zones
+  without input, gains XP and levels, explores dungeons, fishes, and prestiges into later
+  systems: the Haven, the Soulforge, the Deep, the Loom and Ascension. Act 2 (the Vessel) is
+  built but switched off.
 
-  Tech stack:
-    - Rust, Ratatui 0.30 + Crossterm TUI, Serde/serde_json persistence.
-    - Rand 0.10 + rand_chacha (seeded RNG for simulators/tests).
-    - 100ms tick game loop (10 ticks/sec) driven from src/main.rs.
-    - Library crate src/lib.rs exposes all game logic for integration tests;
-      the UI module is private (terminal-coupled).
+  How it is put together:
+    - src/main.rs runs a tick every 100 ms. The tick (src/core/tick.rs) knows nothing about
+      the screen and returns a list of events.
+    - src/lib.rs exposes the game logic, so tests and simulators run the same rules as the
+      game. The code that draws the screen (Ratatui) is private to the game.
+    - Saves are JSON files. Every save ever written must keep loading.
+    - Each larger module has an AGENTS.md with its patterns and how to extend it. The root
+      AGENTS.md lists the checks to run for each kind of change, and what `make check` runs.
 
-  Repository conventions:
-    - Larger modules each carry their own src/<module>/AGENTS.md describing
-      implementation patterns, integration points, and extension guides. The
-      root AGENTS.md holds the authoritative "Key Constants" list and a
-      per-change verification matrix — treat those as the source of truth for
-      numeric balance values.
-    - Feature work happens on isolated git worktrees/branches.
-    - Balance values (drop rates, costs, multipliers, tier curves, unlock
-      gates) ARE requirements — spec them with their concrete numbers.
+  Randomness and time:
+    - The tick takes its random number generator as a parameter. Pass it on, so that tests
+      and simulators can use a seed.
+    - Code that draws the screen reads the time from src/ui/clock.rs, never from the system,
+      because snapshot tests freeze it.
 
-  Verification gate (`make check` = scripts/ci-checks.sh, mirrored by six CI
-  jobs fmt/clippy/test/balance/audit/coverage):
-    1. cargo fmt --check
-    2. cargo clippy --all-targets -- -D warnings
-    3. cargo test
-    4. cargo run --release --bin simulator -- --check-progression
-    5. cargo audit --deny yanked
-    6. cargo llvm-cov --lib --fail-under-lines 90 (when installed)
-  Targeted verification per area is documented in the root AGENTS.md
-  "How to Verify Your Change" table (snapshot tests for UI, progression check
-  for balance, save_compat_tests for persistence, etc.).
+  The specs in openspec/specs/ say what the game does now, not what was planned. When a spec
+  and the code disagree, one of them has a bug: find out which was intended before changing
+  either.
 
-  Determinism rules: the core tick loop threads a seeded `rng: &mut R`; UI
-  render code reads a freezable ui/clock.rs, never the wall clock. Snapshot
-  tests (insta + ratatui TestBackend) gate every UI change.
-
-  Spec baseline: openspec/specs/ was reverse-engineered from the existing
-  implementation (v1) — it documents current behavior, not aspirations. When a
-  spec and the code disagree, that is a bug in one of them; reconcile
-  deliberately rather than silently editing the spec to match a regression.
-
-# Per-artifact rules.
+# Rules for each kind of document.
 rules:
   proposal:
-    - Ground every change in the affected capability spec(s) under openspec/specs/.
-    - Include a "Non-goals" section and call out balance/progression impact.
+    - Name the specs in openspec/specs/ that the change affects.
+    - Include a "Non-goals" section, and say what the change does to balance and pacing.
   design:
-    - Name the exact source modules touched and the verification command(s)
-      from the root AGENTS.md "How to Verify Your Change" table.
+    - Name the modules it touches, and the commands from "How to Verify Your Change" in the
+      root AGENTS.md that will check it.
     - >-
-      This is the home for forward design that the behavioral spec can't hold.
-      Include, when relevant: Alternatives considered and why rejected; the
-      experiential / narrative intent (tone, pacing, what it should feel like);
-      a UX sketch; and Risks / open questions. This artifact is the durable
-      design-rationale record once the change is archived — write it for a
-      future designer, not just the implementer.
-    - For cross-act or cross-system story/world design that outlives this one
-      change, put it in docs/dossiers/ instead (e.g. world-and-narrative.md),
-      and reference it here.
+      Record what the spec can't hold: other options and why they were turned down, how it
+      should feel to play, a sketch of the screen, and risks or open questions. The design is
+      kept for good once the change ships, so write it for whoever works on this next.
+    - >-
+      Put design that spans several systems, or the world and its story, in docs/dossiers/
+      and link to it.
   tasks:
-    - End with a task to run the relevant targeted verification AND `make check`
-      before pushing.
+    - End with the matching checks from "How to Verify Your Change", and then `make check`.
   specs:
-    - Requirements use SHALL/MUST; every requirement has at least one
-      WHEN/THEN scenario.
-    - Balance numbers are part of the requirement text — keep them exact and in
-      sync with the root AGENTS.md "Key Constants" list.
+    - Say SHALL or MUST in every requirement, and give it at least one WHEN/THEN scenario.
+    - >-
+      Give exact numbers (drop rates, costs, multipliers, limits). When a number is also in
+      "Key Constants" in the root AGENTS.md, change it there too.
+    - Describe what a player or maintainer sees. Leave out names from the code.
+    - Keep each fact in one spec, and name that capability elsewhere.
+    - Write headings in sentence case.

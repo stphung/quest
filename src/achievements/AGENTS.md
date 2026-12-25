@@ -1,6 +1,6 @@
 # Achievement System
 
-Account-level achievement tracking that persists across all characters. Tracks milestone progress for combat, leveling, prestige, zones, challenges, fishing, dungeons, and Haven building.
+Account-level achievement tracking that persists across all characters. Tracks milestone progress for combat, leveling, prestige, zones, challenges, fishing, dungeons, Haven building, the Soulforge, the Deep, Power Cores, Ascension, the Loom, and the Act 2 voyage.
 
 ## Module Structure
 
@@ -43,13 +43,13 @@ Enum with 254 variants covering all trackable milestones. Organized by domain:
 
 ### `AchievementCategory` (`types.rs`)
 
-Twelve categories for browsing, grouped under two acts (`Act` enum, same file): **Act I · The Ascent** — `Combat`, `Level`, `Prestige`, `Progression`, `Challenges`, `Exploration`, `Deep`, `Loom`, `Stats`; **Act II · The Crossing** — `Voyage` ("The Voyage"), `Ferry` ("The Ferry"), `Era` ("The Era"). `Act::categories()` / `AchievementCategory::act()` define the partition (test-pinned). The browser shows an act selector row above the act's own subsection tabs: `[Tab]` toggles act, `</>`/arrows cycle within the act; Act II's label dims while the kill-switch is off (rows stay browsable — the teaser ruling).
+Twelve categories for browsing, grouped under two acts (`Act` enum, same file): **Act I · The Ascent** — `Combat`, `Level`, `Prestige`, `Progression`, `Challenges`, `Exploration`, `Deep`, `Loom`, `Stats`; **Act II · The Crossing** — `Voyage` ("The Voyage"), `Ferry` ("The Ferry"), `Era` ("The Era"). `Act::categories()` / `AchievementCategory::act()` define the partition (test-pinned). The browser shows an act selector row above the act's own subsection tabs: `[Tab]` toggles act and Left/Right cycle within the act (`<`, `>`, `,`, and `.` do too, but only in the browser on the start screen). Act II's label dims while the kill-switch is off and Act I is selected (rows stay browsable — the teaser ruling).
 
 ### `AchievementDef` (`data.rs`)
 
 Static definition with `id`, `name`, `description`, `category`, `icon`, and `points`. All definitions live in the `ALL_ACHIEVEMENTS` const slice. Points use a 7-tier system: Trivial (5), Easy (10), Medium (25), Hard (50), Very Hard (100), Elite (250), Pinnacle (500). 254 achievements total. Note: `VaultWardenJourneyman` is currently set to 15 points (`data.rs`), which doesn't match any tier — the other three Vault Warden achievements follow Trivial/Easy/Medium (5/10/25), so this looks like a data entry slip rather than an intentional off-tier value; left as-is pending a balance decision.
 
-Achievement score is computed at runtime by summing the point values of all unlocked achievements. The aggregate score is displayed in three locations: the achievement browser title bar (`achievement_browser_scene.rs`), the stats view (`achievement_details.rs`), and the character-select splash screen badge (`main_helpers/update.rs`). The achievement unlock modal and the achievement detail panel show only the single achievement's own point value (`def.points`), not the running total.
+Achievement score is computed at runtime by summing the point values of all unlocked achievements. The aggregate score is displayed in three locations: the achievement browser title bar (`achievement_browser_scene.rs`), the stats view (`achievement_details.rs`), and the character-select splash screen badge (`main_helpers/update.rs`). The achievement detail panel shows only the selected achievement's own points (`def.points`), and the unlock modal the points of the achievements it lists (their sum when there are several). Neither shows the running total.
 
 ### `Achievements` (`types.rs`)
 
@@ -69,10 +69,10 @@ Main state struct (serialized to disk). Contains:
 `Achievements` exposes `on_*` methods (implemented in `handlers.rs`) that game systems call to report events. Each handler increments counters and checks milestone thresholds against arrays defined in `milestones.rs`:
 
 ```rust
-// Called from tick.rs when an enemy dies
+// Called from combat/damage.rs when an enemy dies
 achievements.on_enemy_killed(is_boss, Some(&state.character_name));
 
-// Called from tick.rs on level up
+// Called from core/tick_stages.rs on level up
 achievements.on_level_up(new_level, Some(&state.character_name));
 ```
 
@@ -90,11 +90,13 @@ Event handlers: `on_enemy_killed`, `on_level_up`, `on_prestige`, `on_zone_fully_
 When loading a character, `sync_from_game_state()` retroactively unlocks achievements for milestones already passed (e.g., loading a level 120 character unlocks Level10 through Level100, and re-checks prestige and zone completion). Four companion syncs cover the systems `sync_from_game_state()` doesn't reach:
 
 - `sync_from_ascension()` -- unlocks `AscensionI`..`AscensionX` for every level up to the character's current ascension level
-- `sync_from_deep()` -- unlocks Deep discovery and guild rank milestones based on discovery flag, guild rank, and deepest layer reached
+- `sync_from_deep()` -- unlocks Deep discovery, guild rank, first breakthrough, layer, and Power Core milestones based on discovery flag, guild rank, and deepest layer reached
 - `sync_from_haven()` -- syncs Haven discovery and per-room tier achievements
 - `sync_from_loom()` -- unlocks Loom discovery and pattern-completion milestones based on discovery flag and completed pattern count
 
-Note: kill/boss/dungeon counters cannot be synced retroactively since they are stored in the achievements file, not character saves.
+The Soulforge has no sync method: `main_helpers/update.rs` calls `on_soulforge_discovered()` and `on_enhancement_upgraded()` itself when it loads a character.
+
+Note: kill, boss, dungeon, minigame-win, and Deep-mission counters cannot be synced retroactively since they are stored in the achievements file, not character saves.
 
 ## Modal Notification System
 
@@ -107,7 +109,7 @@ Achievements use a 500ms accumulation window to batch notifications:
 5. `tick.rs` checks `is_modal_ready()` and passes IDs to `TickResult::achievement_modal_ready`
 6. `main.rs` sets `GameOverlay::AchievementUnlocked` to display the modal
 
-Additionally, `newly_unlocked` is drained each tick by `collect_achievement_events()` in `tick.rs`, which emits `TickEvent::AchievementUnlocked` events. These are logged to the combat log in `main.rs`.
+Additionally, `newly_unlocked` is drained each tick by `collect_achievement_events()` in `core/tick_stages.rs`, which emits `TickEvent::AchievementUnlocked` events. `src/tick_events.rs` adds these to the combat log and the ticker.
 
 `pending_notifications` tracks unviewed achievements for the UI indicator badge. Cleared when the user opens the achievement browser.
 
@@ -116,13 +118,15 @@ Additionally, `newly_unlocked` is drained each tick by `collect_achievement_even
 - **File**: `~/.quest/achievements.json` (pretty-printed JSON via serde)
 - **Load**: `load_achievements()` returns `Achievements::default()` if file is missing or corrupted
 - **Save**: `save_achievements()` creates the `~/.quest/` directory if needed
-- **Trigger**: `main.rs` saves whenever `TickResult::achievements_changed` is true (set by `collect_achievement_events()` in `tick.rs`)
+- **Trigger**: `main.rs` saves whenever `TickResult::achievements_changed` is true (set by `collect_achievement_events()` in `core/tick_stages.rs`)
 - **Also saved**: on prestige, minigame win, quit, and character switch
 
 ## Integration Points
 
-- **tick.rs** (`core/tick.rs`): Calls `on_*` handlers during combat, fishing, dungeon, discovery, and prestige (passive PR gains) processing. Collects `TickEvent::AchievementUnlocked` events. Checks modal readiness.
-- **main.rs**: Loads/saves achievements. Syncs on character load. Handles prestige and minigame win achievements. Routes `TickEvent::AchievementUnlocked` to combat log. Displays modal overlay from `achievement_modal_ready`.
+- **tick loop** (`core/tick_stages.rs`, `core/tick.rs`): `tick_stages.rs` calls `on_*` handlers during combat, fishing, dungeon, discovery, and prestige (passive PR gains) processing, and collects `TickEvent::AchievementUnlocked` events. `tick.rs` checks modal readiness.
+- **main.rs**: Loads/saves achievements. Syncs the Deep and the Loom on character load. Displays modal overlay from `achievement_modal_ready`.
+- **main_helpers**: `update.rs` runs the other syncs on character load. `achievements.rs` handles prestige, fishing-rank, and minigame-win achievements that come from player input.
+- **tick_events.rs** (`src/tick_events.rs`): Routes `TickEvent::AchievementUnlocked` to the combat log and the ticker.
 - **combat** (`combat/orchestration.rs`, `combat/damage.rs`): `update_combat()` (in `orchestration.rs`) takes `&mut Achievements`; `on_enemy_killed` is called from `combat/damage.rs` on kills.
 - **haven** (`achievements/handlers.rs`): `on_haven_all_t1/t2/architect` aren't called directly from `haven/logic.rs` -- they're checked inside `sync_from_haven()`, which `src/input/haven_input.rs` calls live immediately after a successful `haven::try_build_room()`, and which is also called retroactively on character load (see "Retroactive Sync" above).
 - **zones** (`achievements/handlers.rs` consuming `zones/data.rs`): `sync_zone_completions()` (private fn in `handlers.rs`) calls `zones::get_all_zones()` (defined in `zones/data.rs`) to check which zones are fully cleared.
@@ -147,5 +151,5 @@ Titles are shown in: stats panel header, character select screen, and achievemen
 1. Add variant to `AchievementId` enum in `types.rs`
 2. Add `AchievementDef` entry to `ALL_ACHIEVEMENTS` in `data.rs` (with name, description, category, icon, points)
 3. Add unlock logic: either add a threshold to a milestone array in `milestones.rs`, or create a new `on_*` handler in `handlers.rs`
-4. Call the handler from `tick.rs` or `main.rs` at the appropriate point
+4. Call the handler from `core/tick_stages.rs`, or from the input code if a key press triggers it (see `main_helpers/achievements.rs`)
 5. Tests: add milestone test following the existing pattern

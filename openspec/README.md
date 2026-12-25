@@ -1,125 +1,79 @@
-# OpenSpec — Quest
+# Specs for Quest
 
-This directory holds Quest's [OpenSpec](https://github.com/Fission-AI/OpenSpec)
-workspace. From now on, non-trivial development is **spec-driven**: changes are
-proposed against the capability specs in [`specs/`](specs/), implemented, then
-folded back into those specs.
+Quest is built from specs, using [OpenSpec](https://github.com/Fission-AI/OpenSpec). Changes
+start as a proposal against the specs, get built, and are then folded back in.
 
-- **`specs/`** — the living source of truth for *what the game currently does*,
-  organized by capability. Each `specs/<capability>/spec.md` is a set of
-  `SHALL` requirements with `WHEN`/`THEN` scenarios.
-- **`changes/`** — in-flight change proposals (created by `/opsx:propose`).
-  Each change carries a `proposal.md`, `design.md`, `tasks.md`, and **delta
-  specs** describing how the capability specs should change. When the work
-  lands, the deltas are synced/archived into `specs/`.
-- **`config.yaml`** — project context and per-artifact rules injected into every
-  OpenSpec artifact the AI generates.
+| Path | What it holds |
+|---|---|
+| [`specs/`](specs/) | What the game does now, one folder per capability |
+| `changes/` | Work in progress: a proposal, a design, a task list, and the spec changes |
+| [`changes/archive/`](changes/archive/) | Changes that have shipped. Their proposals and designs are kept for good |
+| [`config.yaml`](config.yaml) | Project background and rules that OpenSpec adds to everything it writes |
 
-## The reverse-engineered baseline (v1)
+The reasons behind the game's design are in [`docs/decisions.md`](../docs/decisions.md), and
+[`docs/README.md`](../docs/README.md) says where every other kind of document goes.
 
-The specs in `specs/` were **reverse-engineered from the existing
-implementation** — they document the game as it is actually coded today, not a
-wishlist. Twenty capability specs (224 requirements, 597 scenarios) were each
-produced by reading the relevant `src/<module>/` code, its module `AGENTS.md`,
-the root `AGENTS.md` "Key Constants", and the design notes under `docs/`, then
-grounding every number against the source. All twenty pass
-`openspec validate --specs --strict` with zero errors.
+## Capabilities
 
-Because the baseline is grounded in code rather than docs, **when a spec and the
-code disagree, that is a bug in one of them** — reconcile it deliberately rather
-than silently editing the spec to match a regression.
+| Capability | What it covers |
+|---|---|
+| **The main game** | |
+| [`game-loop`](specs/game-loop/spec.md) | The 100 ms tick, what stops it, autosave, time away, update checks |
+| [`combat`](specs/combat/spec.md) | Attack timing, damage and defense, bosses, death and retreat |
+| [`zones`](specs/zones/spec.md) | The 50 zones, their bosses, and what opens each one |
+| [`character-progression`](specs/character-progression/spec.md) | Attributes, XP, levels and prestige |
+| [`character-roster`](specs/character-roster/spec.md) | Creating, choosing, renaming and deleting heroes |
+| **Items** | |
+| [`items`](specs/items/spec.md) | How items are made, dropped, scored and equipped |
+| [`enhancement`](specs/enhancement/spec.md) | The Soulforge: levels, odds, costs and Soul Tithe |
+| [`god-items`](specs/god-items/spec.md) | Asprika, Sleipnir and Megingjord |
+| **Along the way** | |
+| [`dungeon`](specs/dungeon/spec.md) | Finding, exploring and leaving dungeons |
+| [`fishing`](specs/fishing/spec.md) | Sessions, ranks, catches and the Storm Leviathan |
+| [`challenges`](specs/challenges/spec.md) | The 14 minigames: how they turn up, difficulty and rewards |
+| [`achievements`](specs/achievements/spec.md) | Achievements, scores and titles |
+| **Later systems** | |
+| [`haven`](specs/haven/spec.md) | The account's base: rooms, costs and bonuses |
+| [`stormglass`](specs/stormglass/spec.md) | The currency, Storm Sigils, Chrono Surge and the Storm Lure |
+| [`deep`](specs/deep/spec.md) | Mercenaries, missions, layers and the guild |
+| [`power-cores`](specs/power-cores/spec.md) | Prestige Ranks earned over time |
+| [`ascension`](specs/ascension/spec.md) | Permanent power, its costs and what each level needs |
+| [`loom`](specs/loom/spec.md) | Extractors, Shuttles, Woven Patterns and what they give back |
+| [`vessel-act2`](specs/vessel-act2/spec.md) | Act 2, which is switched off: the launch, the Voyage and the ferry era |
+| **Around the game** | |
+| [`terminal-interface`](specs/terminal-interface/spec.md) | Terminal sizes, panels, keys, windows and notifications |
+| [`persistence`](specs/persistence/spec.md) | Save files, and what keeps old saves working |
+| [`time-vault`](specs/time-vault/spec.md) | Save history, restoring, timelines and cloud saves |
+| [`self-update`](specs/self-update/spec.md) | Finding and installing a newer version |
+| [`diagnostics`](specs/diagnostics/spec.md) | Debug mode, bug reports and performance logs |
+| [`balance-verification`](specs/balance-verification/spec.md) | The simulators and the progression check |
 
-### Capability index
+## Working from specs
 
-| Capability | Reqs | What it covers |
-|------------|-----:|----------------|
-| [`game-loop`](specs/game-loop/spec.md) | 11 | 100ms tick engine, XP-from-kills, autosave, update checks, offline credit, seeded-RNG determinism |
-| [`combat`](specs/combat/spec.md) | 11 | Attack cadence, ordered damage/defense pipelines, enemy sourcing, bosses, death handling, weapon gate |
-| [`character-progression`](specs/character-progression/spec.md) | 12 | Six attributes, XP→level curve, prestige loop, Prestige Rank bonuses/gates |
-| [`zones`](specs/zones/spec.md) | 12 | 50 zones + subzones, boss gating, Expanse, Fracture (12–30) & Loom (31–50) unlock tables |
-| [`items`](specs/items/spec.md) | 12 | Seeded generation, ilvl, T0–T9 tier curve, drop/rarity tables, scoring, auto-equip, 7 slots |
-| [`enhancement`](specs/enhancement/spec.md) | 9 | Soulforge +0–+10, success/cost tables, failure downgrade, stale-attempt cancel, Soul Tithe, discovery |
-| [`ascension`](specs/ascension/spec.md) | 9 | Ten tiers, PR cost table, multiplier curve, Deep/pattern gates, combat application |
-| [`deep`](specs/deep/spec.md) | 14 | Mercenary expeditions, Layers, guild rank, wall-clock missions, Layer→unlock mapping |
-| [`loom`](specs/loom/spec.md) | 13 | Extractor/Shuttle network, Woven Patterns, shuttle caps, WR→PR conversion |
-| [`power-cores`](specs/power-cores/spec.md) | 8 | Six passive PR generators, Deep-layer unlocks, fill-cycle accrual, offline catch-up |
-| [`fishing`](specs/fishing/spec.md) | 10 | Spot discovery, sessions, 40 ranks, catch rewards, Storm Leviathan hunt |
-| [`dungeon`](specs/dungeon/spec.md) | 10 | Discovery, procedural rooms, auto-exploration, boss-key gate, cadence, safe-exit-on-death |
-| [`haven`](specs/haven/spec.md) | 10 | Account base, chance discovery, two-branch room tree, explicit-parameter bonus injection |
-| [`stormglass`](specs/stormglass/spec.md) | 10 | Soft currency, Storm Sigils, UTC-day sigil rotation, Chrono Surge, Storm Lure |
-| [`achievements`](specs/achievements/spec.md) | 11 | 247 account-level achievements, milestones, scoring, titles |
-| [`god-items`](specs/god-items/spec.md) | 8 | Asprika / Sleipnir / Megingjord — fixed God-rarity artifacts, passives, auto-equip protection, power ceiling |
-| [`time-vault`](specs/time-vault/spec.md) | 15 | git-backed save snapshots on milestones, browse/restore/fork/delete, no auto-prune |
-| [`persistence`](specs/persistence/spec.md) | 10 | JSON save files, `QUEST_DIR`, run vs account state, backward-compat contract, silent-wipe hazard |
-| [`vessel-act2`](specs/vessel-act2/spec.md) | 20 | Act 2 kill-switch, Zone-50 launch gate (250k PR burn), the Voyage loop, the ferry era's balance envelope, the Last Crossing |
-| [`challenges`](specs/challenges/spec.md) | 9 | 14 challenge minigames, discovery weights, difficulty tiers, reward tables |
+1. `/opsx:propose "<idea>"` creates a change with a proposal, a design, tasks and the spec
+   changes. Use `/opsx:explore` first if the idea needs thinking through.
+2. `/opsx:apply` builds it. Check the result with the commands in the root
+   [`AGENTS.md`](../AGENTS.md), "How to Verify Your Change", and finish with `make check`.
+3. `/opsx:archive` folds the spec changes into `specs/` and moves the change to the archive.
+   `/opsx:sync` does only the first half.
 
-## Setup
+These commands need the OpenSpec CLI. `make setup` installs it with npm, and
+`make openspec-setup` installs only that. The version is pinned in the `Makefile`.
 
-The `/opsx:*` skills (`.claude/skills/openspec-*`) shell out to a bare
-`openspec` command, so the [OpenSpec CLI](https://github.com/Fission-AI/OpenSpec)
-needs to be on `PATH`. `make setup` installs it (`npm install -g
-@fission-ai/openspec@1.5.0` — pinned to the version the skill files were
-generated against, per each `SKILL.md`'s `generatedBy` frontmatter). If npm
-isn't available, install it manually with the same command, or run
-`make openspec-setup` on its own to (re)install just the CLI.
+## Keeping the specs true
 
-## Working spec-driven from here
-
-Use the OpenSpec skills (installed under `.claude/`):
-
-1. **`/opsx:propose "<idea>"`** — scaffolds a change with proposal, design, and
-   tasks, plus delta specs against the affected capability.
-2. **`/opsx:apply`** — implement the change's tasks. Verify with the targeted
-   commands in the root `AGENTS.md` "How to Verify Your Change" table, then
-   `make check`.
-3. **`/opsx:sync`** or **`/opsx:archive`** — fold the change's delta specs back
-   into `specs/` so the baseline stays true.
-
-`/opsx:explore` is a read-only thinking-partner mode for investigating before
-you propose.
-
-## Known code-vs-docs discrepancies (found during reverse-engineering)
-
-The baseline pass surfaced places where prose docs / comments have drifted from
-the code. The specs follow the **code**; these are logged here as cleanup
-candidates (fix the doc, or fix the code if the code is the regression):
-
-- **`game-loop` — update-check interval.** The inline comment in the main loop
-  says "~30 minutes"; the actual jittered interval is **10–20 min** (uniform
-  600–1200s), matching the root `AGENTS.md` "15min ±5min".
-- **`combat` — boss-death retreat.** Docs say "resets to subzone 1"; the code
-  retreats to the **highest zone with a defeated boss** (fallback Zone 1) at
-  subzone 1. Overworld *mob* death retries the same enemy and only retreats
-  after 3 consecutive deaths.
-- **`loom` — pattern count & WR→PR rounding.** There are **29** patterns (28
-  completable + 1 eternal); the completed/woven counters exclude the eternal
-  one. The `131 WR → 302 PR` doc comment is off by one — the code rounds to
-  **303** (its unit test asserts 303). A stale comment also claims all six
-  extractors unlock immediately; only Ember Spindle starts unlocked.
-- **`deep` — stale doc comments.** `mod.rs` says Deep state does **not** survive
-  prestige — it does (only a generation counter advances). Gateway expeditions
-  are **72h**, not the "24h" a comment claims. Familiarity duration bonuses are
-  **-15/-30/-45%**, not the "-10/-20/-30%" in the enum comments.
-- **`power-cores` — 48 PR/day is emergent**, not an enforced clamp; it is simply
-  the sum of the six rates when all cores are unlocked.
-- **`dungeon` — dead-code multipliers & stale comments.** An unused helper
-  returns Elite 1.5 / Boss 2.0, but live enemies use **2.2 / 3.5** table values.
-  "Not yet integrated" header comments are stale — discovery is fully wired.
-- **`stormglass` — daily rotation** keys off the **UTC calendar date** (midnight
-  rollover). A test comment says "11 types"; there are **12**.
-- **`challenges` — count is 14, not 15.** The "15" in module docs is the number
-  of integration touch-points to add a game, not a 15th minigame.
-- **`achievements` — title count is 64 in code** (vs "29 total" in a stale design
-  doc), and there are **19** prestige milestones (a comment says 18).
-- **`god-items` — no player-facing acquisition** exists yet; the only path is a
-  debug/forge action. "Megingjord" is belt lore but occupies the **Ring** slot.
-- ~~**`vessel-act2` — voyage duration comment stale.**~~ Resolved 2026-07-12
-  (`act2-release-hardening`): the `voyage.rs` time-scale comment now states
-  the ~2-real-week maiden crossing the constants produce.
-- **`time-vault` — "remember picks" is a different feature.** That design doc
-  describes the prestige equipment-vault selection memory, **not** the git-backed
-  Time Vault.
-- **`persistence` — Power Cores & god items have no own files.** Power Core state
-  lives inside `deep.json`; god items are attributes on equipped items in the
-  character save.
+- A spec describes what a player or a maintainer can see, with exact numbers. Names from the
+  code belong in the module's `AGENTS.md`.
+- Each fact lives in one spec. Others name the capability that has it.
+- Every requirement says SHALL or MUST and has at least one scenario with WHEN and THEN.
+- When a spec and the code disagree, one of them has a bug. Find out which was intended and fix
+  the other. Don't change a spec to match a bug.
+- If the bug is in the code and stays for now, keep the intended rule and add a paragraph above
+  the first scenario that starts with `Known gap:` and says what the game does today. Put the
+  issue number after the words if there is one: `Known gap (#863):`. Whoever fixes the bug
+  removes the paragraph.
+- `grep -rn "Known gap" openspec/specs` lists every gap, so don't keep a second list. A gap that
+  could also be closed by removing the part is a question for
+  [`docs/open-questions.md`](../docs/open-questions.md).
+- [Issue #881](https://github.com/stphung/quest/issues/881) collects the bugs found in December 2026.
+- Run `openspec validate --specs --strict` after editing one.

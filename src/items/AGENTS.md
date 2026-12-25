@@ -39,24 +39,26 @@ pub struct Item {
 
 ## Item Generation Pipeline
 
-Items flow through two separate drop paths:
+Items come from four places. Kills use the two functions below. Dungeon Treasure rooms (`dungeon/rewards.rs`) and fish catches (`fishing/drops.rs`) pick the rarity themselves and call the generator directly.
 
 ### Mob Drops (`try_drop_from_mob`)
-1. **Drop roll**: 15% base + 1% per prestige rank (capped at 25%), Trophy Hall bonus applied multiplicatively
+Also used for dungeon Combat rooms. Dungeon Elites and dungeon bosses drop nothing.
+
+1. **Drop roll**: 15% base + 1% per prestige rank (capped at 25%). Trophy Hall and Drop Rate sigil bonuses are added together and applied multiplicatively. From P10 on they do nothing, because the base is already 25%
 2. **Rarity roll** (`roll_rarity_for_mob`): 60% Common, 28% Magic, 10% Rare, 2% Epic. **No Legendaries from mobs.** Prestige (+0.5%/rank, max 10%, cap at P20) shifts Common downward. Workshop bonus is multiplicative on non-Common rates (max +25%).
-3. **Item generation**: `generate_item(slot, rarity, ilvl)` with ilvl = zone_id × 10
+3. **Item generation**: `generate_item_with_rng(slot, rarity, ilvl, rng)` with ilvl = zone_id × 10
 4. **Name generation** and **auto-equip** as below
 
 ### Boss Drops (`try_drop_from_boss`)
 1. **Always drops** — guaranteed item on boss kill
-2. **No Haven/prestige bonuses** — fixed rarity tables
-3. **Normal boss**: 40% Magic, 35% Rare, 23% Epic, 2% Legendary
-4. **Zone 10 final boss**: 20% Magic, 40% Rare, 35% Epic, 5% Legendary
+2. **No Haven/sigil/prestige bonuses** — fixed rarity tables
+3. **Normal boss** (including Zones 11 to 50): 40% Magic, 35% Rare, 23% Epic, 2% Legendary
+4. **Any boss in Zone 10**: 20% Magic, 40% Rare, 35% Epic, 5% Legendary
 5. **No Common drops** from bosses
 
 ### Shared Steps
-- **Item generation** (`generation.rs`): `generate_item(slot, rarity, ilvl)` creates Item with ilvl-scaled and tier-scaled attributes and affixes. Tier is rolled via `roll_tier()` on an exponential drop curve (T0 38% to T9 0.1%)
-- **Name generation** (`names.rs`): Procedural name from prefix/suffix tables based on rarity and slot
+- **Item generation** (`generation.rs`): `generate_item_with_rng()` creates Item with ilvl-scaled and tier-scaled attributes and affixes. Tier is rolled via `roll_tier()` on an exponential drop curve (T0 38% to T9 0.1%). `generate_item()` is the same with an unseeded RNG; Treasure rooms still use it, so their items don't follow the tick's seed
+- **Name generation** (`names.rs`): Procedural name from the slot, the rarity, and the first affix
 - **Auto-equip** (`scoring.rs`): `auto_equip_if_better()` compares intrinsic `power()` against current equipment
 
 ## Item Level (ilvl) and Tier Scaling
@@ -64,7 +66,7 @@ Items flow through two separate drop paths:
 Items scale with two independent multipliers:
 
 **ilvl multiplier** (zone-based): `1.0 + (ilvl - 10) / 30.0`
-- ilvl 10 (Zone 1): 1.0x, ilvl 50 (Zone 5): 2.33x, ilvl 100 (Zone 10): 4.0x
+- ilvl 10 (Zone 1): 1.0x, ilvl 50 (Zone 5): 2.33x, ilvl 100 (Zone 10): 4.0x, ilvl 500 (Zone 50): 17.33x
 
 **Tier multiplier** (quality roll): T0 = 0.40x through T9 = 1.00x
 
@@ -83,7 +85,7 @@ Items scale with two independent multipliers:
 | T8 | 0.4% | 0.93x |
 | T9 | 0.1% | 1.00x |
 
-Both attribute values and affix values are multiplied by the combined multiplier. God items always receive T9. Legacy saves default to T1.
+Both attribute values and affix values are multiplied by the combined multiplier. Attributes round to whole numbers, at least 1. Affixes round to whole numbers (crit multiplier to two decimals) with no minimum, so a weak one can be 0. God items always receive T9. Legacy saves default to T1.
 
 ## Generation Rules by Rarity
 
@@ -96,6 +98,14 @@ Base attribute ranges at ilvl 10 (scaled by `ilvl_multiplier × tier_multiplier`
 | Rare      | 2-3            | 2-3     | 2-9 total    | 8-36 total           | 3-15 total           |
 | Epic      | 3-4            | 3-4     | 3-12 total   | 12-48 total          | 5-18 total           |
 | Legendary | 4-6            | 4-5     | 4-18 total   | 16-72 total          | 6-30 total           |
+
+## What Affixes Do
+
+`character/calculation.rs` turns affixes into `DerivedStats`. "Apply the stats of equipped items" in `openspec/specs/items/spec.md` has the full table. Three of them don't do what their names suggest:
+
+- **`XPGain`** has no effect. It only reaches `DerivedStats::xp_multiplier`, which nothing reads. Kill and offline XP use the hero's own WIS and CHA, so those two attributes do nothing on items either
+- **`CritMultiplier`** is divided by 100 like a percentage, although it rolls 0.05 to 0.35 before scaling. A roll of 1.40 adds 0.014x
+- **`DamageReduction`** raises the defense from DEX. It doesn't reduce the damage taken by a percentage
 
 ## Intrinsic Power Score (`types.rs` + `scoring.rs`)
 
@@ -116,7 +126,7 @@ All affix types count equally: a 98% HP roll is worth as much as a 98% damage ro
 
 **Odd items stay in range**: each ordinary roll is clamped to 0–1, unknown affixes add nothing, and ilvl above 500 scores as 500.
 
-Power score is shown in the equipment panel, the Vault screen and the scrolling loot ticker.
+Power score is shown in the equipment panel, the Vault screen and the scrolling loot ticker. No screen shows an item's attributes or affixes: `stat_summary()` only fills fields that nothing displays.
 
 ## Auto-Equip (`scoring.rs`)
 
@@ -128,7 +138,7 @@ Auto-equip uses the intrinsic `power()` score to decide whether a new item repla
 
 ```
 base_chance = ITEM_DROP_BASE_CHANCE + (prestige_rank * ITEM_DROP_PRESTIGE_BONUS)
-drop_chance = min(base_chance * (1.0 + haven_drop_bonus/100), ITEM_DROP_MAX_CHANCE)
+drop_chance = min(base_chance * (1.0 + (trophy_hall + drop_rate_sigils)/100), ITEM_DROP_MAX_CHANCE)
 ```
 
 Constants from `core/constants.rs`: 15% base, +1% per prestige rank, capped at 25%.
@@ -137,9 +147,9 @@ Constants from `core/constants.rs`: 15% base, +1% per prestige rank, capped at 2
 
 Two Haven rooms affect mob drops (boss drops are not affected):
 - **Trophy Hall**: Increases drop rate percentage (applied multiplicatively to base chance)
-- **Workshop**: Multiplicative bonus on non-Common rarity rates (e.g. T3 = ×1.25 on Magic/Rare/Epic). Max 25% bonus
+- **Workshop**: Multiplicative bonus on non-Common rarity rates (e.g. T3 = ×1.25 on Magic/Rare/Epic). Max 25% bonus. Also applies to dungeon Treasure rooms
 
-Both bonuses are passed as parameters to `try_drop_from_mob()`.
+Both bonuses are passed as parameters to `try_drop_from_mob()`. `compute_merged_bonuses()` in `core/tick_stages.rs` adds the Drop Rate sigils to the Trophy Hall bonus before that.
 
 ## Fishing Item Drops
 
@@ -149,20 +159,21 @@ Fish catches can also drop items based on fish rarity:
 - Epic: 35% drop chance
 - Legendary: 75% drop chance
 
-Item rarity matches the fish rarity. Item ilvl is based on the current zone.
+Item rarity matches the fish rarity. Item ilvl is based on the current zone. The find is only announced: it goes into the session's `items_found`, which nothing reads, so it is never equipped or salvaged.
 
 ## Adding a New Affix Type
 
 1. Add variant to `AffixType` enum in `types.rs`
-2. Add its ranges to `affix_base_range()` in `generation.rs`; the power score picks them up from there
-3. Add display name/formatting in `names.rs` if it affects item names
-4. Apply the affix effect in `combat/logic.rs` or `character/derived_stats.rs`
+2. Add its ranges to `affix_base_range()` in `generation.rs`; the power score picks them up from there. Add it to the pool in `generate_affixes()`, or it never rolls
+3. Add its prefix and suffix in `names.rs`
+4. Apply the affix effect in `character/calculation.rs`. If it needs a new `DerivedStats` field, read that field where it acts (for example in `combat/player_attack.rs`), or the affix does nothing
 
 ## Adding a New Equipment Slot
 
 1. Add variant to `EquipmentSlot` enum in `types.rs`
-2. Add slot field and accessor in `equipment.rs` `Equipment` struct
+2. Add slot field (with `#[serde(default)]`) and accessor in `equipment.rs` `Equipment` struct
 3. Update `equipment.rs` iteration to include the new slot
 4. Add name generation tables for the slot in `names.rs`
-5. Update `ui/stats_equipment.rs` to display the new slot
-6. Update serialization (Serde handles enum variants automatically)
+5. Add it to `roll_random_slot()` and `NUM_EQUIPMENT_SLOTS`, so it can drop
+6. Update every fixed list of seven slots: `character/calculation.rs`, `main_helpers/soulforge.rs`, `input/prestige_input.rs`, `ui/stats_equipment.rs`, `ui/soulforge_slots.rs`, `ui/haven_scene.rs`
+7. Grow `EnhancementProgress::levels` with a migration. An `enhancement.json` with seven levels doesn't fit a longer array, and `load_enhancement()` then starts over without a warning

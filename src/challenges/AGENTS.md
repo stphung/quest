@@ -160,15 +160,20 @@ use super::game_common::{
     GameResultType,
 };
 
-pub fn render_newgame_scene(frame: &mut Frame, area: Rect, game: &NewGameGame) {
+pub fn render_newgame_scene(
+    frame: &mut Frame,
+    area: Rect,
+    game: &NewGameGame,
+    ctx: &super::responsive::LayoutContext,
+) {
     // 1. Check for game over overlay first
     if game.game_result.is_some() {
         render_game_over(frame, area, game);
         return;
     }
 
-    // 2. Create layout (title, border_color, content_height, info_panel_width)
-    let layout = create_game_layout(frame, area, " Title ", Color::Cyan, 15, 22);
+    // 2. Create layout (title, border_color, content_height, info_panel_width, ctx)
+    let layout = create_game_layout(frame, area, " Title ", Color::Cyan, 15, 22, ctx);
 
     // 3. Render components
     render_board(frame, layout.content, game);
@@ -203,9 +208,10 @@ Add case to `handle_minigame()`:
 
 ```rust
 ActiveMinigame::NewGame(game) => {
+    // handle_minigame() has already made the player wait on the result screen
     if game.game_result.is_some() {
-        apply_newgame_result(state);
-        return InputResult::Continue;
+        state.last_minigame_win = apply_newgame_result(state);
+        return result_for_challenge(&state.last_minigame_win); // saves a win
     }
     let input = match key.code {
         KeyCode::Up => NewGameInput::Up,
@@ -257,8 +263,9 @@ DebugAction::TriggerNewGameChallenge => {
 ### AI Thinking
 - Set `ai_thinking = true` when AI turn begins
 - Increment `ai_think_ticks` each tick
-- Execute AI move after delay (typically 5-10 ticks = 0.5-1s)
+- Execute AI move after a delay (Go 5-15 ticks by difficulty, Gomoku 9-15, Morris a random 10-30, Chess a random 15-39 plus 1 per 5 legal moves)
 - Always provide visual feedback via `render_thinking_status_bar`
+- All games with AI use a standardized `process_ai_thinking()` function name (not game-specific names like `process_go_ai`)
 
 ### Forfeit Flow
 1. First Esc press: set `forfeit_pending = true`
@@ -268,10 +275,7 @@ DebugAction::TriggerNewGameChallenge => {
 5. UI checks `forfeit_pending` flag on Loss result to display "Forfeit" vs "Defeat"
 
 ### Quit Confirmation
-When the player quits the game while challenges are pending, a confirmation dialog appears warning that pending challenges will be lost. [Enter] leaves, [Esc] stays.
-
-### AI Thinking
-All games with AI use a standardized `process_ai_thinking()` function name (not game-specific names like `process_go_ai`).
+When the player quits the game while challenges are pending, a confirmation dialog appears warning that pending challenges will be lost. [Enter] leaves, any other key stays.
 
 ### Rewards (`ChallengeReward`)
 ```rust
@@ -329,5 +333,5 @@ Winning a minigame emits a `MinigameWinInfo` (defined in `mod.rs`) with `game_ty
 | Sigil Surge (Runic Shift) | 6×12 grid | N/A (action-puzzle) | Real-time ~60 FPS, panel-matching with 5 rune colors, 3 lives, rising blocks (7000-3000ms interval), chain combos, 4 difficulties, requires P1+ |
 | Sudoku (Sigil Matrix) | 9×9 grid | N/A (puzzle) | Classic Sudoku with 4 difficulties, cursor navigation, requires P1+ |
 | Shard Fusion | 4×4 grid | N/A (puzzle) | 2048-style tile merging, target values (256-2048 by difficulty), slide animations, 4 difficulties, requires P1+ |
-| Runic Lights | Variable | N/A (puzzle) | Light-pattern matching puzzle, 4 difficulties, requires P1+ |
-| Vault Warden | Variable | N/A (puzzle) | Vault security puzzle, 4 difficulties, requires P1+ |
+| Runic Lights | 3×3 to 6×6 grid | N/A (puzzle) | Lights Out puzzle (a toggle flips a rune and its neighbors), move limit 15-48, 4 difficulties, requires P1+ |
+| Vault Warden | Variable | N/A (puzzle) | Sokoban puzzle, 155 fixed vaults (38/38/38/41 by difficulty), 5 restarts, 4 difficulties, requires P1+ |

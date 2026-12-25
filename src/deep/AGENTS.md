@@ -1,12 +1,14 @@
 # The Deep — Mercenary Expedition System
 
-An endgame (P15+) system where players recruit and manage a mercenary company, sending squads on long-duration missions (2-24 hours, real-time wall-clock time) into a vast underground structure.
+An endgame (P15+) system where players recruit and manage a mercenary company, sending squads on long-duration missions (1-72 hours before layer modifiers, real-time wall-clock time) into a vast underground structure.
 
 **Key differentiators from existing systems:**
 - **Timescale**: Hours/days vs. seconds/minutes — a fundamentally different engagement rhythm
-- **Generational theme**: Each prestige sends a new generation deeper, standing on the shoulders of those before
-- **Optional engagement**: Check-in events reward attention but never punish absence (auto-resolve always picks the safe path)
+- **Account-wide**: One company for all heroes. A prestige only advances a generation counter; mercs, missions, and Marks carry on
+- **Optional engagement**: Finished missions wait for the player without a time limit
 - **Wall-clock time**: Missions progress in real time, including while the game is closed
+
+**Written but not connected.** `input/deep_input.rs` launches missions itself. It does not call `start_mission()` or `validate_squad_assignment()`, and it gives every mission an empty event list. In the running game there are therefore no check-in events, no minimum Power, and no required archetype. The Deep simulator and the tests do use those functions, so what they show is not always what a player gets. Other code the game never reaches is marked as such below.
 
 ## Module Structure
 
@@ -14,32 +16,32 @@ An endgame (P15+) system where players recruit and manage a mercenary company, s
 src/deep/
 ├── mod.rs          — Public API re-exports
 ├── types.rs        — All data structures, enums, constants, and helper methods
-├── mercenaries.rs  — Merc generation, recruit pools, leveling, injuries, roster management
-├── missions.rs     — Mission creation, assignment, completion, resolution, offline processing
-├── events.rs       — Check-in event generation and resolution
+├── mercenaries.rs  — Merc generation, recruit pools, promotion, injuries, roster management
+├── missions.rs     — Mission offers, ticking, resolution, merc levels, safeguards
+├── events.rs       — Check-in event generation and resolution (not connected)
 ├── economy.rs      — Warband Marks economy, rewards, costs
 ├── layers.rs       — Layer difficulty, familiarity system, infrastructure, mission durations
 ├── discovery.rs    — Discovery logic (complete_discovery), starter roster init
-├── narratives.rs   — Mission narrative text for results modal
-├── facade.rs       — Deep state facade helpers
+├── narratives.rs   — Mission narrative text for the detail panel and the result screen
+├── facade.rs       — Partial tick facade, not used by the game
 └── persistence.rs  — Save/load from ~/.quest/deep.json
 ```
 
 ## Persistence Model
 
-Two-tier persistence, mirroring the Haven and Soulforge pattern:
+One account-level file, `~/.quest/deep.json`, holds the whole `DeepState`. All heroes share it; nothing is in the character save.
 
-| Tier | Struct | Saved to | Survives prestige? |
-|------|--------|----------|--------------------|
-| Account-level | `DeepPersistent` | `~/.quest/deep.json` | Yes |
-| Operational | `DeepSession` | character save | Yes |
+| Struct | Holds | Survives prestige? |
+|--------|-------|--------------------|
+| `DeepPersistent` | Discovery, guild rank, layers, Gateway, Fracture cap, Power Core clocks | Yes |
+| `DeepSession` | Marks, roster, missions, offers, recruits, log, totals | Yes |
 
-Both tiers are combined in `DeepState` for convenience. **All Deep state persists across prestiges** — mercenaries, missions, marks, and recruit pools are never wiped. `DeepState::on_prestige()` only advances the generation counter and records stats.
+**All Deep state persists across prestiges** — mercenaries, missions, marks, and recruit pools are never wiped. `DeepState::on_prestige()` only advances the generation counter and adds a `GenerationRecord`.
 
 ## Key Types
 
 ### `DeepState` (`types.rs`)
-Top-level container. `persistent` is saved to `deep.json`; `session` is saved with the character.
+Top-level container, saved as a whole to `deep.json`.
 
 ```rust
 pub struct DeepState {
@@ -54,7 +56,7 @@ Key methods:
 - `is_active()` — Returns `persistent.discovered`
 
 ### `DeepPersistent` (`types.rs`)
-Account-level state. Owned by the game's account-level save, not character saves.
+Account-level state. `guild_upgrade_cost` and `first_orders_queued` are left over in the save format and have no effect.
 
 Key fields (fracture-related):
 - `fracture_zone_cap: u32` — Highest fracture zone accessible (default 11 = Expanse only). Raised by Deep breakthroughs at layers 3/7/12/18/25/30 to 14/17/20/23/26/30 respectively. `#[serde(default = "default_fracture_zone_cap")]`
@@ -63,27 +65,27 @@ Key fields (fracture-related):
 Key methods:
 - `layer_record_mut(index)` — Get or lazily create a `LayerRecord` (vec grows on demand)
 - `layer_record(index)` — Read-only lookup; returns `None` for index 0 or unreached layers
-- `frontier_layer()` — The deepest uncleared layer, or `deepest_layer_reached + 1` when all are cleared
+- `frontier_layer()` — The first uncleared layer, or `deepest_layer_reached + 1` when all are cleared
 - `next_merc_id()` / `next_mission_id()` — Monotonically increasing id assignment
 
 ### `DeepSession` (`types.rs`)
-Per-prestige operational state. Persists across prestiges (only generation counter advances).
+Operational state. Persists across prestiges (only `generation_number` advances).
 
 Key fields (beyond roster, active_missions, warband_marks):
 - `pending_results: Vec<Mission>` — Completed missions awaiting player review
 - `generation_number: u32` — Current generation (advanced on prestige)
-- `warband_log: Vec<WarbandLogEntry>` — Mission history log
+- `warband_log: Vec<WarbandLogEntry>` — The last 10 mission outcomes
 - `total_marks_earned: u32` — Lifetime marks earned
 - `total_missions_completed: u32` — Lifetime missions completed
 - `total_mercs_lost: u32` — Lifetime mercs lost
-- `available_missions: Vec<AvailableMission>` — Current mission pool
+- `available_missions: Vec<AvailableMission>` — Current mission offers
 
 Key methods:
 - `find_merc(id)` / `find_merc_mut(id)` — Lookup by `u64` id
 - `find_mission_mut(id)` — Lookup active mission by id
 - `available_merc_count()` — Count of `MercStatus::Available` mercs
 - `active_mission_count()` — Count of `Active | EventPending` missions
-- `has_any_pending_event()` — Whether any mission needs player response
+- `has_any_pending_event()` — Whether any mission needs player response (always false in the game)
 - `spend_marks(amount)` — Deduct Warband Marks; returns false if insufficient
 
 ### `GuildRank` (`types.rs`)
@@ -99,16 +101,16 @@ Newtype `GuildRank(u8)` with values 1-5. Persists across prestiges.
 
 Stats are driven from the `GUILD_RANK_STATS` constant array (index 0 = Rank 1). Do not call methods with `GuildRank(0)` — valid range is 1-5. Advancing a rank requires **both** gates: the layer breakthrough cleared *and* the Warband Marks cost paid (`economy.rs::guild_upgrade_cost()`); `try_upgrade_guild_rank()` enforces both atomically.
 
-Rank 1 mercs additionally gain +1 concurrent mission slot once Layer 3 is broken through, ahead of the formal Rank 2 requirement (`effective_concurrent_missions()` in `types.rs`, used by `missions.rs`, `input/deep_input.rs`, `ui/deep_scene.rs`, `ui/stats_prestige.rs`, and `bin/deep_simulator.rs`) — the table above shows the raw per-rank value, not this effective adjustment.
+A Rank 1 guild additionally gains +1 concurrent mission slot once Layer 3 is broken through, ahead of the formal Rank 2 requirement (`effective_concurrent_missions()` in `types.rs`, used by `missions.rs`, `input/deep_input.rs`, `ui/deep_scene.rs`, `ui/stats_prestige.rs`, and `bin/deep_simulator.rs`) — the table above shows the raw per-rank value, not this effective adjustment.
 
 ### `Mercenary` (`types.rs`)
-Individual merc in the roster. Resets on prestige. `id` is a `u64` assigned via `DeepPersistent::next_merc_id()` and is unique across all generations.
+Individual merc in the roster. Stays until lost, also through prestiges. `expertise` is shown to the player but changes no result. `id` is a `u64` assigned via `DeepPersistent::next_merc_id()` and is unique across all generations.
 
 Key methods:
 - `is_available()` — True when `status == MercStatus::Available`
 - `effective_power()` — Base power + `(level - 1) * 3`
 - `effective_resilience()` — Base resilience + `(level - 1) * 2`
-- `missions_to_next_level(level)` — `3 + level * 2`
+- `missions_to_next_level(level)` — `3 + level * 2`, compared with the merc's total of completed missions
 
 ### `MercArchetype` (`types.rs`)
 Five archetypes, each with a distinct `base_stats()` tuple `(power, resilience, expertise)`:
@@ -118,23 +120,23 @@ Five archetypes, each with a distinct `base_stats()` tuple `(power, resilience, 
 | Vanguard | 14 | 12 | 4 | Frontline tank |
 | Scout | 8 | 10 | 12 | Recon specialist |
 | Arcanist | 10 | 6 | 14 | Elemental specialist |
-| Medic | 6 | 14 | 10 | Healer (squad bonus: -20% injury to teammates) |
+| Medic | 6 | 14 | 10 | Healer (squad bonus: -20% injury chance for teammates who are not Medics) |
 | Saboteur | 10 | 8 | 12 | Trap/obstacle specialist |
 
-Archetype availability by guild rank: Rank 1 = Vanguard/Scout/Medic, Rank 2 adds Arcanist, Rank 3+ adds Saboteur.
+Apart from the Medic's bonus, archetypes differ only in their stats. Archetype availability by guild rank: Rank 1 = Vanguard/Scout/Medic, Rank 2 adds Arcanist, Rank 3+ adds Saboteur.
 
 ### Mercenary Promotion (`mercenaries.rs`)
 
-Upgrades an existing merc's quality tier (Common -> Uncommon -> Rare -> Elite; Elite cannot promote further). Gated on three independent checks, all enforced atomically by `promote_mercenary()` / `promote_merc_by_id()`:
+Upgrades an existing merc's quality tier (Common -> Uncommon -> Rare -> Elite; Elite cannot promote further). Gated on three independent checks, all enforced atomically by `promote_mercenary()` / `promote_merc_by_id()` (the game calls the second one):
 
-| Target Quality | Missions Required (from previous tier) | Guild Rank Required | Marks Cost |
-|-----------------|------------------------------------------|----------------------|------------|
+| Target Quality | Missions Completed in Total | Guild Rank Required | Marks Cost |
+|-----------------|-----------------------------|----------------------|------------|
 | Uncommon | 3 | 2 | 160-260 |
 | Rare | 6 | 3 | 260-400 |
 | Elite | 12 | 4 | 400-600 |
 
 Key functions:
-- `promotion_missions_required(from) -> u32` — Missions completed at current tier needed to qualify
+- `promotion_missions_required(from) -> u32` — Total missions a merc of that tier must have completed to qualify
 - `promotion_guild_rank_required(to) -> u8` — Guild rank needed to promote to the target tier
 - `promotion_cost(merc_id, to) -> u32` — Deterministic Marks cost within the tier's range (seeded by `merc_id`, rounded to nearest 5)
 - `can_promote(merc, guild_rank, available_marks) -> Result<(MercQuality, u32), PromotionError>` — Validates all three gates, returns target quality + cost on success
@@ -168,7 +170,7 @@ Computed from 1-based layer index via `LayerTier::from_layer(layer)`:
 | Void | 26+ | The Void |
 
 ### `Layer` / `LayerRecord` (`types.rs`)
-`LayerRecord` is the **persistent** per-layer record stored in `DeepPersistent::layers`. `Layer` is the **runtime view** combining `LayerRecord` data with computed fields like `theme_name` and `difficulty`.
+`LayerRecord` is the **persistent** per-layer record stored in `DeepPersistent::layers`, and what the game works on. `Layer`, a combined view with fields like `theme_name` and `difficulty`, is only built in tests.
 
 `Layer` key methods:
 - `total_duration_reduction()` — Sum of infrastructure duration reductions, capped at 0.75 (75%)
@@ -176,28 +178,28 @@ Computed from 1-based layer index via `LayerTier::from_layer(layer)`:
 - `available_infrastructure_slots()` — How many more can be built (max 4 total)
 
 ### `Infrastructure` (`types.rs`)
-Four types, each buildable once per layer (persists across prestiges):
+Four types, each buildable once per layer (persists across prestiges). A layer can only be built on while it is one of the two layers before the frontier:
 
 | Type | Effect | Build Cost |
 |------|--------|-----------|
 | Outpost | -25% mission duration on this layer | 85 + 6*layer |
-| SupplyCache | Supply runs yield bonus resources | 110 + 7*layer |
-| Watchtower | Better intel, auto-resolve, +40 familiarity on build | 100 + 6*layer |
-| Bridge | -2% mission duration per bridged layer (max -30%) | 140 + 7*layer |
+| SupplyCache | +75% Marks from Supply Runs on this layer | 110 + 7*layer |
+| Watchtower | +40 familiarity on build (its auto-resolve bonus needs check-in events) | 100 + 6*layer |
+| Bridge | -2% mission duration on every deeper layer (max -30%) | 140 + 7*layer |
 
 ### `MissionType` (`types.rs`)
 ```rust
 pub enum MissionType {
-    SupplyRun,               // 1-6h, no risk, cleared layers
-    Recon,                   // 1-10h, low risk, frontier
-    Expedition,              // 3-30h, medium risk, frontier
-    Breakthrough,            // 4-40h, high risk, frontier (once per layer)
-    Construction(Infrastructure), // 2-20h, no risk, cleared layers
-    GatewayExpedition,       // 72h (3 days), Layer 30 only, opens the Gateway (one-time)
+    SupplyRun,               // 1-6h, no risk, any offered layer
+    Recon,                   // 1-10h, low risk, any offered layer
+    Expedition,              // 3-30h, medium risk, any offered layer
+    Breakthrough,            // 4-40h, high risk, frontier, offered until one succeeds
+    Construction(Infrastructure), // 2-20h, no risk, cleared offered layers
+    GatewayExpedition,       // 72h (3 days), Layer 30 only, offered until one succeeds and opens the Gateway
 }
 ```
 
-Note: `Construction` carries the infrastructure type being built as a payload.
+Offers cover the frontier layer and the two layers before it. Note: `Construction` carries the infrastructure type being built as a payload.
 
 ### `Mission` (`types.rs`)
 An active mission in `DeepSession::active_missions`. Uses wall-clock `DateTime<Utc>` for `started_at` / `ends_at`.
@@ -209,14 +211,14 @@ Key methods:
 - `unresolved_event_count()` — Count of unresolved `CheckInEvent`s
 
 ### `CheckInEvent` (`types.rs`)
-Fires at scheduled points during missions. Auto-resolve uses `auto_resolve_choice` (always the safe option) when the player doesn't respond.
+Not connected: the game never creates one. Where they exist (Deep simulator, tests), they fire at scheduled points during missions, and auto-resolve uses `auto_resolve_choice` (always the safe option) when nobody responds within 2 hours.
 
 Key methods:
 - `effective_choice()` — Player's choice or auto-resolve fallback
 - `is_resolved()` — `resolved_choice.is_some()`
 
 ### `MissionResult` (`types.rs`)
-Populated when a mission completes. Carries: `outcome`, `marks_earned`, `xp_earned`, optional `item_ilvl`, and lists of `injured_mercs` / `lost_mercs` / `merc_level_ups`.
+Populated when a mission completes. Carries: `outcome`, `marks_earned`, and lists of `injured_mercs` / `lost_mercs` / `merc_level_ups`. `xp_earned` is always 0 and `item_ilvl` always `None`: missions give the hero nothing directly.
 
 ### `AvailableMission` (`types.rs`)
 A mission available in the pool for the player to start.
@@ -225,17 +227,20 @@ A mission available in the pool for the player to start.
 pub struct AvailableMission {
     pub mission_type: MissionType,
     pub layer: u32,
-    pub duration_secs: u64,
-    pub min_squad_power: u32,
-    pub required_archetype: Option<MercArchetype>,
+    pub duration_secs: u64,                           // fixed when the offer is created
+    pub min_squad_power: u32,                         // recommended; sets the odds, not enforced
+    pub required_archetype: Option<MercArchetype>,    // shown, not enforced
+    pub recommended_archetype: Option<MercArchetype>, // random advice, no effect
+    pub marks_cost: u32,
+    pub description: String,
 }
 ```
 
 ### `WarbandLogEntry` / `GenerationRecord` (`types.rs`)
-`WarbandLogEntry` records individual mission outcomes (name, layer, outcome, marks, timestamp) in the warband log. `GenerationRecord` captures per-prestige summary stats (generation, marks earned, missions completed, mercs lost, deepest layer, gateway status) stored in `DeepPersistent::generation_records`.
+`WarbandLogEntry` records individual mission outcomes (name, layer, outcome, marks, timestamp) in the warband log. `GenerationRecord` captures the account's totals at the moment of a prestige (generation, marks earned, missions completed, mercs lost, deepest layer, gateway status), stored in `DeepPersistent::generation_records` (last 10). The totals never reset, so a record is not limited to one generation, and the game does not show records.
 
 ### Gateway System (`types.rs`)
-The `gateway_opened` field on `DeepPersistent` tracks whether the Gateway beneath the world has been opened. The `GatewayOpened` achievement is triggered via `achievements.on_deep_gateway_opened()`. The `gateway_opened_this_generation` flag on `GenerationRecord` tracks per-generation gateway status.
+The `gateway_opened` field on `DeepPersistent` tracks whether the Gateway beneath the world has been opened. The `GatewayOpened` achievement is triggered via `achievements.on_deep_gateway_opened()`. The `gateway_opened_this_generation` flag on `GenerationRecord` says whether the Gateway was open by then, whichever generation opened it.
 
 ### `DeepUiState` (`types.rs`)
 Not serialized — pure runtime UI state. Manages which `DeepView` is shown and selection indices.
@@ -247,7 +252,7 @@ pub enum DeepView { Active, NewMission, Roster, Infrastructure, EventResponse, R
 ## Key Functions
 
 ### `discovery.rs`
-- `complete_discovery(deep, rng)` — Complete Deep discovery: set discovered flag, create 3 starter mercs, generate mission pool, grant warband marks, queue First Orders mission. Called from `tick_stages.rs` on first Endless kill at P15+.
+- `complete_discovery(deep, rng)` — Complete Deep discovery: set discovered flag, create 3 starter mercs, generate the mission and recruit pools, grant 50 Warband Marks. Starts no mission. Called from `tick_stages.rs` when the last boss of Zone 11 falls for the first time at P15+.
 
 ### `mercenaries.rs`
 
@@ -257,21 +262,21 @@ pub enum DeepView { Active, NewMission, Roster, Infrastructure, EventResponse, R
 - `generate_starter_roster(guild_rank, next_id, rng) -> Vec<Mercenary>` — 3 Common-quality starter mercs
 - `generate_merc_name(archetype, rng) -> String` — Thematic name from 40 first names x 10 archetype-specific epithets
 - `roll_recruit_quality(guild_rank, rng) -> MercQuality` — Quality distribution shifts with rank (Rank 1: 100% Common, Rank 5: 0% Common, 30% Elite)
-- `roll_recruit_cost(quality, rng) -> u32` — Warband Marks cost, rounded to nearest 5
+- `roll_recruit_cost(quality, rng) -> u32` — Warband Marks cost, rounded to nearest 5 (tests only; `generate_recruit_pool()` rolls costs itself)
 
-**Leveling:**
+**Leveling** (not used by the game, which levels mercs in `apply_squad_progression()` in `missions.rs`):
 - `stats_at_level(archetype, base_p, base_r, base_e, level) -> (u32, u32, u32)` — Level-scaled stats using per-archetype growth rates
 - `xp_to_next_level(level) -> u32` — `200 * level^1.3` XP curve
 - `apply_merc_xp(merc, levels_gained) -> u32` — Apply level-ups, scale stats proportionally preserving quality variance
 
 **Injuries:**
-- `injure_merc(merc, severity, now, rng)` — Set injury status with a wall-clock `recover_at` (Light: 4-8h, Moderate: 8-12h, Severe: 12-16h from `now`)
+- `injure_merc(merc, severity, now, rng)` — Set injury status with a wall-clock `recover_at` (Light: 4-8h, Moderate: 8-12h, Severe: 12-16h from `now`). The game only uses Moderate
 - `mark_merc_lost(merc)` — Mark as permanently lost
 - `check_injury_recovery(roster, now) -> u32` — Heal all injured mercs whose `recover_at` has passed; returns count recovered. Called every tick from `tick_all_missions()` and on load
 
 **Roster:**
-- `roster_has_capacity(roster, guild_rank) -> bool` — Whether roster is below max
-- `available_mercs(roster) -> Vec<&Mercenary>` — Filter to Available status
+- `roster_has_capacity(roster, guild_rank) -> bool` — Whether roster is below max (Deep simulator only; hiring in `input/deep_input.rs` does its own check and does not count lost mercs)
+- `available_mercs(roster) -> Vec<&Mercenary>` — Filter to Available status (tests only)
 - `purge_lost_mercs(roster) -> u32` — Remove acknowledged lost mercs
 
 ### `layers.rs`
@@ -293,7 +298,18 @@ pub enum DeepView { Active, NewMission, Roster, Infrastructure, EventResponse, R
 - `infrastructure_build_cost(infra, layer) -> u32` — Warband Marks cost (scales with depth)
 - `build_infrastructure(record, infra) -> Result<(), InfrastructureBuildError>` — Validate cleared + not duplicate, apply. Watchtower grants +40 familiarity on build.
 - `mark_layer_cleared(persistent, layer)` — Set cleared flag and update deepest reached
-- `is_frontier_layer(persistent, layer) -> bool` / `is_safe_layer(persistent, layer) -> bool` — Layer state queries
+- `is_frontier_layer(persistent, layer) -> bool` / `is_safe_layer(persistent, layer) -> bool` — Layer state queries (tests only)
+
+### `missions.rs`
+
+**Used by the game:**
+- `maybe_refresh_mission_pool(session, persistent, now, rng) -> bool` — Every tick, on load, and after a launch: drop offers that no longer fit, add the missing ones, redraw all of them every 6 hours
+- `run_softlock_safeguards(session, persistent, now, rng) -> bool` — Refresh recruits (24 hours or empty), remove lost mercs once all results are collected, and give a stuck company a way out
+- `tick_all_missions(session, persistent, now, rng) -> MissionTickSummary` — Heal injuries and resolve missions that are due
+- `resolve_mission(mission, session, persistent, now, rng)` — Outcome, Marks, casualties, levels, familiarity, clearing, infrastructure, Gateway
+- `accelerate_missions(session, acceleration) -> u32` — Chrono Surge: move running missions closer to their end. Called for the animated part of a surge, not for the ticks that run after Esc
+
+**Deep simulator and tests only:** `start_mission()`, `validate_squad_assignment()`, `tick_mission()`, `resolve_offline_missions()`, `daily_supply_run_resets_at()`, `is_daily_supply_run_available()`
 
 ### `persistence.rs`
 - `load_deep() -> DeepState` — Read from `~/.quest/deep.json`, return default on error
@@ -301,31 +317,33 @@ pub enum DeepView { Active, NewMission, Roster, Infrastructure, EventResponse, R
 
 ## Discovery
 
-The Deep is discovered when the player kills The Endless (Zone 11 boss) for the first time at P15+. This happens on the `BossDefeatResult::ExpanseCycle` event in `tick_stages.rs`. Unlike Haven and Soulforge which use per-tick random rolls, Deep discovery is a deterministic boss-kill trigger.
+The Deep is discovered when the player defeats the last boss of Zone 11 (Avatar of Infinity, in the subzone The Endless) for the first time at P15+. This happens on the `BossDefeatResult::ExpanseCycle` event in `tick_stages.rs`. Unlike Haven and Soulforge which use per-tick random rolls, Deep discovery is a deterministic boss-kill trigger.
 
-On discovery, `complete_discovery()` sets `deep.persistent.discovered = true`, creates 3 starter mercs, generates the initial mission pool, grants starter Warband Marks (scaled by guild rank), and queues the "First Orders" tutorial mission.
+On discovery, `complete_discovery()` sets `deep.persistent.discovered = true`, creates 3 starter mercs, generates the first mission offers and recruits, and grants 50 Warband Marks. The code has higher amounts and better starters for higher guild ranks, but discovery always happens at Rank 1. There is no tutorial mission: "First Orders" was removed.
 
 ## Wall-Clock Time Model
 
-Missions use `DateTime<Utc>` from chrono. On game load, offline resolution processes elapsed time for all active missions, resolving completions and auto-resolving missed events — the same pattern as offline XP progression in `core/offline.rs`.
+Missions use `DateTime<Utc>` from chrono. The game tick does **not** simulate mission progress. Each tick that reaches stage 11c compares `Utc::now()` with every mission's `ends_at` and resolves the missions that are due, whether or not the Deep overlay is open. The result then waits in `pending_results` until the player collects it.
 
-The game tick does **not** simulate mission progress. It only checks for pending check-in events (a simple timestamp comparison against `Utc::now()`). Completed missions are resolved on load or when the player opens The Deep overlay.
+On load, `resolve_deep_offline()` runs the same `tick_all_missions()` once with the current time, then refreshes offers and recruits. Injuries from those missions start at load time, not when the mission ended.
+
+A tick returns before stage 11c while the hero is fishing, and the main loop does not tick while a Storm Leviathan window is open. Missions that came due are resolved on the next tick that gets there.
 
 ## Integration Points
 
-- **`core/tick.rs`**: `game_tick()` takes `deep: &mut DeepState`. Stage 11c ticks Deep missions and checks for pending check-in events. Note: `game_tick()` is `#[deprecated(note = "Use game_tick_with_context instead")]` — it is not the live call path. Production code (`main.rs`, chrono surge) calls `game_tick_with_context()`, which threads `deep` through the `TickContext` struct instead.
+- **`core/tick.rs`**: `game_tick()` takes `deep: &mut DeepState`. Stage 11c ticks Deep missions. Note: `game_tick()` is `#[deprecated(note = "Use game_tick_with_context instead")]` — it is not the live call path. Production code (`main.rs`, chrono surge) calls `game_tick_with_context()`, which threads `deep` through the `TickContext` struct instead.
 - **`core/tick_stages.rs`**: `process_combat_events()` triggers Deep discovery on `BossDefeatResult::ExpanseCycle` when `!discovered && prestige_rank >= DEEP_MIN_PRESTIGE_RANK`. Emits `TickEvent::DeepDiscovered`, sets `deep_changed` flag.
 - **`core/tick_types.rs`**: `TickEvent::DeepDiscovered` variant, `TickResult::deep_changed` flag
 - **`tick_events.rs`**: `TickFlags::deep_discovered` field, combat log message on discovery
 - **`input/mod.rs`**: `[D]` keybind opens overlay when `deep.discovered`. Routes to `handle_deep()`.
-- **`input/deep_input.rs`**: Deep overlay input handler (navigation, mission selection, event response)
+- **`input/deep_input.rs`**: Deep overlay input handler (navigation, mission selection, collecting results). Builds and launches missions itself, see "Written but not connected" above
 - **`input/types.rs`**: `GameOverlay::DeepDiscovery` variant; the Deep overlay itself is tracked via `DeepUiState.open` (set by `open_at_frontier()`), not a `GameOverlay` variant
 - **`input/prestige_input.rs`**: Calls `deep.on_prestige()` after `perform_prestige()`
-- **`main.rs`**: Loads/saves Deep state alongside Haven and Enhancement. Passes `&mut deep` to `game_tick()` and `save_all()`
+- **`main.rs`**: Loads/saves Deep state alongside Haven and Enhancement. Passes the Deep state to `game_tick_with_context()` (through `TickContext`) and `save_all()`
 - **`main_helpers/persistence.rs`**: `save_all()` includes `deep` parameter, calls `save_deep()` when discovered
 - **`main_helpers/offline.rs`**: `resolve_deep_offline()` completes missions that finished while game was closed
-- **`ui/deep_scene.rs`**: Deep overlay rendering (Active, NewMission, Roster, Infrastructure, EventResponse, Recruit views)
-- **`ui/stats_panel.rs`**: Pending event indicator when `deep.session.has_any_pending_event()`
+- **`ui/deep_scene.rs`** and the other `ui/deep_*.rs` files: Deep overlay rendering (Active, NewMission, Roster, Infrastructure, EventResponse, Recruit views)
+- **`ui/stats_panel.rs`**: Marks the `[D]` entry while missions run and while results wait. **`ui/stats_prestige.rs`** draws the Deep panel
 - **`achievements/`**: Deep-related achievements (discovery, layer milestones, guild ranks)
 
 ## Constants and Balance Reference
@@ -336,14 +354,14 @@ The game tick does **not** simulate mission progress. It only checks for pending
 | `DEEP_MIN_PRESTIGE_RANK` | 15 | Same gate as Soulforge and Stormglass |
 
 ### Layer Ranges
-| Constant | Value |
-|----------|-------|
-| `SHALLOWS_LAYERS` | 1..=3 |
-| `WARRENS_LAYERS` | 4..=7 |
-| `HOLLOWS_LAYERS` | 8..=12 |
-| `SUNKEN_REACH_LAYERS` | 13..=18 |
-| `ABYSS_LAYERS` | 19..=25 |
-| `VOID_START_LAYER` | 26 |
+| Tier | Layers |
+|------|--------|
+| Shallows | 1-3 |
+| Warrens | 4-7 |
+| Hollows | 8-12 |
+| Sunken Reach | 13-18 |
+| Abyss | 19-25 |
+| Void | 26 and deeper |
 
 ### Power Thresholds (Breakthrough)
 Layers 1-25 use a lookup table. Void (26+) scales linearly at +60/layer (Breakthrough). Sample values:
@@ -379,15 +397,11 @@ Layers 1-25 use a lookup table. Void (26+) scales linearly at +60/layer (Breakth
 Gateway Expeditions are always exactly 3 days — no infrastructure or familiarity reductions apply.
 
 ### Mercenary Stats
-| Archetype | Growth/Level (P/R/E) | Level 10 Stats (from base) |
-|-----------|---------------------|---------------------------|
-| Vanguard | 4.0 / 3.5 / 2.0 | ~50 / ~44 / ~22 |
-| Scout | 3.0 / 3.0 / 3.5 | ~35 / ~37 / ~44 |
-| Arcanist | 3.5 / 2.0 / 4.0 | ~42 / ~24 / ~50 |
-| Medic | 2.0 / 3.5 / 3.0 | ~24 / ~46 / ~37 |
-| Saboteur | 3.0 / 2.5 / 4.0 | ~37 / ~31 / ~48 |
+Stats are rolled once, when a merc is created: archetype base plus quality bonus, +/-10% per stat.
 
-XP curve: `200 * level^1.3` per level. Max level: 20. Stat variance: +/-10%.
+Levels work the same for every archetype. A merc at level N reaches level N+1 when its total of completed missions reaches 3 + 2N (5, 7, 9, ...), whatever the mission type and outcome. Each level adds 3 to effective Power and 2 to effective Resilience. The game sets no upper limit.
+
+The per-archetype growth table (`archetype_growth_per_level()`), the XP curve `200 * level^1.3`, and the level limit of 20 in `apply_merc_xp()` are not used by the game.
 
 ### Recruit Quality Distribution by Rank
 | Rank | Common | Uncommon | Rare | Elite | Pool Size |
@@ -426,22 +440,23 @@ When a breakthrough clears one of these layers, `DeepPersistent.fracture_zone_ca
 
 ### Adding a New Layer Tier
 1. Add variant to `LayerTier` enum in `types.rs`
-2. Add range constant in `types.rs` (e.g., `NEW_TIER_LAYERS: RangeInclusive<u32>`)
-3. Update `LayerTier::from_layer()` match arm with new range
-4. Add `display_name()` match arm
-5. Add power thresholds to `layer_power_thresholds()` lookup table in `layers.rs`
-6. Add base durations to `base_mission_duration_secs()` match in `layers.rs`
-7. Add event templates for the new tier in event generation
+2. Add its layers to `LayerTier::from_layer()`
+3. Add `display_name()` match arm
+4. Add power thresholds to `layer_power_thresholds()` lookup table in `layers.rs`
+5. Add base durations to `mission_duration_secs()` match in `layers.rs`
+6. Add event templates for the new tier in event generation
 
 ### Adding a New Infrastructure Type
 1. Add variant to `Infrastructure` enum and its `ALL` slice in `types.rs`
-2. Implement `display_name()`, `description()`, `duration_reduction()` match arms in `types.rs`
+2. Implement `display_name()`, `description()`, `duration_reduction()` match arms in `types.rs`. `duration_reduction()` alone changes nothing in the game: an effect on mission length goes into `effective_duration_secs()` in `missions.rs`
 3. Add cost formula to `infrastructure_build_cost()` in `layers.rs`
 4. Add special-on-build logic (like Watchtower's familiarity bonus) to `build_infrastructure()` in `layers.rs`
-5. Add a `Construction(Infrastructure::YourType)` mission template in generation
+5. Add a `Construction(Infrastructure::YourType)` arm to `mission_description()` in `missions.rs` and to `narratives.rs`. Offers come from `Infrastructure::ALL` by themselves
 6. Update UI to display the new infrastructure type
 
 ### Adding a New Check-In Event Template
+Events are not connected: a new template will not show up in the game until the launch code in `input/deep_input.rs` generates events.
+
 1. Define event with title, description, and 2-3 `EventChoice` entries
 2. Set `auto_resolve_choice` to the safest non-gated choice (must not have `is_risky: true`)
 3. Set `required_archetype` on archetype-gated choices
@@ -452,7 +467,7 @@ When a breakthrough clears one of these layers, `DeepPersistent.fracture_zone_ca
 1. Add variant to `MercArchetype` enum and `ALL` slice in `types.rs`
 2. Add `display_name()` and `base_stats()` match arms in `types.rs`
 3. Add archetype primary flags in `archetype_primary_flags()` in `mercenaries.rs`
-4. Add growth rates in `archetype_growth_per_level()` in `mercenaries.rs`
+4. Add growth rates in `archetype_growth_per_level()` in `mercenaries.rs` (the match must be complete, but the game does not use them)
 5. Add name epithets table in `mercenaries.rs`
 6. Update `available_archetypes()` rank gating in `mercenaries.rs`
 7. Add archetype-gated event choices in event templates

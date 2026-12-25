@@ -13,7 +13,7 @@ Keyboard input routing for the Game screen, dispatching to overlay handlers, min
 | `haven_input.rs` | Haven overlay input: room selection, build confirmation, Storm Forge confirmation |
 | `prestige_input.rs` | Prestige confirmation dialog and Vault item selection (equipment preservation across prestige) |
 | `soulforge_input.rs` | Soulforge enhancement overlay: slot selection, confirm (checks level and cost again)/cancel, Soul Tithe toggle, hammering animation phase |
-| `deep_input.rs` | The Deep overlay: Hub (roster/recruit), NewMission (pool/active/squad staging), Infrastructure, event response modal |
+| `deep_input.rs` | The Deep overlay: the Layers, Active, Deploy (mission list and squad staging), Roster, and Recruit tabs, and the event response modal |
 | `stormglass_input.rs` | Stormglass Exchange overlay: menu navigation, Invoke Trial (rolling animation + pick), Chrono Surge, Storm Sigils (etch/reroll/pick), Storm Lure |
 | `time_vault_input.rs` | Time Vault overlay: branch/commit browsing, restore, fork, delete; GitHub cloud sync (token entry, repo selection, push/pull, divergence resolution) |
 | `voyage_input.rs` | Act 2 "Crossing" screen input (`handle_voyage_input()` / `VoyageInputResult`): intro/scene/moment playback, boarding-ask and refit prompts, chart/junction/trim/souls/watch/farewell/rumors/manifest/keepsake/record/reckoning/dock view navigation. `VoyageInputResult` variants: `Handled`, `HandledNeedsSave`, `Quit`, `Jump` (Dock: commits the next crossing), `BuyDrive`/`BuyCapacity`/`BuyWard` (Reckoning: spend Salvage), `Ignored` |
@@ -60,11 +60,17 @@ Keyboard input routing for the Game screen, dispatching to overlay handlers, min
 ## Minigame Input Pattern
 
 Each of the 14 minigames follows the same structure in `minigame_input.rs`:
-1. Check if game result exists -- if so, apply result and dismiss after 2s cooldown
+1. Check if game result exists -- if so, the first key only starts a 2s cooldown, and the next key after it applies the result and dismisses the screen
 2. Map `KeyCode` to minigame-specific input enum (e.g., `ChessInput::Up`)
 3. Call the minigame's `process_input()` function
 
 The **forfeit pattern** (first Esc sets `forfeit_pending`, second Esc confirms) is implemented inside each minigame's logic, not in the input module.
+
+## Keys handled elsewhere
+
+- **Chrono Surge**: `main.rs` takes every key before `handle_game_input()` while a surge runs (Esc skips it) and while its summary is open (any key closes it).
+- **Start screen**: `main_helpers/update.rs` handles the hero list's own keys, and `main_helpers/character_screens.rs` those of the screens to create, rename, and delete a hero.
+- **Act 2 voyage**: after the launch, `main.rs` sends keys to `handle_voyage_input()` instead of `handle_game_input()`.
 
 ## Testing: the Input-Replay Harness
 
@@ -95,7 +101,7 @@ assert!(!h.haven_ui.showing);
 
 **Links and the clipboard** are never real in unit tests, so any key is safe to press. To check what a key opens or copies, hold a `utils::bug_report::test_support::FakeDesktop`.
 
-**`fuzz_tests.rs`** complements the scripted replay tests: instead of asserting a specific outcome, it feeds `InputHarness` hundreds of random key presses per seed (weighted toward navigation keys), then renders the final frame. The only assertion is "no panic" — this catches index-out-of-bounds and arithmetic-overflow bugs in input paths nobody thought to script, the same value a human mashing keys in `drive-game` provides, but exhaustive and reproducible from a printed seed.
+**`fuzz_tests.rs`** complements the scripted replay tests: instead of asserting a specific outcome, it feeds `InputHarness` 200 random key presses per seed (weighted toward navigation keys), then renders the final frame. The only assertion is "no panic". This catches index-out-of-bounds and arithmetic-overflow bugs in input paths nobody thought to script, the same value a human mashing keys in `drive-game` provides, but exhaustive and reproducible from a printed seed.
 
 Scenarios cover the key states of Act 1 plus a dedicated Act 2 net (Act 2/Vessel is a separate, dark-shipped system with its own input dispatcher — see `voyage_input.rs`):
 
@@ -113,6 +119,6 @@ Scenarios cover the key states of Act 1 plus a dedicated Act 2 net (Act 2/Vessel
 
 ## Integration Points
 
-- **Imports from**: `challenges/` (menu processing, all 14 minigame input handlers), `character/prestige` (can_prestige, perform_prestige), `haven/` (try_build_room, can_forge_stormbreaker), `enhancement/` (roll_enhancement, costs), `deep/` (mission management, guild rank), `stormglass/` (sigils, spending), `achievements/` (browser, titles, sync), `ascension/` (ascend), `zones/` (sync_account_zone_unlocks), `loom/` (Loom of Worlds state), `vessel/` (functions: `can_launch`, `perform_launch`; types: `route`, `voyage::*`, `SceneModal`, `VoyageUiState`, `VoyageView`), `utils/debug_menu` (DebugMenu), `history/` (SaveEvent)
+- **Imports from**: `challenges/` (menu processing, all 14 minigame input handlers), `character/prestige` (can_prestige, perform_prestige), `haven/` (try_build_room, can_forge_stormbreaker), `enhancement/` (roll_enhancement, costs), `deep/` (mission management, guild rank), `stormglass/` (sigils, spending), `achievements/` (browser, titles, sync), `ascension/` (ascend), `zones/` (sync_account_zone_unlocks), `loom/` (Loom of Worlds state), `vessel/` (functions: `can_launch`, `perform_launch`; types: `route`, `voyage::*`, `SceneModal`, `VoyageUiState`, `VoyageView`), `utils/debug_menu` (DebugMenu), `utils/bug_report` (open the browser, copy to the clipboard), `core/constants` (the wiki address), `main_helpers/game_context` (GameContext), `history/` (SaveEvent)
 - **Consumed by**: `main.rs` calls `handle_game_input()`; `main_helpers/input_routing.rs::route_game_input()` consumes the returned `InputResult`
-- **UI coupling**: References `ui::achievement_browser_scene`, `ui::title_browser_scene`, `ui::time_vault_scene`, `ui::stats_prestige` for type imports only (no rendering)
+- **UI coupling**: Uses the state types of `ui::achievement_browser_scene`, `ui::title_browser_scene`, and `ui::time_vault_scene`, the Roman numerals of `ui::stats_prestige::to_roman()`, and the clock `ui::clock::now_millis()` (no rendering)

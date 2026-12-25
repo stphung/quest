@@ -2,13 +2,13 @@
 
 ## Purpose
 
-Define the Haven: an account-level base that persists across every prestige reset and is shared by all of the account's characters. The Haven is discovered by chance once the player reaches a prestige-rank threshold, then grown as a two-branch skill tree of rooms bought and upgraded with prestige ranks. Each room grants a passive bonus (combat damage, XP, drop rate, fishing, offline progress, and more) that is supplied to the consuming systems as an explicit input rather than read from global state. This capability owns discovery, the tree structure, room costs, the bonus magnitudes, and the decoupling rule; combat, XP, items, and fishing are referenced only as consumers of Haven bonuses.
+Define the Haven: an account-level base that persists across every prestige reset and is shared by all of the account's characters. The Haven is discovered by chance once the player reaches a prestige-rank threshold, then grown as a two-branch skill tree of rooms bought and upgraded with prestige ranks. Each room grants a passive bonus (combat damage, XP, drop rate, fishing, offline progress, and more) that is supplied to the consuming systems as an explicit input rather than read from global state. This capability owns discovery, the tree structure, room costs, the bonus magnitudes, the decoupling rule, the Vault, and forging the Stormbreaker; combat, XP, items, and fishing are referenced only as consumers of Haven bonuses.
 
 ## Requirements
 
 ### Requirement: Account-Level Persistence
 
-The Haven SHALL be account-level state that is not tied to any single character: it SHALL persist unchanged across prestige resets, SHALL be shared across all characters on the account, and SHALL be stored separately from per-character save data. Discovery status and every room's tier SHALL survive prestige and character switches.
+The Haven SHALL be account-level state that is not tied to any single character: it SHALL persist unchanged across prestige resets, SHALL be shared across all characters on the account, and SHALL be stored separately from per-character save data. Discovery status and every room's tier SHALL survive prestige and character switches. Once any hero discovers the Haven, every hero on the account SHALL be able to use it and SHALL get its bonuses, whatever that hero's own prestige rank.
 
 #### Scenario: Haven survives prestige
 
@@ -19,6 +19,25 @@ The Haven SHALL be account-level state that is not tied to any single character:
 
 - **WHEN** the player switches to a different character on the same account
 - **THEN** the same Haven (discovery status and room tiers) applies to that character
+
+#### Scenario: New hero benefits at once
+
+- **WHEN** the Haven has Armory at Tier 2 and the player creates a new hero at Prestige Rank 0
+- **THEN** the new hero can open the Haven and gets the +10% combat damage from its first fight
+
+### Requirement: Open the Haven during play
+
+The system SHALL let the player open the Haven only while a hero is in play, and only once it has been discovered (`terminal-interface` lists the key). It SHALL NOT open from the start screen, which only shows how many rooms are built (see `character-roster`). The game SHALL keep running behind the open Haven: fights, XP, and drops go on.
+
+#### Scenario: Haven not discovered yet
+
+- **WHEN** the player presses the Haven key before any hero has discovered the Haven
+- **THEN** nothing opens
+
+#### Scenario: Game runs behind the Haven
+
+- **WHEN** the Haven is open for a minute during a fight
+- **THEN** the hero has kept fighting for that minute
 
 ### Requirement: Prestige-Gated Random Discovery
 
@@ -47,7 +66,26 @@ The Haven SHALL be discovered by an independent per-tick random roll that is onl
 
 ### Requirement: Two-Branch Skill Tree With Prerequisites
 
-The Haven SHALL consist of exactly 14 rooms arranged as a skill tree rooted at Hearthstone. From Hearthstone the tree SHALL split into a combat branch (Armory → Training Yard / Trophy Hall → Watchtower / Alchemy Lab → War Room) and a quality-of-life branch (Bedroom → Garden / Library → Fishing Dock / Workshop → Vault). A room SHALL be unlocked only when every one of its parent rooms is built to at least Tier 1. The two capstone rooms, War Room and Vault, SHALL each require both of their parents. Storm Forge SHALL require both capstones (War Room and Vault).
+The Haven SHALL consist of exactly 14 rooms arranged as a skill tree rooted at Hearthstone. From Hearthstone the tree SHALL split into a combat branch, which starts with Armory, and a quality-of-life branch, which starts with Bedroom. A room SHALL be unlocked only when every one of its parent rooms is built to at least Tier 1. The parents SHALL be exactly:
+
+| Room | Parents |
+|------|---------|
+| Hearthstone | None |
+| Armory | Hearthstone |
+| Training Yard | Armory |
+| Trophy Hall | Armory |
+| Watchtower | Training Yard |
+| Alchemy Lab | Trophy Hall |
+| War Room | Watchtower and Alchemy Lab |
+| Bedroom | Hearthstone |
+| Garden | Bedroom |
+| Library | Bedroom |
+| Fishing Dock | Garden |
+| Workshop | Library |
+| Vault | Fishing Dock and Workshop |
+| Storm Forge | War Room and Vault |
+
+The two capstone rooms, War Room and Vault, SHALL each require both of their parents. Storm Forge SHALL require both capstones.
 
 #### Scenario: Root is always available
 
@@ -73,10 +111,20 @@ The Haven SHALL consist of exactly 14 rooms arranged as a skill tree rooted at H
 
 Rooms SHALL be built and upgraded by spending prestige ranks. A build/upgrade SHALL only succeed when the room is unlocked, is not already at its maximum tier, and the player has at least the required cost; on success the tier SHALL increase by exactly 1 and the cost SHALL be deducted. A failed attempt (locked, maxed, or insufficient prestige ranks) SHALL change neither the room tier nor the prestige-rank balance. Most rooms SHALL have a maximum tier of 3; Fishing Dock SHALL have a maximum tier of 4; Storm Forge SHALL have a single tier (maximum tier 1).
 
+The prestige-rank balance is the prestige rank of the hero in play. The cost SHALL lower that hero's rank, and with it everything that depends on the rank (see `character-progression`); other heroes SHALL pay nothing. Any hero SHALL be able to build, even below Prestige Rank 10, as long as its rank covers the cost.
+
+The game SHALL ask for confirmation before it builds, and SHALL only ask for a room that can be built and paid for right then. Cancelling SHALL cost nothing. A finished build SHALL be saved to disk at once, with a snapshot (see `time-vault`).
+
 #### Scenario: Successful build deducts cost and raises tier
 
 - **WHEN** the player builds an unlocked, non-maxed room they can afford
 - **THEN** the room's tier increases by 1 and its cost is subtracted from the prestige-rank balance
+
+#### Scenario: Only the hero in play pays
+
+- **WHEN** a hero at Prestige Rank 12 upgrades Armory from Tier 1 to Tier 2, which costs 3
+- **THEN** that hero drops to Prestige Rank 9
+- **AND** every other hero keeps its rank and gets the better bonus
 
 #### Scenario: Insufficient prestige ranks
 
@@ -127,12 +175,12 @@ Each buildable room SHALL grant a passive bonus whose magnitude is fixed per tie
 | Training Yard | XP gain | +5% | +10% | +30% | — |
 | Trophy Hall | Mob drop rate | +5% | +10% | +15% | — |
 | Watchtower | Crit chance | +5% | +10% | +20% | — |
-| Alchemy Lab | HP regen | +25% | +50% | +100% | — |
+| Alchemy Lab | Speed of HP recovery after a kill | +25% | +50% | +100% | — |
 | War Room | Double-strike chance | +10% | +20% | +35% | — |
-| Bedroom | Regen-delay reduction | −15% | −30% | −50% | — |
+| Bedroom | Duration of HP recovery after a kill | −15% | −30% | −50% | — |
 | Garden | Fishing-timer reduction | −10% | −20% | −40% | — |
 | Library | Challenge discovery rate | +20% | +30% | +50% | — |
-| Fishing Dock | Double-fish chance (T1–T3); +10 max fishing rank (T4) | +25% | +50% | +100% | +10 rank |
+| Fishing Dock | Double-fish chance; T4 also raises the maximum fishing rank | +25% | +50% | +100% | +100%, +10 rank |
 | Workshop | Item rarity | +10% | +15% | +25% | — |
 | Vault | Equipped items preserved on prestige | 1 | 3 | 5 | — |
 | Storm Forge | Stormbreaker forging enabled | enabled | — | — | — |
@@ -154,7 +202,7 @@ Each buildable room SHALL grant a passive bonus whose magnitude is fixed per tie
 
 ### Requirement: Bonuses Supplied As Explicit Inputs
 
-Haven bonuses SHALL be exposed as a computed set of values, recomputed from current room tiers, and SHALL be supplied to every consuming system as explicit inputs (parameters) rather than read from global state. No consuming system SHALL reach into Haven state directly to obtain its bonus. Each bonus type SHALL come from exactly one room, so bonuses of a given type do not stack across rooms.
+Haven bonuses SHALL be exposed as a computed set of values, recomputed from current room tiers, and SHALL be supplied to every consuming system as explicit inputs (parameters) rather than read from global state. No consuming system SHALL reach into Haven state directly to obtain its bonus. Each bonus type SHALL come from exactly one room, so bonuses of a given type do not stack across rooms. A new or upgraded room SHALL take effect on the next game tick.
 
 #### Scenario: Consumer receives the bonus as a parameter
 
@@ -168,22 +216,52 @@ Haven bonuses SHALL be exposed as a computed set of values, recomputed from curr
 
 ### Requirement: Bonus Application To Consuming Systems
 
-The Haven bonuses SHALL be applied by their consuming systems as follows: Armory damage, Watchtower crit chance, and War Room double-strike chance SHALL affect combat; Training Yard SHALL increase combat kill XP; Hearthstone SHALL increase offline XP; Alchemy Lab and Bedroom SHALL affect HP regen amount and regen delay respectively; Garden and Fishing Dock SHALL affect fishing timers, double-fish chance, and (Tier 4) the fishing-rank cap; Library SHALL increase challenge discovery rate. Trophy Hall drop-rate and Workshop item-rarity bonuses SHALL apply only to mob drops and SHALL NOT affect boss drops.
+Each room's bonus SHALL apply where this table says. The capability in the last column describes the exact calculation, including the Storm Sigils that add to the same bonus.
+
+| Room | Where the bonus applies | Calculation in |
+|------|-------------------------|----------------|
+| Hearthstone | XP for offline time | `game-loop` |
+| Armory | The damage of the hero's attacks | `combat` |
+| Training Yard | XP from every kill, bosses included; not XP from fishing, challenges, finishing a dungeon, or offline time | `character-progression` |
+| Trophy Hall | The chance that a mob (an ordinary enemy, not a boss) drops an item, within the limit that `items` sets | `items` |
+| Watchtower | The critical-hit chance, in percentage points | `combat` |
+| Alchemy Lab | The time HP recovery takes after a kill | `combat` |
+| War Room | The chance that an attack strikes twice | `combat` |
+| Bedroom | The time HP recovery takes after a kill | `combat` |
+| Garden | Casting, waiting, and reeling times | `fishing` |
+| Library | The chance to discover a challenge | `challenges` |
+| Fishing Dock | The chance to catch two fish at once and, at Tier 4, the fishing-rank cap | `fishing` |
+| Workshop | The rarity of items from mobs and from dungeon treasure rooms | `items` |
+
+Vault and Storm Forge have requirements of their own below.
+
+Alchemy Lab and Bedroom SHALL both make the recovery after a kill shorter. Neither SHALL change how much HP it restores: recovery always ends at full HP.
+
+Trophy Hall drop-rate and Workshop item-rarity bonuses SHALL NOT affect boss drops.
 
 #### Scenario: Combat consumes damage/crit/double-strike
 
 - **WHEN** Armory, Watchtower, and War Room are built
 - **THEN** the player's combat damage, crit chance, and double-strike chance are increased by those rooms' bonuses
 
-#### Scenario: Drop bonuses apply to mobs only
+#### Scenario: Recovery is faster, not larger
+
+- **WHEN** Alchemy Lab and Bedroom are built and the hero wins a fight
+- **THEN** recovery takes less than the 2.5 seconds it takes without them
+- **AND** the hero is at full HP when it ends, as without the two rooms
+
+#### Scenario: Drop bonuses do not reach bosses
 
 - **WHEN** Trophy Hall and Workshop are built
 - **THEN** mob drops receive the drop-rate and item-rarity bonuses
+- **AND** items from dungeon treasure rooms receive the item-rarity bonus
 - **AND** boss drops use their fixed rates, unaffected by these Haven bonuses
 
 ### Requirement: Vault Preserves Equipment Across Prestige
 
 The Vault SHALL let the player carry a limited number of equipped items through a prestige reset, with the number of preservable items equal to the Vault's tier bonus: 1 at Tier 1, 3 at Tier 2, and 5 at Tier 3. Items not selected for preservation SHALL be cleared by prestige as normal, and the count of preservable items SHALL never exceed the Vault's current tier bonus.
+
+The player picks the items while confirming the prestige. `character-progression` describes that choice, and how the picks are remembered for the next prestige.
 
 #### Scenario: Preserve up to the Vault limit
 
@@ -199,6 +277,8 @@ The Vault SHALL let the player carry a limited number of equipped items through 
 
 Storm Forge SHALL be the ultimate Haven room: building it SHALL require both capstones (War Room and Vault) and cost 25 prestige ranks. Storm Forge SHALL enable forging the Stormbreaker weapon, but the forge itself SHALL only be usable once the player has caught the Storm Leviathan and reached Prestige Rank 25 or higher. Stormbreaker SHALL be the weapon required to defeat the Zone 10 final boss.
 
+Forging SHALL cost the hero in play a further 25 prestige ranks, on top of the 25 spent on building Storm Forge. A Storm Leviathan caught by any hero on the account SHALL count. The Stormbreaker SHALL be forged once per account. It is a permanent unlock for every hero, not an item in an equipment slot, so prestige does not take it away. Forging SHALL be saved to disk at once.
+
 #### Scenario: Building Storm Forge
 
 - **WHEN** both War Room and Vault are built and the player has at least 25 prestige ranks
@@ -208,3 +288,10 @@ Storm Forge SHALL be the ultimate Haven room: building it SHALL require both cap
 
 - **WHEN** the player attempts to forge Stormbreaker
 - **THEN** forging is allowed only if the Storm Leviathan has been caught and the player is at Prestige Rank 25 or higher
+- **AND** an attempt without either one spends nothing and forges nothing
+
+#### Scenario: Forging costs 25 more prestige ranks
+
+- **WHEN** a hero at Prestige Rank 30 forges the Stormbreaker at a built Storm Forge, with the Storm Leviathan caught
+- **THEN** the hero drops to Prestige Rank 5
+- **AND** every hero on the account can now damage the Zone 10 final boss
