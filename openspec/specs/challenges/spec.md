@@ -276,8 +276,6 @@ The system SHALL offer Chess by the usual rules, with the player as White and mo
 
 The computer SHALL wait 1.5 to 3.9 seconds before each move, plus 0.1 seconds for every 5 legal moves it has.
 
-Known gaps: the computer cannot end a game today. When its move would give checkmate or a draw, the move is not played. At Novice it plays another move instead. On the other tiers the board stays as it is, no result appears, and the player can only give up. Also, a pawn that could capture on both sides is offered only the capture toward the a-file, and castling on the queen's side is offered only while castling on the king's side is not possible.
-
 #### Scenario: Checkmate at Master
 
 - **WHEN** the player checkmates the computer at Master

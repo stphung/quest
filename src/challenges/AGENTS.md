@@ -321,7 +321,7 @@ Winning a minigame emits a `MinigameWinInfo` (defined in `mod.rs`) with `game_ty
 
 | Challenge | Board | AI Type | Special Features |
 |-----------|-------|---------|------------------|
-| Chess | 8x8 | chess-engine crate | Move history, piece selection |
+| Chess | 8x8 | chess-engine crate | Move history, piece selection. Take legal moves from `chess/rules.rs`: the crate's own list has holes, and its `play_move()`, `is_checkmate()`, and `is_stalemate()` share them |
 | Morris | 24 points | Minimax (`ai.rs`) | Mill detection, 3 phases |
 | Gomoku | 15x15 | Minimax depth 2-5 (`ai.rs`) | Win line detection |
 | Minesweeper | Variable | N/A (puzzle) | Flood fill reveal, flags |
