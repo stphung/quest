@@ -114,6 +114,24 @@ pub fn put_text(buffer: &mut [Vec<SceneCell>], row: i32, col: i32, text: &str, f
     }
 }
 
+/// Like [`put_text`], but cut before column `right`, where the panel ends.
+pub fn put_text_until(
+    buffer: &mut [Vec<SceneCell>],
+    row: i32,
+    col: i32,
+    right: i32,
+    text: &str,
+    fg: Color,
+) {
+    let mut end = col;
+    let fits = |ch: &char| {
+        end += UnicodeWidthChar::width(*ch).unwrap_or(1) as i32;
+        end <= right
+    };
+    let text: String = text.chars().take_while(fits).collect();
+    put_text(buffer, row, col, &text, fg);
+}
+
 /// Display width of a string in terminal columns (accounts for wide characters).
 pub fn display_width(text: &str) -> usize {
     text.chars()

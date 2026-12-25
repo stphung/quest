@@ -41,8 +41,8 @@ pub fn load_loom_from_path(path: &Path) -> LoomState {
 /// Those versions did not write down how far the Loom had been simulated, but
 /// they saved it together with the hero in play, so the latest save of any hero
 /// is that moment. Heroes that were created but never played don't count: the
-/// Loom was not saved with them. Renaming a hero saves only the hero, so a file
-/// that was last written before that goes by its own time.
+/// Loom was not saved with them. Renaming a hero also counted as saving it then,
+/// but left the Loom alone, so the file's own time is the limit.
 fn last_saved_ms(path: &Path) -> i64 {
     let last_played = path
         .parent()
@@ -495,7 +495,7 @@ mod tests {
         assert_eq!(again.persistent.advanced_to_ms, 1_600_000_000);
     }
 
-    /// Renaming a hero stamps the hero as saved, but the Loom stayed behind.
+    /// Renaming a hero counted as saving it, but the Loom stayed behind.
     #[test]
     fn a_file_without_a_clock_is_not_newer_than_the_file_itself() {
         let dir = tempfile::tempdir().unwrap();

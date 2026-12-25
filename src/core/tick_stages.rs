@@ -269,14 +269,7 @@ pub fn process_fishing_tick<R: Rng>(
     *tick_counter += 1;
     if *tick_counter >= TICKS_PER_SECOND {
         state.play_time_seconds += 1;
-        if state.combat_seconds_this_tick {
-            state.xp_rate_samples.push_back(state.xp_this_second);
-            if state.xp_rate_samples.len() > crate::core::constants::XP_RATE_WINDOW_SECONDS {
-                state.xp_rate_samples.pop_front();
-            }
-        }
         state.xp_this_second = 0;
-        state.combat_seconds_this_tick = false;
         *tick_counter = 0;
     }
 
@@ -922,14 +915,7 @@ pub(super) fn update_play_time(state: &mut GameState, tick_counter: &mut u32) {
     *tick_counter += 1;
     if *tick_counter >= TICKS_PER_SECOND {
         state.play_time_seconds += 1;
-        if state.combat_seconds_this_tick {
-            state.xp_rate_samples.push_back(state.xp_this_second);
-            if state.xp_rate_samples.len() > crate::core::constants::XP_RATE_WINDOW_SECONDS {
-                state.xp_rate_samples.pop_front();
-            }
-        }
-        state.xp_this_second = 0;
-        state.combat_seconds_this_tick = false;
+        state.record_xp_sample();
         *tick_counter = 0;
     }
 }
@@ -1523,53 +1509,6 @@ mod tests {
 
         assert!(!handled);
         assert_eq!(tick_counter, 0);
-    }
-
-    #[test]
-    fn process_fishing_tick_records_xp_sample_and_evicts_oldest_when_window_full() {
-        let mut rng = ChaCha8Rng::seed_from_u64(4);
-        let mut state = GameState::new("Hero".to_string(), 0);
-        state.active_fishing = Some(crate::fishing::FishingSession {
-            spot_name: "Sample Cove".to_string(),
-            total_fish: 100,
-            fish_caught: Vec::new(),
-            items_found: Vec::new(),
-            ticks_remaining: 1,
-            phase: crate::fishing::FishingPhase::Reeling,
-        });
-        // Pre-fill the rolling XP/sec window to capacity so the next sample
-        // triggers the eviction branch (pop_front) in process_fishing_tick.
-        state.xp_rate_samples = (0..crate::core::constants::XP_RATE_WINDOW_SECONDS)
-            .map(|i| i as u64)
-            .collect();
-        state.combat_seconds_this_tick = true;
-        state.xp_this_second = 42;
-        let mut tick_counter = TICKS_PER_SECOND - 1;
-        let mut achievements = Achievements::default();
-        let mut result = TickResult::default();
-        let haven_bonuses = Haven::new().compute_bonuses();
-
-        process_fishing_tick(
-            &mut state,
-            &mut tick_counter,
-            0.1,
-            &haven_bonuses,
-            &mut achievements,
-            false,
-            &mut result,
-            &mut rng,
-        );
-
-        // Window stays capped at XP_RATE_WINDOW_SECONDS after the push+evict.
-        assert_eq!(
-            state.xp_rate_samples.len(),
-            crate::core::constants::XP_RATE_WINDOW_SECONDS
-        );
-        // The oldest sample (0) was evicted; the newest pushed sample (42) is last.
-        assert_eq!(state.xp_rate_samples.back(), Some(&42));
-        assert_eq!(state.xp_rate_samples.front(), Some(&1));
-        assert!(!state.combat_seconds_this_tick);
-        assert_eq!(state.xp_this_second, 0);
     }
 
     #[test]
@@ -2867,7 +2806,6 @@ mod tests {
     #[test]
     fn update_play_time_increments_seconds_and_records_xp_sample() {
         let mut state = GameState::new("Hero".to_string(), 0);
-        state.combat_seconds_this_tick = true;
         state.xp_this_second = 500;
         let mut tick_counter = TICKS_PER_SECOND - 1;
         let play_before = state.play_time_seconds;
@@ -2877,8 +2815,24 @@ mod tests {
         assert_eq!(tick_counter, 0);
         assert_eq!(state.play_time_seconds, play_before + 1);
         assert_eq!(state.xp_rate_samples.back(), Some(&500));
-        assert!(!state.combat_seconds_this_tick);
         assert_eq!(state.xp_this_second, 0);
+    }
+
+    /// Only seconds with a kill used to count, which made the rate five times
+    /// too high at a kill every five seconds.
+    #[test]
+    fn xp_per_hour_counts_the_seconds_between_kills() {
+        let mut rng = ChaCha8Rng::seed_from_u64(1);
+        let mut state = GameState::new("Hero".to_string(), 0);
+        let mut tick_counter = 0;
+        for tick in 0..100 * TICKS_PER_SECOND {
+            if tick % (5 * TICKS_PER_SECOND) == 0 {
+                crate::core::xp::apply_tick_xp(&mut rng, &mut state, 300.0);
+            }
+            update_play_time(&mut state, &mut tick_counter);
+        }
+        assert_eq!(state.xp_rate_samples.len(), 100);
+        assert_eq!(state.xp_per_hour(), Some(300 / 5 * 3600));
     }
 
     #[test]
@@ -2899,7 +2853,6 @@ mod tests {
         for _ in 0..crate::core::constants::XP_RATE_WINDOW_SECONDS {
             state.xp_rate_samples.push_back(0);
         }
-        state.combat_seconds_this_tick = true;
         state.xp_this_second = 10;
         let mut tick_counter = TICKS_PER_SECOND - 1;
 

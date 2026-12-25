@@ -2,7 +2,7 @@
 
 use crate::core::game_logic::OfflineReport;
 use crate::items;
-use std::time::{SystemTime, UNIX_EPOCH};
+use crate::ui::clock::now_millis;
 
 /// Haven confirmation dialog state
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,13 +21,6 @@ pub struct HavenUiState {
 }
 
 impl HavenUiState {
-    fn current_millis() -> u128 {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis()
-    }
-
     pub fn new() -> Self {
         Self {
             showing: false,
@@ -41,7 +34,7 @@ impl HavenUiState {
         self.showing = true;
         self.selected_room = 0;
         self.confirmation = HavenConfirmation::None;
-        self.opened_at_ms = Some(Self::current_millis());
+        self.opened_at_ms = Some(now_millis());
     }
 
     pub fn close(&mut self) {
@@ -52,7 +45,7 @@ impl HavenUiState {
 
     pub fn open_elapsed_ms(&self) -> Option<u128> {
         self.opened_at_ms
-            .map(|start| Self::current_millis().saturating_sub(start))
+            .map(|start| now_millis().saturating_sub(start))
     }
 }
 

@@ -33,14 +33,17 @@ The system SHALL record a new snapshot of the full save state when a meaningful 
 
 Activating a Storm Sigil SHALL also record a snapshot, and so SHALL launching the Vessel, the first arrival at the end of a crossing, and finishing the Last Crossing. When several milestones happen at the same moment, the system SHALL record one snapshot, labeled with the first of them.
 
-The full save state is every file in the save folder except the cloud-configuration file. It includes the backups that `quest update` makes (see self-update), without the copies of that file in them.
-
-Known gap: completing a dungeon records no snapshot today, unless an achievement is unlocked at the same moment.
+The full save state is every file in the save folder except the cloud-configuration file. It includes the backups that `quest update` makes (see self-update), without the copies of that file in them. Restoring a snapshot, forking, switching, and a download SHALL keep the backups that are in the save folder, also those that the loaded snapshot lacks. A new backup alone SHALL NOT count as a change or as progress: it records no snapshot and leads to no conflict, and it becomes part of the next snapshot. Every other change SHALL count, also one to an older backup.
 
 #### Scenario: Milestone records a snapshot
 
 - **WHEN** the hero defeats the zone boss of Zone 5 and moves on to Zone 6
 - **THEN** a new snapshot is added to the active timeline describing that milestone
+
+#### Scenario: Dungeon completed
+
+- **WHEN** the hero defeats the boss of a dungeon
+- **THEN** a new snapshot named "Completed a dungeon" is added to the active timeline
 
 #### Scenario: Leaving the game records a snapshot
 
@@ -173,7 +176,10 @@ While a cloud is linked and a hero is in play, the system SHALL upload the local
 
 The game SHALL go on during a cloud operation and after a failed one. The start screen and the Time Vault SHALL show whether the cloud is offline (none is linked), synced, syncing, out of sync (a timeline conflicts), has an expired token, or had an error. The Time Vault SHALL show the whole message of an error in every supported window size, below the timelines and snapshots if it doesn't fit next to the title. If a message needs more rows than the window has, it SHALL be shortened at its end.
 
-Known gap: the upload that follows a snapshot during play does not show as syncing today.
+#### Scenario: Upload during play shows
+
+- **WHEN** a snapshot during play starts an upload
+- **THEN** the cloud state is "syncing" until the upload ends, also in a Time Vault that is open
 
 #### Scenario: A snapshot is uploaded
 
@@ -213,6 +219,11 @@ A cloud pull SHALL download in the background without changing any save file. Th
 
 - **WHEN** the save files match the last snapshot and the cloud has a newer version of the active timeline
 - **THEN** the newer version replaces them without a question, and no snapshot is added
+
+#### Scenario: Only updated since the last snapshot
+
+- **WHEN** the save folder holds nothing new but a backup that `quest update` made, and the cloud has a newer version of the active timeline
+- **THEN** the newer version replaces the save files without a question, and the backup stays in the save folder
 
 #### Scenario: The progress cannot be snapshotted
 
@@ -461,14 +472,17 @@ The system SHALL let the player branch a new timeline from any snapshot under a 
 
 ### Requirement: Delete Timelines With Guardrails
 
-The system SHALL let the player delete a timeline only after typing its exact name to confirm, and SHALL refuse to delete the "main" timeline or the currently active timeline. A deleted timeline SHALL NOT come back by itself.
-
-Known gap (#878): with a linked cloud, a deleted timeline comes back with the next download today, because the cloud still has it.
+The system SHALL let the player delete a timeline only after typing its exact name to confirm, and SHALL refuse to delete the "main" timeline or the currently active timeline. Deleting SHALL remove the timeline on this computer only. With a linked cloud, the cloud keeps its copy, and the next download SHALL bring the timeline back.
 
 #### Scenario: Delete a disposable timeline
 
 - **WHEN** the player selects a non-main, non-active timeline and types its exact name to confirm deletion
 - **THEN** that timeline is removed from the vault
+
+#### Scenario: Deleted timeline that is in the cloud
+
+- **WHEN** the player deletes a timeline that the linked cloud also has, and a download runs later
+- **THEN** the timeline is listed again
 
 #### Scenario: Protected timelines cannot be deleted
 

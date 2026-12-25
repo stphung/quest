@@ -203,7 +203,12 @@ impl CharacterRenameScreen {
         f.render_widget(title, chunks[0]);
 
         // Current name
-        let current = Paragraph::new(format!("Current: {}", character.character_name))
+        let name = &character.character_name;
+        let mut current = format!("Current: {name}");
+        if super::scene_fx::display_width(&current) > chunks[1].width as usize {
+            current = name.clone(); // 16 wide letters take 32 columns.
+        }
+        let current = Paragraph::new(current)
             .alignment(Alignment::Center)
             .style(Style::default().fg(Color::DarkGray));
         f.render_widget(current, chunks[1]);

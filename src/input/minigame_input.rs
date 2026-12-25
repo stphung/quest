@@ -70,7 +70,7 @@ pub(super) fn handle_minigame(
 ) -> InputResult {
     if let Some(ref minigame) = state.active_minigame {
         if minigame.has_game_result() {
-            let now = std::time::Instant::now();
+            let now = crate::ui::clock::now_instant();
             match state.game_over_shown_at {
                 None => {
                     // First keypress after game-over: start cooldown, swallow input
@@ -444,6 +444,25 @@ mod tests {
             assert_eq!(h.replay("Enter"), InputResult::Continue, "{name}");
             assert!(h.state.active_minigame.is_none(), "{name}");
             assert!(h.state.last_minigame_win.is_none(), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_last_hint_on_a_result_screen_follows_the_ui_clock() {
+        use crate::ui::clock;
+        for (name, mut h) in all_games() {
+            finish(&mut h, true);
+            let _start = clock::freeze_at_millis(1_000_000);
+            h.replay("Enter");
+            for (later, shown) in [(1_999, false), (2_000, true)] {
+                let _now = clock::freeze_at_millis(1_000_000 + later);
+                let frame = h.render(160, 45);
+                assert_eq!(
+                    frame.contains("[Press any key]"),
+                    shown,
+                    "{name}, {later} ms"
+                );
+            }
         }
     }
 

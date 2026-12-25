@@ -31,7 +31,6 @@ mod zones;
 use character::manager::CharacterManager;
 use chrono::{Local, Utc};
 use core::constants::*;
-use core::game_state::*;
 use input::{GameOverlay, HavenUiState, SoulforgeUiState};
 use main_helpers::achievements::track_input_achievements;
 use main_helpers::character_screens::{
@@ -43,10 +42,11 @@ use main_helpers::input_routing::{
     dispatch_chrono_surge, dispatch_time_vault_action, route_game_input, InputAction,
     TimeVaultAction,
 };
-use main_helpers::offline::apply_offline_xp;
+use main_helpers::messages::open_next_message;
+use main_helpers::offline::{apply_offline_xp, TimeAsleep};
 use main_helpers::overlay::draw_game_overlays;
 use main_helpers::persistence::{
-    commit_save, finish_background_save, save_files, spawn_background_save,
+    commit_save, extract_save_event, finish_background_save, save_files, spawn_background_save,
 };
 use main_helpers::scene::{current_scene_kind, is_realtime_minigame, is_wide_scene};
 use main_helpers::update::{
@@ -106,44 +106,6 @@ fn play_screen_transition(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>)
         std::thread::sleep(Duration::from_millis(14));
     }
     Ok(())
-}
-
-/// Extract a meaningful save event from tick events for git history commits.
-///
-/// Only milestone events trigger git commits — routine combat/XP events do not.
-/// Returns the first matching event found.
-fn extract_save_event(
-    events: &[core::tick::TickEvent],
-    _state: &GameState,
-) -> Option<history::SaveEvent> {
-    use core::tick::TickEvent;
-    use history::SaveEvent;
-    use zones::BossDefeatResult;
-
-    for event in events {
-        match event {
-            TickEvent::SubzoneBossDefeated { result, .. } => match result {
-                BossDefeatResult::ZoneComplete { old_zone, .. } => {
-                    return Some(SaveEvent::ZoneBossDefeated(old_zone.to_string()));
-                }
-                BossDefeatResult::StormsEnd => {
-                    return Some(SaveEvent::ZoneBossDefeated("Storm Citadel".to_string()));
-                }
-                _ => {}
-            },
-            TickEvent::DungeonCompleted { .. } => {
-                return Some(SaveEvent::DungeonCompleted("dungeon".to_string()));
-            }
-            TickEvent::StormLeviathanCaught => {
-                return Some(SaveEvent::StormLeviathanCaught);
-            }
-            TickEvent::AchievementUnlocked { ref name, .. } => {
-                return Some(SaveEvent::AchievementUnlocked(name.clone()));
-            }
-            _ => {}
-        }
-    }
-    None
 }
 
 fn main() -> io::Result<()> {
@@ -296,7 +258,7 @@ fn main() -> io::Result<()> {
                         &character_manager,
                     )?;
                     if let ScreenTransition::GoToSelect = t {
-                        select_screen.selected_index = 0;
+                        select_screen.select_first();
                         break;
                     }
                 }
@@ -316,7 +278,7 @@ fn main() -> io::Result<()> {
                         &character_manager,
                     )?;
                     if let ScreenTransition::GoToSelect = t {
-                        select_screen.selected_index = 0;
+                        select_screen.select_first();
                         break;
                     }
                 }
@@ -392,6 +354,7 @@ fn main() -> io::Result<()> {
                 {
                     let mut last_tick = Instant::now();
                     let mut last_autosave = Instant::now();
+                    let mut time_asleep = TimeAsleep::default();
                     let mut last_update_check = Instant::now();
                     let mut next_update_check_interval = jittered_update_interval();
                     let mut tick_counter: u32 = 0;
@@ -475,6 +438,7 @@ fn main() -> io::Result<()> {
                                 last_push_time = Some(Local::now());
                             }
                             if cloud_result.account_state_reloaded {
+                                time_asleep = TimeAsleep::default();
                                 // The voyage branch loads these again from disk.
                                 voyage = None;
                                 voyage_ui = vessel::VoyageUiState::default();
@@ -513,16 +477,11 @@ fn main() -> io::Result<()> {
                                         last_commit_instant = Some(Instant::now());
                                         last_commit_time = Some(Local::now());
                                     }
-                                    if !cloud.op_in_flight {
-                                        if let Some(ref config) = cloud.config {
-                                            main_helpers::cloud_ops::spawn_cloud_push(
-                                                &mut cloud.op_in_flight,
-                                                &cloud.tx,
-                                                &quest_dir,
-                                                &config.token,
-                                            );
-                                        }
-                                    }
+                                    main_helpers::cloud_sync::start_upload(
+                                        &mut cloud,
+                                        &mut overlay,
+                                        &quest_dir,
+                                    );
                                 }
                             }
                         }
@@ -1284,6 +1243,7 @@ fn main() -> io::Result<()> {
                                             &mut loom_state,
                                         );
                                         state = *reloaded;
+                                        time_asleep = TimeAsleep::default();
                                         main_helpers::cloud_ops::finish_in_game_reload(
                                             &mut state,
                                             &mut deep_state,
@@ -1338,6 +1298,9 @@ fn main() -> io::Result<()> {
                                         history_repo.as_ref(),
                                     )
                                 {
+                                    if resolve_result.account_state_reloaded {
+                                        time_asleep = TimeAsleep::default();
+                                    }
                                     if !main_helpers::cloud_ops::apply_cloud_action(
                                         resolve_result,
                                         &mut state,
@@ -1442,22 +1405,23 @@ fn main() -> io::Result<()> {
                             }
                         }
 
-                        // Detect process suspension (laptop lid close/open).
-                        // Compare wall-clock time against last_save_time to detect
-                        // time gaps from OS-level process suspension (SIGTSTP/SIGSTOP).
-                        // Autosave runs every 30s and syncs last_save_time, so a gap
-                        // > 60s means the process was suspended.
+                        // The computer slept, or the program was suspended. While
+                        // the overlay can't change, that time waits for it to close.
                         {
-                            let elapsed_since_save = Utc::now().timestamp() - state.last_save_time;
-                            if elapsed_since_save > 60
-                                && !matches!(
-                                    overlay,
-                                    GameOverlay::OfflineWelcome { .. }
-                                        | GameOverlay::TimeVault { .. }
-                                )
-                            {
+                            let now = Utc::now().timestamp();
+                            time_asleep.notice(&mut state, now);
+                            let welcome_can_open = !matches!(
+                                overlay,
+                                GameOverlay::OfflineWelcome { .. } | GameOverlay::TimeVault { .. }
+                            );
+                            if welcome_can_open && time_asleep.hand_over(&mut state, now) {
                                 if let Some(report) = apply_offline_xp(&mut state, &haven) {
-                                    overlay = GameOverlay::OfflineWelcome { report };
+                                    let welcome = GameOverlay::OfflineWelcome { report };
+                                    if is_realtime_minigame(&state) {
+                                        pending_overlays.push_back(welcome);
+                                    } else {
+                                        overlay = welcome;
+                                    }
                                 }
                                 // Reset tick timers to prevent stale Instant from
                                 // causing a burst of catch-up ticks or immediate autosave
@@ -1570,7 +1534,7 @@ fn main() -> io::Result<()> {
                                     .retain_mut(|effect| effect.update(delta_time));
 
                                 // Extract milestone save event for git history
-                                let save_event = extract_save_event(&tick_result.events, &state);
+                                let save_event = extract_save_event(&tick_result.events);
 
                                 // Persist all state if anything changed
                                 if (tick_result.achievements_changed
@@ -1644,36 +1608,17 @@ fn main() -> io::Result<()> {
                                     });
                                 }
 
-                                // Show the next pending overlay when the screen
-                                // is clear (no active overlay, no open UI panel).
-                                if matches!(overlay, GameOverlay::None)
-                                    && !pending_overlays.is_empty()
-                                    && !deep_ui.open
-                                    && !haven_ui.showing
-                                    && !soulforge_ui.open
-                                    && !exchange_ui.open
-                                    && !loom_ui.open
-                                {
-                                    let mut next = pending_overlays.pop_front().unwrap();
-                                    // Coalesce consecutive achievement modals into one.
-                                    if let GameOverlay::AchievementUnlocked {
-                                        ref mut achievements,
-                                    } = next
-                                    {
-                                        while let Some(GameOverlay::AchievementUnlocked {
-                                            ..
-                                        }) = pending_overlays.front()
-                                        {
-                                            if let Some(GameOverlay::AchievementUnlocked {
-                                                achievements: more,
-                                            }) = pending_overlays.pop_front()
-                                            {
-                                                achievements.extend(more);
-                                            }
-                                        }
-                                    }
-                                    overlay = next;
-                                }
+                                let screen_open = deep_ui.open
+                                    || haven_ui.showing
+                                    || soulforge_ui.open
+                                    || exchange_ui.open
+                                    || loom_ui.open;
+                                open_next_message(
+                                    &mut overlay,
+                                    &mut pending_overlays,
+                                    screen_open,
+                                    &state,
+                                );
                             }
                             last_tick = Instant::now();
 

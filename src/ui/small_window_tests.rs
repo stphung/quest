@@ -1,0 +1,427 @@
+//! Lists and panels in windows of many sizes: the highlighted entry of a list
+//! is in sight wherever the cursor is, and no text runs into a frame.
+
+use super::responsive::LayoutContext;
+use super::time_vault_scene::TimeVaultState;
+use super::{challenge_menu_scene, clock, deep_scene, haven_scene, time_vault_scene};
+use crate::achievements::Achievements;
+use crate::challenges::menu::{create_challenge, ChallengeMenu, ChallengeType};
+use crate::deep::types::LayerRecord;
+use crate::deep::{
+    AvailableMission, DeepState, DeepUiState, DeepView, Infrastructure, MercArchetype, MercQuality,
+    MercStatus, Mission, MissionStatus, MissionType,
+};
+use crate::fixtures;
+use crate::haven::{Haven, HavenRoomId};
+use crate::history::types::TimelineInfo;
+use rand::SeedableRng;
+use ratatui::{backend::TestBackend, buffer::Buffer, layout::Rect, Frame, Terminal};
+
+const FROZEN_MILLIS: u64 = 1_750_000_000_123;
+const HEIGHTS: [u16; 6] = [16, 18, 21, 24, 31, 45];
+
+fn draw(width: u16, height: u16, draw: impl FnOnce(&mut Frame, Rect, &LayoutContext)) -> Buffer {
+    let _clock = clock::freeze_at_millis(FROZEN_MILLIS);
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    terminal
+        .draw(|f| {
+            let ctx = LayoutContext::from_frame(f);
+            draw(f, f.area(), &ctx);
+        })
+        .unwrap();
+    terminal.backend().buffer().clone()
+}
+
+/// The text of each row. Every cell gives one symbol.
+fn rows(screen: &Buffer) -> Vec<String> {
+    let Rect { width, height, .. } = screen.area;
+    (0..height)
+        .map(|y| (0..width).map(|x| screen[(x, y)].symbol()).collect())
+        .collect()
+}
+
+/// Asserts that one row has all of `parts`.
+fn assert_row(screen: &Buffer, parts: &[&str], what: &str) {
+    let rows = rows(screen);
+    assert!(
+        rows.iter().any(|row| parts.iter().all(|p| row.contains(p))),
+        "{what}: no row with {parts:?} in {}x{}\n{}",
+        screen.area.width,
+        screen.area.height,
+        rows.join("\n"),
+    );
+}
+
+/// Asserts that the frame in column `x` is whole from row `top` up to `bottom`.
+fn assert_frame(screen: &Buffer, x: u16, top: u16, bottom: u16) {
+    for y in top..bottom {
+        assert_eq!(
+            screen[(x, y)].symbol(),
+            "\u{2502}",
+            "the frame in column {x} is broken in row {y} at {}x{}\n{}",
+            screen.area.width,
+            screen.area.height,
+            rows(screen).join("\n"),
+        );
+    }
+}
+
+fn haven_screen(width: u16, height: u16, haven: &Haven, selected: usize) -> Buffer {
+    draw(width, height, |f, area, ctx| {
+        let achievements = Achievements::default();
+        haven_scene::render_haven_tree(f, area, haven, selected, None, 5, &achievements, ctx);
+    })
+}
+
+#[test]
+fn haven_shows_the_selected_room() {
+    let haven = fixtures::haven_built();
+    for height in HEIGHTS {
+        for (i, room) in HavenRoomId::ALL.iter().enumerate() {
+            let screen = haven_screen(80, height, &haven, i);
+            assert_row(&screen, &["\u{25b6} ", room.name()], "Haven");
+        }
+    }
+}
+
+#[test]
+fn haven_text_stays_inside_its_panels() {
+    let mut everything = Haven::new();
+    everything.discovered = true;
+    for room in HavenRoomId::ALL {
+        everything.rooms.insert(room, room.max_tier());
+    }
+    for haven in [Haven::new(), fixtures::haven_built(), everything] {
+        for width in 40..=130 {
+            for height in [16, 30] {
+                for selected in [0, 5, 13] {
+                    let screen = haven_screen(width, height, &haven, selected);
+                    let list_width = (width - 2) * 40 / 100;
+                    let (top, bottom) = (4, height - 3);
+                    for column in [1, list_width, list_width + 1, width - 2] {
+                        assert_frame(&screen, column, top, bottom);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Room names stay whole down to 60 columns.
+#[test]
+fn haven_gives_up_the_indent_before_the_names() {
+    let haven = Haven::new();
+    for width in [60, 66, 74, 75, 80] {
+        let screen = haven_screen(width, 24, &haven, 0);
+        for room in HavenRoomId::ALL {
+            assert_row(&screen, &[room.name()], "Haven");
+        }
+    }
+}
+
+#[test]
+fn challenge_menu_shows_the_selected_challenge() {
+    let types = [
+        ChallengeType::Chess,
+        ChallengeType::Morris,
+        ChallengeType::Gomoku,
+        ChallengeType::Minesweeper,
+        ChallengeType::Rune,
+        ChallengeType::Go,
+        ChallengeType::FlappyBird,
+        ChallengeType::Snake,
+        ChallengeType::Jezzball,
+        ChallengeType::RunicShift,
+        ChallengeType::Sudoku,
+        ChallengeType::ShardFusion,
+        ChallengeType::RunicLights,
+        ChallengeType::VaultWarden,
+    ];
+    let mut menu = ChallengeMenu::new();
+    menu.challenges = types.iter().map(create_challenge).collect();
+    for height in [5, 8, 12, 16, 17, 24] {
+        for (i, challenge) in menu.challenges.clone().iter().enumerate() {
+            menu.selected_index = i;
+            let screen = draw(40, height, |f, area, ctx| {
+                challenge_menu_scene::render_challenge_menu(f, area, &menu, ctx, true);
+            });
+            assert_row(&screen, &["> ", &challenge.title], "challenges");
+        }
+    }
+}
+
+#[test]
+fn time_vault_shows_the_selected_timeline() {
+    let branches: Vec<_> = (0..30)
+        .map(|i| TimelineInfo {
+            name: format!("timeline-{i:02}"),
+            is_active: i == 0,
+            head_commit: None,
+        })
+        .collect();
+    let mut vault = TimeVaultState::new(branches, Vec::new());
+    for height in HEIGHTS {
+        for i in 0..30 {
+            vault.selected_branch = i;
+            let screen = draw(80, height, |f, area, ctx| {
+                time_vault_scene::draw_time_vault(f, area, &vault, ctx);
+            });
+            // The title of the snapshots names the timeline too.
+            let marker = if i == 0 { "\u{25cf}" } else { "\u{25cb}" };
+            let name = format!(" timeline-{i:02}");
+            assert_row(&screen, &[marker, &name], "timelines");
+        }
+    }
+}
+
+/// A Deep with 15 mercenaries, 18 offers on 5 Layers, and 4 running missions.
+fn full_deep() -> DeepState {
+    let now = chrono::DateTime::from_timestamp_millis(FROZEN_MILLIS as i64).unwrap();
+    let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(1);
+    let mut deep = DeepState::new();
+    deep.persistent.discovered = true;
+    deep.persistent.deepest_layer_reached = 29;
+    deep.persistent.layers = (1..=30)
+        .map(|index| LayerRecord {
+            infrastructure: Infrastructure::ALL.to_vec(),
+            cleared: index < 30,
+            ..LayerRecord::new(index)
+        })
+        .collect();
+    for id in 1..=15 {
+        let (archetype, quality) = (MercArchetype::Medic, MercQuality::Common);
+        let mut merc = crate::deep::generate_mercenary(id, archetype, quality, &mut rng);
+        merc.name = format!("Merc-{id:02}");
+        deep.session.roster.insert(id, merc);
+    }
+    deep.session.available_missions = (0..18)
+        .map(|i| AvailableMission {
+            mission_type: MissionType::Expedition,
+            layer: 1 + i / 4,
+            duration_secs: 7200,
+            min_squad_power: 20,
+            required_archetype: None,
+            recommended_archetype: None,
+            marks_cost: 100 + i,
+            description: "Into the dark.".to_string(),
+        })
+        .collect();
+    deep.session.active_missions = (1..=4)
+        .map(|id| Mission {
+            id,
+            mission_type: MissionType::Expedition,
+            layer: 7,
+            squad: Vec::new(),
+            started_at: now - chrono::Duration::hours(1),
+            ends_at: now + chrono::Duration::hours(id as i64),
+            events: Vec::new(),
+            pending_event_index: 0,
+            status: MissionStatus::Active,
+            result: None,
+            is_first_orders: false,
+        })
+        .collect();
+    deep
+}
+
+fn deep_screen(width: u16, height: u16, deep: &DeepState, ui: &DeepUiState) -> Buffer {
+    draw(width, height, |f, area, ctx| {
+        deep_scene::render_deep_overlay(f, area, deep, ui, None, ctx);
+    })
+}
+
+/// A Deep screen with the cursor on entry `selected` of `view`.
+fn deep_ui(view: DeepView, selected: usize) -> DeepUiState {
+    let mut ui = DeepUiState::new();
+    ui.open = true;
+    ui.view = view;
+    ui.selected_index = selected;
+    ui
+}
+
+#[test]
+fn deep_shows_the_selected_mission_offer_and_its_layer() {
+    let deep = full_deep();
+    for (width, height) in [40, 60, 80, 160]
+        .into_iter()
+        .flat_map(|w| HEIGHTS.map(|h| (w, h)))
+    {
+        for (i, offer) in deep.session.available_missions.iter().enumerate() {
+            let screen = deep_screen(width, height, &deep, &deep_ui(DeepView::NewMission, i));
+            let cost = format!("{} Warband Marks", offer.marks_cost);
+            assert_row(&screen, &[">", &cost], "offers");
+            let rows = rows(&screen);
+            let row = rows.iter().position(|r| r.contains(&cost)).unwrap();
+            let header = rows[..row].iter().rev().find(|r| r.contains("-- Layer"));
+            let layer = format!("-- Layer {} ", offer.layer);
+            assert!(
+                header.is_some_and(|h| h.contains(&layer)),
+                "the offer is not below its Layer at {width}x{height}\n{}",
+                rows.join("\n")
+            );
+        }
+    }
+}
+
+#[test]
+fn deep_shows_the_selected_running_mission() {
+    let deep = full_deep();
+    for (width, height) in [40, 80, 160]
+        .into_iter()
+        .flat_map(|w| HEIGHTS.map(|h| (w, h)))
+    {
+        for i in 0..4 {
+            let screen = deep_screen(width, height, &deep, &deep_ui(DeepView::Active, i));
+            assert_row(&screen, &[&format!("EXP-L07-{:03}", i + 1)], "running");
+            assert_row(&screen, &[&format!("~{}h", i + 1)], "running");
+        }
+    }
+}
+
+#[test]
+fn deep_shows_the_selected_mercenary() {
+    let mut deep = full_deep();
+    // The cursor skips the lost ones.
+    deep.session.roster.get_mut(&3).unwrap().status = MercStatus::Lost;
+    let names: Vec<_> = (1..=15).filter(|id| *id != 3).collect();
+    for (width, height) in [40, 80, 160]
+        .into_iter()
+        .flat_map(|w| HEIGHTS.map(|h| (w, h)))
+    {
+        for visits in [1, 5] {
+            for (i, id) in names.iter().enumerate() {
+                let mut ui = deep_ui(DeepView::Roster, i);
+                ui.hub_visit_count = visits;
+                let screen = deep_screen(width, height, &deep, &ui);
+                assert_row(&screen, &[">", &format!("Merc-{id:02}")], "roster");
+            }
+        }
+    }
+}
+
+#[test]
+fn deep_shows_the_selected_mercenary_for_a_squad() {
+    let mut deep = full_deep();
+    for id in [2, 5, 9] {
+        deep.session.roster.get_mut(&id).unwrap().status = MercStatus::OnMission(1);
+    }
+    let names: Vec<_> = (1..=15).filter(|id| ![2, 5, 9].contains(id)).collect();
+    for (width, height) in [40, 60, 80, 160]
+        .into_iter()
+        .flat_map(|w| HEIGHTS.map(|h| (w, h)))
+    {
+        for (i, id) in names.iter().enumerate() {
+            let mut ui = deep_ui(DeepView::NewMission, i);
+            ui.staging_mission_index = Some(0);
+            let screen = deep_screen(width, height, &deep, &ui);
+            assert_row(&screen, &["\u{25b6} [", &format!("Merc-{id:02}")], "squad");
+        }
+    }
+}
+
+#[test]
+fn deep_layer_marks_stay_inside_the_list() {
+    let deep = full_deep();
+    for width in 40..=130 {
+        for (height, selected) in [(24, 0), (24, 15), (45, 0), (45, 29)] {
+            let ui = deep_ui(DeepView::Infrastructure, selected);
+            let screen = deep_screen(width, height, &deep, &ui);
+            let icons: Vec<_> = Infrastructure::ALL
+                .iter()
+                .map(|i| i.icon().to_string())
+                .collect();
+            assert_row(&screen, &[&icons.join(" ")], "Layers");
+            if width >= 62 {
+                let list_width = (width - 2) * 42 / 100;
+                assert_frame(&screen, 1 + list_width, 7, height - 2);
+            }
+        }
+    }
+}
+
+#[test]
+fn deep_shows_the_selected_layer() {
+    let deep = full_deep();
+    for (width, height) in [40, 60, 80, 160]
+        .iter()
+        .flat_map(|w| HEIGHTS.map(|h| (*w, h)))
+    {
+        for selected in 0..30 {
+            let ui = deep_ui(DeepView::Infrastructure, selected);
+            let screen = deep_screen(width, height, &deep, &ui);
+            let label = format!("L{:02}  The ", selected + 1);
+            assert_row(&screen, &[&label], "Layers");
+            // The label at the end of the depth gauge covers no row of the list.
+            for row in rows(&screen).iter().filter(|r| r.contains("to Void")) {
+                assert!(!row.contains("darkness"), "{row}");
+                assert!(!row.contains("DEPTH"), "{row}");
+                assert!(!row.contains("The "), "{row}");
+            }
+        }
+    }
+}
+
+#[test]
+fn deep_lists_stay_beside_their_details() {
+    let mut deep = full_deep();
+    let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(1);
+    for (id, merc) in deep.session.roster.iter_mut() {
+        merc.name = format!("Gareth the Immovable {id}");
+    }
+    deep.session.roster.get_mut(&2).unwrap().status = MercStatus::OnMission(1);
+    let rank = crate::deep::GuildRank(5);
+    deep.session.recruit_pool = crate::deep::generate_recruit_pool(rank, || 99, &mut rng);
+
+    for width in 62..=130 {
+        let inner = width - 2;
+        let offers = deep_ui(DeepView::NewMission, 3);
+        let mut squad = deep_ui(DeepView::NewMission, 3);
+        squad.staging_mission_index = Some(0);
+        let recruits = deep_ui(DeepView::Recruit, 0);
+        for (ui, list_width, bottom) in [
+            (offers, (inner * 52 / 100).min(inner - 28), 40),
+            (squad, (inner * 52 / 100).min(inner - 28), 40),
+            (recruits, inner * 50 / 100, 40),
+        ] {
+            let screen = deep_screen(width, 45, &deep, &ui);
+            assert_frame(&screen, 1 + list_width, 8, bottom);
+        }
+    }
+}
+
+#[test]
+fn deep_recruits_keep_their_names_apart_from_their_classes() {
+    let mut deep = full_deep();
+    let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(1);
+    let rank = crate::deep::GuildRank(5);
+    deep.session.recruit_pool = crate::deep::generate_recruit_pool(rank, || 99, &mut rng);
+    for merc in &mut deep.session.recruit_pool.candidates {
+        merc.name = "Aldric Nightcrawler".to_string();
+    }
+    for width in [60, 80, 160] {
+        let screen = deep_screen(width, 24, &deep, &deep_ui(DeepView::Recruit, 0));
+        let class = deep.session.recruit_pool.candidates[0]
+            .archetype
+            .display_name();
+        assert_row(&screen, &[&format!("Aldric Nightcr {class} ")], "recruits");
+    }
+}
+
+/// The order of the mercenaries is the one in which they were hired.
+#[test]
+fn deep_lists_mercenaries_in_the_same_order_every_time() {
+    let screen = |deep: &DeepState| {
+        let ui = deep_ui(DeepView::Roster, 0);
+        rows(&deep_screen(80, 45, deep, &ui)).join("\n")
+    };
+    let deep = full_deep();
+    let first = screen(&deep);
+    let places: Vec<_> = (1..=15)
+        .map(|id| first.find(&format!("Merc-{id:02}")))
+        .collect();
+    assert!(places.iter().all(Option::is_some) && places.is_sorted());
+
+    let saved = serde_json::to_string(&deep).unwrap();
+    let loaded: DeepState = serde_json::from_str(&saved).unwrap();
+    assert_eq!(first, screen(&loaded));
+}
