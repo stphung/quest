@@ -346,7 +346,12 @@ mod tests {
     #[test]
     fn resolve_combat_retreat_abandons_active_dungeon() {
         let mut state = state_with_enemy("Boss Gorehowl");
-        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(10, 0, 1));
+        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(
+            10,
+            0,
+            1,
+            &mut rand::rng(),
+        ));
 
         let events = resolve_combat_retreat(&mut state, false);
 
@@ -368,7 +373,12 @@ mod tests {
     fn update_combat_dungeon_fight_survives_mob_timeout() {
         let mut rng = ChaCha8Rng::seed_from_u64(7);
         let mut state = state_with_enemy("Boss Gorehowl");
-        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(10, 0, 1));
+        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(
+            10,
+            0,
+            1,
+            &mut rand::rng(),
+        ));
         state.combat_state.current_fight_elapsed = MOB_FIGHT_TIMEOUT_SECONDS + 5.0;
 
         let events = update_combat(
@@ -395,7 +405,12 @@ mod tests {
     fn update_combat_dungeon_timeout_exits_dungeon() {
         let mut rng = ChaCha8Rng::seed_from_u64(7);
         let mut state = state_with_enemy("Boss Gorehowl");
-        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(10, 0, 1));
+        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(
+            10,
+            0,
+            1,
+            &mut rand::rng(),
+        ));
         state.combat_state.current_fight_elapsed = DUNGEON_FIGHT_TIMEOUT_SECONDS - 0.05;
 
         let events = update_combat(

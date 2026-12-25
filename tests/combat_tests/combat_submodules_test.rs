@@ -250,7 +250,7 @@ fn attack_interval_overworld_zone_boss() {
 #[test]
 fn attack_interval_dungeon_normal_room() {
     let mut state = state_with_enemy(50, 10, 0);
-    let dungeon = generate_dungeon(1, 0, 1);
+    let dungeon = generate_dungeon(1, 0, 1, &mut rand::rng());
     // Move to entrance (which is a non-boss/non-elite room)
     // We need a Combat room, but the entrance is fine for normal interval
     state.active_dungeon = Some(dungeon);
@@ -267,7 +267,7 @@ fn attack_interval_dungeon_normal_room() {
 #[test]
 fn attack_interval_dungeon_elite_room() {
     let mut state = state_with_enemy(100, 20, 5);
-    let mut dungeon = generate_dungeon(1, 0, 1);
+    let mut dungeon = generate_dungeon(1, 0, 1, &mut rand::rng());
     // Find an Elite room in the dungeon and move player there
     let elite_pos = find_room_position(&dungeon, RoomType::Elite);
     if let Some(pos) = elite_pos {
@@ -286,7 +286,7 @@ fn attack_interval_dungeon_elite_room() {
 #[test]
 fn attack_interval_dungeon_boss_room() {
     let mut state = state_with_enemy(300, 40, 10);
-    let mut dungeon = generate_dungeon(1, 0, 1);
+    let mut dungeon = generate_dungeon(1, 0, 1, &mut rand::rng());
     let boss_pos = find_room_position(&dungeon, RoomType::Boss);
     if let Some(pos) = boss_pos {
         dungeon.player_position = pos;
@@ -749,7 +749,7 @@ fn handle_enemy_death_records_kill_for_zone_progression() {
 fn handle_enemy_death_in_dungeon_does_not_affect_zone_progression() {
     let mut rng = seeded_rng(42);
     let mut state = state_with_weak_enemy();
-    state.active_dungeon = Some(generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(generate_dungeon(1, 0, 1, &mut rand::rng()));
     let initial_kills = state.zone_progression.kills_in_subzone;
 
     force_player_attack(&mut rng, &mut state, &default_bonuses());
@@ -1020,7 +1020,7 @@ fn player_death_resets_hp_to_max() {
 fn player_death_in_dungeon_exits_dungeon() {
     let mut rng = seeded_rng(42);
     let mut state = state_player_about_to_die();
-    state.active_dungeon = Some(generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(generate_dungeon(1, 0, 1, &mut rand::rng()));
 
     let events = force_enemy_attack(&mut rng, &mut state, &default_bonuses());
 

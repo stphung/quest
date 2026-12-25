@@ -2,7 +2,7 @@
 
 use crate::core::game_state::GameState;
 use crate::items::{
-    generate_item, ilvl_for_zone, roll_random_slot, roll_rarity_for_mob, Item, Rarity,
+    generate_item_with_rng, ilvl_for_zone, roll_random_slot, roll_rarity_for_mob, Item, Rarity,
 };
 use rand::{Rng, RngExt};
 
@@ -34,7 +34,7 @@ pub fn generate_treasure_item<R: Rng>(
     // Item level based on zone
     let ilvl = ilvl_for_zone(zone_id);
 
-    generate_item(slot, boosted_rarity, ilvl)
+    generate_item_with_rng(slot, boosted_rarity, ilvl, rng)
 }
 
 /// Boosts a rarity by N tiers (capped at Legendary)
@@ -163,8 +163,12 @@ mod tests {
         let mut state = GameState::new("Hero".to_string(), 0);
         state.active_dungeon = None;
 
-        let item =
-            crate::items::generate_item(crate::items::EquipmentSlot::Weapon, Rarity::Common, 10);
+        let item = crate::items::generate_item_with_rng(
+            crate::items::EquipmentSlot::Weapon,
+            Rarity::Common,
+            10,
+            &mut rand::rng(),
+        );
 
         // Should be a no-op, not panic.
         collect_dungeon_item(&mut state, item);

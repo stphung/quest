@@ -528,7 +528,12 @@ fn test_elite_defeated_produces_dungeon_elite_event_with_xp() {
     let mut state = fresh_state();
     state.combat_state.current_enemy = Some(quest::Enemy::new("Elite Guardian".into(), 500, 30));
     // Set up a dungeon so the key logic can execute
-    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(
+        1,
+        0,
+        1,
+        &mut rand::rng(),
+    ));
     let mut result = TickResult::default();
     let mut ach = Achievements::default();
     let mut rng = seeded_rng(1);
@@ -578,7 +583,12 @@ fn test_elite_defeated_produces_dungeon_elite_event_with_xp() {
 fn test_boss_defeated_produces_dungeon_boss_event() {
     let mut state = fresh_state();
     state.combat_state.current_enemy = Some(quest::Enemy::new("Dungeon Boss".into(), 1000, 50));
-    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(
+        1,
+        0,
+        1,
+        &mut rand::rng(),
+    ));
     let mut result = TickResult::default();
     let mut ach = Achievements::default();
     let mut rng = seeded_rng(1);
@@ -1221,7 +1231,12 @@ fn test_enemy_died_can_trigger_dungeon_discovery() {
 fn test_discoveries_skipped_when_dungeon_active() {
     // When already in a dungeon, no new dungeon or fishing should be discovered
     let mut state = fresh_state();
-    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(
+        1,
+        0,
+        1,
+        &mut rand::rng(),
+    ));
     state.combat_state.current_enemy = Some(quest::Enemy::new("Mob".into(), 50, 5));
     let mut result = TickResult::default();
     let mut ach = Achievements::default();
@@ -1464,7 +1479,12 @@ fn test_dungeon_events_noop_when_no_dungeon() {
 #[test]
 fn test_dungeon_events_with_active_dungeon() {
     let mut state = fresh_state();
-    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(
+        1,
+        0,
+        1,
+        &mut rand::rng(),
+    ));
     let mut result = TickResult::default();
     let mut rng = seeded_rng(42);
     let bonuses = default_haven_bonuses();
@@ -1956,7 +1976,12 @@ fn test_multiple_enemy_deaths_in_sequence() {
 #[test]
 fn test_dungeon_xp_tracked_on_enemy_died() {
     let mut state = fresh_state();
-    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(
+        1,
+        0,
+        1,
+        &mut rand::rng(),
+    ));
     state.combat_state.current_enemy = Some(quest::Enemy::new("Dungeon Mob".into(), 50, 5));
     let mut result = TickResult::default();
     let mut ach = Achievements::default();
@@ -1989,7 +2014,12 @@ fn test_dungeon_xp_tracked_on_enemy_died() {
 #[test]
 fn test_elite_defeated_xp_tracked_in_dungeon() {
     let mut state = fresh_state();
-    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(
+        1,
+        0,
+        1,
+        &mut rand::rng(),
+    ));
     state.combat_state.current_enemy = Some(quest::Enemy::new("Elite".into(), 200, 15));
     let mut result = TickResult::default();
     let mut ach = Achievements::default();
@@ -2021,7 +2051,12 @@ fn test_elite_defeated_xp_tracked_in_dungeon() {
 #[test]
 fn test_boss_defeated_dungeon_completion_achievement() {
     let mut state = fresh_state();
-    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(
+        1,
+        0,
+        1,
+        &mut rand::rng(),
+    ));
     state.combat_state.current_enemy = Some(quest::Enemy::new("Boss".into(), 500, 30));
     let mut result = TickResult::default();
     let mut ach = Achievements::default();

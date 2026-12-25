@@ -178,21 +178,7 @@ Debug actions in `utils/debug_menu.rs` (`LOOM_ACTIONS`):
 
 ## Shuttle Upgrades
 
-**Not currently reachable from the live UI.** `src/input/loom_input.rs`'s `U` handler no-ops for `LoomGraphNode::Shuttle(_)` (comment: "Shuttle upgrading removed — shuttles stay at level 1."), so in the shipped game shuttles stay at level 1 regardless of Ascension tier; only Extractors can be upgraded via `U`. Player upgrades were removed on purpose in #587. The code below is left over and only the balance simulator (`src/bin/simulator/strategy.rs`) calls it.
-
-A shuttle's level changes only the size of its buffer. It does not change output: `tick_shuttle_pull()` never reads the level, so the simulator's upgraded shuttles produce exactly what the game's level-1 shuttles do.
-
-- `upgrade_shuttle(loom, idx, ascension_level)` — takes `100 * level^1.2` from the shuttle's own buffer, raises the level, and sets the buffer capacity to `500 * node_level_multiplier(level)`
-
-**Max shuttle level** in the simulator follows Ascension tier via `max_shuttle_level(ascension_level)`:
-
-| Ascension Level | Max Shuttle Level |
-|-----------------|-------------------|
-| 0–VI | 1 |
-| VII | 3 |
-| VIII | 5 |
-| IX | 7 |
-| X | 10 |
+There are none: player upgrades were removed on purpose in #587. Every shuttle stays at level 1 regardless of Ascension tier, and `src/input/loom_input.rs`'s `U` handler no-ops for `LoomGraphNode::Shuttle(_)`. `Shuttle.level` is still in the save format.
 
 ## Extractor Upgrade Lockout
 
@@ -245,6 +231,6 @@ Starts ~1:1 at low rates, scales superlinearly as WR increases:
 - **Rendered by**: `src/ui/loom_scene.rs` + `src/ui/loom_graph.rs` render GraphView
 - **Persisted to**: `~/.quest/loom.json` via `persistence.rs`. Give a new saved `f64` the attribute `deserialize_with = "null_as_nan"` and a default in `repair_numbers()`: JSON turns a number that is not finite into `null`, and one `null` would otherwise wipe the whole Loom. A test checks every saved number
 - **Discovery**: Triggered by Deep Gateway Expedition completion at Layer 30 (`core/tick_stages.rs::tick_loom()`, gated on `deep.persistent.gateway_opened`)
-- **Ascension** (`ascension/types.rs`): `ascension_pattern_gate()` checks pattern count for VII-X eligibility; `max_shuttle_level()` is used only by the simulator (see "Shuttle Upgrades")
+- **Ascension** (`ascension/types.rs`): `ascension_pattern_gate()` checks pattern count for VII-X eligibility
 - **Zones** (`zones/`): `loom_zone_cap_for_patterns()` unlocks Loom Zones 31-50 based on completed pattern count
 - **petgraph 0.8**: DAG construction and traversal in `graph.rs`; layout computed in `layout.rs`

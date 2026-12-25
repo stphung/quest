@@ -227,8 +227,6 @@ The system SHALL take every chance result of a tick from one source of random nu
 
 What follows the real clock can still differ: the Loom, Deep missions, Power Cores, and the moment when the pop-up for new achievements appears.
 
-Known gap: some chance results do not follow the seed today. These are an enemy's name, its HP and damage (up to 10 percent up or down), the size and layout of a dungeon, and the quality and bonuses of the items in its treasure rooms. They also change how many random numbers a fight uses. Two runs with the same seed are therefore alike but not equal, and a check that plays the game has to leave room for the difference (see balance-verification).
-
 #### Scenario: Two runs with the same seed
 
 - **WHEN** a simulator plays the same two hours of a new hero twice with the same seed

@@ -274,7 +274,7 @@ fn test_combat_to_prestige_full_loop() {
         state.combat_state.update_max_hp(derived.max_hp);
 
         // Spawn enemy
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
 
         // Combat tick
         let events = update_combat(
@@ -360,7 +360,7 @@ fn test_combat_to_prestige_full_loop() {
         let derived =
             DerivedStats::calculate_derived_stats(&state.attributes, &state.equipment, &[0; 7]);
         state.combat_state.update_max_hp(derived.max_hp);
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
         let events = update_combat(
             &mut rng,
             &mut state,

@@ -172,7 +172,12 @@ fn test_tick_event_player_died_in_dungeon() {
     let mut achievements = Achievements::default();
     let mut rng = test_rng();
 
-    let dungeon = generate_dungeon(state.character_level, state.prestige_rank, 1);
+    let dungeon = generate_dungeon(
+        state.character_level,
+        state.prestige_rank,
+        1,
+        &mut rand::rng(),
+    );
     state.active_dungeon = Some(dungeon);
 
     // Run ticks one at a time, stop after dungeon death/failure
@@ -237,7 +242,12 @@ fn test_tick_event_dungeon_room_entered_has_room_type() {
     let mut achievements = Achievements::default();
     let mut rng = test_rng();
 
-    let dungeon = generate_dungeon(state.character_level, state.prestige_rank, 1);
+    let dungeon = generate_dungeon(
+        state.character_level,
+        state.prestige_rank,
+        1,
+        &mut rand::rng(),
+    );
     state.active_dungeon = Some(dungeon);
 
     let events = run_ticks_collecting(
@@ -288,7 +298,7 @@ fn test_fishing_early_return_skips_all_combat_stages() {
     let mut rng = test_rng();
 
     // Spawn enemy first
-    spawn_enemy_if_needed(&mut state);
+    spawn_enemy_if_needed(&mut state, &mut rand::rng());
     assert!(state.combat_state.current_enemy.is_some());
 
     // Start fishing
@@ -537,7 +547,12 @@ fn test_haven_discovery_blocked_by_active_dungeon() {
     let mut rng = test_rng();
 
     // Put player in a dungeon
-    let dungeon = generate_dungeon(state.character_level, state.prestige_rank, 1);
+    let dungeon = generate_dungeon(
+        state.character_level,
+        state.prestige_rank,
+        1,
+        &mut rand::rng(),
+    );
     state.active_dungeon = Some(dungeon);
 
     // The dungeon gate is checked before any RNG roll, so a handful of ticks
@@ -664,7 +679,12 @@ fn test_challenge_discovery_blocked_by_active_dungeon() {
     let mut achievements = Achievements::default();
     let mut rng = test_rng();
 
-    let dungeon = generate_dungeon(state.character_level, state.prestige_rank, 1);
+    let dungeon = generate_dungeon(
+        state.character_level,
+        state.prestige_rank,
+        1,
+        &mut rand::rng(),
+    );
     state.active_dungeon = Some(dungeon);
 
     // The dungeon gate is checked before any RNG roll, so a handful of ticks
@@ -1218,7 +1238,12 @@ fn test_dungeon_boss_defeated_event_fields() {
     let mut achievements = Achievements::default();
     let mut rng = test_rng();
 
-    let dungeon = generate_dungeon(state.character_level, state.prestige_rank, 1);
+    let dungeon = generate_dungeon(
+        state.character_level,
+        state.prestige_rank,
+        1,
+        &mut rand::rng(),
+    );
     state.active_dungeon = Some(dungeon);
 
     let mut all_events = Vec::new();
@@ -1278,7 +1303,12 @@ fn test_dungeon_elite_defeated_event() {
     let mut achievements = Achievements::default();
     let mut rng = test_rng();
 
-    let dungeon = generate_dungeon(state.character_level, state.prestige_rank, 1);
+    let dungeon = generate_dungeon(
+        state.character_level,
+        state.prestige_rank,
+        1,
+        &mut rand::rng(),
+    );
     state.active_dungeon = Some(dungeon);
 
     let mut all_events = Vec::new();

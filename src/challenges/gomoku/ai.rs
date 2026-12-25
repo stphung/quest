@@ -2,7 +2,7 @@
 
 use super::logic::{check_win, DIRECTIONS};
 use super::{Player, BOARD_SIZE};
-use rand::seq::IndexedRandom;
+use rand::seq::{IndexedRandom, SliceRandom};
 use rand::Rng;
 
 /// Score values for different patterns
@@ -126,9 +126,14 @@ fn score_window(window: &[Option<Player>], player: Player) -> i32 {
     }
 }
 
-/// Get candidate moves (positions near existing stones).
-fn get_candidate_moves(board: &[[Option<Player>; BOARD_SIZE]; BOARD_SIZE]) -> Vec<(usize, usize)> {
-    let mut candidates = std::collections::HashSet::new();
+/// Get candidate moves (positions near existing stones) in random order. The
+/// order decides between equally good moves, so it has to follow the seed.
+fn get_candidate_moves<R: Rng>(
+    board: &[[Option<Player>; BOARD_SIZE]; BOARD_SIZE],
+    rng: &mut R,
+) -> Vec<(usize, usize)> {
+    let mut seen = [[false; BOARD_SIZE]; BOARD_SIZE];
+    let mut candidates = Vec::new();
     let mut has_stones = false;
 
     for r in 0..BOARD_SIZE {
@@ -143,8 +148,9 @@ fn get_candidate_moves(board: &[[Option<Player>; BOARD_SIZE]; BOARD_SIZE]) -> Ve
                         if nr >= 0 && nr < BOARD_SIZE as i32 && nc >= 0 && nc < BOARD_SIZE as i32 {
                             let nr = nr as usize;
                             let nc = nc as usize;
-                            if board[nr][nc].is_none() {
-                                candidates.insert((nr, nc));
+                            if board[nr][nc].is_none() && !seen[nr][nc] {
+                                seen[nr][nc] = true;
+                                candidates.push((nr, nc));
                             }
                         }
                     }
@@ -159,7 +165,8 @@ fn get_candidate_moves(board: &[[Option<Player>; BOARD_SIZE]; BOARD_SIZE]) -> Ve
         return vec![(center, center)];
     }
 
-    candidates.into_iter().collect()
+    candidates.shuffle(rng);
+    candidates
 }
 
 /// Quick score for a single move - evaluates only the lines through this position.
@@ -245,11 +252,12 @@ fn count_line_window(
 
 /// Get candidate moves sorted by quick heuristic score (best first).
 /// Limits to MAX_CANDIDATES to reduce branching factor.
-fn get_ordered_candidates(
+fn get_ordered_candidates<R: Rng>(
     board: &[[Option<Player>; BOARD_SIZE]; BOARD_SIZE],
     maximizing: bool,
+    rng: &mut R,
 ) -> Vec<(usize, usize)> {
-    let candidates = get_candidate_moves(board);
+    let candidates = get_candidate_moves(board, rng);
 
     if candidates.len() <= MAX_CANDIDATES {
         // Few candidates - just sort them
@@ -285,13 +293,14 @@ fn get_ordered_candidates(
 }
 
 /// Minimax with alpha-beta pruning.
-fn minimax(
+fn minimax<R: Rng>(
     board: &mut [[Option<Player>; BOARD_SIZE]; BOARD_SIZE],
     depth: i32,
     mut alpha: i32,
     mut beta: i32,
     maximizing: bool,
     last_move: Option<(usize, usize)>,
+    rng: &mut R,
 ) -> i32 {
     // Check for terminal state
     if let Some((r, c)) = last_move {
@@ -310,7 +319,7 @@ fn minimax(
     }
 
     // Get candidates sorted by heuristic score (best first) and limited in count
-    let candidates = get_ordered_candidates(board, maximizing);
+    let candidates = get_ordered_candidates(board, maximizing, rng);
     if candidates.is_empty() {
         return 0; // Draw
     }
@@ -319,7 +328,7 @@ fn minimax(
         let mut max_eval = i32::MIN;
         for (r, c) in candidates {
             board[r][c] = Some(Player::Ai);
-            let eval = minimax(board, depth - 1, alpha, beta, false, Some((r, c)));
+            let eval = minimax(board, depth - 1, alpha, beta, false, Some((r, c)), rng);
             board[r][c] = None;
             max_eval = max_eval.max(eval);
             alpha = alpha.max(eval);
@@ -332,7 +341,7 @@ fn minimax(
         let mut min_eval = i32::MAX;
         for (r, c) in candidates {
             board[r][c] = Some(Player::Human);
-            let eval = minimax(board, depth - 1, alpha, beta, true, Some((r, c)));
+            let eval = minimax(board, depth - 1, alpha, beta, true, Some((r, c)), rng);
             board[r][c] = None;
             min_eval = min_eval.min(eval);
             beta = beta.min(eval);
@@ -348,7 +357,7 @@ fn minimax(
 pub fn find_best_move<R: Rng>(game: &super::GomokuGame, rng: &mut R) -> Option<(usize, usize)> {
     let mut board = game.board;
     let depth = game.difficulty.search_depth();
-    let candidates = get_candidate_moves(&board);
+    let candidates = get_candidate_moves(&board, rng);
 
     if candidates.is_empty() {
         return None;
@@ -373,7 +382,7 @@ pub fn find_best_move<R: Rng>(game: &super::GomokuGame, rng: &mut R) -> Option<(
     }
 
     // Use minimax for other moves (with ordered and limited candidates for speed)
-    let ordered_candidates = get_ordered_candidates(&board, true);
+    let ordered_candidates = get_ordered_candidates(&board, true, rng);
     let mut best_moves = Vec::new();
     let mut best_score = i32::MIN;
 
@@ -386,6 +395,7 @@ pub fn find_best_move<R: Rng>(game: &super::GomokuGame, rng: &mut R) -> Option<(
             i32::MAX,
             false,
             Some((r, c)),
+            rng,
         );
         board[r][c] = None;
 
@@ -407,6 +417,24 @@ mod eval_tests {
     use super::super::GomokuDifficulty;
     use super::*;
     use crate::challenges::gomoku::GomokuGame;
+
+    #[test]
+    fn one_seed_gives_one_move() {
+        use rand::SeedableRng;
+        use rand_chacha::ChaCha8Rng;
+
+        // Two open fours: four squares block a five, and all are as good.
+        let mut game = GomokuGame::new(GomokuDifficulty::Novice);
+        for i in 4..8 {
+            game.board[3][i] = Some(Player::Human);
+            game.board[10][i] = Some(Player::Human);
+        }
+        let pick = |seed| find_best_move(&game, &mut ChaCha8Rng::seed_from_u64(seed));
+        for seed in 0..8 {
+            assert_eq!(pick(seed), pick(seed));
+        }
+        assert!((1..8).any(|seed| pick(seed) != pick(0)));
+    }
 
     #[test]
     fn test_evaluate_empty_board() {
@@ -483,7 +511,7 @@ mod ai_tests {
     #[test]
     fn test_get_candidates_empty_board() {
         let game = GomokuGame::new(GomokuDifficulty::Novice);
-        let candidates = get_candidate_moves(&game.board);
+        let candidates = get_candidate_moves(&game.board, &mut rand::rng());
         assert_eq!(
             candidates,
             vec![(7, 7)],
@@ -495,7 +523,7 @@ mod ai_tests {
     fn test_get_candidates_near_stones() {
         let mut game = GomokuGame::new(GomokuDifficulty::Novice);
         game.board[7][7] = Some(Player::Human);
-        let candidates = get_candidate_moves(&game.board);
+        let candidates = get_candidate_moves(&game.board, &mut rand::rng());
         assert!(!candidates.is_empty());
         assert!(
             !candidates.contains(&(7, 7)),
