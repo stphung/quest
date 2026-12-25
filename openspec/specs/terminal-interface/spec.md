@@ -277,7 +277,7 @@ The ticker is one line on which messages move from right to left. It SHALL repor
 - items, and the treasure, key, defeated elites and bosses, and end of a dungeon run
 - the hero's deaths, enraged bosses, and retreats
 - new subzones and zones, opened Fracture regions, and Woven Pattern milestones
-- fish, items from fishing, and new fishing ranks
+- fish, the Storm Leviathan included, items from fishing, and new fishing ranks
 - challenges, dungeons, and fishing spots that were found
 - new levels, achievements, Ascensions, and XP gained while away
 - finished missions of The Deep, and Prestige Ranks from Power Cores
@@ -287,7 +287,7 @@ It SHALL NOT report single hits, kills, or the XP of a kill. During a Chrono Sur
 
 The messages SHALL move by 4 characters per second, and faster the more text is waiting, up to 20 times. At most 30 messages SHALL be kept, and a new one SHALL then replace the oldest. Once Stormglass is discovered, the balance SHALL stand at the left end at all times.
 
-Known gaps: the combat log, to which several other capabilities add lines, is shown on no screen today, so a message that goes only there reaches nobody. One of these is the catch of the Storm Leviathan: the player sees only the achievement that comes with the account's first catch.
+Known gap: the combat log, to which several other capabilities add lines, is shown on no screen today, so a message that goes only there reaches nobody.
 
 #### Scenario: Item found
 

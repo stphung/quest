@@ -1340,6 +1340,34 @@ mod tests {
         assert!(!achievements.is_unlocked(AchievementId::Zone2Complete));
     }
 
+    /// Loading a hero is not a new cycle of the Expanse.
+    #[test]
+    fn test_sync_from_game_state_adds_no_expanse_cycles() {
+        let expanse = crate::zones::get_zone(11).unwrap().subzones.len() as u32;
+        let bosses: std::collections::BTreeSet<_> = (1..=expanse).map(|s| (11, s)).collect();
+        let mut achievements = Achievements::default();
+        for _ in 0..5 {
+            achievements.on_zone_fully_cleared(11, Some("Hero"));
+        }
+        let zones_cleared = achievements.zones_fully_cleared;
+
+        for _ in 0..3 {
+            achievements.sync_from_game_state(1, 0, 1, 0, &bosses, Some("Hero"));
+        }
+
+        assert_eq!(achievements.expanse_cycles_completed, 5);
+        assert_eq!(achievements.zones_fully_cleared, zones_cleared);
+
+        // An account that lost its count still gets the achievement and the
+        // one cycle that the hero's own record proves.
+        let mut achievements = Achievements::default();
+        for _ in 0..3 {
+            achievements.sync_from_game_state(1, 0, 1, 0, &bosses, Some("Hero"));
+        }
+        assert!(achievements.is_unlocked(AchievementId::BeyondInfinity));
+        assert_eq!(achievements.expanse_cycles_completed, 1);
+    }
+
     #[test]
     fn test_sync_from_game_state_full_progression() {
         let mut achievements = Achievements::default();

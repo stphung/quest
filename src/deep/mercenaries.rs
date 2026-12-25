@@ -101,15 +101,20 @@ pub fn promotion_guild_rank_required(to: MercQuality) -> u8 {
     }
 }
 
-/// Deterministic promotion cost for a merc (based on id) to the given tier.
-/// Returns Warband Marks cost, rounded to nearest 5.
-pub fn promotion_cost(merc_id: u64, to: MercQuality) -> u32 {
-    let (min, max) = match to {
+/// Warband Marks range (min, max) for a promotion *to* the given quality tier.
+pub fn promotion_cost_range(to: MercQuality) -> (u32, u32) {
+    match to {
         MercQuality::Common => (0, 0), // unreachable
         MercQuality::Uncommon => (160, 260),
         MercQuality::Rare => (260, 400),
         MercQuality::Elite => (400, 600),
-    };
+    }
+}
+
+/// Deterministic promotion cost for a merc (based on id) to the given tier.
+/// Returns Warband Marks cost, rounded to nearest 5.
+pub fn promotion_cost(merc_id: u64, to: MercQuality) -> u32 {
+    let (min, max) = promotion_cost_range(to);
     let range = max - min;
     if range == 0 {
         return 0;
