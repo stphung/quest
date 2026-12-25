@@ -427,10 +427,7 @@ pub fn print_multi_run_summary(all_stats: &[SimStats]) {
         .iter()
         .map(|s| s.haven_rooms_built as u64)
         .collect();
-    let haven_spent: Vec<u64> = all_stats
-        .iter()
-        .map(|s| s.haven_prestige_spent as u64)
-        .collect();
+    let haven_spent: Vec<u64> = all_stats.iter().map(|s| s.haven_prestige_spent).collect();
     if haven_built.iter().any(|&v| v > 0) {
         let (hbmin, hbmax) = min_max(&haven_built);
         let (hsmin, hsmax) = min_max(&haven_spent);

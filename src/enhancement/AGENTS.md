@@ -111,8 +111,8 @@ Blocked when dungeon, fishing, or minigame is active. Once discovered, `enhancem
 
 ### types.rs (helper functions)
 - `success_rate(target_level) -> f64` -- Lookup success rate for target level
-- `enhancement_cost(target_level) -> u32` -- Lookup standard PR cost for target level
-- `soul_tithe_cost(target_level) -> Option<u32>` -- Lookup soul tithe PR cost (Some for +5 through +10, None otherwise)
+- `enhancement_cost(target_level) -> u64` -- Lookup standard PR cost for target level
+- `soul_tithe_cost(target_level) -> Option<u64>` -- Lookup soul tithe PR cost (Some for +5 through +10, None otherwise)
 - `fail_penalty(target_level) -> u8` -- Lookup failure penalty for target level
 - `enhancement_multiplier(level) -> f64` -- Calculate stat multiplier for current level
 - `enhancement_prefix(level) -> String` -- Format display prefix (e.g., "+5 " or "")

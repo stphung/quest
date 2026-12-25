@@ -22,7 +22,7 @@ pub struct OfflineReport {
     /// Haven bonus percentage (0.0 if Haven not discovered)
     pub haven_bonus_percent: f64,
     /// Prestige ranks granted by Power Cores while offline (0 if none)
-    pub power_core_pr: u32,
+    pub power_core_pr: u64,
 }
 
 /// Calculates the XP gained during offline time.

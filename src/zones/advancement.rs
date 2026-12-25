@@ -26,7 +26,7 @@ impl ZoneProgression {
 
     /// Advances to the next zone.
     /// Returns true if successful.
-    pub fn advance_to_next_zone(&mut self, prestige_rank: u32) -> bool {
+    pub fn advance_to_next_zone(&mut self, prestige_rank: u64) -> bool {
         let next_zone_id = self.current_zone_id + 1;
 
         if let Some(next_zone) = super::data::get_zone(next_zone_id) {
@@ -53,7 +53,7 @@ impl ZoneProgression {
 
     /// Resets progression for a new prestige cycle.
     /// Keeps zones unlocked based on the new prestige rank.
-    pub fn reset_for_prestige(&mut self, new_prestige_rank: u32) {
+    pub fn reset_for_prestige(&mut self, new_prestige_rank: u64) {
         // Reset position to start
         self.current_zone_id = 1;
         self.current_subzone_id = 1;

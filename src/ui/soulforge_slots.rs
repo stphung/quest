@@ -37,7 +37,7 @@ pub(super) fn render_menu_content(
     millis: u128,
     soulforge_ui: &crate::enhancement::SoulforgeUiState,
     enhancement: &EnhancementProgress,
-    prestige_rank: u32,
+    prestige_rank: u64,
 ) {
     let h = buffer.len();
     let _w = if h > 0 { buffer[0].len() } else { return };
@@ -275,7 +275,7 @@ pub(super) fn render_confirming_content(
     millis: u128,
     soulforge_ui: &crate::enhancement::SoulforgeUiState,
     enhancement: &EnhancementProgress,
-    prestige_rank: u32,
+    prestige_rank: u64,
 ) {
     let h = buffer.len();
     let w = if h > 0 { buffer[0].len() } else { return };

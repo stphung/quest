@@ -363,7 +363,7 @@ fn requirement_line(met: bool, label: &str, detail: &str) -> Line<'static> {
     ])
 }
 
-fn progress_bar_line(prestige_rank: u32) -> Line<'static> {
+fn progress_bar_line(prestige_rank: u64) -> Line<'static> {
     const BAR_WIDTH: usize = 46;
     let ratio = (prestige_rank as f64 / vessel::LAUNCH_PR_COST as f64).min(1.0);
     let filled = (ratio * BAR_WIDTH as f64).round() as usize;
@@ -394,21 +394,21 @@ fn income_line(state: &GameState, loom: &LoomState) -> Line<'static> {
         .map(|t| t.rate_per_hour())
         .unwrap_or(0.0);
     let pr_per_hour = crate::loom::wr_to_pr_per_hour(wr_rate);
-    let pr_per_day = pr_per_hour as u64 * 24;
-    let remaining = vessel::LAUNCH_PR_COST.saturating_sub(state.prestige_rank) as u64;
+    let pr_per_day = pr_per_hour * 24;
+    let remaining = vessel::LAUNCH_PR_COST.saturating_sub(state.prestige_rank);
 
     let text = if remaining == 0 {
         "The weave is ready. The beacon holds steady.".to_string()
     } else if pr_per_day == 0 {
         format!(
             "{} PR remain \u{00b7} the Loom is quiet",
-            format_thousands(remaining as u32)
+            format_thousands(remaining)
         )
     } else {
         let days = remaining.div_ceil(pr_per_day);
         format!(
             "Income ~{} PR/day \u{00b7} the weave will be ready in ~{} day{}",
-            format_thousands(pr_per_day as u32),
+            format_thousands(pr_per_day),
             days,
             if days == 1 { "" } else { "s" }
         )
@@ -416,7 +416,7 @@ fn income_line(state: &GameState, loom: &LoomState) -> Line<'static> {
     Line::from(Span::styled(text, Style::default().fg(VESSEL_VIOLET_DIM)))
 }
 
-fn format_thousands(n: u32) -> String {
+fn format_thousands(n: u64) -> String {
     let s = n.to_string();
     let mut out = String::with_capacity(s.len() + s.len() / 3);
     for (i, c) in s.chars().enumerate() {

@@ -70,7 +70,7 @@ const SCENARIOS: &[Scenario] = &[
 struct Overrides {
     name: Option<String>,
     level: Option<u32>,
-    prestige: Option<u32>,
+    prestige: Option<u64>,
     ascension: Option<u32>,
     attrs: Option<u64>,
     zone: Option<u32>,
@@ -211,7 +211,7 @@ fn parse_overrides(args: &[String]) -> Overrides {
 fn apply_overrides(state: &mut GameState, o: &Overrides) {
     if let Some(p) = o.prestige {
         state.prestige_rank = p;
-        state.total_prestige_count = state.total_prestige_count.max(p as u64);
+        state.total_prestige_count = state.total_prestige_count.max(p);
     }
     if let Some(level) = o.level {
         state.character_level = level;

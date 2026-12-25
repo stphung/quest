@@ -31,7 +31,7 @@ pub struct SimStats {
     pub achievements_unlocked: u64,
     pub haven_discovered: bool,
     pub haven_rooms_built: u32,
-    pub haven_prestige_spent: u32,
+    pub haven_prestige_spent: u64,
     pub haven_final_tiers: Vec<(String, u8)>,
     pub pr_earned: u64,
     pub pr_spent: u64,
@@ -46,7 +46,7 @@ pub struct SimStats {
     // Final state snapshot
     pub final_level: u32,
     pub final_xp: u64,
-    pub final_prestige: u32,
+    pub final_prestige: u64,
     pub final_zone: (u32, u32),
     pub final_fishing_rank: u32,
     pub final_attributes: [u64; 6],

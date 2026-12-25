@@ -21,7 +21,7 @@ pub struct Scenario {
     pub description: &'static str,
     pub ticks: u64,
     pub seeds: &'static [u64],
-    pub prestige: u32,
+    pub prestige: u64,
     pub strategy: Option<StrategyProfile>,
     pub stormbreaker: bool,
     pub assertions: fn() -> Vec<Assertion>,
@@ -436,10 +436,7 @@ mod tests {
         };
         let (stats, state, _) = run_simulation(&config, 1);
         assert!(stats.pr_spent > 0);
-        assert_eq!(
-            stats.pr_earned - stats.pr_spent,
-            u64::from(state.prestige_rank)
-        );
+        assert_eq!(stats.pr_earned - stats.pr_spent, state.prestige_rank);
     }
 
     /// A new hero loses to bosses in every run, and each such death causes a

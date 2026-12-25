@@ -8,7 +8,7 @@ pub enum AscendResult {
     /// Successfully ascended to the given level.
     Success { new_level: u32, multiplier: f64 },
     /// Not enough prestige ranks.
-    InsufficientPR { needed: u32, have: u32 },
+    InsufficientPR { needed: u64, have: u64 },
     /// Deep layer gate not met.
     DeepGateNotMet {
         needed_layer: u32,
@@ -26,7 +26,7 @@ pub enum AscendResult {
 /// Check if the character can Ascend to their next level.
 pub fn can_ascend(
     ascension_level: u32,
-    prestige_rank: u32,
+    prestige_rank: u64,
     deepest_layer: u32,
     completed_patterns: usize,
 ) -> bool {

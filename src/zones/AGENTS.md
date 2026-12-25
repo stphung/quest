@@ -25,7 +25,7 @@ pub struct Zone {
     pub name: &'static str,
     pub description: &'static str,      // Short flavor text (not shown in the game)
     pub subzones: Vec<Subzone>,
-    pub prestige_requirement: u32,      // Minimum prestige rank to unlock
+    pub prestige_requirement: u64,      // Minimum prestige rank to unlock
     pub min_level: u32,                 // Not used by the game
     pub max_level: u32,                 // Not used by the game
     pub requires_weapon: bool,          // Zone 10 only

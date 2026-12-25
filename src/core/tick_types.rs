@@ -232,7 +232,7 @@ pub enum TickEvent {
     LoomDiscovered,
 
     /// Woven Reality production granted prestige ranks.
-    WovenRealityPRGranted { pr_amount: u32, wr_rate: f64 },
+    WovenRealityPRGranted { pr_amount: u64, wr_rate: f64 },
 
     /// A key pattern milestone was reached (unlocks Loom zones).
     PatternMilestoneReached {

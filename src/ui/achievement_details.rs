@@ -280,7 +280,7 @@ fn build_stats_left_lines(
     let total_kills_str = format_number(achievements.total_kills);
     let boss_kills_str = format_number(achievements.total_bosses_defeated);
     let highest_level_str = format_number(achievements.highest_level as u64);
-    let highest_prestige_str = format_number(achievements.highest_prestige_rank as u64);
+    let highest_prestige_str = format_number(achievements.highest_prestige_rank);
     let (level_unlocked, level_total) = achievements.count_by_category(AchievementCategory::Level);
     let (prestige_unlocked, prestige_total) =
         achievements.count_by_category(AchievementCategory::Prestige);

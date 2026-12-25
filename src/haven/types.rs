@@ -499,7 +499,7 @@ mod tests {
 
     #[test]
     fn test_total_tokens_to_max_entire_haven() {
-        let mut total = 0u32;
+        let mut total = 0u64;
         for room in HavenRoomId::ALL {
             for tier in 1..=3 {
                 total += tier_cost(room, tier);

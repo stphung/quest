@@ -753,12 +753,12 @@ pub fn tick_shuttle_stall_detection(loom: &mut LoomState) {
 /// Formula: `PR/hr = WR × (1 + WR/100)`
 /// Starts ~1:1 at low rates, scales superlinearly as WR increases.
 /// At 50 WR/hr → 75 PR/hr, at 131 WR/hr → 302 PR/hr.
-pub fn wr_to_pr_per_hour(wr_per_hour: f64) -> u32 {
+pub fn wr_to_pr_per_hour(wr_per_hour: f64) -> u64 {
     if !wr_per_hour.is_finite() || wr_per_hour <= 0.0 {
         return 0;
     }
     let pr = wr_per_hour * (1.0 + wr_per_hour / 100.0);
-    pr.round() as u32
+    pr.round() as u64
 }
 
 /// Returns the multiplier applied to WR rate (for UI display).

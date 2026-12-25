@@ -56,7 +56,7 @@ pub const ENHANCEMENT_SUCCESS_RATES: [f64; 10] = [
     0.30, 0.20, 0.10, // +8-10: 30%, 20%, 10%
 ];
 
-pub const ENHANCEMENT_COSTS: [u32; 10] = [
+pub const ENHANCEMENT_COSTS: [u64; 10] = [
     1, 1, 1, 1, // +1-4: 1 PR each
     2, 3, 3, // +5: 2 PR, +6-7: 3 PR each
     4, 4, // +8-9: 4 PR each
@@ -66,7 +66,7 @@ pub const ENHANCEMENT_COSTS: [u32; 10] = [
 // Soul Tithe prices for +8-+10 are ~0.75x the expected PR cost of gambling
 // that step (attempt fees plus re-buying levels lost to failures via the
 // tithes below), the same discount ratio the +5-+7 prices imply.
-pub const ENHANCEMENT_SOUL_TITHE_COSTS: [Option<u32>; 10] = [
+pub const ENHANCEMENT_SOUL_TITHE_COSTS: [Option<u64>; 10] = [
     None,
     None,
     None,
@@ -97,14 +97,14 @@ pub fn success_rate(target_level: u8) -> f64 {
     ENHANCEMENT_SUCCESS_RATES[(target_level - 1) as usize]
 }
 
-pub fn enhancement_cost(target_level: u8) -> u32 {
+pub fn enhancement_cost(target_level: u8) -> u64 {
     if target_level == 0 || target_level > MAX_ENHANCEMENT_LEVEL {
         return 0;
     }
     ENHANCEMENT_COSTS[(target_level - 1) as usize]
 }
 
-pub fn soul_tithe_cost(target_level: u8) -> Option<u32> {
+pub fn soul_tithe_cost(target_level: u8) -> Option<u64> {
     if target_level == 0 || target_level > MAX_ENHANCEMENT_LEVEL {
         return None;
     }
@@ -176,7 +176,7 @@ pub enum SoulforgePhase {
 /// the hero and the account after the attempt was checked and rolled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AttemptCancelled {
-    CannotAfford { cost: u32, have: u32 },
+    CannotAfford { cost: u64, have: u64 },
     LevelChanged { rolled_from: u8, now: u8 },
     NotDiscovered,
 }
@@ -201,7 +201,7 @@ pub struct EnhancementResult {
     pub success: bool,
     pub old_level: u8,
     pub new_level: u8,
-    pub cost: u32,
+    pub cost: u64,
 }
 
 /// Soulforge overlay state

@@ -40,7 +40,7 @@ pub fn clear_synced_achievements(global_achievements: &mut achievements::Achieve
 pub fn track_input_achievements(
     state: &mut GameState,
     global_achievements: &mut achievements::Achievements,
-    prestige_before: u32,
+    prestige_before: u64,
     fishing_rank_before: u32,
 ) {
     if state.prestige_rank > prestige_before {

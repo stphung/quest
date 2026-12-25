@@ -166,7 +166,7 @@ fn test_get_power_core_def_returns_correct_name_for_each() {
 
 #[test]
 fn test_pr_per_day_values_match_accelerating_curve() {
-    let expected_rates: [u32; 6] = [2, 3, 5, 8, 12, 18];
+    let expected_rates: [u64; 6] = [2, 3, 5, 8, 12, 18];
     for (i, (def, &expected)) in ALL_POWER_CORES
         .iter()
         .zip(expected_rates.iter())
@@ -542,7 +542,7 @@ fn test_fill_duration_secs_origin_wound_is_4800() {
 #[test]
 fn test_fill_duration_secs_all_cores() {
     // Verify formula: fill_duration_secs = 86400 / pr_per_day
-    let expected: [(u32, i64); 6] = [
+    let expected: [(u64, i64); 6] = [
         (2, 43200),
         (3, 28800),
         (5, 17280),

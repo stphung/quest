@@ -31,7 +31,7 @@ impl ChessDifficulty {
         }
     }
 
-    pub fn reward_prestige(&self) -> u32 {
+    pub fn reward_prestige(&self) -> u64 {
         match self {
             Self::Novice => 1,
             Self::Apprentice => 2,
@@ -57,7 +57,7 @@ pub struct ChessStats {
     pub games_won: u32,
     pub games_lost: u32,
     pub games_drawn: u32,
-    pub prestige_earned: u32,
+    pub prestige_earned: u64,
 }
 
 /// Result of a completed chess game

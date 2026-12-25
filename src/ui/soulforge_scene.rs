@@ -120,7 +120,7 @@ pub fn render_soulforge(
     area: Rect,
     soulforge_ui: &SoulforgeUiState,
     enhancement: &EnhancementProgress,
-    prestige_rank: u32,
+    prestige_rank: u64,
     _ctx: &super::responsive::LayoutContext,
 ) {
     // Center overlay: 62 wide, 24 tall (or fit to terminal)
@@ -176,7 +176,7 @@ fn render_menu(
     area: Rect,
     soulforge_ui: &SoulforgeUiState,
     enhancement: &EnhancementProgress,
-    prestige_rank: u32,
+    prestige_rank: u64,
 ) {
     let w = area.width as usize;
     let h = area.height as usize;
@@ -205,7 +205,7 @@ fn render_confirming(
     area: Rect,
     soulforge_ui: &SoulforgeUiState,
     enhancement: &EnhancementProgress,
-    prestige_rank: u32,
+    prestige_rank: u64,
 ) {
     let w = area.width as usize;
     let h = area.height as usize;

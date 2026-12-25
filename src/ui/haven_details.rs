@@ -17,7 +17,7 @@ pub(super) fn render_room_detail(
     panel_height: usize,
     haven: &Haven,
     selected_room: usize,
-    prestige_rank: u32,
+    prestige_rank: u64,
     achievements: &crate::achievements::Achievements,
 ) {
     let room = HavenRoomId::ALL[selected_room];

@@ -14,7 +14,7 @@ use super::tiers::get_next_prestige_tier;
 /// true if character level meets the required level for next prestige tier
 pub fn can_prestige(state: &GameState) -> bool {
     let next_tier = get_next_prestige_tier(state.prestige_rank);
-    state.character_level >= next_tier.required_level
+    u64::from(state.character_level) >= next_tier.required_level
 }
 
 /// Performs a prestige, resetting character progress and incrementing prestige rank
@@ -56,7 +56,7 @@ pub fn perform_prestige(state: &mut GameState) {
     state.combat_state = CombatState::new(BASE_HP as u64);
 
     // Increment prestige rank and total prestige count
-    state.prestige_rank += 1;
+    state.prestige_rank = state.prestige_rank.saturating_add(1);
     state.total_prestige_count += 1;
 
     // Clear XP rate tracking so ETA recalculates from fresh post-prestige data

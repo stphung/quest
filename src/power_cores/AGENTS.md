@@ -15,7 +15,7 @@ src/power_cores/
 
 ### `PowerCoreDef` (`types.rs`)
 
-Static definition: `achievement_id` (AchievementId), `name` (&str), `pr_per_day` (u32), `required_layer` (u32).
+Static definition: `achievement_id` (AchievementId), `name` (&str), `pr_per_day` (u64), `required_layer` (u32).
 
 ### `ALL_POWER_CORES` (`types.rs`)
 

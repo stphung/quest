@@ -6,7 +6,7 @@
 
 use super::scene_fx::display_width;
 use super::stats_panel::DeepIndicatorStatus;
-use crate::character::prestige::{can_prestige, get_prestige_tier};
+use crate::character::prestige::{can_prestige, get_next_prestige_tier};
 use crate::core::game_state::GameState;
 use crate::utils::build_info::BUILD_COMMIT;
 use crate::utils::updater::UpdateInfo;
@@ -133,7 +133,7 @@ fn key_hints(game_state: &GameState, ctx: &HintContext) -> Vec<Hint> {
             Weight::Waiting,
         )
     } else {
-        let level = get_prestige_tier(game_state.prestige_rank + 1).required_level;
+        let level = get_next_prestige_tier(game_state.prestige_rank).required_level;
         Hint::new(
             'P',
             &format!("Prestige (Need Lv.{level})"),

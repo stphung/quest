@@ -6,7 +6,7 @@ use crate::core::constants::{DUNGEON_DISCOVERY_CHANCE, FISHING_DISCOVERY_CHANCE}
 
 /// Explicit inputs for discovery rolls.
 pub struct DiscoveryInput {
-    pub prestige_rank: u32,
+    pub prestige_rank: u64,
     pub character_level: u32,
     pub current_zone_id: u32,
     pub has_active_dungeon: bool,

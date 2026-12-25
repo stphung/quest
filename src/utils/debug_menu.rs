@@ -52,7 +52,7 @@ enum DebugAction {
     TriggerDeepCompleteActiveMissions,
     UnlockDeepLayer(u32),
     TravelToZone(u32),
-    SetPrestige(u32),
+    SetPrestige(u64),
     SetLevel(u32),
     MaxAttributes,
     SetEnhancement(u8),
@@ -1142,7 +1142,7 @@ fn trigger_etch_random_sigils(state: &mut GameState) -> &'static str {
     "All 5 sigil slots unlocked and etched!"
 }
 
-fn trigger_deep_discovery(deep: &mut DeepState, _prestige_rank: u32) -> &'static str {
+fn trigger_deep_discovery(deep: &mut DeepState, _prestige_rank: u64) -> &'static str {
     if deep.persistent.discovered {
         return "The Deep already discovered!";
     }
@@ -1410,7 +1410,7 @@ fn trigger_travel_to_zone(
 fn trigger_set_prestige(
     state: &mut GameState,
     enhancement: &EnhancementProgress,
-    rank: u32,
+    rank: u64,
 ) -> &'static str {
     state.prestige_rank = rank;
     state.recalculate_prestige_bonuses();

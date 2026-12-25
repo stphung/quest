@@ -11,7 +11,7 @@ pub(super) fn handle_soulforge(
     key: KeyEvent,
     soulforge_ui: &mut SoulforgeUiState,
     enhancement: &enhancement::EnhancementProgress,
-    prestige_rank: u32,
+    prestige_rank: u64,
 ) -> InputResult {
     match soulforge_ui.phase {
         SoulforgePhase::Menu => match key.code {
@@ -133,7 +133,7 @@ mod tests {
     use crate::input::InputResult;
 
     /// Soulforge open on the first slot at `level`, with `prestige` to spend.
-    fn soulforge(level: u8, prestige: u32) -> InputHarness {
+    fn soulforge(level: u8, prestige: u64) -> InputHarness {
         let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
         h.enhancement.discovered = true;
         h.enhancement.set_level(0, level);

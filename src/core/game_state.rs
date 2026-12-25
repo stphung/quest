@@ -53,7 +53,7 @@ pub struct GameState {
     pub character_level: u32,
     pub character_xp: u64,
     pub attributes: Attributes,
-    pub prestige_rank: u32,
+    pub prestige_rank: u64,
     pub total_prestige_count: u64,
     pub last_save_time: i64,
     pub play_time_seconds: u64,
@@ -237,8 +237,9 @@ impl GameState {
     }
 
     pub fn get_attribute_cap(&self) -> u64 {
-        crate::core::constants::BASE_ATTRIBUTE_CAP
-            + u64::from(self.prestige_rank) * crate::core::constants::ATTRIBUTE_CAP_PER_PRESTIGE
+        self.prestige_rank
+            .saturating_mul(crate::core::constants::ATTRIBUTE_CAP_PER_PRESTIGE)
+            .saturating_add(crate::core::constants::BASE_ATTRIBUTE_CAP)
     }
 
     /// True while the current fight is against a subzone boss. During a dungeon
@@ -293,7 +294,7 @@ impl GameState {
     pub fn player_name(&self) -> &str {
         &self.character_name
     }
-    pub fn player_prestige_rank(&self) -> u32 {
+    pub fn player_prestige_rank(&self) -> u64 {
         self.prestige_rank
     }
     pub fn player_attributes(&self) -> &Attributes {
@@ -472,9 +473,11 @@ mod tests {
         game_state.prestige_rank = 20;
         assert_eq!(game_state.get_attribute_cap(), 120);
 
-        // The highest rank there is: the cap no longer fits in 32 bits
-        game_state.prestige_rank = u32::MAX;
-        assert_eq!(game_state.get_attribute_cap(), 21_474_836_495);
+        // Past the 32-bit range, and at the limit
+        game_state.prestige_rank = 5_000_000_000;
+        assert_eq!(game_state.get_attribute_cap(), 25_000_000_020);
+        game_state.prestige_rank = u64::MAX;
+        assert_eq!(game_state.get_attribute_cap(), u64::MAX);
     }
 
     #[test]

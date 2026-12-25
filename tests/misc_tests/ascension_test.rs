@@ -134,7 +134,7 @@ fn test_can_ascend_deep_layer_2_for_level_1_fails() {
 #[test]
 fn test_can_ascend_exact_boundaries_all_levels() {
     // Verify exact boundary conditions for each level 1-6
-    let costs = [35u32, 65, 120, 200, 325, 500];
+    let costs = [35u64, 65, 120, 200, 325, 500];
     let gates = [3u32, 7, 12, 18, 25, 30];
 
     for (i, (&cost, &gate)) in costs.iter().zip(gates.iter()).enumerate() {
@@ -233,7 +233,7 @@ fn test_ascension_multiplier_at_level_zero_is_one() {
 
 #[test]
 fn test_total_pr_cost_i_through_vi_is_1245() {
-    let total: u32 = (1..=6).map(ascension_cost).sum();
+    let total: u64 = (1..=6).map(ascension_cost).sum();
     assert_eq!(total, 1245, "Total PR for levels I-VI should be 1,245");
 }
 
@@ -293,9 +293,9 @@ fn test_ascend_pr_deducted_correctly_for_all_levels() {
     // Fund with total PR needed
     state.prestige_rank = 1245;
 
-    let costs = [35u32, 65, 120, 200, 325, 500];
+    let costs = [35u64, 65, 120, 200, 325, 500];
     let gates = [3u32, 7, 12, 18, 25, 30];
-    let mut expected_remaining = 1245u32;
+    let mut expected_remaining = 1245u64;
 
     for (i, (&cost, &gate)) in costs.iter().zip(gates.iter()).enumerate() {
         let expected_level = (i + 1) as u32;

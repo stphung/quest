@@ -14,7 +14,7 @@ pub struct PowerCoreDef {
     /// Display name of the core.
     pub name: &'static str,
     /// Prestige ranks granted per day (86400 seconds).
-    pub pr_per_day: u32,
+    pub pr_per_day: u64,
     /// Deep layer required to unlock this core.
     pub required_layer: u32,
 }
@@ -77,7 +77,7 @@ pub fn get_unlocked_cores(achievements: &Achievements) -> Vec<&'static PowerCore
 /// Seconds required for a core to fill once and grant 1 PR.
 ///
 /// `fill_duration_secs = 86400 / pr_per_day`
-pub fn fill_duration_secs(pr_per_day: u32) -> i64 {
+pub fn fill_duration_secs(pr_per_day: u64) -> i64 {
     86400 / pr_per_day as i64
 }
 

@@ -472,7 +472,7 @@ pub(super) fn draw_deep_panel(
     }
 
     // Render "Power Cores" bordered sub-block
-    let total_pr_per_day: u32 = summary
+    let total_pr_per_day: u64 = summary
         .cores
         .iter()
         .filter(|c| c.unlocked)
@@ -579,9 +579,9 @@ fn pending_event_count(session: &crate::deep::DeepSession) -> usize {
 
 struct CoreSummary {
     ready_count: usize,
-    ready_pr: u32,
+    ready_pr: u64,
     unlocked_count: usize,
-    total_pr_per_day: u32,
+    total_pr_per_day: u64,
     next_ready_secs: Option<i64>,
     next_ready_ratio: Option<f64>,
     cores: Vec<CoreBadge>,
@@ -593,7 +593,7 @@ struct CoreBadge {
     ready: bool,
     fill_ratio: f64,
     required_layer: u32,
-    pr_per_day: u32,
+    pr_per_day: u64,
     remaining_secs: i64,
 }
 

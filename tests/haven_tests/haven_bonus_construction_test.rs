@@ -717,7 +717,7 @@ fn test_try_build_room_deducts_correct_prestige() {
     // Expected: Hearthstone(1) + Armory(1) + Bedroom(1) + TrainingYard(2) + TrophyHall(2)
     //         + Garden(2) + Library(2) + Watchtower(2) + AlchemyLab(2)
     //         + FishingDock(2) + Workshop(2) + WarRoom(3) + Vault(3) = 27 total
-    let mut prestige = 100u32;
+    let mut prestige = 100u64;
     let initial = prestige;
 
     let rooms_t1_order = [
@@ -744,7 +744,7 @@ fn test_try_build_room_deducts_correct_prestige() {
         assert_eq!(cost, tier_cost(room, 1), "{:?} cost mismatch", room);
     }
 
-    let expected_total: u32 = rooms_t1_order.iter().map(|r| tier_cost(*r, 1)).sum();
+    let expected_total: u64 = rooms_t1_order.iter().map(|r| tier_cost(*r, 1)).sum();
     assert_eq!(
         initial - prestige,
         expected_total,

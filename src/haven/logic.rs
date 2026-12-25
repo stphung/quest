@@ -8,7 +8,7 @@ use std::io;
 use std::path::PathBuf;
 
 /// Check if a character can afford to build/upgrade a room
-pub fn can_afford(room: HavenRoomId, haven: &Haven, prestige_rank: u32) -> bool {
+pub fn can_afford(room: HavenRoomId, haven: &Haven, prestige_rank: u64) -> bool {
     let next = match haven.next_tier(room) {
         Some(t) => t,
         None => return false,
@@ -22,8 +22,8 @@ pub fn can_afford(room: HavenRoomId, haven: &Haven, prestige_rank: u32) -> bool 
 pub fn try_build_room(
     room: HavenRoomId,
     haven: &mut Haven,
-    prestige_rank: &mut u32,
-) -> Option<(u8, u32)> {
+    prestige_rank: &mut u64,
+) -> Option<(u8, u64)> {
     if !haven.can_build(room) {
         return None;
     }
@@ -41,7 +41,7 @@ pub fn try_build_room(
 /// Returns (has_leviathan, has_prestige, can_forge).
 pub fn can_forge_stormbreaker(
     achievements: &crate::achievements::Achievements,
-    prestige_rank: u32,
+    prestige_rank: u64,
 ) -> (bool, bool, bool) {
     use crate::achievements::AchievementId;
     let has_leviathan = achievements.is_unlocked(AchievementId::StormLeviathan);
@@ -52,7 +52,7 @@ pub fn can_forge_stormbreaker(
 
 /// Try to discover the Haven. Independent roll per tick.
 /// Returns true if discovered this tick.
-pub fn try_discover_haven<R: Rng>(haven: &mut Haven, prestige_rank: u32, rng: &mut R) -> bool {
+pub fn try_discover_haven<R: Rng>(haven: &mut Haven, prestige_rank: u64, rng: &mut R) -> bool {
     if haven.discovered {
         return false;
     }
@@ -125,7 +125,7 @@ mod tests {
     #[test]
     fn test_try_build_room_success() {
         let mut haven = Haven::new();
-        let mut prestige = 10u32;
+        let mut prestige = 10u64;
         let result = try_build_room(HavenRoomId::Hearthstone, &mut haven, &mut prestige);
         assert_eq!(result, Some((1, 1)));
         assert_eq!(prestige, 9);
@@ -135,7 +135,7 @@ mod tests {
     #[test]
     fn test_try_build_room_insufficient_funds() {
         let mut haven = Haven::new();
-        let mut prestige = 0u32;
+        let mut prestige = 0u64;
         let result = try_build_room(HavenRoomId::Hearthstone, &mut haven, &mut prestige);
         assert!(result.is_none());
         assert_eq!(haven.room_tier(HavenRoomId::Hearthstone), 0);
@@ -144,7 +144,7 @@ mod tests {
     #[test]
     fn test_try_build_room_locked() {
         let mut haven = Haven::new();
-        let mut prestige = 100u32;
+        let mut prestige = 100u64;
         // Armory is locked (Hearthstone not built)
         let result = try_build_room(HavenRoomId::Armory, &mut haven, &mut prestige);
         assert!(result.is_none());
@@ -190,7 +190,7 @@ mod tests {
     #[test]
     fn test_build_full_branch_costs() {
         let mut haven = Haven::new();
-        let mut prestige = 200u32;
+        let mut prestige = 200u64;
         let initial_p = prestige;
 
         // Build full combat branch at T1
@@ -214,7 +214,7 @@ mod tests {
     #[test]
     fn test_tokens_deducted_on_successful_build() {
         let mut haven = Haven::new();
-        let mut prestige = 10u32;
+        let mut prestige = 10u64;
 
         // Build Hearthstone T1 costs 1 token
         let result = try_build_room(HavenRoomId::Hearthstone, &mut haven, &mut prestige);
@@ -235,7 +235,7 @@ mod tests {
     #[test]
     fn test_tokens_not_deducted_on_failed_build() {
         let mut haven = Haven::new();
-        let mut prestige = 5u32;
+        let mut prestige = 5u64;
 
         // Try to build locked room - should fail, no deduction
         let result = try_build_room(HavenRoomId::Armory, &mut haven, &mut prestige);
@@ -256,7 +256,7 @@ mod tests {
     #[test]
     fn test_insufficient_tokens_prevents_build() {
         let mut haven = Haven::new();
-        let mut prestige = 0u32;
+        let mut prestige = 0u64;
 
         // Can't afford anything with 0 tokens
         assert!(!can_afford(HavenRoomId::Hearthstone, &haven, prestige));
@@ -268,7 +268,7 @@ mod tests {
     #[test]
     fn test_exact_token_amount_allows_build() {
         let mut haven = Haven::new();
-        let mut prestige = 1u32; // Exactly enough for T1 Hearthstone
+        let mut prestige = 1u64; // Exactly enough for T1 Hearthstone
 
         assert!(can_afford(HavenRoomId::Hearthstone, &haven, prestige));
         let result = try_build_room(HavenRoomId::Hearthstone, &mut haven, &mut prestige);
@@ -280,7 +280,7 @@ mod tests {
     #[test]
     fn test_build_fishing_branch_costs() {
         let mut haven = Haven::new();
-        let mut prestige = 200u32;
+        let mut prestige = 200u64;
         let initial_p = prestige;
 
         // Build full fishing branch at T1
@@ -310,7 +310,7 @@ mod tests {
         assert!(t2_cost < t3_cost);
 
         // Verify with actual building
-        let mut prestige = 100u32;
+        let mut prestige = 100u64;
         try_build_room(HavenRoomId::Hearthstone, &mut haven, &mut prestige);
         assert_eq!(100 - prestige, t1_cost);
 
@@ -342,7 +342,7 @@ mod tests {
     #[test]
     fn test_multi_prestige_token_accumulation() {
         // Simulate earning tokens across multiple prestiges
-        let mut total_earned = 0u32;
+        let mut total_earned = 0u64;
         let mut haven = Haven::new();
         haven.discovered = true;
 
@@ -364,7 +364,7 @@ mod tests {
     #[test]
     fn test_can_afford_respects_current_tier() {
         let mut haven = Haven::new();
-        let prestige = 2u32;
+        let prestige = 2u64;
 
         // Can afford T1 (costs 1)
         assert!(can_afford(HavenRoomId::Hearthstone, &haven, prestige));
@@ -404,7 +404,7 @@ mod tests {
     #[test]
     fn test_building_order_matters() {
         let mut haven = Haven::new();
-        let mut prestige = 100u32;
+        let mut prestige = 100u64;
 
         // Cannot build Watchtower before its prerequisites
         // Watchtower requires: Hearthstone -> Armory -> TrainingYard -> Watchtower
@@ -425,7 +425,7 @@ mod tests {
     #[test]
     fn test_capstone_building_order_matters() {
         let mut haven = Haven::new();
-        let mut prestige = 100u32;
+        let mut prestige = 100u64;
 
         // Cannot build WarRoom (capstone) before BOTH parents
         // WarRoom requires: Watchtower AND AlchemyLab
@@ -499,7 +499,7 @@ mod tests {
     #[test]
     fn test_storm_forge_cannot_build_without_25_prestige() {
         let mut haven = Haven::new();
-        let mut prestige = 24u32; // One short of required
+        let mut prestige = 24u64; // One short of required
 
         // Build full tree to unlock StormForge
         build_full_tree_to_capstones(&mut haven);
@@ -513,7 +513,7 @@ mod tests {
     #[test]
     fn test_storm_forge_can_build_with_exactly_25_prestige() {
         let mut haven = Haven::new();
-        let mut prestige = 25u32; // Exactly the required amount
+        let mut prestige = 25u64; // Exactly the required amount
 
         // Build full tree to unlock StormForge
         build_full_tree_to_capstones(&mut haven);

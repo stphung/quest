@@ -908,7 +908,7 @@ fn test_power_affix_only_item_is_positive() {
 #[test]
 fn test_pipeline_prestige_produces_better_average_power() {
     // Higher prestige shifts rarity distribution, so average item power should be better
-    let avg_power = |prestige_rank: u32, seed: u64| -> f64 {
+    let avg_power = |prestige_rank: u64, seed: u64| -> f64 {
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
         let n = 3000;
         let sum: u32 = (0..n)
