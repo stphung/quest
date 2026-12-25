@@ -379,7 +379,12 @@ fn test_discover_fishing_blocked_when_already_fishing() {
 #[test]
 fn test_discover_fishing_blocked_when_dungeon_active() {
     let mut state = fresh_state();
-    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(
+        1,
+        0,
+        1,
+        &mut rand::rng(),
+    ));
 
     for seed in 0..20u64 {
         let mut r = rng(seed);
@@ -430,7 +435,12 @@ fn test_discover_fishing_creates_valid_session() {
 #[test]
 fn test_process_discoveries_skipped_in_dungeon() {
     let mut state = fresh_state();
-    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(
+        1,
+        0,
+        1,
+        &mut rand::rng(),
+    ));
     state.combat_state.current_enemy = Some(quest::Enemy::new("Mob".into(), 50, 5));
 
     for seed in 0..100u64 {
@@ -859,7 +869,12 @@ fn test_item_drop_ilvl_matches_zone() {
 fn test_discover_dungeon_blocked_when_in_dungeon() {
     let mut rng = seeded_rng();
     let mut state = fresh_state();
-    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(1, 0, 1));
+    state.active_dungeon = Some(quest::dungeon::generation::generate_dungeon(
+        1,
+        0,
+        1,
+        &mut rand::rng(),
+    ));
 
     // Structural guard: active_dungeon check short-circuits before any RNG roll
     for _ in 0..5 {

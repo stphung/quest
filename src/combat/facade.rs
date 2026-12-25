@@ -65,7 +65,7 @@ mod tests {
         use rand_chacha::ChaCha8Rng;
         let mut rng = ChaCha8Rng::seed_from_u64(42);
         let mut state = GameState::new("CombatTest".to_string(), 0);
-        let enemy = generate_enemy_for_current_zone(1, 1);
+        let enemy = generate_enemy_for_current_zone(1, 1, &mut rand::rng());
         state.combat_state.current_enemy = Some(enemy);
         state.combat_state.player_current_hp = 100;
         let bonuses = CombatBonuses::default();

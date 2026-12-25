@@ -3,7 +3,7 @@ use quest::core::game_state::GameState;
 use quest::core::tick::{TickEvent, TickResult};
 use std::collections::HashMap;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SimStats {
     pub total_ticks: u64,
     pub total_kills: u64,

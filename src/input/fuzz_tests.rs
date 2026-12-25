@@ -137,6 +137,7 @@ fn scenario_dungeon(seed: u64) -> InputHarness {
         h.state.character_level,
         h.state.prestige_rank,
         h.state.zone_progression.current_zone_id,
+        &mut rand::rng(),
     ));
     h
 }
