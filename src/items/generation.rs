@@ -140,9 +140,9 @@ fn affix_base_range(affix_type: AffixType, rarity: Rarity) -> (f64, f64) {
 }
 
 /// Scale a base attribute roll to its final value (minimum 1).
-fn scale_attribute(base: u32, ilvl: u32, tier: u8) -> u32 {
+fn scale_attribute(base: u32, ilvl: u32, tier: u8) -> u64 {
     let multiplier = ilvl_multiplier(ilvl) * tier_multiplier(tier);
-    ((base as f64 * multiplier).round() as u32).max(1)
+    ((base as f64 * multiplier).round() as u64).max(1)
 }
 
 /// Scale a base affix roll to its final, rounded value.
@@ -156,9 +156,9 @@ fn scale_affix(affix_type: AffixType, base: f64, ilvl: u32, tier: u8) -> f64 {
 }
 
 /// Highest attribute total an item can roll.
-pub(super) fn max_attribute_total(rarity: Rarity, ilvl: u32, tier: u8) -> u32 {
+pub(super) fn max_attribute_total(rarity: Rarity, ilvl: u32, tier: u8) -> u64 {
     let (_, base_max) = attribute_base_range(rarity);
-    scale_attribute(base_max, ilvl, tier).saturating_mul(MAX_ATTRIBUTE_ROLLS)
+    scale_attribute(base_max, ilvl, tier).saturating_mul(u64::from(MAX_ATTRIBUTE_ROLLS))
 }
 
 /// Most affixes an item of this rarity can roll.
@@ -275,7 +275,7 @@ pub(super) fn extreme_roll(
         base_name: String::new(),
         display_name: String::new(),
         attributes: AttributeBonuses {
-            str: scale_attribute(attr, ilvl, tier) * attr_rolls,
+            str: scale_attribute(attr, ilvl, tier) * u64::from(attr_rolls),
             ..AttributeBonuses::new()
         },
         affixes: vec![Affix { affix_type, value }; count as usize],
@@ -347,7 +347,7 @@ mod tests {
     fn test_higher_ilvl_stronger_items() {
         // Over many samples, ilvl 100 should produce higher average totals than ilvl 10
         let sample = |ilvl: u32| -> f64 {
-            let sum: u32 = (0..100)
+            let sum: u64 = (0..100)
                 .map(|_| {
                     generate_item_with_rng(
                         EquipmentSlot::Weapon,
@@ -549,8 +549,8 @@ mod tests {
             let t0_attrs = generate_attributes(Rarity::Rare, 50, 0, &mut rng);
             let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(seed);
             let t9_attrs = generate_attributes(Rarity::Rare, 50, 9, &mut rng);
-            t0_total += t0_attrs.total() as u64;
-            t9_total += t9_attrs.total() as u64;
+            t0_total += t0_attrs.total();
+            t9_total += t9_attrs.total();
         }
         assert!(
             t9_total > t0_total,

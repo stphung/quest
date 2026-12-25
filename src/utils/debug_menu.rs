@@ -2063,14 +2063,14 @@ mod tests {
         let enhancement = EnhancementProgress::new();
         // Bump prestige so attribute cap doesn't interfere
         state.prestige_rank = 10; // cap = 20 + 50 = 70
-        let initial_sum: u32 = crate::character::attributes::AttributeType::all()
+        let initial_sum: u64 = crate::character::attributes::AttributeType::all()
             .iter()
             .map(|a| state.attributes.get(*a))
             .sum();
 
         trigger_set_level(&mut state, &enhancement, 25);
 
-        let final_sum: u32 = crate::character::attributes::AttributeType::all()
+        let final_sum: u64 = crate::character::attributes::AttributeType::all()
             .iter()
             .map(|a| state.attributes.get(*a))
             .sum();

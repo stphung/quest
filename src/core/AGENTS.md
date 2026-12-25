@@ -242,7 +242,7 @@ The old `game_tick()` function with individual parameters is `#[deprecated]` —
 | Function | Signature | Purpose |
 |----------|-----------|---------|
 | `xp_for_next_level` | `(level: u32) -> u64` | XP curve: `100 * level^1.5` |
-| `prestige_multiplier` | `(rank: u32, cha_modifier: i32) -> f64` | Base from prestige tier + CHA bonus (0.1 per modifier point) |
+| `prestige_multiplier` | `(rank: u32, cha_modifier: i64) -> f64` | Base from prestige tier + CHA bonus (0.1 per modifier point) |
 | `xp_gain_per_tick` | `(prestige_rank, xp_multiplier, cha_mod) -> f64` | `1.0 * prestige_mult * xp_multiplier`. Take the last two from `DerivedStats`, so that equipment counts |
 | `apply_tick_xp` | `(rng: &mut R, state, xp: f64) -> (levelups, attrs)` | Applies XP, processes level-ups in a loop, distributes +3 attribute points per level |
 | `distribute_level_up_points` | `(rng: &mut R, state) -> Vec<AttributeType>` | Randomly distributes 3 points among non-capped attributes |

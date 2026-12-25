@@ -115,7 +115,7 @@ mod tests {
     use super::*;
     use crate::core::clock;
 
-    fn create_test_item(slot: EquipmentSlot, rarity: Rarity, str_bonus: u32) -> Item {
+    fn create_test_item(slot: EquipmentSlot, rarity: Rarity, str_bonus: u64) -> Item {
         Item {
             slot,
             rarity,
@@ -207,7 +207,7 @@ mod tests {
         }
     }
 
-    fn strength(str: u32) -> AttributeBonuses {
+    fn strength(str: u64) -> AttributeBonuses {
         AttributeBonuses {
             str,
             ..AttributeBonuses::new()

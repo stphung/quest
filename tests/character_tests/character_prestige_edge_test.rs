@@ -36,7 +36,7 @@ use super::helpers::*;
 
 // ── Helper builders ─────────────────────────────────────────────────────────
 
-fn item_with_attrs(slot: EquipmentSlot, str: u32, dex: u32, con: u32) -> Item {
+fn item_with_attrs(slot: EquipmentSlot, str: u64, dex: u64, con: u64) -> Item {
     Item {
         slot,
         attributes: AttributeBonuses {
@@ -128,7 +128,7 @@ fn attribute_cap_formula_low_ranks() {
         let mut state = state_at(10, rank);
         // Perform enough prestiges to reach the desired rank
         state.prestige_rank = rank;
-        let expected_cap = BASE_ATTRIBUTE_CAP + ATTRIBUTE_CAP_PER_PRESTIGE * rank;
+        let expected_cap = BASE_ATTRIBUTE_CAP + ATTRIBUTE_CAP_PER_PRESTIGE * u64::from(rank);
         assert_eq!(
             state.get_attribute_cap(),
             expected_cap,
@@ -522,7 +522,7 @@ fn derived_stats_wis_xp_multiplier_exact_values() {
     // WIS 10: mod=0, xp_mult = 1.0 + 0*0.05 = 1.0
     // WIS 12: mod=1, xp_mult = 1.0 + 1*0.05 = 1.05
     // WIS 20: mod=5, xp_mult = 1.0 + 5*0.05 = 1.25
-    let cases = [(10u32, 1.0f64), (12, 1.05), (14, 1.1), (20, 1.25)];
+    let cases = [(10u64, 1.0f64), (12, 1.05), (14, 1.1), (20, 1.25)];
     for (wis, expected_mult) in cases {
         let mut attrs = Attributes::new();
         attrs.set(AttributeType::Wisdom, wis);

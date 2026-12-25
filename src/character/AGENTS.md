@@ -28,7 +28,7 @@ src/character/
 ## Key Types
 
 ### `Attributes` (`attributes.rs`)
-Six core RPG attributes stored as `u32` values:
+Six core RPG attributes stored as `u64` values:
 - **STR** (Strength): Physical damage (+2 per modifier)
 - **DEX** (Dexterity): Defense and crit chance (+1% crit per modifier)
 - **CON** (Constitution): Maximum HP (+10 per modifier)

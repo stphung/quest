@@ -26,10 +26,10 @@ pub const MAX_OFFLINE_SECONDS: i64 = 7 * 24 * 60 * 60;
 pub const XP_RATE_WINDOW_SECONDS: usize = 900; // 15 min of combat time
 
 // Character attributes
-pub const BASE_ATTRIBUTE_VALUE: u32 = 10;
+pub const BASE_ATTRIBUTE_VALUE: u64 = 10;
 pub const NUM_ATTRIBUTES: usize = 6;
-pub const BASE_ATTRIBUTE_CAP: u32 = 20;
-pub const ATTRIBUTE_CAP_PER_PRESTIGE: u32 = 5;
+pub const BASE_ATTRIBUTE_CAP: u64 = 20;
+pub const ATTRIBUTE_CAP_PER_PRESTIGE: u64 = 5;
 pub const LEVEL_UP_ATTRIBUTE_POINTS: u32 = 3;
 
 // Prestige multiplier formula: 1.0 + BASE_FACTOR * rank^EXPONENT
@@ -209,13 +209,13 @@ pub const PRESTIGE_FLAT_HP_FACTOR: f64 = 15.0;
 pub const PRESTIGE_FLAT_HP_EXPONENT: f64 = 0.6;
 
 // Derived stat formulas
-pub const BASE_HP: i32 = 50;
-pub const HP_PER_CON_MODIFIER: i32 = 10;
-pub const BASE_PHYSICAL_DAMAGE: i32 = 5;
-pub const BASE_MAGIC_DAMAGE: i32 = 5;
-pub const DAMAGE_PER_STR_MODIFIER: i32 = 2;
-pub const DAMAGE_PER_INT_MODIFIER: i32 = 2;
-pub const BASE_CRIT_CHANCE_PERCENT: i32 = 5;
+pub const BASE_HP: i64 = 50;
+pub const HP_PER_CON_MODIFIER: i64 = 10;
+pub const BASE_PHYSICAL_DAMAGE: i64 = 5;
+pub const BASE_MAGIC_DAMAGE: i64 = 5;
+pub const DAMAGE_PER_STR_MODIFIER: i64 = 2;
+pub const DAMAGE_PER_INT_MODIFIER: i64 = 2;
+pub const BASE_CRIT_CHANCE_PERCENT: i64 = 5;
 pub const XP_MULT_PER_WIS_MODIFIER: f64 = 0.05;
 pub const BASE_CRIT_MULTIPLIER: f64 = 2.0;
 pub const PRESTIGE_MULT_PER_CHA_MODIFIER: f64 = 0.1;

@@ -42,20 +42,25 @@ pub fn calculate_derived_stats(
     let charisma_modifier = total_attrs.modifier(AttributeType::Charisma);
 
     // Max HP = BASE_HP + (CON_mod × HP_PER_CON_MODIFIER)
-    let mut max_hp = (BASE_HP + con_mod * HP_PER_CON_MODIFIER).max(1) as u64;
+    let mut max_hp = BASE_HP
+        .saturating_add(con_mod.saturating_mul(HP_PER_CON_MODIFIER))
+        .max(1) as u64;
 
     // Physical Damage = BASE_PHYSICAL_DAMAGE + (STR_mod × DAMAGE_PER_STR_MODIFIER)
-    let mut physical_damage =
-        (BASE_PHYSICAL_DAMAGE + str_mod * DAMAGE_PER_STR_MODIFIER).max(1) as u64;
+    let mut physical_damage = BASE_PHYSICAL_DAMAGE
+        .saturating_add(str_mod.saturating_mul(DAMAGE_PER_STR_MODIFIER))
+        .max(1) as u64;
 
     // Magic Damage = BASE_MAGIC_DAMAGE + (INT_mod × DAMAGE_PER_INT_MODIFIER)
-    let mut magic_damage = (BASE_MAGIC_DAMAGE + int_mod * DAMAGE_PER_INT_MODIFIER).max(1) as u64;
+    let mut magic_damage = BASE_MAGIC_DAMAGE
+        .saturating_add(int_mod.saturating_mul(DAMAGE_PER_INT_MODIFIER))
+        .max(1) as u64;
 
     // Defense = 0 + (DEX_mod × 1)
     let mut defense = dex_mod.max(0) as u64;
 
     // Crit Chance = BASE_CRIT_CHANCE_PERCENT + (DEX_mod × 1%)
-    let mut crit_chance_percent = (BASE_CRIT_CHANCE_PERCENT + dex_mod).max(0) as u32;
+    let mut crit_chance_percent = BASE_CRIT_CHANCE_PERCENT.saturating_add(dex_mod).max(0) as u64;
 
     // XP Multiplier = 1.0 + (WIS_mod × XP_MULT_PER_WIS_MODIFIER)
     let mut xp_multiplier = 1.0 + (wis_mod as f64 * XP_MULT_PER_WIS_MODIFIER);
@@ -102,7 +107,7 @@ pub fn calculate_derived_stats(
     physical_damage = ((physical_damage as f64 * damage_mult) as u64).max(1);
     magic_damage = ((magic_damage as f64 * damage_mult) as u64).max(1);
     defense = (defense as f64 * defense_mult) as u64;
-    crit_chance_percent = (crit_chance_percent as f64 + crit_bonus) as u32;
+    crit_chance_percent = (crit_chance_percent as f64 + crit_bonus) as u64;
     xp_multiplier *= 1.0 + (xp_bonus / AFFIX_PERCENT_DIVISOR);
 
     // Unlike the percentage affixes, this one is stored as what it adds: 0.5 makes 2.0x into 2.5x

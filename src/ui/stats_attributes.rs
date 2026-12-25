@@ -35,7 +35,7 @@ pub(super) fn attr_bg_color(attr_type: AttributeType) -> Color {
 }
 
 /// Formats a modifier value with a sign prefix.
-pub(super) fn format_modifier(modifier: i32) -> String {
+pub(super) fn format_modifier(modifier: i64) -> String {
     if modifier >= 0 {
         format!("+{}", modifier)
     } else {
