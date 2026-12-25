@@ -14,6 +14,8 @@ Each hero SHALL be shown with its name, the chosen title if there is one, its As
 
 Above the list, the screen SHALL show progress that all heroes share: the achievement score when it is above 0, the enhancement level of every Soulforge slot, how many Haven rooms are built, and the deepest Layer cleared in the Deep. A system that is not discovered yet SHALL be left out. The state of cloud saves SHALL always be shown.
 
+When the window is too low for all of this, the screen SHALL leave out the greeting, and then the name of the game in big letters, so that the heroes are in sight.
+
 The screen SHALL react to these keys:
 
 | Key | Effect |
@@ -34,6 +36,11 @@ If the web browser cannot be started, the system SHALL show the address of the p
 With a linked cloud, playing, creating, renaming, or deleting a hero first waits for the download, and quitting waits for the upload (see time-vault). The time-vault capability also describes what the player sees when there is no hero: an offer to restore cloud saves, the creation screen, or an empty list ("Offer the Cloud Restore on First Launch").
 
 Known gap: the highlight stays on its row today, not on the hero. After playing or renaming the second hero, that hero is first in the list, and the highlight is on another one.
+
+#### Scenario: Start screen in a low window
+
+- **WHEN** the game starts in an 80x16 terminal and one hero is saved
+- **THEN** the hero is in sight, without the name of the game in big letters above it
 
 #### Scenario: Last played hero comes first
 

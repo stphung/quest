@@ -302,7 +302,7 @@ mod tests {
     /// In an area too small for the map, the hero's room is always drawn.
     #[test]
     fn map_follows_the_hero() {
-        let mut dungeon = generate_dungeon(100, 20, 1);
+        let mut dungeon = generate_dungeon(100, 20, 1, &mut rand::rng());
         let grid_size = dungeon.size.grid_size();
         for area in [
             Rect::new(0, 0, 40, 10),

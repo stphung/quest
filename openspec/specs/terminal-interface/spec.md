@@ -352,6 +352,8 @@ Text that is too long SHALL be cut at the edge of its panel, or continue on the 
 
 The lists of achievements, titles, challenges, Haven rooms, timelines, and snapshots, and in The Deep those of Layers, mission offers, running missions, and mercenaries, SHALL scroll so that the highlighted entry stays in sight.
 
+From 50 columns, the list of Haven rooms SHALL show every name whole. Every mission offer in The Deep SHALL show its name, its time, and its price at every width. Where the columns do not fit, the list of offers SHALL shorten the word behind the price, then leave out the risk label, whose sign stays in front of the name, and only then shorten the name.
+
 #### Scenario: Long name and title
 
 - **WHEN** a hero's name and title leave no room for the zone on the one line of a 40x16 terminal
@@ -361,6 +363,11 @@ The lists of achievements, titles, challenges, Haven rooms, timelines, and snaps
 
 - **WHEN** the player moves down to the last room of the Haven in a window of 16 rows
 - **THEN** the list scrolls, and that room is in sight and highlighted
+
+#### Scenario: Mission offers in a narrow window
+
+- **WHEN** the player opens the mission offers of The Deep in a window of 50 columns
+- **THEN** every offer shows its time and its price, with a gap between them
 
 #### Scenario: Wide character at the edge
 
