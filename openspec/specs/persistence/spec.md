@@ -177,9 +177,12 @@ When enumerating characters, the system SHALL scan `.json` files in the save dir
 
 ### Requirement: Loom Version-Gated Reset and Load Sanitization
 
-The Loom account loader SHALL compare the loaded file's stored version against the current Loom save version and, when the stored version is older, SHALL discard the file and return a fresh Loom state rather than loading incompatible data — performing this reset cleanly without erroring. On loading a current-version Loom file, the loader SHALL also repair broken values: a number that is not finite, such as infinity, gets a safe default, an active pattern that does not exist becomes the first pattern, and a Shuttle's link to a Shuttle that does not exist is removed.
+The Loom account loader SHALL compare the loaded file's stored version against the current Loom save version and, when the stored version is older, SHALL discard the file and return a fresh Loom state rather than loading incompatible data — performing this reset cleanly without erroring. On loading a current-version Loom file, the loader SHALL also repair broken values: a number that is not finite, such as infinity, gets a safe default, an active pattern that does not exist becomes the first pattern, and a Shuttle's link to a Shuttle that does not exist is removed. JSON cannot hold a number that is not finite, so the system SHALL repair one before it writes the file as well. Older versions of the game wrote it as an empty value (`null`). The loader SHALL read an empty value in place of a number as a number that is not finite, and repair it, too.
 
-Known gap: one number that is not finite costs the whole Loom today. It is written to the file as an empty value (`null`), a Loom file with an empty value in place of a number does not load, and the Loom starts over like any damaged account file.
+#### Scenario: Empty value in place of a number
+
+- **WHEN** a current-version Loom file holds `null` as the stock of one Extractor
+- **THEN** that Extractor is empty, and the rest of the Loom loads as it was saved
 
 #### Scenario: Legacy Loom save resets cleanly
 

@@ -123,16 +123,16 @@ pub struct Shuttle {
     /// Output resource produced.
     pub output: Resource,
     /// Output amount multiplier from the recipe.
-    #[serde(default = "default_shuttle_amount")]
+    #[serde(default = "default_shuttle_amount", deserialize_with = "null_as_nan")]
     pub amount: f64,
     /// Recipe tier (1, 2, or 3).
     #[serde(default = "default_shuttle_tier")]
     pub tier: u8,
     /// Current buffer level (holds output resource).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_nan")]
     pub buffer: f64,
     /// Buffer capacity.
-    #[serde(default = "default_buffer_capacity")]
+    #[serde(default = "default_buffer_capacity", deserialize_with = "null_as_nan")]
     pub buffer_capacity: f64,
     /// Shuttle level (for future upgrades).
     #[serde(default = "default_node_level")]
@@ -144,7 +144,11 @@ pub struct Shuttle {
     #[serde(default)]
     pub under_construction: bool,
     /// Seconds remaining for construction (wall-clock time).
-    #[serde(default, alias = "construction_ticks_remaining")]
+    #[serde(
+        default,
+        alias = "construction_ticks_remaining",
+        deserialize_with = "null_as_nan"
+    )]
     pub construction_secs_remaining: f64,
     /// Sources for input A — extractors or lower-tier shuttles.
     #[serde(default)]
@@ -197,23 +201,23 @@ pub struct LoomNode {
     pub level: u32,
     #[serde(default)]
     pub unlocked: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_nan")]
     pub buffer: f64,
-    #[serde(default = "default_buffer_capacity")]
+    #[serde(default = "default_buffer_capacity", deserialize_with = "null_as_nan")]
     pub buffer_capacity: f64,
-    #[serde(default = "default_base_rate")]
+    #[serde(default = "default_base_rate", deserialize_with = "null_as_nan")]
     pub base_rate: f64,
     #[serde(default)]
     pub stalled: bool,
     /// Accumulated unlock progress in hours (contributed by unlocked neighbors).
     /// When this reaches the threshold (2.0 hours), the node unlocks.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_nan")]
     pub unlock_progress: f64,
     /// Whether the node is currently upgrading (locked out from production).
     #[serde(default)]
     pub upgrading: bool,
     /// Remaining seconds until upgrade completes. Ticked down each game tick.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_nan")]
     pub upgrade_remaining_secs: f64,
 }
 
@@ -241,6 +245,13 @@ fn default_time_warp() -> f64 {
     1.0
 }
 
+/// Read `null` as "not a number". JSON has no way to write a number that is not
+/// finite, so older versions of the game saved one as `null`. `load_loom()`
+/// repairs it. Put this on every saved `f64`, or one `null` costs the whole Loom.
+fn null_as_nan<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<f64, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or(f64::NAN))
+}
+
 impl LoomNode {
     pub fn new(id: NodeId) -> Self {
         Self {
@@ -264,6 +275,7 @@ pub struct CodexEntry {
     pub inputs: Vec<Resource>,
     pub node_nature: NodeNature,
     pub output: Resource,
+    #[serde(deserialize_with = "null_as_nan")]
     pub output_amount: f64,
     #[serde(default)]
     pub discovered: bool,
@@ -290,22 +302,22 @@ pub struct WovenPattern {
 pub struct PatternRequirement {
     pub resource: Resource,
     /// Minimum production rate (units/hr) that must be sustained.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_nan")]
     pub required_rate: f64,
     /// Total seconds the rate must be sustained to complete this requirement.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_nan")]
     pub sustain_duration_secs: f64,
     /// Seconds sustained so far (timer advances when rate >= threshold, pauses otherwise).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_nan")]
     pub sustained_secs: f64,
     /// Whether this individual requirement is complete (locks when sustain timer finishes).
     #[serde(default)]
     pub completed: bool,
     /// Legacy field — total amount needed (accumulated totals system). Kept for serde compat.
-    #[serde(default, alias = "rate_per_hour")]
+    #[serde(default, alias = "rate_per_hour", deserialize_with = "null_as_nan")]
     pub amount: f64,
     /// Legacy field — accumulated production so far. Kept for serde compat.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_nan")]
     pub accumulated: f64,
 }
 
