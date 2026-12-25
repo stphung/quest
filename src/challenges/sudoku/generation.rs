@@ -32,20 +32,21 @@ fn generate_solved_board<R: Rng>(rng: &mut R) -> [[u8; 9]; 9] {
     board
 }
 
-/// Randomized backtracking solver. Returns true if a solution was found.
-fn solve_board<R: Rng>(board: &mut [[u8; 9]; 9], rng: &mut R) -> bool {
-    // Find next empty cell
-    let mut empty = None;
-    'outer: for (r, row) in board.iter().enumerate() {
+/// The first empty cell as (row, col), or `None` when the board is full.
+fn first_empty_cell(board: &[[u8; 9]; 9]) -> Option<(usize, usize)> {
+    for (r, row) in board.iter().enumerate() {
         for (c, &cell) in row.iter().enumerate() {
             if cell == 0 {
-                empty = Some((r, c));
-                break 'outer;
+                return Some((r, c));
             }
         }
     }
+    None
+}
 
-    let (row, col) = match empty {
+/// Randomized backtracking solver. Returns true if a solution was found.
+fn solve_board<R: Rng>(board: &mut [[u8; 9]; 9], rng: &mut R) -> bool {
+    let (row, col) = match first_empty_cell(board) {
         Some(pos) => pos,
         None => return true, // All cells filled
     };
@@ -150,18 +151,7 @@ fn count_solutions(board: &mut [[u8; 9]; 9], count: &mut u32, limit: u32) {
         return;
     }
 
-    // Find next empty cell
-    let mut empty = None;
-    'outer: for (r, row) in board.iter().enumerate() {
-        for (c, &cell) in row.iter().enumerate() {
-            if cell == 0 {
-                empty = Some((r, c));
-                break 'outer;
-            }
-        }
-    }
-
-    let (row, col) = match empty {
+    let (row, col) = match first_empty_cell(board) {
         Some(pos) => pos,
         None => {
             *count += 1;
