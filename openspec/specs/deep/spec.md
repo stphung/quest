@@ -309,8 +309,6 @@ The system SHALL allow up to four distinct infrastructure types to be built, one
 
 The system SHALL let the player send a squad of 1 to 5 mercenaries, chosen from those who are Available. It SHALL reject the launch when the squad is empty, when the effective concurrent-mission limit is already reached, or when Warband Marks are insufficient for the launch cost. A squad below the recommended Power SHALL still be allowed to go: the screen shows the expected result, and the player decides. Launch costs SHALL be Supply Run 5+Layer, Recon 30+Layer, Expedition 80+3×Layer, Breakthrough/Gateway 300+25×Layer, and Construction equal to the infrastructure build cost. On launch the system SHALL deduct the cost, set each assigned mercenary to on-mission, and compute the mission's wall-clock end time from the duration on the offer. A launched mission cannot be called back.
 
-Known gap: the squad screen says today that a Breakthrough on Layer 8 or deeper requires a Medic, which is not true.
-
 #### Scenario: A weak squad can still be sent
 
 - **WHEN** the player picks a squad with 10 effective Power for a Layer 1 Breakthrough, which recommends 25
@@ -330,8 +328,6 @@ Known gap: the squad screen says today that a Breakthrough on Layer 8 or deeper 
 ### Requirement: Wall-Clock Progression and Offline Resolution
 
 The system SHALL run missions on real wall-clock time using UTC timestamps, so missions advance even while the game is closed. The live tick SHALL NOT simulate mission progress; it SHALL only detect completed missions by comparing the current time to each mission's end time. When a hero is loaded, the system SHALL resolve every mission that finished while the game was closed, by the same rules as during play, and bring the mission offers and recruits up to date. Completed missions SHALL move into a pending-results queue for the player to review, and the warband log SHALL retain at most the 10 most recent mission outcomes.
-
-Known gap: the mission screen counts down to a check-in event today, and none ever comes. Such events, in which the player makes a choice part-way through a mission, are written but not connected.
 
 #### Scenario: Mission completes while game is closed
 

@@ -61,7 +61,7 @@ These parts are written, but nothing in the game uses them:
 - check-in events, where the player makes a choice part-way through a mission of the Deep
 - a free Supply Run each day, and a short first mission for a new guild called "First Orders"
 - light and severe injuries (every injury is moderate)
-- the rule that a deep Breakthrough needs a Medic (the screen says so, but nothing enforces it)
+- the rule that a deep Breakthrough needs a Medic (offers carry it, but no screen shows it)
 - travel back to an earlier zone
 - the combat log (it is still written, but no screen has shown it since #213)
 
