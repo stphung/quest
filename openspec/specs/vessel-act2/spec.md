@@ -693,6 +693,8 @@ Once the Colony exists, the player SHALL be able to buy yard levels in the Recko
 
 Prices grow by 1.5 (Drive), 1.42 (Shipwright), and 1.45 (Ward) per level and are rounded to whole Salvage. Each Shipwright level holds 1.46 times as many people and has no last level. The Drive ends at level 9 and the Ward at level 7, and a yard at its limit SHALL refuse Salvage.
 
+After the Last Crossing the yards SHALL be closed: no ship will sail again, so nothing can be bought. The Reckoning then shows them as they were built, says that they are closed, and shows no prices or keys.
+
 The Drive and the Shipwright count from the next jump; the Ward counts from the next landfall, also for the crossing under way. A Drive level bought while docked counts for all the time already docked (12 real hours: 50% becomes 71%). The Drive shortens only the roads, not the 360 game-minutes in each of 25 ports, so a ferry run at the last level still takes about 8 sea-days, or three real days.
 
 #### Scenario: The first Drive level
@@ -704,6 +706,11 @@ The Drive and the Shipwright count from the next jump; the Ward counts from the 
 
 - **WHEN** the Drive is at level 9 and the player presses `[D]` in the Reckoning
 - **THEN** nothing is bought and no Salvage is spent
+
+#### Scenario: The yards after the ending
+
+- **WHEN** the era is over, 5,000 Salvage are left, and the player presses `[D]`, `[C]`, and `[W]` in the Reckoning
+- **THEN** nothing is bought, and 5,000 Salvage are left
 
 ### Requirement: Colony districts
 
@@ -918,6 +925,45 @@ Each chapter's single gateway waypoint SHALL append one authored chapter-close b
 - **WHEN** the ship's arrival scene plays at a chapter gateway waypoint
 - **THEN** the scene ends with that chapter's authored close beat
 
+### Requirement: A lost voyage or colony file
+
+When the file of a hero's crossing or colony is damaged, or missing although the hero must have had one, the Voyage SHALL go on with what is left. It SHALL NOT make up numbers. A crossing is missing only when the hero has a colony or has been at the Tree before. A colony is missing only when the crossing is a ferry run or has made its landfall. Before that, a missing file is normal.
+
+| Lost | The way on |
+|---|---|
+| the crossing, with a colony, before the end of the era | The ship is at the Tree and the finale has been told. The Dock is open; if it was not, Riftglass starts at 0%. |
+| the crossing, with a colony, after the end of the era | The ship lies in the quiet harbor. |
+| the crossing, without a colony | The maiden voyage starts again, without the opening text. |
+| the colony, on the maiden voyage before the landfall | The voyage goes on, and the landfall founds a colony as usual. |
+| the colony, at the Tree | This crossing's landfall is settled again into a new colony, and the Dock opens at 0%. Achievements do not count it again. |
+| the colony, on a ferry run | A new colony of 100,000 waiting people, with nobody delivered. The people aboard are its first. |
+| the colony, after the end of the era | The era stays over and the harbor stays as it was. The Reckoning says that the numbers are lost. |
+
+With a colony, nothing in it SHALL change except the Dock that opens, so the next jump is the one the colony would have made anyway. The crew of a lost crossing are the three of the launch, whose stories have been told. The log, the chart, the refits, and the crew found on the way are gone. A new colony in the ferry era SHALL keep the Drive level that the crossing was sailed with, which is the only yard level the crossing shows.
+
+The player SHALL read one message before anything else: which file was damaged or missing, what was kept and what is gone, the name of the damaged file in the save folder, and that the Time Vault on the start screen may have an earlier save. It SHALL be saved at once with the crossing, and not come back after it was read. If the damaged file has an older copy in the file of an older version (see `persistence`), that copy is used and the message says so.
+
+#### Scenario: A damaged crossing in the ferry era
+
+- **WHEN** a hero with 16 crossings made opens the game, and the voyage file is damaged
+- **THEN** the message says so and names the file, the ship is at the Tree with three souls aboard, and the Colony is as it was
+- **AND** a jump starts the crossing after the 16 made, not a maiden voyage
+
+#### Scenario: The message is shown once
+
+- **WHEN** the player has read the message, leaves the game, and opens the hero again
+- **THEN** no message is shown
+
+#### Scenario: A damaged colony at the Tree
+
+- **WHEN** a hero opens the game at the Tree after a ferry run with 4,526 passengers and Drive level 4, and the colony file is damaged
+- **THEN** a new colony has 4,526 people and Drive level 4, and the Dock is open
+
+#### Scenario: A damaged colony after the ending
+
+- **WHEN** the era is over and the colony file is damaged
+- **THEN** no new colony is founded, and no jump is offered
+
 ### Requirement: Act 2 State Participates In Time Vault Timelines
 
 The Act 2 files of every hero (its crossing and its colony; persistence has their names) SHALL be included in Time Vault snapshots and SHALL rewind with the timeline on restore — the vault rewinds the hero and the era together, like every other file in the save folder. A restore replaces the crossings and colonies of all heroes together. A snapshot from a version that had one voyage file for all heroes SHALL restore too, and its crossing SHALL go to the hero it belongs to. Restoring to a commit from before the launch SHALL remove the in-progress crossing files (a later launch begins a fresh crossing); restoring back to a post-launch commit SHALL return them intact and loadable. A restored crossing SHALL catch up with the real time that has passed since it was saved. The Time Vault cannot be opened from the Voyage, but it can from the start screen and from the game of a hero that is not on the Voyage.
@@ -957,7 +1003,7 @@ From the chart the player SHALL open the souls and their stations (`[S]`), the w
 
 At the Tree, `[N]` opens the Dock, `[M]` the manifest, `[K]` the keepsake chart, and `[R]` the whole log with the letters in full. The manifest SHALL list who came ashore, who left and where, who was lost, the keepsakes, how many letters came and from whom, how many rumors were heard, and each refit with the one that was left. The keepsake chart SHALL show the roads taken and closed; it never goes dark.
 
-The Reckoning SHALL show the souls delivered and still waiting, the Salvage, each yard's level, next price, and next effect, the districts, and the records. Before the first landfall it only says that there is no colony yet.
+The Reckoning SHALL show the souls delivered and still waiting, the Salvage, each yard's level, next price, and next effect (only the level once the yards are closed), the districts, and the records. Before the first landfall it only says that there is no colony yet.
 
 A page or window that is longer than the terminal SHALL still show the keys that work, down to 40x16. The up and down arrows scroll the log, the manifest, and the Reckoning. In a list to choose from, such as the roads or the souls, the chosen entry SHALL stay in view.
 

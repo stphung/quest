@@ -729,7 +729,7 @@ pub const EPILOGUE_DOOR_AJAR: &str =
      signal once waited: patiently, and for you.";
 
 /// Thousands-separated, the incremental idiom (mirrors the UI's own).
-fn with_commas(n: u64) -> String {
+pub(super) fn with_commas(n: u64) -> String {
     let s = n.to_string();
     let bytes = s.as_bytes();
     let mut out = String::new();

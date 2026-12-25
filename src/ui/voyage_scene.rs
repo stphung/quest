@@ -57,7 +57,9 @@ pub fn render_voyage(
         VoyageView::Manifest { scroll } => render_manifest(frame, area, voyage, scroll),
         VoyageView::Keepsake { x, y } => render_keepsake_chart(frame, area, voyage, x, y),
         VoyageView::Record { scroll } => render_record(frame, area, voyage, colony, scroll),
-        VoyageView::Reckoning { scroll } => render_reckoning(frame, area, colony, scroll),
+        VoyageView::Reckoning { scroll } => {
+            render_reckoning(frame, area, colony, voyage.colony_lost, scroll)
+        }
         VoyageView::Dock { confirm_pending } => {
             render_dock(frame, area, voyage, colony, confirm_pending)
         }
@@ -2169,78 +2171,9 @@ fn yard_effect(lines: &mut Vec<Line<'static>>, detail: String, cost: Option<u64>
     )));
 }
 
-fn render_reckoning(
-    frame: &mut Frame,
-    area: Rect,
-    colony: Option<&crate::vessel::colony::ColonyState>,
-    scroll: u16,
-) {
-    use crate::vessel::colony::District;
-    frame.render_widget(Clear, area);
-    let block = Block::default()
-        .title(" \u{263c} The Reckoning ")
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(GOLD));
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
-
-    let Some(c) = colony else {
-        // Before the first arrival, there is nothing yet to reckon.
-        let lines = vec![
-            Line::from(""),
-            Line::from(Span::styled(
-                "The colony is not yet founded.",
-                Style::default().fg(Color::White),
-            )),
-            Line::from(""),
-            Line::from(Span::styled(
-                "Carry your first souls to the Tree, and the count begins.",
-                Style::default().fg(Color::Gray),
-            )),
-            Line::from(""),
-            Line::from(Span::styled(
-                "[L] / [Esc] back",
-                Style::default().fg(Color::DarkGray),
-            )),
-        ];
-        frame.render_widget(
-            Paragraph::new(lines)
-                .alignment(Alignment::Center)
-                .wrap(Wrap { trim: false }),
-            inner,
-        );
-        return;
-    };
-
-    let mut lines: Vec<Line> = vec![Line::from("")];
-    // The headline number, big and gold.
-    lines.push(Line::from(Span::styled(
-        "SOULS CARRIED OUT OF THE DARK",
-        Style::default()
-            .fg(Color::Gray)
-            .add_modifier(Modifier::BOLD),
-    )));
-    lines.push(Line::from(Span::styled(
-        spaced_number(c.souls_delivered),
-        Style::default().fg(GOLD).add_modifier(Modifier::BOLD),
-    )));
-    if c.era_over() {
-        lines.push(Line::from(Span::styled(
-            "the old world is empty \u{2014} the era is closed",
-            Style::default().fg(Color::DarkGray),
-        )));
-    } else {
-        lines.push(Line::from(Span::styled(
-            format!(
-                "{} still wait in the old world",
-                with_commas(c.souls_remaining)
-            ),
-            Style::default().fg(Color::DarkGray),
-        )));
-    }
-    lines.push(Line::from(""));
-
-    // The yards — where Salvage is spent between crossings.
+/// The yards while there are crossings to come: where Salvage is spent.
+fn open_yards(c: &crate::vessel::colony::ColonyState) -> Vec<Line<'static>> {
+    let mut lines = Vec::new();
     lines.push(Line::from(vec![
         Span::styled(
             "THE YARDS",
@@ -2261,22 +2194,19 @@ fn render_reckoning(
     };
     // The baseline: what a crossing costs and carries as she stands now. The
     // dark eats per *day*; the per-crossing figure is that rate summed over a
-    // crossing like the last (~pdays days). After the Last Crossing there is
-    // no next crossing to project — the yards stand as they were built.
-    if !c.era_over() {
-        lines.push(Line::from(Span::styled(
-            format!(
-                "  As she stands: carries {} home  \u{00b7}  the dark takes {:.3}%/day of the {} \
-                 still waiting (~{} over a crossing)",
-                with_commas(u64::from(c.expedition_size())),
-                c.dark_daily_rate() * 100.0,
-                with_commas(c.souls_remaining),
-                with_commas(c.dark_toll_projected()),
-            ),
-            Style::default().fg(Color::DarkGray),
-        )));
-        lines.push(Line::from(""));
-    }
+    // crossing like the last (~pdays days).
+    lines.push(Line::from(Span::styled(
+        format!(
+            "  As she stands: carries {} home  \u{00b7}  the dark takes {:.3}%/day of the {} \
+             still waiting (~{} over a crossing)",
+            with_commas(u64::from(c.expedition_size())),
+            c.dark_daily_rate() * 100.0,
+            with_commas(c.souls_remaining),
+            with_commas(c.dark_toll_projected()),
+        ),
+        Style::default().fg(Color::DarkGray),
+    )));
+    lines.push(Line::from(""));
 
     // ── [D] Drive — the engine ──────────────────────────────────────────────
     let drive_maxed = c.drive_maxed();
@@ -2375,6 +2305,141 @@ fn render_reckoning(
         Some(c.ward_cost())
     };
     yard_effect(&mut lines, ward_detail, ward_cost, ward_afford);
+    lines
+}
+
+/// The yards after the Last Crossing, as they were built. Nothing is for sale.
+fn closed_yards(c: &crate::vessel::colony::ColonyState) -> Vec<Line<'static>> {
+    let yard = |name: &str, level: u32, built: String| {
+        Line::from(vec![
+            Span::styled(
+                format!("  {name} Lv {level}"),
+                Style::default().fg(VESSEL_VIOLET),
+            ),
+            Span::styled(
+                format!("  \u{2014} {built}"),
+                Style::default().fg(Color::Gray),
+            ),
+        ])
+    };
+    vec![
+        Line::from(vec![
+            Span::styled(
+                "THE YARDS",
+                Style::default()
+                    .fg(Color::Gray)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                "   closed: she sails no more",
+                Style::default().fg(Color::DarkGray),
+            ),
+        ]),
+        yard(
+            "Drive",
+            c.drive_level,
+            format!("{:.1}\u{00d7} speed", c.drive_speed_factor()),
+        ),
+        yard(
+            "Shipwright",
+            c.cap_level,
+            format!("room for {}", with_commas(u64::from(c.expedition_size()))),
+        ),
+        yard(
+            "Ward",
+            c.ward_level,
+            format!("{:.3}%/day", c.dark_daily_rate() * 100.0),
+        ),
+        Line::from(Span::styled(
+            format!("  {} Salvage left over", with_commas(c.salvage)),
+            Style::default().fg(Color::DarkGray),
+        )),
+    ]
+}
+
+fn render_reckoning(
+    frame: &mut Frame,
+    area: Rect,
+    colony: Option<&crate::vessel::colony::ColonyState>,
+    colony_lost: bool,
+    scroll: u16,
+) {
+    use crate::vessel::colony::District;
+    frame.render_widget(Clear, area);
+    let block = Block::default()
+        .title(" \u{263c} The Reckoning ")
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(GOLD));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+
+    let Some(c) = colony else {
+        // Before the first arrival, there is nothing yet to reckon. After the
+        // ending, a damaged save file can have taken the numbers.
+        let (what, why) = if colony_lost {
+            (
+                "The colony's numbers are lost.",
+                "Its save file was damaged or missing. The era stays over.",
+            )
+        } else {
+            (
+                "The colony is not yet founded.",
+                "Carry your first souls to the Tree, and the count begins.",
+            )
+        };
+        let lines = vec![
+            Line::from(""),
+            Line::from(Span::styled(what, Style::default().fg(Color::White))),
+            Line::from(""),
+            Line::from(Span::styled(why, Style::default().fg(Color::Gray))),
+            Line::from(""),
+            Line::from(Span::styled(
+                "[L] / [Esc] back",
+                Style::default().fg(Color::DarkGray),
+            )),
+        ];
+        frame.render_widget(
+            Paragraph::new(lines)
+                .alignment(Alignment::Center)
+                .wrap(Wrap { trim: false }),
+            inner,
+        );
+        return;
+    };
+
+    let mut lines: Vec<Line> = vec![Line::from("")];
+    // The headline number, big and gold.
+    lines.push(Line::from(Span::styled(
+        "SOULS CARRIED OUT OF THE DARK",
+        Style::default()
+            .fg(Color::Gray)
+            .add_modifier(Modifier::BOLD),
+    )));
+    lines.push(Line::from(Span::styled(
+        spaced_number(c.souls_delivered),
+        Style::default().fg(GOLD).add_modifier(Modifier::BOLD),
+    )));
+    if c.era_over() {
+        lines.push(Line::from(Span::styled(
+            "the old world is empty \u{2014} the era is closed",
+            Style::default().fg(Color::DarkGray),
+        )));
+    } else {
+        lines.push(Line::from(Span::styled(
+            format!(
+                "{} still wait in the old world",
+                with_commas(c.souls_remaining)
+            ),
+            Style::default().fg(Color::DarkGray),
+        )));
+    }
+    lines.push(Line::from(""));
+
+    if c.era_over() {
+        lines.extend(closed_yards(c));
+    } else {
+        lines.extend(open_yards(c));
+    }
     lines.push(Line::from(Span::styled(
         format!(
             "  {} crossings made \u{00b7} {} carried at most in one",

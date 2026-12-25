@@ -542,20 +542,17 @@ fn main() -> io::Result<()> {
                                 continue;
                             }
                             if voyage.is_none() {
-                                voyage = Some(
-                                    vessel::persistence::load_voyage(&state.character_id)
-                                        .unwrap_or_else(|| {
-                                            vessel::voyage::VoyageState::begin(
-                                                state.character_id.clone(),
-                                                clock::now_millis(),
-                                                UtcTime::now(),
-                                            )
-                                        }),
+                                // The crossing and the colony, or the best
+                                // that is left of them.
+                                let found = vessel::recovery::open_crossing(
+                                    &quest_dir,
+                                    &state,
+                                    clock::now_millis(),
+                                    UtcTime::now(),
+                                    !debug_mode,
                                 );
-                                // The colony (spec 9) persists across
-                                // crossings — founded on the first arrival,
-                                // loaded here for every ferry run after.
-                                colony = vessel::persistence::load_colony(&state.character_id);
+                                voyage = Some(found.voyage);
+                                colony = found.colony;
                                 terminal.clear()?;
                             }
                             let v = voyage.as_mut().expect("voyage initialized above");
