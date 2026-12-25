@@ -3,6 +3,12 @@ use crate::core::game_state::GameState;
 use crate::dungeon::types::RoomType;
 use crate::zones::get_zone;
 
+/// Seconds between the hero's attacks. Attack speed from items multiplies the rate;
+/// God Items and Storm Sigils add to that multiplier.
+pub fn effective_player_attack_interval(item_multiplier: f64, bonus_percent: f64) -> f64 {
+    ATTACK_INTERVAL_SECONDS / (item_multiplier + bonus_percent / 100.0)
+}
+
 /// Calculates the effective enemy attack interval for the current encounter.
 /// Uses fixed constants per enemy tier (game design doc values).
 pub fn effective_enemy_attack_interval(state: &GameState) -> f64 {

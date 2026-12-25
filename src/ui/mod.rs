@@ -41,6 +41,8 @@ mod list_scroll;
 pub mod loom_graph;
 pub mod loom_scene;
 pub mod minesweeper_scene;
+#[cfg(test)]
+mod minigame_result_tests;
 pub mod morris_scene;
 #[cfg(test)]
 mod overlay_snapshot_tests;
@@ -77,7 +79,7 @@ mod zone_bg;
 
 use crate::challenges::ActiveMinigame;
 use crate::combat::logic::effective_enemy_attack_interval;
-use crate::core::constants::{ATTACK_INTERVAL_SECONDS, BOSS_ENRAGE_SECONDS};
+use crate::core::constants::BOSS_ENRAGE_SECONDS;
 use crate::core::game_state::GameState;
 use crate::utils::updater::UpdateInfo;
 use ratatui::{
@@ -1030,7 +1032,6 @@ fn draw_status_strip_table(
     idle_msg: &str,
 ) {
     let hp = &game_state.combat_state;
-    let derived = game_state.cached_derived_stats;
 
     let hp_ratio = if hp.player_max_hp > 0 {
         (hp.player_current_hp as f64 / hp.player_max_hp as f64).clamp(0.0, 1.0)
@@ -1061,7 +1062,7 @@ fn draw_status_strip_table(
         .ratio(hp_ratio.clamp(0.0, 1.0));
     frame.render_widget(gauge, cols0[0]);
 
-    let player_interval = ATTACK_INTERVAL_SECONDS / derived.attack_speed_multiplier;
+    let player_interval = combat_scene::player_attack_interval(game_state);
     let (player_timer_label, player_timer_ratio, player_timer_color) = if hp.current_enemy.is_some()
     {
         let next = (player_interval - hp.player_attack_timer).max(0.0);
@@ -1236,7 +1237,14 @@ fn draw_right_content(
             );
         }
         Some(ActiveMinigame::Chess(game)) => {
-            chess_scene::render_chess_scene(frame, area, game, ctx, show_dismiss_hint);
+            chess_scene::render_chess_scene(
+                frame,
+                area,
+                game,
+                ctx,
+                show_dismiss_hint,
+                sg_discovered,
+            );
         }
         Some(ActiveMinigame::Go(game)) => {
             go_scene::render_go_scene(frame, area, game, ctx, show_dismiss_hint, sg_discovered);
@@ -1295,10 +1303,24 @@ fn draw_right_content(
             );
         }
         Some(ActiveMinigame::RunicLights(game)) => {
-            runic_lights_scene::render_runic_lights(frame, area, game, ctx, show_dismiss_hint);
+            runic_lights_scene::render_runic_lights(
+                frame,
+                area,
+                game,
+                ctx,
+                show_dismiss_hint,
+                sg_discovered,
+            );
         }
         Some(ActiveMinigame::VaultWarden(game)) => {
-            vault_warden_scene::render_vault_warden(frame, area, game, ctx, show_dismiss_hint);
+            vault_warden_scene::render_vault_warden(
+                frame,
+                area,
+                game,
+                ctx,
+                show_dismiss_hint,
+                sg_discovered,
+            );
         }
         None => {
             if game_state.challenge_menu.is_open {

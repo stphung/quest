@@ -7,7 +7,7 @@
 
 use super::cloud_ops::{spawn_cloud_pull, spawn_cloud_push};
 use crate::history::cloud::{
-    check_divergence, has_unsent_snapshots, sanitize_cloud_error, BranchDivergence, CloudConfig,
+    check_divergence, explain_cloud_error, has_unsent_snapshots, BranchDivergence, CloudConfig,
     CloudOpResult, CloudStatus,
 };
 use std::path::Path;
@@ -220,7 +220,7 @@ pub fn unsent_note(quest_dir: &Path, linked: bool, status: &CloudStatus) -> Opti
     }
     let reason = match status {
         CloudStatus::TokenExpired => "GitHub rejected the token. Press T in the game to update it.",
-        CloudStatus::Error(msg) => &sanitize_cloud_error(msg),
+        CloudStatus::Error(msg) => &explain_cloud_error(msg),
         _ => "the upload was not finished. It starts again with the game.",
     };
     Some(format!("Your latest saves are not in the cloud: {reason}"))

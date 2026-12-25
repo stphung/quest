@@ -1,6 +1,6 @@
 use super::responsive::{LayoutContext, SizeTier};
-use crate::combat::logic::effective_enemy_attack_interval;
-use crate::core::constants::{ATTACK_INTERVAL_SECONDS, BOSS_ENRAGE_SECONDS};
+use crate::combat::logic::{effective_enemy_attack_interval, effective_player_attack_interval};
+use crate::core::constants::BOSS_ENRAGE_SECONDS;
 use crate::core::game_state::GameState;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -320,9 +320,17 @@ fn render_float_text(
 
 /// The player's damage per second as the screens show it, with the average gain
 /// from critical hits.
+pub(super) fn player_attack_interval(game_state: &GameState) -> f64 {
+    effective_player_attack_interval(
+        game_state.cached_derived_stats.attack_speed_multiplier,
+        game_state.cached_god_item_bonuses.attack_speed_percent
+            + game_state.cached_sigil_bonuses.attack_speed_percent,
+    )
+}
+
 pub(super) fn player_dps(game_state: &GameState) -> f64 {
     let derived = game_state.cached_derived_stats;
-    let base_dps = derived.total_damage() as f64 / ATTACK_INTERVAL_SECONDS;
+    let base_dps = derived.total_damage() as f64 / player_attack_interval(game_state);
     base_dps
         * (1.0 + (derived.crit_chance_percent as f64 / 100.0) * (derived.crit_multiplier - 1.0))
 }
@@ -332,15 +340,13 @@ pub(super) fn draw_combat_status(frame: &mut Frame, area: Rect, game_state: &Gam
     use super::throbber::{spinner_char, waiting_message};
     let spinner = spinner_char();
 
-    // Use cached derived stats (includes real enhancement levels)
-    let derived = game_state.cached_derived_stats;
     let dps_span = Span::styled(
         format!(" | DPS: {:.0}", player_dps(game_state)),
         Style::default().fg(Color::DarkGray),
     );
 
     let mut status_text = if game_state.combat_state.current_enemy.is_some() {
-        let player_interval = ATTACK_INTERVAL_SECONDS / derived.attack_speed_multiplier;
+        let player_interval = player_attack_interval(game_state);
         let player_next = (player_interval - game_state.combat_state.player_attack_timer).max(0.0);
         let enemy_interval = effective_enemy_attack_interval(game_state);
         let enemy_next = (enemy_interval - game_state.combat_state.enemy_attack_timer).max(0.0);
@@ -695,4 +701,19 @@ pub fn render_pattern_milestone_modal(
         .alignment(Alignment::Center)
         .wrap(Wrap { trim: true });
     frame.render_widget(text, inner);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn attack_speed_bonuses_shorten_the_timer_and_raise_dps() {
+        let mut state = GameState::new("Hero".to_string(), 0);
+        let (interval, dps) = (player_attack_interval(&state), player_dps(&state));
+        state.cached_sigil_bonuses.attack_speed_percent = 60.0;
+        state.cached_god_item_bonuses.attack_speed_percent = 40.0;
+        assert!((player_attack_interval(&state) - interval / 2.0).abs() < 1e-9);
+        assert!((player_dps(&state) - dps * 2.0).abs() < 1e-6);
+    }
 }

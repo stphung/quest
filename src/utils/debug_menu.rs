@@ -384,7 +384,7 @@ impl DebugAction {
             Self::LoomAdvanceToPattern(27) => "Loom: Jump to Pattern 28",
             Self::LoomAdvanceToPattern(_) => "Loom: Jump to Eternal Weave",
             Self::LoomBuildTestShuttleT1 => "Build T1 Shuttle (Ember+Void\u{2192}ForgedLight)",
-            Self::LoomBuildTestShuttleT2 => "Build T2 Shuttle (FrgLt+Refl\u{2192}EchoGlass)",
+            Self::LoomBuildTestShuttleT2 => "Build T2 Shuttle (FrgLt+Mem\u{2192}EmberEcho)",
             Self::LoomClearShuttles => "Clear All Shuttles",
             Self::LoomTimeWarp => "Loom: Toggle Time Warp (10000x)",
             Self::TriggerSudokuChallenge => "Trigger Sigil Matrix Challenge",
@@ -570,7 +570,7 @@ impl DebugAction {
             Self::LoomBuildTestShuttleT2 => {
                 let (a, b, nature) = (
                     crate::loom::types::Resource::ForgedLight,
-                    crate::loom::types::Resource::Reflection,
+                    crate::loom::types::Resource::Memory,
                     crate::loom::types::NodeNature::Form,
                 );
                 if let Some(recipe) = crate::loom::recipes::find_recipe(a, b, nature) {
@@ -583,7 +583,7 @@ impl DebugAction {
                         recipe.tier,
                         vec![crate::loom::types::LoomNodeRef::Shuttle(0)],
                         vec![crate::loom::types::LoomNodeRef::Extractor(
-                            crate::loom::types::NodeId::ReflectionLens,
+                            crate::loom::types::NodeId::MemoryArchive,
                         )],
                     );
                     loom.persistent.shuttles.push(r);

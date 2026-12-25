@@ -74,7 +74,7 @@ pub fn get_legal_moves(game: &MorrisGame) -> Vec<MorrisMove> {
 
     match game.phase {
         MorrisPhase::Placing => get_placing_moves(game),
-        MorrisPhase::Moving | MorrisPhase::Flying => get_movement_moves(game, game.current_player),
+        MorrisPhase::Moving => get_movement_moves(game, game.current_player),
     }
 }
 
@@ -98,7 +98,7 @@ fn get_placing_moves(game: &MorrisGame) -> Vec<MorrisMove> {
     moves
 }
 
-/// Get legal movement moves (during Moving or Flying phase)
+/// Get legal movement moves (during the Moving phase)
 fn get_movement_moves(game: &MorrisGame, player: Player) -> Vec<MorrisMove> {
     let mut moves = Vec::new();
     let can_fly = game.can_fly(player);

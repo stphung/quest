@@ -906,7 +906,7 @@ fn format_play_time(total_seconds: u64) -> String {
 
     let months = total_seconds / SECONDS_PER_MONTH;
     let weeks = (total_seconds % SECONDS_PER_MONTH) / SECONDS_PER_WEEK;
-    let days = (total_seconds % SECONDS_PER_WEEK) / SECONDS_PER_DAY;
+    let days = (total_seconds % SECONDS_PER_MONTH % SECONDS_PER_WEEK) / SECONDS_PER_DAY;
     let hours = (total_seconds % SECONDS_PER_DAY) / SECONDS_PER_HOUR;
     let minutes = (total_seconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE;
     let seconds = total_seconds % SECONDS_PER_MINUTE;
@@ -931,7 +931,7 @@ fn format_play_time(total_seconds: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{prestige_unlock_names, zone_gate_hint};
+    use super::{format_play_time, prestige_unlock_names, zone_gate_hint};
 
     #[test]
     fn zone_11_is_not_said_to_need_a_rank() {
@@ -951,5 +951,13 @@ mod tests {
             ["Floating Isles", "Storm Citadel"]
         );
         assert_eq!(prestige_unlock_names(50).len(), 3);
+    }
+
+    #[test]
+    fn play_time_counts_days_within_the_month() {
+        const DAY: u64 = 86_400;
+        assert_eq!(format_play_time(30 * DAY), "1mo 0w 0d 0h 0m 0s");
+        assert_eq!(format_play_time(38 * DAY), "1mo 1w 1d 0h 0m 0s");
+        assert_eq!(format_play_time(29 * DAY), "4w 1d 0h 0m 0s");
     }
 }

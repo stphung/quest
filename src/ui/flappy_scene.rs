@@ -746,7 +746,12 @@ fn render_flappy_game_over(
             )
         }
         FlappyBirdResult::Loss => {
-            let message = if game.forfeit_pending || game.score == 0 {
+            let result_type = if game.forfeit_pending {
+                GameResultType::Forfeit
+            } else {
+                GameResultType::Loss
+            };
+            let message = if game.forfeit_pending {
                 "You walked away from the Skyward Gauntlet.".to_string()
             } else {
                 format!(
@@ -755,7 +760,7 @@ fn render_flappy_game_over(
                 )
             };
             (
-                GameResultType::Loss,
+                result_type,
                 "GAUNTLET FAILED",
                 message,
                 "No penalty incurred.".to_string(),

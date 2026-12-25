@@ -162,13 +162,13 @@ const RUNE_CONTROLS: &[(&str, &str)] = &[
 
 /// Render the status bar below the grid (status + controls).
 fn render_status_bar_content(frame: &mut Frame, area: Rect, game: &RuneGame) {
-    // Handle rejection message specially (shows error inline)
-    if let Some(ref msg) = game.reject_message {
-        render_status_bar(frame, area, msg, Color::LightRed, RUNE_CONTROLS);
+    // The forfeit question comes first: a rejection message stays until the next guess
+    if render_forfeit_status_bar(frame, area, game.forfeit_pending) {
         return;
     }
 
-    if render_forfeit_status_bar(frame, area, game.forfeit_pending) {
+    if let Some(ref msg) = game.reject_message {
+        render_status_bar(frame, area, msg, Color::LightRed, RUNE_CONTROLS);
         return;
     }
 

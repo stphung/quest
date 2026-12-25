@@ -370,7 +370,12 @@ fn render_snake_game_over(
             )
         }
         SnakeResult::Loss => {
-            let message = if game.forfeit_pending || game.score == 0 {
+            let result_type = if game.forfeit_pending {
+                GameResultType::Forfeit
+            } else {
+                GameResultType::Loss
+            };
+            let message = if game.forfeit_pending {
                 "You abandoned the Serpent's Path.".to_string()
             } else {
                 format!(
@@ -379,7 +384,7 @@ fn render_snake_game_over(
                 )
             };
             (
-                GameResultType::Loss,
+                result_type,
                 "SERPENT FALLS",
                 message,
                 "No penalty incurred.".to_string(),

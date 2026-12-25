@@ -667,7 +667,10 @@ pub fn run_update_command() -> Result<bool, Box<dyn Error>> {
 
             // Show the plan
             println!("Update plan:");
-            println!("  1. Backup saves to ~/.quest/backups/");
+            let backups = crate::core::paths::get_quest_dir()
+                .map(|dir| dir.join("backups").display().to_string())
+                .unwrap_or_else(|_| "~/.quest/backups".to_string());
+            println!("  1. Backup saves to {backups}");
             println!(
                 "  2. Download {} to {}",
                 download_url,

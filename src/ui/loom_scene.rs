@@ -1346,8 +1346,8 @@ fn eternal_weave_flavor(prestige_rank: u64) -> &'static str {
         5_000..=9_999 => "The weave responds before you ask. You and the Loom think as one. Sometimes the threads arrange themselves while you sleep. You pretend not to notice. There is a rhythm beneath the rhythm. You are only now learning to hear it.",
         10_000..=24_999 => "The Loom\u{2019}s rhythm has changed. Subtle, like a heartbeat skipping. Some threads resist your touch now. They pull toward something distant. The weave holds, but the edges fray where you cannot see.",
         25_000..=49_999 => "Yggdrasil\u{2019}s branches grow thin at the periphery. The Loom knows. The threads carry whispers now. A name you almost recognize. Reality feels lighter than it should. The weave compensates, but barely.",
-        50_000..=74_999 => "The Loom trembles when you are not watching. Something stirs beyond the last thread. You dream of distances. Ten thousand light-years of silence. The Loom dreams it too. The branches are dying. Not all of them. Not yet. But enough.",
-        75_000..=99_999 => "The Vessel waits. You have always known this. One hundred thousand threads, woven into purpose. The journey is almost ready. Beyond the weave, beyond the branches, beyond everything you know \u{2014} a living world calls.",
+        50_000..=124_999 => "The Loom trembles when you are not watching. Something stirs beyond the last thread. You dream of distances. Ten thousand light-years of silence. The Loom dreams it too. The branches are dying. Not all of them. Not yet. But enough.",
+        125_000..=249_999 => "The Vessel waits. You have always known this. A quarter of a million threads, woven into purpose. The journey is almost ready. Beyond the weave, beyond the branches, beyond everything you know \u{2014} a living world calls.",
         _ => "The threads are ready. The Vessel is ready. Only the courage remains. You have woven enough reality to reshape the world. But the world needs you to leave it. The Loom will tend itself while you are gone. It learned that from you.",
     }
 }
@@ -1646,7 +1646,7 @@ mod tests {
 
     #[test]
     fn test_eternal_weave_flavor_tiers() {
-        let tiers = [0, 2_000, 5_000, 10_000, 25_000, 50_000, 75_000, 100_000];
+        let tiers = [0, 2_000, 5_000, 10_000, 25_000, 50_000, 125_000, 250_000];
         for pr in tiers {
             let text = eternal_weave_flavor(pr);
             assert!(!text.is_empty(), "Flavor empty at PR {pr}");
@@ -1658,5 +1658,12 @@ mod tests {
         let early = eternal_weave_flavor(0);
         let late = eternal_weave_flavor(75_000);
         assert_ne!(early, late, "Flavor should differ between PR tiers");
+    }
+
+    #[test]
+    fn test_eternal_weave_is_ready_only_at_the_launch_cost() {
+        let cost = crate::vessel::LAUNCH_PR_COST;
+        assert!(!eternal_weave_flavor(cost - 1).contains("are ready"));
+        assert!(eternal_weave_flavor(cost).contains("are ready"));
     }
 }

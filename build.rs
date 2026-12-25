@@ -42,8 +42,20 @@ pub const BUILD_DATE: &str = "{}";"#,
     )
     .unwrap();
 
-    // Rerun if git HEAD changes
-    println!("cargo:rerun-if-changed=.git/HEAD");
+    // Rerun after a commit or a branch switch. HEAD itself only names the branch;
+    // its log grows with every commit. Git knows where both are in a worktree.
+    for file in ["HEAD", "logs/HEAD"] {
+        let path = Command::new("git")
+            .args(["rev-parse", "--git-path", file])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .and_then(|o| String::from_utf8(o.stdout).ok());
+        if let Some(path) = path.filter(|p| Path::new(p.trim()).exists()) {
+            println!("cargo:rerun-if-changed={}", path.trim());
+        }
+    }
+    println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=BUILD_COMMIT");
     println!("cargo:rerun-if-env-changed=BUILD_DATE");
 }

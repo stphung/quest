@@ -212,7 +212,7 @@ The system SHALL offer a simulation of the Deep on a simulated clock, for trying
 | Length of a mission | Worked out at the launch | Fixed when the mission is offered |
 | Offers | Only a Breakthrough on the frontier and one Construction, on any cleared Layer, come back after a launch. The rest comes back when all offers are used up, or when no mission runs and none can start | Every offer except a Construction comes back at once, and all are drawn up again every 6 hours. Construction is offered only on the two Layers before the frontier |
 | Layer 30 | A Breakthrough is on offer even while the Gateway is closed | The Gateway Expedition takes its place until the Gateway is open |
-| Free Supply Runs | All that start between midnight (UTC) and the next change of the recruits, and one on Layer 1 when nothing is affordable | Only the one on the frontier Layer when nothing is affordable |
+| Free Supply Runs | Only one on Layer 1 when nothing is affordable | Only the one on the frontier Layer when nothing is affordable |
 | Free recruit | A Vanguard, when at most one mercenary is available, no mission runs, and there are fewer than 50 Warband Marks | The cheapest recruit, when nobody is available, no mission runs, and no recruit is affordable |
 
 #### Scenario: A weak squad

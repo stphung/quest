@@ -1540,8 +1540,20 @@ pub fn is_auth_error(error_msg: &str) -> bool {
         || (msg.contains("401") && (msg.contains("unauthorized") || msg.contains("auth")))
 }
 
-/// Convert a raw cloud error message into a user-friendly string.
+/// [`explain_cloud_error`] for places with room for one short line. Messages the
+/// game doesn't recognize are cut to 60 characters.
 pub fn sanitize_cloud_error(error_msg: &str) -> String {
+    let message = explain_cloud_error(error_msg);
+    if message == error_msg && message.chars().count() > 60 && !message.starts_with(UPLOAD_REFUSED)
+    {
+        let start: String = message.chars().take(57).collect();
+        return format!("{start}...");
+    }
+    message
+}
+
+/// Convert a raw cloud error message into a user-friendly string.
+pub fn explain_cloud_error(error_msg: &str) -> String {
     // Before anything that could match a part of the path.
     if let Some(note) = locked_note(error_msg) {
         return note;
@@ -1586,13 +1598,7 @@ pub fn sanitize_cloud_error(error_msg: &str) -> String {
     if is_auth_error(error_msg) {
         return "GitHub rejected the token — enter a new one".to_string();
     }
-    // Truncate long raw errors for display.
-    if error_msg.chars().count() > 60 {
-        let start: String = error_msg.chars().take(57).collect();
-        format!("{start}...")
-    } else {
-        error_msg.to_string()
-    }
+    error_msg.to_string()
 }
 
 // ── Tests ────────────────────────────────────────────────────────────────
@@ -1886,5 +1892,11 @@ mod tests {
         assert!(result.ends_with("..."));
         // A folder name can put any character at the cut.
         assert!(sanitize_cloud_error(&"é".repeat(100)).ends_with("é..."));
+    }
+
+    #[test]
+    fn explain_cloud_error_keeps_the_whole_message() {
+        let long = "a".repeat(100);
+        assert_eq!(explain_cloud_error(&long), long);
     }
 }
