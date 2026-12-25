@@ -57,7 +57,7 @@ Also used for dungeon Combat rooms. Dungeon Elites and dungeon bosses drop nothi
 5. **No Common drops** from bosses
 
 ### Shared Steps
-- **Item generation** (`generation.rs`): `generate_item_with_rng()` creates Item with ilvl-scaled and tier-scaled attributes and affixes. Tier is rolled via `roll_tier()` on an exponential drop curve (T0 38% to T9 0.1%). `generate_item()` is the same with an unseeded RNG; Treasure rooms still use it, so their items don't follow the tick's seed
+- **Item generation** (`generation.rs`): `generate_item_with_rng()` creates Item with ilvl-scaled and tier-scaled attributes and affixes. Tier is rolled via `roll_tier()` on an exponential drop curve (T0 38% to T9 0.1%).
 - **Name generation** (`names.rs`): Procedural name from the slot, the rarity, and the first affix
 - **Auto-equip** (`scoring.rs`): `auto_equip_if_better()` compares intrinsic `power()` against current equipment, and refuses an upgrade that weakens the hero
 

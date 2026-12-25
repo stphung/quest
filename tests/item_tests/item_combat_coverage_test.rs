@@ -527,7 +527,7 @@ fn enemy_reset_hp_restores_to_max() {
 
 #[test]
 fn generate_enemy_name_produces_nonempty_string() {
-    let name = generate_enemy_name();
+    let name = generate_enemy_name(&mut rand::rng());
     assert!(!name.is_empty());
     assert!(
         name.contains(' '),
@@ -539,7 +539,7 @@ fn generate_enemy_name_produces_nonempty_string() {
 #[test]
 fn generate_zone_enemy_name_per_zone() {
     for zone_id in 1..=10 {
-        let name = generate_zone_enemy_name(zone_id);
+        let name = generate_zone_enemy_name(zone_id, &mut rand::rng());
         assert!(
             !name.is_empty(),
             "Name for zone {} should not be empty",
@@ -553,7 +553,7 @@ fn generate_zone_enemy_name_per_zone() {
         );
     }
     // Fallback zone
-    let fallback = generate_zone_enemy_name(99);
+    let fallback = generate_zone_enemy_name(99, &mut rand::rng());
     assert!(!fallback.is_empty());
 }
 
@@ -562,7 +562,7 @@ fn generate_zone_enemy_produces_valid_enemy() {
     let zones = get_all_zones();
     let zone = &zones[0]; // Meadow
     let subzone = &zone.subzones[0];
-    let enemy = generate_zone_enemy(zone, subzone);
+    let enemy = generate_zone_enemy(zone, subzone, &mut rand::rng());
     assert!(enemy.max_hp >= 1);
     assert!(enemy.damage >= 1);
     assert_eq!(enemy.current_hp, enemy.max_hp);
@@ -579,8 +579,8 @@ fn generate_subzone_boss_has_higher_stats() {
     let mut mob_hp_sum = 0u64;
     let samples = 200;
     for _ in 0..samples {
-        let boss = generate_subzone_boss(zone, subzone);
-        let mob = generate_zone_enemy(zone, subzone);
+        let boss = generate_subzone_boss(zone, subzone, &mut rand::rng());
+        let mob = generate_zone_enemy(zone, subzone, &mut rand::rng());
         boss_hp_sum += boss.max_hp;
         mob_hp_sum += mob.max_hp;
     }
@@ -594,7 +594,7 @@ fn generate_subzone_boss_has_higher_stats() {
 
 #[test]
 fn generate_dungeon_enemy_valid() {
-    let enemy = generate_dungeon_enemy(1);
+    let enemy = generate_dungeon_enemy(1, &mut rand::rng());
     assert!(enemy.max_hp >= 1);
     assert!(enemy.damage >= 1);
     assert_eq!(enemy.current_hp, enemy.max_hp);
@@ -602,7 +602,7 @@ fn generate_dungeon_enemy_valid() {
 
 #[test]
 fn generate_dungeon_elite_prefixed() {
-    let elite = generate_dungeon_elite(1);
+    let elite = generate_dungeon_elite(1, &mut rand::rng());
     assert!(
         elite.name.starts_with("Elite "),
         "Elite name should start with 'Elite ': '{}'",
@@ -613,7 +613,7 @@ fn generate_dungeon_elite_prefixed() {
 
 #[test]
 fn generate_dungeon_boss_prefixed() {
-    let boss = generate_dungeon_boss(1);
+    let boss = generate_dungeon_boss(1, &mut rand::rng());
     assert!(
         boss.name.starts_with("Boss "),
         "Boss name should start with 'Boss ': '{}'",
@@ -628,8 +628,8 @@ fn generate_dungeon_elite_stronger_than_normal() {
     let mut normal_hp_sum = 0u64;
     let samples = 200;
     for _ in 0..samples {
-        elite_hp_sum += generate_dungeon_elite(5).max_hp;
-        normal_hp_sum += generate_dungeon_enemy(5).max_hp;
+        elite_hp_sum += generate_dungeon_elite(5, &mut rand::rng()).max_hp;
+        normal_hp_sum += generate_dungeon_enemy(5, &mut rand::rng()).max_hp;
     }
     assert!(
         elite_hp_sum > normal_hp_sum,
@@ -645,8 +645,8 @@ fn generate_dungeon_boss_stronger_than_elite() {
     let mut elite_hp_sum = 0u64;
     let samples = 200;
     for _ in 0..samples {
-        boss_hp_sum += generate_dungeon_boss(5).max_hp;
-        elite_hp_sum += generate_dungeon_elite(5).max_hp;
+        boss_hp_sum += generate_dungeon_boss(5, &mut rand::rng()).max_hp;
+        elite_hp_sum += generate_dungeon_elite(5, &mut rand::rng()).max_hp;
     }
     assert!(
         boss_hp_sum > elite_hp_sum,
@@ -658,7 +658,7 @@ fn generate_dungeon_boss_stronger_than_elite() {
 
 #[test]
 fn generate_enemy_for_current_zone_valid() {
-    let enemy = generate_enemy_for_current_zone(1, 1);
+    let enemy = generate_enemy_for_current_zone(1, 1, &mut rand::rng());
     assert!(enemy.max_hp >= 1);
     assert!(enemy.damage >= 1);
 }
@@ -666,20 +666,20 @@ fn generate_enemy_for_current_zone_valid() {
 #[test]
 fn generate_enemy_for_current_zone_fallback() {
     // Invalid zone/subzone should still produce a valid enemy
-    let enemy = generate_enemy_for_current_zone(999, 999);
+    let enemy = generate_enemy_for_current_zone(999, 999, &mut rand::rng());
     assert!(enemy.max_hp >= 1);
 }
 
 #[test]
 fn generate_boss_for_current_zone_valid() {
-    let boss = generate_boss_for_current_zone(1, 1);
+    let boss = generate_boss_for_current_zone(1, 1, &mut rand::rng());
     assert!(boss.max_hp >= 1);
     assert!(boss.damage >= 1);
 }
 
 #[test]
 fn generate_boss_for_current_zone_fallback() {
-    let boss = generate_boss_for_current_zone(999, 999);
+    let boss = generate_boss_for_current_zone(999, 999, &mut rand::rng());
     assert!(boss.max_hp >= 1);
     assert!(boss.name.contains("Unknown Boss") || !boss.name.is_empty());
 }
@@ -695,8 +695,8 @@ fn zone_enemies_scale_with_zone() {
     let mut z5_hp = 0u64;
     let samples = 200;
     for _ in 0..samples {
-        z1_hp += generate_zone_enemy(zone1, &zone1.subzones[0]).max_hp;
-        z5_hp += generate_zone_enemy(zone5, &zone5.subzones[0]).max_hp;
+        z1_hp += generate_zone_enemy(zone1, &zone1.subzones[0], &mut rand::rng()).max_hp;
+        z5_hp += generate_zone_enemy(zone5, &zone5.subzones[0], &mut rand::rng()).max_hp;
     }
     assert!(
         z5_hp > z1_hp,

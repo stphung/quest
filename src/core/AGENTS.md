@@ -194,7 +194,7 @@ pub fn game_tick_with_context<R: Rng>(ctx: &mut TickContext, rng: &mut R) -> Tic
 
 The old `game_tick()` function with individual parameters is `#[deprecated]` — use `game_tick_with_context()` instead.
 
-**Why generic `<R: Rng>`**: The `rand::Rng` trait is not dyn-compatible, so we use a generic parameter. Pass `&mut rand::rng()` in production, or a seeded `ChaCha8Rng` in tests. A seed makes two runs alike, not equal (see Known Issues).
+**Why generic `<R: Rng>`**: The `rand::Rng` trait is not dyn-compatible, so we use a generic parameter. Pass `&mut rand::rng()` in production, or a seeded `ChaCha8Rng` in tests. Every roll in a tick has to use this `rng`: `seed_test.rs` checks that two runs with one seed are equal. What follows the real clock can still differ (the Loom, Deep missions, Power Cores).
 
 ### Processing Stages
 
@@ -262,14 +262,14 @@ Offline XP formula: `(elapsed_seconds / 5.0) * 0.25 * xp_per_kill * (1 + haven_b
 
 | Function | Signature | Purpose |
 |----------|-----------|---------|
-| `spawn_enemy_if_needed` | `(state)` | Spawns zone or dungeon enemy if no enemy and not regenerating; in a dungeon only in a Combat, Elite, or Boss room that is not cleared. Uses zone-based generators (`generate_enemy_for_current_zone`, `generate_boss_for_current_zone`) |
-| `spawn_dungeon_enemy` | `(state)` (private) | Spawns Combat/Elite/Boss enemy via `generate_dungeon_enemy(zone_id)`, `generate_dungeon_elite(zone_id)`, `generate_dungeon_boss(zone_id)` |
+| `spawn_enemy_if_needed` | `(state, rng)` | Spawns zone or dungeon enemy if no enemy and not regenerating; in a dungeon only in a Combat, Elite, or Boss room that is not cleared. Uses zone-based generators (`generate_enemy_for_current_zone`, `generate_boss_for_current_zone`) |
+| `spawn_dungeon_enemy` | `(state, rng)` (private) | Spawns Combat/Elite/Boss enemy via `generate_dungeon_enemy(zone_id, rng)`, `generate_dungeon_elite(zone_id, rng)`, `generate_dungeon_boss(zone_id, rng)` |
 
 ### Discovery (`discoveries.rs`)
 
 | Function | Signature | Purpose |
 |----------|-----------|---------|
-| `try_discover_dungeon` | `(rng: &mut R, state) -> bool` | 1% chance per call, generates dungeon via `generate_dungeon(level, prestige_rank, zone_id)` |
+| `try_discover_dungeon` | `(rng: &mut R, state) -> bool` | 1% chance per call, generates dungeon via `generate_dungeon(level, prestige_rank, zone_id, rng)` |
 
 ### Re-export Wrapper (`game_logic.rs`)
 
@@ -398,7 +398,7 @@ Zone 11 (The Expanse) is an endgame wall: `(5000, 400, 500, 80, 250, 30)` — ro
 - **dungeon** (`dungeon::types`): `RoomType`
 
 ### discoveries.rs depends on
-- **dungeon** (`dungeon::generation`): `generate_dungeon(level, prestige_rank, zone_id)`
+- **dungeon** (`dungeon::generation`): `generate_dungeon(level, prestige_rank, zone_id, rng)`
 
 ### game_state.rs depends on
 - **character**: `Attributes`, `DerivedStats`, `prestige::PrestigeCombatBonuses`
@@ -428,13 +428,3 @@ Re-exports the above (plus offline.rs) for backward compatibility; carries no di
 - **`achievements_changed` / `haven_changed` / `deep_changed` flags**: Signal that IO is needed. The presentation layer (main.rs) owns the actual file writes.
 - **The caller must not save in debug mode**: When `--debug` is active, `main.rs` skips every save during play. The tick helps only in part: some stages leave `achievements_changed` unset, and every other flag is still set.
 - **Fishing early return**: Stage 5 returns early when fishing is active, making fishing and combat mutually exclusive within a tick.
-
-## Known Issues
-
-**The same seed does not give the same run.** `combat_kill_xp`, `distribute_level_up_points`, `try_discover_dungeon`, and most other rolls take `rng: &mut R`, but these do not:
-
-- enemy names and stats (`combat/enemy_generation.rs`)
-- dungeon size, layout, and room types (`dungeon/generation.rs`, `dungeon/types.rs`)
-- items from treasure rooms (`dungeon/rewards.rs`, which calls `items::generation::generate_item()`)
-
-The Deep, the Loom, and the Power Cores also read the real clock. The progression check leaves room for this (`src/bin/simulator/scenarios.rs`).
