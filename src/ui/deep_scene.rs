@@ -17,8 +17,8 @@ use ratatui::{
 
 use super::responsive::{LayoutContext, SizeTier};
 use super::scene_fx::{
-    current_millis, hash2d, lerp_rgb, put_cell, put_text, render_buffer, with_scene_buffer,
-    SceneCell,
+    current_millis, hash2d, lerp_rgb, paint_vertical_gradient, put_cell, put_text, render_buffer,
+    with_scene_buffer, SceneCell,
 };
 
 /// Themed border color for The Deep overlay.
@@ -63,18 +63,7 @@ pub(super) fn paint_deep_backdrop(
             _ => ((5u8, 8u8, 20u8), (2u8, 3u8, 8u8)),
         },
     };
-    for (row, row_cells) in buffer.iter_mut().enumerate() {
-        let t = if height <= 1 {
-            0.0
-        } else {
-            row as f64 / (height - 1) as f64
-        };
-        let rgb = lerp_rgb(top_rgb, bottom_rgb, t);
-        let bg = Color::Rgb(rgb.0, rgb.1, rgb.2);
-        for cell in row_cells.iter_mut() {
-            cell.bg = bg;
-        }
-    }
+    paint_vertical_gradient(buffer, top_rgb, bottom_rgb);
 
     // 2. Stalactite ceiling features (subtle rock formations at rows 0-2)
     let stalactite_chars: &[char] = &['\u{2502}', '\u{2551}', '\u{00a6}']; // │ ║ ¦

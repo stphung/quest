@@ -17,7 +17,8 @@ use ratatui::{
 
 use super::list_scroll::{put_scroll_arrows, scroll_offset};
 use super::scene_fx::{
-    current_millis, display_width, hash2d, lerp_rgb, put_cell, put_text, render_buffer, SceneCell,
+    current_millis, display_width, hash2d, lerp_rgb, paint_vertical_gradient, put_cell, put_text,
+    render_buffer, SceneCell,
 };
 
 /// Temporal backdrop: dark navy top.
@@ -271,18 +272,7 @@ fn paint_vault_backdrop(buffer: &mut [Vec<SceneCell>], millis: u128) {
     let width = buffer[0].len();
 
     // 1. Background gradient (top to bottom)
-    for (row, row_cells) in buffer.iter_mut().enumerate() {
-        let t = if height <= 1 {
-            0.0
-        } else {
-            row as f64 / (height - 1) as f64
-        };
-        let rgb = lerp_rgb(VAULT_TOP_RGB, VAULT_BOTTOM_RGB, t);
-        let bg = Color::Rgb(rgb.0, rgb.1, rgb.2);
-        for cell in row_cells.iter_mut() {
-            cell.bg = bg;
-        }
-    }
+    paint_vertical_gradient(buffer, VAULT_TOP_RGB, VAULT_BOTTOM_RGB);
 
     // 2. Subtle particles drifting downward
     let particle_chars: &[char] = &['\u{00b7}', '\u{2022}', '\u{2726}'];

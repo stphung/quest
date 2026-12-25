@@ -9,7 +9,9 @@ use ratatui::{
     Frame,
 };
 
-use super::scene_fx::{current_millis, hash2d, lerp_rgb, put_cell, render_buffer, SceneCell};
+use super::scene_fx::{
+    current_millis, hash2d, lerp_rgb, paint_vertical_gradient, put_cell, render_buffer, SceneCell,
+};
 
 /// Parameters controlling the forge backdrop appearance.
 struct ForgeBackdropParams {
@@ -62,18 +64,7 @@ fn paint_forge_backdrop(buffer: &mut [Vec<SceneCell>], millis: u128, params: &Fo
     let width = buffer[0].len();
 
     // 1. Background gradient (top to bottom)
-    for (row, row_cells) in buffer.iter_mut().enumerate() {
-        let t = if height <= 1 {
-            0.0
-        } else {
-            row as f64 / (height - 1) as f64
-        };
-        let rgb = lerp_rgb(params.top_rgb, params.bottom_rgb, t);
-        let bg = Color::Rgb(rgb.0, rgb.1, rgb.2);
-        for cell in row_cells.iter_mut() {
-            cell.bg = bg;
-        }
-    }
+    paint_vertical_gradient(buffer, params.top_rgb, params.bottom_rgb);
 
     // 2. Drifting embers
     let ember_chars: &[char] = &['\u{00b7}', '\u{2022}', '*', '\u{2726}'];
