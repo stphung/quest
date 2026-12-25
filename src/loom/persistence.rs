@@ -28,7 +28,7 @@ pub fn load_loom_from_path(path: &Path) -> LoomState {
             repair_numbers(&mut state);
             repair_links(&mut state);
             if state.persistent.discovered && state.persistent.advanced_to_ms == 0 {
-                state.persistent.advanced_to_ms = path.parent().map_or(0, last_played_ms);
+                state.persistent.advanced_to_ms = last_saved_ms(path);
             }
             state
         }
@@ -36,21 +36,27 @@ pub fn load_loom_from_path(path: &Path) -> LoomState {
     }
 }
 
-/// When a hero was last in play, in milliseconds. Zero if nothing tells.
+/// When an older version saved this Loom, in milliseconds. Zero if nothing tells.
 ///
-/// Older versions did not save how far the Loom had been simulated, but they
-/// saved it together with the hero in play, so the latest save of any hero is
-/// that moment. Heroes that were created but never played don't count: the Loom
-/// was not saved with them.
-fn last_played_ms(quest_dir: &Path) -> i64 {
-    CharacterManager::with_dir(quest_dir.to_path_buf())
-        .and_then(|manager| manager.list_characters())
+/// Those versions did not write down how far the Loom had been simulated, but
+/// they saved it together with the hero in play, so the latest save of any hero
+/// is that moment. Heroes that were created but never played don't count: the
+/// Loom was not saved with them. Renaming a hero saves only the hero, so a file
+/// that was last written before that goes by its own time.
+fn last_saved_ms(path: &Path) -> i64 {
+    let last_played = path
+        .parent()
+        .map(|quest_dir| CharacterManager::with_dir(quest_dir.to_path_buf()))
+        .and_then(|manager| manager.ok()?.list_characters().ok())
         .unwrap_or_default()
         .iter()
         .filter(|hero| hero.play_time_seconds > 0)
         .map(|hero| hero.last_save_time * 1000)
         .max()
-        .unwrap_or(0)
+        .unwrap_or(0);
+    let written = fs::metadata(path).and_then(|file| file.modified()).ok();
+    let written = written.map(chrono::DateTime::<chrono::Utc>::from);
+    written.map_or(last_played, |time| last_played.min(time.timestamp_millis()))
 }
 
 /// Give every saved number that is not finite a safe default. JSON cannot hold
@@ -487,6 +493,20 @@ mod tests {
         write_hero(dir.path(), "week", 1_900_000, 500);
         let again = load_loom_from_path(&path);
         assert_eq!(again.persistent.advanced_to_ms, 1_600_000_000);
+    }
+
+    /// Renaming a hero stamps the hero as saved, but the Loom stayed behind.
+    #[test]
+    fn a_file_without_a_clock_is_not_newer_than_the_file_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("loom.json");
+        write_old_loom(&path);
+        let written = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_500_000);
+        let file = fs::File::options().write(true).open(&path).unwrap();
+        file.set_modified(written).unwrap();
+        write_hero(dir.path(), "renamed", 1_600_000, 500);
+        let loaded = load_loom_from_path(&path);
+        assert_eq!(loaded.persistent.advanced_to_ms, 1_500_000_000);
     }
 
     #[test]
