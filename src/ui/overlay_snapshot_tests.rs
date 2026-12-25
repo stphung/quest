@@ -663,9 +663,6 @@ fn snapshot_voyage_junction_cards() {
         let voyage = fixtures::voyage_at_first_junction(frozen_utc());
         let ui = crate::vessel::VoyageUiState {
             view: crate::vessel::VoyageView::Junction { selected: 0 },
-            scene_play: None,
-            scene_modal: None,
-            moments: Default::default(),
         };
         render_overlay(|f| {
             let area = f.area();
@@ -710,9 +707,6 @@ fn snapshot_voyage_trim_panel_mid_leg() {
         let voyage = fixtures::voyage_mid_leg(frozen_utc());
         let ui = crate::vessel::VoyageUiState {
             view: crate::vessel::VoyageView::Trim { selected: 2 },
-            scene_play: None,
-            scene_modal: None,
-            moments: Default::default(),
         };
         render_overlay(|f| {
             let area = f.area();
@@ -780,9 +774,6 @@ fn snapshot_voyage_souls_panel() {
         );
         let ui = crate::vessel::VoyageUiState {
             view: crate::vessel::VoyageView::Souls { selected: 1 },
-            scene_play: None,
-            scene_modal: None,
-            moments: Default::default(),
         };
         render_overlay(|f| {
             let area = f.area();
@@ -821,10 +812,8 @@ fn snapshot_voyage_scene_playback() {
         let playback = voyage.play_arrival_scene().expect("scene plays");
         let ui = crate::vessel::VoyageUiState {
             view: crate::vessel::VoyageView::Chart,
-            scene_play: Some(crate::vessel::ScenePlay { playback, index: 0 }),
-            scene_modal: None,
-            moments: Default::default(),
         };
+        voyage.pages.scene = Some(crate::vessel::ScenePlay { playback, index: 0 });
         render_overlay(|f| {
             let area = f.area();
             let ctx = LayoutContext::from_frame(f);
@@ -888,9 +877,6 @@ fn snapshot_voyage_reckoning_early() {
         let colony = fixtures::colony_early();
         let ui = crate::vessel::VoyageUiState {
             view: crate::vessel::VoyageView::Reckoning,
-            scene_play: None,
-            scene_modal: None,
-            moments: Default::default(),
         };
         render_overlay(|f| {
             let area = f.area();
@@ -907,9 +893,6 @@ fn snapshot_voyage_reckoning() {
         let colony = fixtures::colony_midera();
         let ui = crate::vessel::VoyageUiState {
             view: crate::vessel::VoyageView::Reckoning,
-            scene_play: None,
-            scene_modal: None,
-            moments: Default::default(),
         };
         render_overlay(|f| {
             let area = f.area();
@@ -930,9 +913,6 @@ fn snapshot_voyage_dock_just_docked() {
             view: crate::vessel::VoyageView::Dock {
                 confirm_pending: false,
             },
-            scene_play: None,
-            scene_modal: None,
-            moments: Default::default(),
         };
         render_overlay(|f| {
             let area = f.area();
@@ -953,9 +933,6 @@ fn snapshot_voyage_dock_jump_confirmation() {
             view: crate::vessel::VoyageView::Dock {
                 confirm_pending: true,
             },
-            scene_play: None,
-            scene_modal: None,
-            moments: Default::default(),
         };
         render_overlay(|f| {
             let area = f.area();
@@ -971,9 +948,6 @@ fn snapshot_voyage_manifest() {
         let voyage = arrived_voyage();
         let ui = crate::vessel::VoyageUiState {
             view: crate::vessel::VoyageView::Manifest { scroll: 0 },
-            scene_play: None,
-            scene_modal: None,
-            moments: Default::default(),
         };
         render_overlay(|f| {
             let area = f.area();
@@ -990,9 +964,6 @@ fn snapshot_voyage_keepsake_chart() {
         let (x, y) = crate::vessel::route::waypoint(crate::vessel::route::ROUTE_SINK).chart_pos;
         let ui = crate::vessel::VoyageUiState {
             view: crate::vessel::VoyageView::Keepsake { x, y },
-            scene_play: None,
-            scene_modal: None,
-            moments: Default::default(),
         };
         render_overlay(|f| {
             let area = f.area();
@@ -1079,12 +1050,7 @@ fn snapshot_voyage_panels_small_terminal() {
             if docked {
                 colony.dock(frozen_utc());
             }
-            let ui = VoyageUiState {
-                view,
-                scene_play: None,
-                scene_modal: None,
-                moments: Default::default(),
-            };
+            let ui = VoyageUiState { view };
             render_overlay_sized(60, 24, |f| {
                 let area = f.area();
                 let ctx = LayoutContext::from_frame(f);
@@ -1105,9 +1071,6 @@ fn snapshot_voyage_dock_era_over() {
             view: crate::vessel::VoyageView::Dock {
                 confirm_pending: false,
             },
-            scene_play: None,
-            scene_modal: None,
-            moments: Default::default(),
         };
         render_overlay(|f| {
             let area = f.area();
@@ -1125,9 +1088,6 @@ fn snapshot_voyage_record_era_closed() {
         let colony = fixtures::colony_era_complete();
         let ui = crate::vessel::VoyageUiState {
             view: crate::vessel::VoyageView::Record { scroll: 0 },
-            scene_play: None,
-            scene_modal: None,
-            moments: Default::default(),
         };
         render_overlay(|f| {
             let area = f.area();
@@ -1143,9 +1103,6 @@ fn snapshot_voyage_record() {
         let voyage = arrived_voyage();
         let ui = crate::vessel::VoyageUiState {
             view: crate::vessel::VoyageView::Record { scroll: 0 },
-            scene_play: None,
-            scene_modal: None,
-            moments: Default::default(),
         };
         render_overlay(|f| {
             let area = f.area();
@@ -1203,9 +1160,6 @@ fn snapshot_voyage_watch_panel() {
         );
         let ui = crate::vessel::VoyageUiState {
             view: crate::vessel::VoyageView::Watch { selected: 1 },
-            scene_play: None,
-            scene_modal: None,
-            moments: Default::default(),
         };
         render_overlay(|f| {
             let area = f.area();

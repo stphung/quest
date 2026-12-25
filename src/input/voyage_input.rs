@@ -50,29 +50,32 @@ pub fn handle_voyage_input(
 
     // A scene being read swallows everything: Enter turns the page, Esc
     // skips to the end. Closing surfaces whatever waits next.
-    if let Some(play) = &mut ui.scene_play {
+    // A page that closes is saved at once, so it does not come back.
+    if let Some(play) = &mut voyage.pages.scene {
         match key.code {
-            KeyCode::Enter | KeyCode::Char(' ') => {
-                if play.index + 1 < play.playback.paragraphs.len() {
-                    play.index += 1;
-                } else {
-                    ui.scene_play = None;
-                }
+            KeyCode::Enter | KeyCode::Char(' ')
+                if play.index + 1 < play.playback.paragraphs.len() =>
+            {
+                play.index += 1;
+                return VoyageInputResult::Handled;
             }
-            KeyCode::Esc => ui.scene_play = None,
-            _ => {}
+            KeyCode::Enter | KeyCode::Char(' ') | KeyCode::Esc => {
+                voyage.pages.scene = None;
+                return VoyageInputResult::HandledNeedsSave;
+            }
+            _ => return VoyageInputResult::Handled,
         }
-        return VoyageInputResult::Handled;
     }
     // A one-line moment being read; closing surfaces the next queued one.
-    if ui.scene_modal.is_some() {
+    if voyage.pages.message.is_some() {
         if matches!(key.code, KeyCode::Esc | KeyCode::Enter | KeyCode::Char(' ')) {
-            ui.scene_modal = ui.moments.pop_front();
+            voyage.pages.message = voyage.pages.waiting.pop_front();
+            return VoyageInputResult::HandledNeedsSave;
         }
         return VoyageInputResult::Handled;
     }
-    if let Some(moment) = ui.moments.pop_front() {
-        ui.scene_modal = Some(moment);
+    if let Some(moment) = voyage.pages.waiting.pop_front() {
+        voyage.pages.message = Some(moment);
         return VoyageInputResult::Handled;
     }
 
@@ -91,7 +94,7 @@ pub fn handle_voyage_input(
             return handle_ask_keys(key, voyage, ui);
         }
         if voyage.pending_refit.is_some() {
-            return handle_refit_keys(key, voyage, ui);
+            return handle_refit_keys(key, voyage);
         }
     }
 
@@ -208,7 +211,7 @@ pub fn handle_voyage_input(
                 };
                 VoyageInputResult::Handled
             }
-            KeyCode::Esc if confirm_pending => {
+            _ if confirm_pending => {
                 ui.view = VoyageView::Dock {
                     confirm_pending: false,
                 };
@@ -243,7 +246,7 @@ fn handle_ask_keys(
         KeyCode::Char('a') | KeyCode::Char('A') | KeyCode::Enter => {
             if voyage.accept_ask() {
                 let def = crate::vessel::souls::soul(asking);
-                ui.scene_modal = Some(SceneModal {
+                voyage.pages.message = Some(SceneModal {
                     title: format!("{} comes aboard", def.name),
                     body: format!("\u{201c}{}\u{201d}", def.voice),
                 });
@@ -257,7 +260,7 @@ fn handle_ask_keys(
         KeyCode::Char('d') | KeyCode::Char('D') => {
             if let Some(declined) = voyage.decline_ask() {
                 let def = crate::vessel::souls::soul(declined);
-                ui.scene_modal = Some(SceneModal {
+                voyage.pages.message = Some(SceneModal {
                     title: format!("{} stays behind", def.name),
                     body: "The door closes. The name stays on the chart.".to_string(),
                 });
@@ -268,18 +271,14 @@ fn handle_ask_keys(
     }
 }
 
-fn handle_refit_keys(
-    key: KeyEvent,
-    voyage: &mut VoyageState,
-    ui: &mut VoyageUiState,
-) -> VoyageInputResult {
+fn handle_refit_keys(key: KeyEvent, voyage: &mut VoyageState) -> VoyageInputResult {
     let Some(pair) = voyage.pending_refit_pair() else {
         return VoyageInputResult::Handled;
     };
     if matches!(key.code, KeyCode::Char('m') | KeyCode::Char('M')) && voyage.hull_wear > 0 {
         let scars = voyage.hull_wear;
         if voyage.choose_mend() {
-            ui.scene_modal = Some(SceneModal {
+            voyage.pages.message = Some(SceneModal {
                 title: "Mended at the yard".to_string(),
                 body: format!(
                     "The shipwrights plane away {scars} scar{}. The refits stay \
@@ -297,7 +296,7 @@ fn handle_refit_keys(
     };
     if let Some(chosen) = voyage.choose_refit(pick_a) {
         let closed = if pick_a { pair.b } else { pair.a };
-        ui.scene_modal = Some(SceneModal {
+        voyage.pages.message = Some(SceneModal {
             title: format!("Refit: {}", chosen.display_name()),
             body: format!(
                 "The yard fits her out. From here on, {}. The {} stays on \
@@ -440,7 +439,7 @@ fn handle_farewell_keys(
             let ashore = aboard[selected];
             if voyage.farewell(ashore) && voyage.accept_ask() {
                 let ashore_def = crate::vessel::souls::soul(ashore);
-                ui.scene_modal = Some(SceneModal {
+                voyage.pages.message = Some(SceneModal {
                     title: format!("{} steps ashore", ashore_def.name),
                     body: "A full ship is a chosen ship. The manifest remembers.".to_string(),
                 });
@@ -469,7 +468,7 @@ fn handle_chart_keys(
                 ..
             } => {
                 if let Some(playback) = voyage.play_arrival_scene() {
-                    ui.scene_play = Some(crate::vessel::ScenePlay { playback, index: 0 });
+                    voyage.pages.scene = Some(crate::vessel::ScenePlay { playback, index: 0 });
                 }
                 VoyageInputResult::HandledNeedsSave
             }
@@ -531,7 +530,7 @@ fn handle_chart_keys(
         }
         KeyCode::Char('h') | KeyCode::Char('H') => {
             if let Some(ship) = voyage.hail() {
-                ui.scene_modal = Some(SceneModal {
+                voyage.pages.message = Some(SceneModal {
                     title: format!("Hailing {}", ship.name),
                     body: format!("{} {}", ship.line, ship.hail),
                 });
@@ -542,7 +541,7 @@ fn handle_chart_keys(
         }
         KeyCode::Char('b') | KeyCode::Char('B') => {
             if let Some(bought) = voyage.buy_rumor() {
-                ui.scene_modal = Some(SceneModal {
+                voyage.pages.message = Some(SceneModal {
                     title: "A rumor, bought".to_string(),
                     body: route::rumor(bought).text.to_string(),
                 });
@@ -661,8 +660,9 @@ mod tests {
         // scene marked played.
         let r = handle_voyage_input(key(KeyCode::Enter), &mut v, &mut ui);
         assert_eq!(r, VoyageInputResult::HandledNeedsSave);
-        let pages = ui
-            .scene_play
+        let pages = v
+            .pages
+            .scene
             .as_ref()
             .expect("scene playback open")
             .playback
@@ -673,7 +673,7 @@ mod tests {
         for _ in 0..pages {
             handle_voyage_input(key(KeyCode::Enter), &mut v, &mut ui);
         }
-        assert!(ui.scene_play.is_none());
+        assert!(v.pages.scene.is_none());
         // Next Enter: chart a course.
         handle_voyage_input(key(KeyCode::Enter), &mut v, &mut ui);
         assert_eq!(ui.view, VoyageView::Junction { selected: 0 });
@@ -797,6 +797,66 @@ mod tests {
             },
             "Esc backs off the confirmation without leaving the Dock"
         );
+    }
+
+    #[test]
+    fn every_other_key_takes_back_the_jump_and_does_nothing_else() {
+        for code in [
+            KeyCode::Esc,
+            KeyCode::Char('l'),
+            KeyCode::Char('n'),
+            KeyCode::Char('r'),
+            KeyCode::Char('x'),
+            KeyCode::Up,
+        ] {
+            let (mut v, mut ui) = fresh();
+            v.phase = VoyagePhase::Arrived { at_min: 0 };
+            ui.view = VoyageView::Dock {
+                confirm_pending: true,
+            };
+            let r = handle_voyage_input(key(code), &mut v, &mut ui);
+            assert_eq!(r, VoyageInputResult::Handled, "{code:?}");
+            assert_eq!(
+                ui.view,
+                VoyageView::Dock {
+                    confirm_pending: false
+                },
+                "{code:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn unread_pages_survive_the_program_being_closed() {
+        let reload = |v: &VoyageState| -> VoyageState {
+            serde_json::from_str(&serde_json::to_string(v).unwrap()).unwrap()
+        };
+        let page = |title: &str| SceneModal {
+            title: title.to_string(),
+            body: String::new(),
+        };
+        let (mut v, mut ui) = fresh();
+        v.pages.waiting = [page("first"), page("second")].into();
+        handle_voyage_input(key(KeyCode::Enter), &mut v, &mut ui);
+        let mut v = reload(&v);
+        assert_eq!(v.pages.message, Some(page("first")), "still open");
+        assert_eq!(v.pages.waiting, [page("second")]);
+
+        // A page that was read is saved at once, so it doesn't come back.
+        for _ in 0..2 {
+            let r = handle_voyage_input(key(KeyCode::Enter), &mut v, &mut ui);
+            assert_eq!(r, VoyageInputResult::HandledNeedsSave);
+        }
+        assert!(reload(&v).pages.is_empty());
+
+        // A port scene keeps its place, too.
+        handle_voyage_input(key(KeyCode::Enter), &mut v, &mut ui);
+        handle_voyage_input(key(KeyCode::Enter), &mut v, &mut ui);
+        let mut v = reload(&v);
+        assert_eq!(v.pages.scene.as_ref().unwrap().index, 1);
+        let r = handle_voyage_input(key(KeyCode::Esc), &mut v, &mut ui);
+        assert_eq!(r, VoyageInputResult::HandledNeedsSave);
+        assert!(reload(&v).pages.is_empty());
     }
 
     #[test]
