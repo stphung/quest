@@ -8,6 +8,29 @@ use crate::haven::Haven;
 use crate::items;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
+/// What follows every prestige: the Deep and the zone unlocks catch up with the
+/// new rank, the dialog closes, and the prestige is saved.
+fn finish_prestige(
+    state: &mut GameState,
+    deep: &mut DeepState,
+    overlay: &mut GameOverlay,
+    achievements: &crate::achievements::Achievements,
+) -> InputResult {
+    // The Deep only advances its generation counter; everything else stays.
+    deep.on_prestige();
+    let loom_cap = state.cached_loom_zone_cap;
+    crate::zones::sync_account_zone_unlocks(
+        &mut state.zone_progression,
+        achievements.is_unlocked(crate::achievements::AchievementId::StormsEnd),
+        deep.persistent.fracture_zone_cap,
+        state.prestige_rank,
+        loom_cap,
+        state.ascension_level,
+    );
+    *overlay = GameOverlay::None;
+    InputResult::NeedsSaveWithEvent(crate::history::SaveEvent::PrestigeRank(state.prestige_rank))
+}
+
 pub(super) fn handle_vault_selection(
     key: KeyEvent,
     state: &mut GameState,
@@ -62,23 +85,7 @@ pub(super) fn handle_vault_selection(
                     // Remember selections for next time
                     haven.last_vault_selections = selected_slots.clone();
                     crate::character::prestige::perform_prestige_with_vault(state, selected_slots);
-                    // The Deep only advances its generation counter; everything else stays.
-                    deep.on_prestige();
-                    // Re-sync zone unlocks after prestige reset
-                    let loom_cap = state.cached_loom_zone_cap;
-                    crate::zones::sync_account_zone_unlocks(
-                        &mut state.zone_progression,
-                        achievements.is_unlocked(crate::achievements::AchievementId::StormsEnd),
-                        deep.persistent.fracture_zone_cap,
-                        state.prestige_rank,
-                        loom_cap,
-                        state.ascension_level,
-                    );
-                    *overlay = GameOverlay::None;
-                    let new_rank = state.prestige_rank;
-                    return InputResult::NeedsSaveWithEvent(
-                        crate::history::SaveEvent::PrestigeRank(new_rank),
-                    );
+                    return finish_prestige(state, deep, overlay, achievements);
                 } else {
                     *confirm_pending = true;
                 }
@@ -128,23 +135,7 @@ pub(super) fn handle_prestige_confirm(
                 };
             } else {
                 perform_prestige(state);
-                // The Deep only advances its generation counter; everything else stays.
-                deep.on_prestige();
-                // Re-sync zone unlocks after prestige reset
-                let loom_cap = state.cached_loom_zone_cap;
-                crate::zones::sync_account_zone_unlocks(
-                    &mut state.zone_progression,
-                    achievements.is_unlocked(crate::achievements::AchievementId::StormsEnd),
-                    deep.persistent.fracture_zone_cap,
-                    state.prestige_rank,
-                    loom_cap,
-                    state.ascension_level,
-                );
-                *overlay = GameOverlay::None;
-                let new_rank = state.prestige_rank;
-                return InputResult::NeedsSaveWithEvent(crate::history::SaveEvent::PrestigeRank(
-                    new_rank,
-                ));
+                return finish_prestige(state, deep, overlay, achievements);
             }
         }
         KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => {
