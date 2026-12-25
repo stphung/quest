@@ -243,7 +243,7 @@ pub fn load_config(quest_dir: &Path) -> Option<CloudConfig> {
 pub fn save_config(quest_dir: &Path, config: &CloudConfig) -> Result<(), String> {
     let path = quest_dir.join(".cloud.json");
     let data = serde_json::to_string_pretty(config).map_err(|e| e.to_string())?;
-    std::fs::write(path, data).map_err(|e| e.to_string())
+    crate::core::save_file::write_save_file(&path, &data).map_err(|e| e.to_string())
 }
 
 /// Delete cloud config from `~/.quest/.cloud.json`.
