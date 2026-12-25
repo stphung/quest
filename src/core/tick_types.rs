@@ -12,7 +12,7 @@ use crate::zones::BossDefeatResult;
 
 /// A single event produced by a game tick.
 ///
-/// The presentation layer (main.rs) maps these to combat log entries,
+/// The presentation layer (main.rs) maps these to ticker entries,
 /// visual effects, and UI state changes. The game logic layer never
 /// touches UI types directly.
 #[derive(Debug, Clone)]

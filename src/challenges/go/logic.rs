@@ -422,16 +422,8 @@ pub fn process_input(game: &mut GoGame, input: GoInput) -> bool {
 impl_apply_game_result! {
     fn apply_go_result;
     variant: Go;
-    result_body: |result, state, reward| {
-        match result {
-            GoResult::Win => (true, ""),
-            GoResult::Loss => (false, "The master nods thoughtfully and departs."),
-            GoResult::Draw => (false, "A rare tie. The master seems impressed."),
-        }
-    }
+    result_body: |result, _state, _reward| { matches!(result, GoResult::Win) }
     game_type: crate::achievements::MinigameType::Go;
-    icon: "◉";
-    win_message: "Victory! The master bows in respect.";
 }
 
 /// Process human move at cursor position.

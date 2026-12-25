@@ -10,14 +10,6 @@ pub use types::{VaultWardenDifficulty, VaultWardenGame, VaultWardenInput, VaultW
 impl_apply_game_result! {
     fn apply_vault_warden_result;
     variant: VaultWarden;
-    result_body: |result, _state, _reward| {
-        use VaultWardenResult::*;
-        match result {
-            Win => (true, ""),
-            Loss => (false, "The relics remain scattered."),
-        }
-    }
+    result_body: |result, _state, _reward| { matches!(result, VaultWardenResult::Win) }
     game_type: crate::achievements::MinigameType::VaultWarden;
-    icon: "\u{1F512}";
-    win_message: "All relics placed!";
 }

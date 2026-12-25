@@ -14,7 +14,6 @@ use rand::Rng;
 #[derive(Debug, Default, Clone)]
 pub struct OfflineReport {
     pub elapsed_seconds: i64,
-    pub total_level_ups: u32,
     pub xp_gained: u64,
     pub level_before: u32,
     pub level_after: u32,
@@ -80,7 +79,7 @@ pub fn process_offline_progression<R: Rng>(
     let level_before = state.character_level;
     // Not through `apply_tick_xp()`, which would count it as earned in a second.
     state.character_xp += offline_xp as u64;
-    let (total_level_ups, _) = process_level_ups_from_current_xp(rng, state);
+    process_level_ups_from_current_xp(rng, state);
     let level_after = state.character_level;
 
     state.last_save_time = current_time;
@@ -90,7 +89,6 @@ pub fn process_offline_progression<R: Rng>(
 
     OfflineReport {
         elapsed_seconds,
-        total_level_ups,
         xp_gained: offline_xp as u64,
         level_before,
         level_after,
@@ -222,7 +220,7 @@ mod tests {
             "Zero elapsed time should produce no XP"
         );
         assert_eq!(
-            report.total_level_ups, 0,
+            report.level_after, report.level_before,
             "Zero elapsed time should produce no level ups"
         );
     }
@@ -242,7 +240,7 @@ mod tests {
             "Negative elapsed time should produce no XP"
         );
         assert_eq!(
-            report.total_level_ups, 0,
+            report.level_after, report.level_before,
             "Negative elapsed time should produce no level ups"
         );
         assert_eq!(
@@ -506,20 +504,12 @@ mod tests {
         let report = process_offline_progression(&mut rng, &mut state, 0.0);
 
         assert!(
-            report.total_level_ups > 0,
-            "24 hours offline should cause at least one level-up, got 0"
-        );
-        assert!(
             report.level_after > report.level_before,
             "Level should increase: before={}, after={}",
             report.level_before,
             report.level_after
         );
-        assert_eq!(
-            report.level_after - report.level_before,
-            report.total_level_ups,
-            "Level difference should equal total_level_ups"
-        );
+        assert_eq!(report.level_after, state.character_level);
     }
 
     #[test]

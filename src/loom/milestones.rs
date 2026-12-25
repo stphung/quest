@@ -135,7 +135,7 @@ impl PatternMilestone {
         }
     }
 
-    /// Combat log line.
+    /// The message the milestone event carries.
     pub fn unlock_log_line(&self) -> &'static str {
         match self {
             Self::ThreadWilds => "The Thread Wilds have awakened beyond the fracture frontier.",

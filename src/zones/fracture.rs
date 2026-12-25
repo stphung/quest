@@ -152,7 +152,7 @@ impl FractureRegion {
         }
     }
 
-    /// Combat log line.
+    /// The message the unlock event carries.
     pub fn unlock_log_line(&self) -> &'static str {
         match self {
             Self::RedFault => "The Red Fault has opened beyond the Expanse.",

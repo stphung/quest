@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 
 use crate::core::constants::*;
-use std::collections::VecDeque;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Enemy {
@@ -62,13 +61,6 @@ pub struct DamageFlash {
 /// How long damage flashes display (seconds)
 pub const DAMAGE_FLASH_DURATION: f64 = 0.8;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CombatLogEntry {
-    pub message: String,
-    pub is_crit: bool,
-    pub is_player_action: bool,
-}
-
 /// Combat state for the player.
 ///
 /// IMPORTANT: When adding new fields, use `#[serde(default)]` to maintain
@@ -90,8 +82,6 @@ pub struct CombatState {
     pub is_regenerating: bool,
     #[serde(skip)]
     pub visual_effects: Vec<crate::ui::combat_effects::VisualEffect>,
-    #[serde(skip)]
-    pub combat_log: VecDeque<CombatLogEntry>,
     #[serde(skip)]
     pub regen_start_hp: u64,
     /// Accumulates time (seconds) the player has been fighting a boss.
@@ -126,25 +116,12 @@ impl CombatState {
             regen_timer: 0.0,
             is_regenerating: false,
             visual_effects: Vec::new(),
-            combat_log: VecDeque::with_capacity(COMBAT_LOG_CAPACITY),
             regen_start_hp: 0,
             boss_fight_timer: 0.0,
             current_fight_elapsed: 0.0,
             player_damage_floats: Vec::new(),
             enemy_damage_floats: Vec::new(),
         }
-    }
-
-    pub fn add_log_entry(&mut self, message: String, is_crit: bool, is_player_action: bool) {
-        // Keep only the last 10 entries
-        if self.combat_log.len() >= COMBAT_LOG_CAPACITY {
-            self.combat_log.pop_front();
-        }
-        self.combat_log.push_back(CombatLogEntry {
-            message,
-            is_crit,
-            is_player_action,
-        });
     }
 
     pub fn update_max_hp(&mut self, new_max_hp: u64) {

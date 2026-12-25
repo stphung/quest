@@ -120,7 +120,6 @@ Returned by `process_offline_progression()` to summarize what happened while the
 ```rust
 pub struct OfflineReport {
     pub elapsed_seconds: i64,
-    pub total_level_ups: u32,
     pub xp_gained: u64,
     pub level_before: u32,
     pub level_after: u32,
@@ -132,7 +131,7 @@ pub struct OfflineReport {
 
 ### `TickEvent` (`tick_types.rs`)
 
-Enum with 50 variants describing everything that can happen in a single tick. The presentation layer (`apply_tick_events()` in `src/tick_events.rs`) maps these to combat log entries, ticker entries, and visual effects; `main.rs` reads them to find milestones for the save history. No screen draws the log or the visual effects: the ticker and the floating damage numbers took their place. Game logic never touches UI types.
+Enum with 50 variants describing everything that can happen in a single tick. The presentation layer (`apply_tick_events()` in `src/tick_events.rs`) maps these to ticker entries, floating damage numbers, and visual effects; `main.rs` reads them to find milestones for the save history. No screen draws the visual effects. Game logic never touches UI types.
 
 **Categories:**
 - **Combat**: `PlayerAttack`, `PlayerAttackBlocked`, `EnemyAttack`, `EnemyDefeated`, `PlayerDied`, `PlayerDiedInDungeon`, `DamageReflected`, `RegenComplete`, `BossEnrage`, `CombatRetreat`
@@ -152,7 +151,7 @@ Enum with 50 variants describing everything that can happen in a single tick. Th
 
 The game never sends `DungeonBossUnlocked`, `DungeonCompleted`, `DeepEventPending`, `DeepMercInjured`, `DeepMercLost`, `DeepBreakthrough`, `DeepGuildRankUp`, or `Ascended`.
 
-Some variants carry a pre-formatted message string with unicode escapes (e.g., `\u{2694}` for crossed swords), which the presentation layer uses directly for log entries. The others carry only the facts, and `tick_events.rs` writes the text.
+Some variants carry a pre-formatted message string with unicode escapes (e.g., `\u{2694}` for crossed swords), which the simulator can print. `tick_events.rs` writes its own, shorter ticker text from the other fields; only `VesselWhisper` is shown as it is.
 
 ### `TickResult` (`tick_types.rs`)
 
@@ -414,14 +413,14 @@ Re-exports the above (plus offline.rs) for backward compatibility; carries no di
 ### Other modules depend on core
 - **main.rs**: Calls `game_tick_with_context()`, processes `TickResult`, saves, and opens the overlays a tick asks for
 - **main_helpers/chrono_surge.rs** and **bin/simulator/**: Call `game_tick_with_context()` as well
-- **tick_events.rs**: `apply_tick_events()` turns `TickEvent`s into log entries, ticker entries, and visual effects
+- **tick_events.rs**: `apply_tick_events()` turns `TickEvent`s into ticker entries, floating damage numbers, and visual effects
 - **main_helpers/offline.rs**: `apply_offline_xp()` calls `process_offline_progression()`
 - **character/manager.rs**, **character/persistence.rs**: Create, save, and load `GameState`
 - **UI modules**: Read `GameState` fields for display (read-only)
 
 ## Design Decisions
 
-- **tick.rs has zero `ui::` imports**: All UI updates happen in `src/tick_events.rs` and `main.rs`, by mapping `TickEvent` variants to log entries and visual effects.
+- **tick.rs has zero `ui::` imports**: All UI updates happen in `src/tick_events.rs` and `main.rs`, by mapping `TickEvent` variants to ticker entries, damage numbers, and visual effects.
 - **tick.rs DOES call `add_recent_drop()`**: For fishing catches and item drops. This is state mutation, not UI.
 - **Some messages are pre-formatted**: Those TickEvent variants carry a message string with unicode escapes. The presentation layer uses it directly rather than formatting again.
 - **`achievements_changed` / `haven_changed` / `deep_changed` flags**: Signal that IO is needed. The presentation layer (main.rs) owns the actual file writes.

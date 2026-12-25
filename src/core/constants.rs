@@ -285,9 +285,6 @@ pub const LOOM_ZONE_STAT_MULTIPLIER: f64 = 1.25;
 // Ticks per second (reciprocal of TICK_INTERVAL_MS / 1000)
 pub const TICKS_PER_SECOND: u32 = 10;
 
-// Combat log and recent drops
-pub const COMBAT_LOG_CAPACITY: usize = 10;
-
 // Enemy stat variance
 pub const ENEMY_STAT_VARIANCE_MIN: f64 = 0.9;
 pub const ENEMY_STAT_VARIANCE_MAX: f64 = 1.1;

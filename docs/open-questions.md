@@ -50,7 +50,6 @@ These parts are written, but nothing in the game uses them:
 - light and severe injuries (every injury is moderate)
 - the rule that a deep Breakthrough needs a Medic (offers carry it, but no screen shows it)
 - travel back to an earlier zone
-- the combat log (it is still written, but no screen has shown it since #213)
 
 ## Things players can't see
 

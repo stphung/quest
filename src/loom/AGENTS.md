@@ -195,7 +195,7 @@ When an Extractor is upgraded, it enters a lockout period:
 The Loom uses **wall-clock time** rather than tick-based time, and has a clock of its own: `LoomPersistent::advanced_to_ms` says up to which moment the Loom has been simulated. `clock.rs` is the only code that moves it.
 
 - `advance_to(loom, now_ms)` credits everything since then, at most 7 days, in steps of at most 10 seconds, and moves the clock. A tick, a night asleep, a closed game, and a switch to another hero all go through it, so nothing is credited twice and nothing is left out. Add a new stage of the Loom in `step()` there, never next to it.
-- `catch_up()` wraps it for the hero in play: achievements, milestones, zone unlocks and the combat log. `tick_loom()` calls it on every tick, and `main.rs` when a hero is loaded.
+- `catch_up()` wraps it for the hero in play: achievements, milestones and zone unlocks. `tick_loom()` calls it on every tick, and `main.rs` when a hero is loaded.
 - The clock is saved with the Loom, so whatever is on disk is a Loom and the moment it belongs to. After a crash or a restore on the start screen, the time since then is credited to that older Loom. `restart_at()` skips it when save files are replaced during play.
 - A computer clock that was set backwards credits nothing, and the Loom goes on from the new time. Setting it forward again credits the difference once more, as offline XP does.
 - Files from before the clock have no `advanced_to_ms`. `load_loom()` then takes the latest save of any hero that was played, because those versions saved both together, or the time the file was written if that is earlier (renaming a hero used to count as saving it). Older versions ignore the field and drop it.

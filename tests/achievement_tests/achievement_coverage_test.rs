@@ -521,7 +521,7 @@ fn test_offline_progression_does_not_call_achievement_handlers() {
 
     // Verify we actually got level-ups (offline progression did work)
     assert!(
-        report.total_level_ups > 0,
+        report.level_after > report.level_before,
         "Offline progression should have caused level-ups"
     );
     assert!(

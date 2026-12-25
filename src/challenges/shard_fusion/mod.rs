@@ -15,14 +15,6 @@ pub use types::{
 impl_apply_game_result! {
     fn apply_shard_fusion_result;
     variant: ShardFusion;
-    result_body: |result, _state, _reward| {
-        use ShardFusionResult::*;
-        match result {
-            Win => (true, ""),
-            Loss => (false, "The shards refuse to fuse further."),
-        }
-    }
+    result_body: |result, _state, _reward| { matches!(result, ShardFusionResult::Win) }
     game_type: crate::achievements::MinigameType::ShardFusion;
-    icon: "\u{25C6}";
-    win_message: "Fusion achieved!";
 }

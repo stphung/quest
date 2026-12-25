@@ -107,13 +107,13 @@ The system SHALL award one Prestige Rank for each fill cycle that completed sinc
 
 ### Requirement: Offline Passive Accrual
 
-The system SHALL accrue Power Core Prestige Rank while the game is closed and pay every cycle that completed, all at once, when a hero is next loaded, using the same fill-cycle math as live play. There SHALL be no minimum and no limit on the time away, while offline XP stops at 7 days. The welcome-back message SHALL show the total whenever that message appears (see the `game-loop` capability); otherwise the Prestige Rank is added without a message. Cycles that completed while the game was closed add no lines to the combat log.
+The system SHALL accrue Power Core Prestige Rank while the game is closed and pay every cycle that completed, all at once, when a hero is next loaded, using the same fill-cycle math as live play. There SHALL be no minimum and no limit on the time away, while offline XP stops at 7 days. The welcome-back message SHALL show the total whenever that message appears (see the `game-loop` capability); otherwise the Prestige Rank is added without a message. Cycles that completed while the game was closed add no entries to the ticker.
 
 #### Scenario: Grants applied on load after downtime
 
 - **WHEN** a character with an active core is loaded after enough real time has passed for two fill cycles
 - **THEN** 2 Prestige Rank is added on load
-- **AND** the welcome-back message shows the total of 2, with no combat log line for each cycle
+- **AND** the welcome-back message shows the total of 2, with no ticker entry for each cycle
 
 #### Scenario: A month away
 
@@ -166,7 +166,7 @@ Power Cores SHALL measure real time only, so a Chrono Surge (see the `stormglass
 
 ### Requirement: Power Core display
 
-Once The Deep is discovered, the Deep panel (shown on the main screen of larger terminals) SHALL list all six Power Cores with their PR/day. A locked core SHALL show the Deep Layer that unlocks it. An unlocked core SHALL show how full its cycle is and the time left until its next Prestige Rank. The panel SHALL also show the combined PR/day of the unlocked cores. Each Prestige Rank granted while a hero is in play SHALL add a combat log line and a ticker entry that name the core. The window that announces a new Fracture region (see the `deep` capability) SHALL name the core that was unlocked with it and its PR/day.
+Once The Deep is discovered, the Deep panel (shown on the main screen of larger terminals) SHALL list all six Power Cores with their PR/day. A locked core SHALL show the Deep Layer that unlocks it. An unlocked core SHALL show how full its cycle is and the time left until its next Prestige Rank. The panel SHALL also show the combined PR/day of the unlocked cores. Each Prestige Rank granted while a hero is in play SHALL add a ticker entry that names the core. The window that announces a new Fracture region (see the `deep` capability) SHALL name the core that was unlocked with it and its PR/day.
 
 #### Scenario: Two cores unlocked
 
@@ -177,4 +177,4 @@ Once The Deep is discovered, the Deep panel (shown on the main screen of larger 
 #### Scenario: Grant while a hero is in play
 
 - **WHEN** the Red Fault core completes a cycle during normal play
-- **THEN** the combat log and the ticker each get one entry that names Red Fault
+- **THEN** the ticker gets one entry that names Red Fault

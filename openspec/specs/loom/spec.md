@@ -340,7 +340,7 @@ The system SHALL recognize pattern-completion milestones at 4, 8, 16, 22, and 28
 
 ### Requirement: Milestone popup
 
-The system SHALL show a popup, and add a line to the log, each time the completed count reaches a milestone. The popup SHALL give the count out of 28 and the names of the four Loom zones tied to the milestone; the other gates of those zones still apply (see zones). When the milestone allows an Ascension level that the hero does not have yet (VII at 8 patterns, VIII at 16, IX at 22, X at 28), it SHALL also show that level's multiplier and cost. The popup for 28 patterns SHALL also announce the conversion of Weave Rate into Prestige Ranks. A milestone reached while the hero is fishing SHALL be announced when the fishing ends, and one reached while the game was closed SHALL be announced after a hero is loaded.
+The system SHALL show a popup, and add an entry to the ticker, each time the completed count reaches a milestone. The popup SHALL give the count out of 28 and the names of the four Loom zones tied to the milestone; the other gates of those zones still apply (see zones). When the milestone allows an Ascension level that the hero does not have yet (VII at 8 patterns, VIII at 16, IX at 22, X at 28), it SHALL also show that level's multiplier and cost. The popup for 28 patterns SHALL also announce the conversion of Weave Rate into Prestige Ranks. A milestone reached while the hero is fishing SHALL be announced when the fishing ends, and one reached while the game was closed SHALL be announced after a hero is loaded.
 
 #### Scenario: Eighth pattern at Ascension VI
 
@@ -428,13 +428,12 @@ Outside a Chrono Surge, the Loom SHALL run on every game tick, also while the he
 
 ### Requirement: Loom progress while the game is closed
 
-When a hero is loaded, the system SHALL credit the Loom with the time since the Loom's own clock, at most 7 days, whatever the hero's own time away is. Time on the start screen counts too. Shuttle construction, Extractor upgrades, Extractor and Shuttle production, the unlocking of Extractors, and pattern progress SHALL advance by that time, simulated in steps of 10 seconds at the true production rates. Several patterns MAY complete one after another. Time that the computer spends asleep while a hero is in play SHALL count in the same way, however short it is. After more than 60 seconds away, the combat log SHALL say that the Loom produced resources and, if any patterns were completed, how many (no screen shows that log today, see `terminal-interface`).
+When a hero is loaded, the system SHALL credit the Loom with the time since the Loom's own clock, at most 7 days, whatever the hero's own time away is. Time on the start screen counts too. Shuttle construction, Extractor upgrades, Extractor and Shuttle production, the unlocking of Extractors, and pattern progress SHALL advance by that time, simulated in steps of 10 seconds at the true production rates. Several patterns MAY complete one after another. Time that the computer spends asleep while a hero is in play SHALL count in the same way, however short it is.
 
 #### Scenario: A pattern completes while away
 
 - **WHEN** First Thread needs 1 more hour, the Ember Spindle and the Silence Well each produce 25 units/hr, and the game is closed for 2 hours
 - **THEN** First Thread is complete when a hero is loaded, and Still Waters has 1 of its 2 hours
-- **AND** the combat log reports 1 completed pattern
 
 #### Scenario: Long absence
 

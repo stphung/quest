@@ -109,7 +109,7 @@ Achievements use a 500ms accumulation window to batch notifications:
 5. `tick.rs` checks `is_modal_ready()` and passes IDs to `TickResult::achievement_modal_ready`
 6. `main.rs` sets `GameOverlay::AchievementUnlocked` to display the modal
 
-Additionally, `newly_unlocked` is drained each tick by `collect_achievement_events()` in `core/tick_stages.rs`, which emits `TickEvent::AchievementUnlocked` events. `src/tick_events.rs` adds these to the combat log and the ticker.
+Additionally, `newly_unlocked` is drained each tick by `collect_achievement_events()` in `core/tick_stages.rs`, which emits `TickEvent::AchievementUnlocked` events. `src/tick_events.rs` adds these to the ticker.
 
 `pending_notifications` tracks unviewed achievements for the UI indicator badge. Cleared when the user opens the achievement browser.
 
@@ -126,7 +126,7 @@ Additionally, `newly_unlocked` is drained each tick by `collect_achievement_even
 - **tick loop** (`core/tick_stages.rs`, `core/tick.rs`): `tick_stages.rs` calls `on_*` handlers during combat, fishing, dungeon, discovery, and prestige (passive PR gains) processing, and collects `TickEvent::AchievementUnlocked` events. `tick.rs` checks modal readiness.
 - **main.rs**: Loads/saves achievements. Syncs the Deep and the Loom on character load. Displays modal overlay from `achievement_modal_ready`.
 - **main_helpers**: `update.rs` runs the other syncs on character load. `achievements.rs` handles prestige, fishing-rank, and minigame-win achievements that come from player input.
-- **tick_events.rs** (`src/tick_events.rs`): Routes `TickEvent::AchievementUnlocked` to the combat log and the ticker.
+- **tick_events.rs** (`src/tick_events.rs`): Routes `TickEvent::AchievementUnlocked` to the ticker.
 - **combat** (`combat/orchestration.rs`, `combat/damage.rs`): `update_combat()` (in `orchestration.rs`) takes `&mut Achievements`; `on_enemy_killed` is called from `combat/damage.rs` on kills.
 - **haven** (`achievements/handlers.rs`): `on_haven_all_t1/t2/architect` aren't called directly from `haven/logic.rs` -- they're checked inside `sync_from_haven()`, which `src/input/haven_input.rs` calls live immediately after a successful `haven::try_build_room()`, and which is also called retroactively on character load (see "Retroactive Sync" above).
 - **zones** (`achievements/handlers.rs` consuming `zones/data.rs`): `sync_zone_completions()` (private fn in `handlers.rs`) calls `zones::get_all_zones()` (defined in `zones/data.rs`) to check which zones are fully cleared.

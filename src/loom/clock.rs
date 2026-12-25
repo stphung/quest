@@ -81,9 +81,6 @@ pub fn catch_up(
         return false;
     }
     let progress = advance_to(loom, now_ms);
-    if progress.away {
-        log_time_away(state, progress.completed_counts.len());
-    }
     for &count in &progress.completed_counts {
         achievements.on_loom_pattern_completed(count, Some(&state.character_name));
         // The next tick announces it.
@@ -104,18 +101,6 @@ pub fn catch_up(
         );
     }
     progress.changed
-}
-
-/// Say in the combat log what the Loom did while the player was away.
-fn log_time_away(state: &mut GameState, patterns: usize) {
-    let mut log = |message| state.combat_state.add_log_entry(message, false, true);
-    log("\u{1f52e} Loom produced resources while offline".to_string());
-    if patterns > 0 {
-        let plural = if patterns == 1 { "" } else { "s" };
-        log(format!(
-            "\u{1f9f5} {patterns} Woven Pattern{plural} completed offline"
-        ));
-    }
 }
 
 /// Let the Loom go on from `now` (Unix time in seconds) without crediting the

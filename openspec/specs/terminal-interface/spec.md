@@ -308,8 +308,6 @@ It SHALL NOT report single hits, kills, or the XP of a kill. During a Chrono Sur
 
 The messages SHALL move by 4 characters per second, and faster the more text is waiting, up to 20 times. At most 30 messages SHALL be kept, and a new one SHALL then replace the oldest. Once Stormglass is discovered, the balance SHALL stand at the left end at all times.
 
-Known gap: the combat log, to which several other capabilities add lines, is shown on no screen today, so a message that goes only there reaches nobody.
-
 #### Scenario: Item found
 
 - **WHEN** an enemy drops an item and the hero puts it on

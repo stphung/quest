@@ -197,7 +197,8 @@ ground and shrank as the hero won, and shaking and flashing could each be switch
 simple sprite with a combat log replaced it, and then pixel art with each zone's colors.
 
 **Why**: a sprite is easier to read at a glance. The colors show which zone you are in, and a
-crown marks a boss. No screen has shown the log since #213.
+crown marks a boss. No screen showed the log after #213, so it was removed in December 2026:
+the ticker carries the news, and damage floats over the fighters.
 
 ## Items and Soulforge
 
@@ -446,8 +447,8 @@ matter. Typing the name prevents losing months of play by accident.
 **Turned down**: one file for all heroes or a separate index, which can drift apart, and lock
 files, since two copies of the game rarely run at once.
 
-Two safeguards were planned and never built: a checksum, and writing a save to a temporary file
-first, so that a crash can't destroy the last good one. A save overwrites the old file in place.
+A save is written to a temporary file first, which then replaces the old one, so that a crash can't
+destroy the last good save (#884). A checksum was also planned and never built.
 
 ### Each hero has its own crossing and colony (2026-12-25)
 
@@ -672,8 +673,8 @@ Specs: [`game-loop`](../openspec/specs/game-loop/spec.md),
 
 ### The game tick knows nothing about the screen
 
-One function runs a tick and returns a list of what happened. The game turns that list into log
-lines and effects, and the caller decides when to save.
+One function runs a tick and returns a list of what happened. The game turns that list into ticker
+messages and effects, and the caller decides when to save.
 
 **Why**: the simulator and the tests run exactly the same rules as the game. The tick takes the
 random number generator as a parameter so that tests can use a seed.

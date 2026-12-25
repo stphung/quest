@@ -4000,12 +4000,5 @@ mod tests {
             loom.persistent.pending_pattern_milestones,
             vec![crate::loom::PatternMilestone::ThreadWilds]
         );
-        let log: Vec<_> = state.combat_state.combat_log.iter().collect();
-        assert!(log
-            .iter()
-            .any(|e| e.message.contains("Loom produced resources")));
-        assert!(log
-            .iter()
-            .any(|e| e.message.contains("4 Woven Patterns completed")));
     }
 }

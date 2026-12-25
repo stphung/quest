@@ -356,7 +356,7 @@ The system SHALL process The Deep only while a hero is in play. Processing SHALL
 
 ### Requirement: Collecting results
 
-A mission's Marks, familiarity, levels, injuries, and losses SHALL take effect at the moment the mission is resolved, and its slot and unhurt squad members are free again at once. The result SHALL then wait until the player collects it, with no time limit. While results are waiting, opening The Deep SHALL show them one at a time, and Enter collects the one shown. Every other key in The Deep is ignored until all are collected, Esc included. A mission resolved during play, except during a Chrono Surge, SHALL also be announced in the ticker, and in the combat log with its type and outcome.
+A mission's Marks, familiarity, levels, injuries, and losses SHALL take effect at the moment the mission is resolved, and its slot and unhurt squad members are free again at once. The result SHALL then wait until the player collects it, with no time limit. While results are waiting, opening The Deep SHALL show them one at a time, and Enter collects the one shown. Every other key in The Deep is ignored until all are collected, Esc included. A mission resolved during play, except during a Chrono Surge, SHALL also be announced in the ticker.
 
 #### Scenario: Two results are waiting
 

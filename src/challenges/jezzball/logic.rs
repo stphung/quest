@@ -510,36 +510,8 @@ impl DifficultyInfo for JezzballDifficulty {
 
 impl_apply_game_result! {
     variant: Jezzball;
-    result_body: |result, state, reward| {
-        let won = matches!(result, JezzballResult::Win);
-        let (captured, target) = match state.active_minigame.as_ref() {
-            Some(crate::challenges::ActiveMinigame::Jezzball(g)) => {
-                (g.captured_percent, g.target_percent)
-            }
-            _ => (0.0, 0),
-        };
-        if won {
-            state.combat_state.add_log_entry(
-                format!("\u{25A3} Arena secured: {:.0}% captured (target {}%).", captured, target),
-                false,
-                true,
-            );
-        } else {
-            state.combat_state.add_log_entry(
-                format!(
-                    "\u{25A3} Containment failed at {:.0}% captured ({} lives used).",
-                    captured.floor(),
-                    MAX_LIVES
-                ),
-                false,
-                true,
-            );
-        }
-        (won, "The arena remains uncontrolled.")
-    }
+    result_body: |result, _state, _reward| { matches!(result, JezzballResult::Win) }
     game_type: crate::achievements::MinigameType::Jezzball;
-    icon: "\u{25A3}";
-    win_message: "Containment Breach conquered!";
 }
 
 #[cfg(test)]

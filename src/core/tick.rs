@@ -30,7 +30,7 @@ use rand::Rng;
 /// # Returns
 /// A [`TickResult`] containing all events and flags. The caller (main.rs)
 /// is responsible for:
-/// - Mapping events to combat log entries via `add_log_entry()`
+/// - Mapping events to ticker entries and floating damage numbers
 /// - Creating `VisualEffect` objects for [`TickEvent::PlayerAttack`] events
 /// - Updating `visual_effects` lifetimes
 /// - Persisting achievements to disk when `achievements_changed` is true

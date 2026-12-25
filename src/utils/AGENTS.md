@@ -43,7 +43,7 @@ A debug run saves nothing from play, but the start screen still writes: creating
 | Loom | Trigger Loom discovery, select archetype, unlock nodes, grant resources, complete/advance patterns, build test shuttles, clear shuttles, toggle time warp (10,000x) |
 | Borders | Pick one of 13 UI border styles (the menu stays open) |
 
-Debug menu actions return a status message string that is logged to the combat log with a `[DEBUG]` prefix. Discovery actions also trigger the appropriate modal overlay.
+Debug menu actions return a status message string. No screen shows it: `src/input/mod.rs` uses it to pick the overlay that a discovery action opens.
 
 ## Updater
 
