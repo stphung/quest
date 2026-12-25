@@ -2,7 +2,6 @@
 pub const TICK_INTERVAL_MS: u64 = 100;
 pub const ATTACK_INTERVAL_SECONDS: f64 = 1.5;
 pub const HP_REGEN_DURATION_SECONDS: f64 = 2.5;
-pub const _ENEMY_RESPAWN_SECONDS: f64 = 2.5;
 
 // Enemy attack timing (by tier)
 pub const ENEMY_ATTACK_INTERVAL_SECONDS: f64 = 2.0;

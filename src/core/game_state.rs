@@ -212,12 +212,6 @@ impl GameState {
         }
     }
 
-    /// Returns true if the player is currently in a dungeon
-    #[allow(dead_code)]
-    pub fn is_in_dungeon(&self) -> bool {
-        self.active_dungeon.is_some()
-    }
-
     /// Add the second that just ended to the XP rate, whether or not it had a kill.
     pub fn record_xp_sample(&mut self) {
         self.xp_rate_samples
@@ -277,73 +271,6 @@ impl GameState {
     }
 }
 
-/// Grouped accessors — these provide the same data organized by domain.
-/// New code should prefer these over direct field access.
-#[allow(dead_code)]
-impl GameState {
-    // --- Player Identity ---
-    pub fn player_id(&self) -> &str {
-        &self.character_id
-    }
-    pub fn player_level(&self) -> u32 {
-        self.character_level
-    }
-    pub fn player_xp(&self) -> u64 {
-        self.character_xp
-    }
-    pub fn player_name(&self) -> &str {
-        &self.character_name
-    }
-    pub fn player_prestige_rank(&self) -> u64 {
-        self.prestige_rank
-    }
-    pub fn player_attributes(&self) -> &Attributes {
-        &self.attributes
-    }
-    pub fn player_attributes_mut(&mut self) -> &mut Attributes {
-        &mut self.attributes
-    }
-    pub fn total_prestige_count(&self) -> u64 {
-        self.total_prestige_count
-    }
-
-    // --- Combat Context ---
-    pub fn current_zone_id(&self) -> u32 {
-        self.zone_progression.current_zone_id
-    }
-    pub fn is_fighting(&self) -> bool {
-        self.combat_state.current_enemy.is_some() && !self.combat_state.is_regenerating
-    }
-    pub fn is_regenerating(&self) -> bool {
-        self.combat_state.is_regenerating
-    }
-    pub fn current_subzone_id(&self) -> u32 {
-        self.zone_progression.current_subzone_id
-    }
-
-    // --- Progression State ---
-    pub fn is_fishing(&self) -> bool {
-        self.active_fishing.is_some()
-    }
-    pub fn fishing_rank(&self) -> u32 {
-        self.fishing.rank
-    }
-    pub fn stormglass_balance(&self) -> u64 {
-        self.stormglass
-    }
-    pub fn has_active_minigame(&self) -> bool {
-        self.active_minigame.is_some()
-    }
-
-    // --- Session State ---
-    pub fn save_time(&self) -> i64 {
-        self.last_save_time
-    }
-    pub fn play_time(&self) -> u64 {
-        self.play_time_seconds
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -393,24 +320,6 @@ mod tests {
         // IDs should be valid UUIDs (36 chars with hyphens)
         assert_eq!(state1.character_id.len(), 36);
         assert_eq!(state2.character_id.len(), 36);
-    }
-
-    #[test]
-    fn test_is_in_dungeon() {
-        let mut game_state = GameState::new("Test Hero".to_string(), 0);
-
-        // Initially not in a dungeon
-        assert!(!game_state.is_in_dungeon());
-
-        // Set an active dungeon
-        game_state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(
-            1,
-            0,
-            1,
-            &mut rand::rng(),
-        ));
-
-        assert!(game_state.is_in_dungeon());
     }
 
     #[test]
@@ -787,56 +696,6 @@ mod tests {
         let json = serde_json::to_string(&gs).unwrap();
         let loaded: GameState = serde_json::from_str(&json).unwrap();
         assert_eq!(loaded.consecutive_deaths, 0); // transient, not saved
-    }
-
-    #[test]
-    fn test_accessor_methods() {
-        let state = GameState::new("AccessorTest".to_string(), 1000);
-        assert_eq!(state.player_id(), state.character_id);
-        assert_eq!(state.total_prestige_count(), 0);
-        assert!(!state.is_fighting());
-        assert!(!state.is_regenerating());
-        assert!(!state.is_fishing());
-        assert_eq!(state.fishing_rank(), 1);
-        assert_eq!(state.stormglass_balance(), 0);
-        assert!(!state.has_active_minigame());
-        assert_eq!(state.save_time(), 1000);
-        assert_eq!(state.play_time(), 0);
-    }
-
-    #[test]
-    fn test_player_identity_accessors() {
-        let mut state = GameState::new("Identity Hero".to_string(), 500);
-        state.character_level = 7;
-        state.character_xp = 12345;
-        state.prestige_rank = 3;
-
-        assert_eq!(state.player_level(), 7);
-        assert_eq!(state.player_xp(), 12345);
-        assert_eq!(state.player_name(), "Identity Hero");
-        assert_eq!(state.player_prestige_rank(), 3);
-        assert_eq!(state.player_attributes().get(AttributeType::Strength), 10);
-    }
-
-    #[test]
-    fn test_player_attributes_mut_allows_modification() {
-        let mut state = GameState::new("Mut Hero".to_string(), 0);
-        state
-            .player_attributes_mut()
-            .set(AttributeType::Dexterity, 42);
-        assert_eq!(state.player_attributes().get(AttributeType::Dexterity), 42);
-    }
-
-    #[test]
-    fn test_combat_context_zone_accessors() {
-        let mut state = GameState::new("Zone Hero".to_string(), 0);
-        assert_eq!(state.current_zone_id(), 1);
-        assert_eq!(state.current_subzone_id(), 1);
-
-        state.zone_progression.current_zone_id = 5;
-        state.zone_progression.current_subzone_id = 3;
-        assert_eq!(state.current_zone_id(), 5);
-        assert_eq!(state.current_subzone_id(), 3);
     }
 
     #[test]
