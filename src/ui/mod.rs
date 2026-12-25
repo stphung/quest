@@ -84,7 +84,7 @@ use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, BorderType, Borders, Gauge, LineGauge, Paragraph},
+    widgets::{Block, BorderType, Borders, Clear, Gauge, LineGauge, Paragraph},
     Frame,
 };
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -141,6 +141,30 @@ pub(super) fn render_themed_block<'a>(
     frame.render_widget(block, area);
     apply_border_fx_for_style(frame, area, border_color, current_ui_border_style(), ctx);
     inner
+}
+
+/// Clear the middle of the screen and draw the frame of a message about a new
+/// system. Returns the area inside the border.
+pub(super) fn open_discovery_modal(
+    frame: &mut Frame,
+    area: Rect,
+    width: u16,
+    height: u16,
+    border_color: Color,
+) -> Rect {
+    let width = width.min(area.width.saturating_sub(4));
+    let height = height.min(area.height.saturating_sub(4));
+    let x = area.x + (area.width.saturating_sub(width)) / 2;
+    let y = area.y + (area.height.saturating_sub(height)) / 2;
+    let modal_area = Rect::new(x, y, width, height);
+
+    frame.render_widget(Clear, modal_area);
+
+    let block = Block::default()
+        .title(" \u{25b6} New System Unlocked \u{25c0} ")
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(themed_border_color(border_color)));
+    render_themed_block(frame, modal_area, block, border_color, BorderFxContext)
 }
 
 pub(super) fn themed_border_color(base: Color) -> Color {
