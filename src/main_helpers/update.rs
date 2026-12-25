@@ -32,7 +32,7 @@ use std::time::Duration;
 use super::achievements::log_synced_achievements;
 use super::cloud_ops::{
     ask_about_waiting_conflict, finish_pull, open_vault, refresh_after_sync, reload_account_state,
-    resolve_conflict, spawn_cloud_pull, status_after_upload,
+    resolve_conflict, spawn_cloud_pull, status_after_upload, vault_error,
 };
 use super::offline::apply_offline_xp;
 use super::persistence::snapshot_files;
@@ -1455,8 +1455,11 @@ fn handle_time_vault_action(
         }
         TimeVaultAction::Restore { commit_id } => {
             if let Some(repo) = history_repo {
-                let _ = snapshot_files(character_manager, repo);
-                if repo.restore_to(&commit_id).is_ok() {
+                let replaced = snapshot_files(character_manager, repo)
+                    .and_then(|()| repo.restore_to(&commit_id));
+                if let Err(error) = replaced {
+                    browser.error = Some(vault_error(&error));
+                } else {
                     reload_account_state(
                         haven,
                         enhancement,
@@ -1473,8 +1476,11 @@ fn handle_time_vault_action(
             branch_name,
         } => {
             if let Some(repo) = history_repo {
-                let _ = snapshot_files(character_manager, repo);
-                if repo.fork_timeline(&branch_name, &commit_id).is_ok() {
+                let replaced = snapshot_files(character_manager, repo)
+                    .and_then(|()| repo.fork_timeline(&branch_name, &commit_id));
+                if let Err(error) = replaced {
+                    browser.error = Some(vault_error(&error));
+                } else {
                     reload_account_state(
                         haven,
                         enhancement,
@@ -1488,8 +1494,11 @@ fn handle_time_vault_action(
         }
         TimeVaultAction::SwitchBranch { branch_name } => {
             if let Some(repo) = history_repo {
-                let _ = snapshot_files(character_manager, repo);
-                if repo.switch_timeline(&branch_name).is_ok() {
+                let replaced = snapshot_files(character_manager, repo)
+                    .and_then(|()| repo.switch_timeline(&branch_name));
+                if let Err(error) = replaced {
+                    browser.error = Some(vault_error(&error));
+                } else {
                     reload_account_state(
                         haven,
                         enhancement,
@@ -2017,11 +2026,15 @@ mod tests {
 
         fn resolve(&mut self, choice: ConflictChoice, branch: &str) {
             let branch_name = branch.to_string();
+            self.act(TimeVaultAction::ResolveConflict {
+                choice,
+                branch_name,
+            });
+        }
+
+        fn act(&mut self, action: TimeVaultAction) {
             handle_time_vault_action(
-                TimeVaultAction::ResolveConflict {
-                    choice,
-                    branch_name,
-                },
+                action,
                 &mut self.browser,
                 Some(&self.repo),
                 &self.manager,
@@ -2397,6 +2410,37 @@ mod tests {
             assert!(backup_failed(&screen.status), "{:?}", screen.status);
             assert_eq!(screen.tip("main"), main);
             assert_eq!(screen.level(), 10);
+        }
+    }
+
+    #[test]
+    fn nothing_is_replaced_from_the_start_screen_while_the_history_is_locked() {
+        let mut screen = StartScreen::with_conflict_on("main");
+        let main = screen.tip("main");
+        let first = screen.git.find_commit(main).unwrap().parent_id(0).unwrap();
+        let first = first.to_string();
+        screen.repo.fork_timeline("old", &first).unwrap();
+        screen.repo.switch_timeline("main").unwrap();
+        // In no snapshot yet.
+        screen.save(9);
+        screen.block_snapshots();
+        for action in [
+            TimeVaultAction::Restore {
+                commit_id: first.clone(),
+            },
+            TimeVaultAction::Fork {
+                commit_id: first.clone(),
+                branch_name: "new".into(),
+            },
+            TimeVaultAction::SwitchBranch {
+                branch_name: "old".into(),
+            },
+        ] {
+            screen.browser.error = None;
+            screen.act(action);
+            let error = screen.browser.error.clone().unwrap();
+            assert!(error.ends_with("the saves are locked"), "{error}");
+            assert_eq!((screen.level(), screen.tip("main")), (9, main));
         }
     }
 

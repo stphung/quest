@@ -126,6 +126,8 @@ pub struct TimeVaultState {
     pub cloud_divergence: Option<crate::history::cloud::BranchDivergence>,
     /// A conflict came up while another dialog was open. Ask once it is closed.
     pub conflict_waiting: bool,
+    /// Why the last action failed. Shown until the next key.
+    pub error: Option<String>,
     /// A cloud operation is running. A conflict can't be settled meanwhile,
     /// because the versions may be about to change.
     pub cloud_busy: bool,
@@ -162,6 +164,7 @@ impl TimeVaultState {
             cloud_new_repo_private: true,
             cloud_divergence: None,
             conflict_waiting: false,
+            error: None,
             cloud_busy: false,
             conflict_keys_since: 0,
             cloud_current_repo: None,
@@ -1470,6 +1473,10 @@ fn draw_controls(frame: &mut Frame, area: Rect, state: &TimeVaultState) {
         | BrowserMode::ConfirmUnlink
         | BrowserMode::DivergenceResolution
         | BrowserMode::GitHubMenu => return,
+        BrowserMode::Browse if state.error.is_some() => {
+            let error = state.error.clone().unwrap_or_default();
+            Line::from(Span::styled(error, Style::default().fg(Color::Red)))
+        }
         BrowserMode::Browse => {
             let dot = Span::styled("  \u{00b7}  ", Style::default().fg(Color::Rgb(40, 80, 120)));
             match state.focus {

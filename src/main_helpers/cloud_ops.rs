@@ -131,12 +131,23 @@ fn apply_pull(
     outcome.replaced
 }
 
-/// The status after an upload. It leaves out timelines that conflict, so those
-/// are still to be settled.
+/// What the Time Vault says when a restore, a fork, or a switch failed.
+pub fn vault_error(error: &HistoryError) -> String {
+    match error {
+        // Git's own text is too long for the Time Vault.
+        HistoryError::Git(e) if e.message().contains("lock") => {
+            "That failed: the saves are locked".to_string()
+        }
+        _ => format!("That failed: {error}"),
+    }
+}
+
+/// The status after an upload. It leaves out timelines that conflict, and those
+/// that are newer in the cloud because loading them failed.
 pub fn status_after_upload(quest_dir: &std::path::Path) -> CloudStatus {
-    match cloud::check_divergence(quest_dir) {
-        Ok(None) => CloudStatus::Linked,
-        Ok(Some(_)) => CloudStatus::OutOfSync,
+    match cloud::is_behind_cloud(quest_dir) {
+        Ok(false) => CloudStatus::Linked,
+        Ok(true) => CloudStatus::OutOfSync,
         Err(msg) => CloudStatus::Error(msg),
     }
 }

@@ -10,14 +10,14 @@ use crate::core::game_state::GameState;
 use crate::deep::DeepState;
 use crate::enhancement::EnhancementProgress;
 use crate::haven::Haven;
-use crate::history::{HistoryRepo, SaveEvent};
+use crate::history::{HistoryError, HistoryRepo, SaveEvent};
 use crate::input::{GameOverlay, InputResult};
 use crate::loom::LoomState;
 use crate::main_helpers::cloud_sync::CloudSyncState;
 use crate::main_helpers::game_context::GameContext;
 use crate::stormglass::types::ChronoSurgeState;
 
-use super::persistence::{commit_save, save_all, save_files};
+use super::persistence::{save_all, save_files, snapshot_current};
 
 /// What the game loop should do after processing an input result.
 pub enum InputAction {
@@ -241,7 +241,7 @@ pub fn dispatch_time_vault_action(
 
         InputResult::RestoreSave { ref commit_id } => {
             if let Some(repo) = history_repo {
-                save_and_commit(
+                let snapshot = save_and_commit(
                     state,
                     character_manager,
                     global_achievements,
@@ -256,7 +256,12 @@ pub fn dispatch_time_vault_action(
                     last_commit_instant,
                     last_commit_time,
                 );
-                if repo.restore_to(commit_id).is_ok() {
+                let replaced = snapshot.and_then(|()| repo.restore_to(commit_id));
+                if let Err(error) = replaced {
+                    if let GameOverlay::TimeVault { ref mut browser } = overlay {
+                        browser.error = Some(super::cloud_ops::vault_error(&error));
+                    }
+                } else {
                     let reloaded = reload_game_state(
                         state,
                         character_manager,
@@ -282,7 +287,7 @@ pub fn dispatch_time_vault_action(
             ref branch_name,
         } => {
             if let Some(repo) = history_repo {
-                save_and_commit(
+                let snapshot = save_and_commit(
                     state,
                     character_manager,
                     global_achievements,
@@ -297,7 +302,12 @@ pub fn dispatch_time_vault_action(
                     last_commit_instant,
                     last_commit_time,
                 );
-                if repo.fork_timeline(branch_name, commit_id).is_ok() {
+                let replaced = snapshot.and_then(|()| repo.fork_timeline(branch_name, commit_id));
+                if let Err(error) = replaced {
+                    if let GameOverlay::TimeVault { ref mut browser } = overlay {
+                        browser.error = Some(super::cloud_ops::vault_error(&error));
+                    }
+                } else {
                     let reloaded = reload_game_state(
                         state,
                         character_manager,
@@ -320,7 +330,7 @@ pub fn dispatch_time_vault_action(
 
         InputResult::SwitchSaveBranch { ref branch_name } => {
             if let Some(repo) = history_repo {
-                save_and_commit(
+                let snapshot = save_and_commit(
                     state,
                     character_manager,
                     global_achievements,
@@ -335,7 +345,12 @@ pub fn dispatch_time_vault_action(
                     last_commit_instant,
                     last_commit_time,
                 );
-                if repo.switch_timeline(branch_name).is_ok() {
+                let replaced = snapshot.and_then(|()| repo.switch_timeline(branch_name));
+                if let Err(error) = replaced {
+                    if let GameOverlay::TimeVault { ref mut browser } = overlay {
+                        browser.error = Some(super::cloud_ops::vault_error(&error));
+                    }
+                } else {
                     let reloaded = reload_game_state(
                         state,
                         character_manager,
@@ -371,6 +386,8 @@ pub fn dispatch_time_vault_action(
 
 /// Save current state to disk, create an AutoSave commit, and optionally
 /// push to cloud. Shared by RestoreSave, ForkSave, and SwitchSaveBranch.
+///
+/// On an error, don't replace the save files: the progress is in no snapshot.
 #[allow(clippy::too_many_arguments)]
 fn save_and_commit(
     state: &GameState,
@@ -386,8 +403,9 @@ fn save_and_commit(
     last_save_time: &mut Option<chrono::DateTime<Local>>,
     last_commit_instant: &mut Option<Instant>,
     last_commit_time: &mut Option<chrono::DateTime<Local>>,
-) {
-    save_files(
+) -> Result<(), HistoryError> {
+    let before = repo.head_id();
+    let snapshot = snapshot_current(
         character_manager,
         state,
         global_achievements,
@@ -395,9 +413,10 @@ fn save_and_commit(
         enhancement,
         deep,
         loom_state,
+        repo,
     );
     *last_save_time = Some(Local::now());
-    if commit_save(state, &SaveEvent::AutoSave, repo) {
+    if snapshot.is_ok() && repo.head_id() != before {
         *last_commit_instant = Some(Instant::now());
         *last_commit_time = Some(Local::now());
         if !cloud.op_in_flight {
@@ -411,6 +430,7 @@ fn save_and_commit(
             }
         }
     }
+    snapshot
 }
 
 /// Reload account state and character from disk after a Time Vault operation
@@ -479,6 +499,7 @@ mod tests {
     use crate::fixtures;
     use crate::haven::HavenRoomId;
     use crate::input::harness::InputHarness;
+    use crate::main_helpers::persistence::commit_save;
     use crate::stormglass::sigils::{Sigil, SigilEffectType, SigilGrade};
     use crate::stormglass::types::CHRONO_SURGE_OPTIONS;
     use crate::ui::clock::freeze_at_millis;
@@ -1053,6 +1074,50 @@ mod tests {
         ));
         assert_eq!(s.on_disk().character_level, 30);
         assert_eq!(s.levels("main")[..3], [30, 20, 10]);
+    }
+
+    /// The progress since the last snapshot would be lost.
+    #[test]
+    fn nothing_is_replaced_while_the_history_is_locked() {
+        // The first two locks also stop the snapshot.
+        for lock in ["index.lock", "refs/heads/main.lock", "HEAD.lock"] {
+            for (change, keys) in [
+                ("restore", "Tab Down Enter Enter"),
+                ("fork", "Tab Down b n e w Enter"),
+                ("switch", "Down Enter Enter"),
+            ] {
+                let what = format!("{change}, {lock}");
+                let mut s = Session::with_history();
+                let first = s.browser().commits[1].id.clone();
+                let repo = s.repo.as_ref().unwrap();
+                repo.fork_timeline("old", &first).unwrap();
+                repo.switch_timeline("main").unwrap();
+                s.press("Esc t");
+                let lock_file = s.dir.path().join(".git").join(lock);
+                std::fs::write(&lock_file, "").unwrap();
+
+                assert!(
+                    matches!(s.press(keys), Routed::Vault(TimeVaultAction::Handled)),
+                    "{what}"
+                );
+                assert_eq!(s.on_disk().character_level, 30, "{what}");
+                let branches = active(&[("main", true), ("old", false)]);
+                assert_eq!(s.branches(), branches, "{what}");
+                let error = s.browser().error.clone().unwrap();
+                assert!(error.ends_with("the saves are locked"), "{what}: {error}");
+                let has_snapshot = s.levels("main")[0] == 30;
+                assert_eq!(has_snapshot, lock == "HEAD.lock", "{what}");
+                assert_eq!(s.last_commit_time.is_some(), has_snapshot, "{what}");
+
+                // The next key hides the message. It works without the lock.
+                std::fs::remove_file(&lock_file).unwrap();
+                s.press("Tab");
+                assert!(s.browser().error.is_none(), "{what}");
+                s.press("Esc t");
+                s.press_and_reload(keys);
+                assert!(s.levels("main").contains(&30), "{what}");
+            }
+        }
     }
 
     #[test]

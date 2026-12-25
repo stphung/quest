@@ -60,6 +60,7 @@ pub enum TimeVaultAction {
 /// - **ConfirmDelete**: Enter confirms, Esc cancels.
 /// - **NamingFork**: Character input, Backspace, Enter validates, Esc cancels.
 pub fn handle_time_vault_input(key: KeyEvent, state: &mut TimeVaultState) -> TimeVaultAction {
+    state.error = None;
     match &state.mode {
         BrowserMode::Browse => handle_browse(key, state),
         BrowserMode::ConfirmRestore => handle_confirm_restore(key, state),
