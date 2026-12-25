@@ -96,7 +96,7 @@ The system SHALL require `floor(100 × level^1.5)` XP to advance from a given le
 
 The system SHALL award XP for every enemy defeated, equal to the passive per-tick XP rate multiplied by a random 200–400 (inclusive) tick count, then increased by the Haven Training Yard percentage plus the Storm Sigil XP percentage (the two are added together), and rounded down. The rate only sets what a kill is worth: a tick without a kill grants no XP. The passive per-tick XP rate SHALL be `1.0 × prestige_multiplier × (1 + WIS_modifier × 0.05)`, where `prestige_multiplier = (1 + 0.5 × prestige_rank^0.7) + CHA_modifier × 0.1`. At Prestige Rank 0 with neutral WIS and CHA the per-tick rate is 1.0, so a kill yields 200–400 XP before the two percentages.
 
-WIS and CHA on equipped items and XP Gain affixes also count here; the items capability owns that rule and says what of it does not work yet. The numbers in this capability are those without such items.
+WIS and CHA on equipped items and XP Gain affixes also count here; the items capability owns that rule. The numbers in this capability are those without such items.
 
 #### Scenario: Baseline kill XP
 

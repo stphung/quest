@@ -243,7 +243,7 @@ The old `game_tick()` function with individual parameters is `#[deprecated]` —
 |----------|-----------|---------|
 | `xp_for_next_level` | `(level: u32) -> u64` | XP curve: `100 * level^1.5` |
 | `prestige_multiplier` | `(rank: u32, cha_modifier: i32) -> f64` | Base from prestige tier + CHA bonus (0.1 per modifier point) |
-| `xp_gain_per_tick` | `(prestige_rank, wis_mod, cha_mod) -> f64` | `1.0 * prestige_mult * (1 + wis_mod * 0.05)` |
+| `xp_gain_per_tick` | `(prestige_rank, xp_multiplier, cha_mod) -> f64` | `1.0 * prestige_mult * xp_multiplier`. Take the last two from `DerivedStats`, so that equipment counts |
 | `apply_tick_xp` | `(rng: &mut R, state, xp: f64) -> (levelups, attrs)` | Applies XP, processes level-ups in a loop, distributes +3 attribute points per level |
 | `distribute_level_up_points` | `(rng: &mut R, state) -> Vec<AttributeType>` | Randomly distributes 3 points among non-capped attributes |
 | `combat_kill_xp` | `(rng: &mut R, passive_rate, haven_bonus) -> u64` | Random 200-400 ticks of XP per kill, with the bonus of the Training Yard and Storm Sigils |
@@ -252,7 +252,7 @@ The old `game_tick()` function with individual parameters is `#[deprecated]` —
 
 | Function | Signature | Purpose |
 |----------|-----------|---------|
-| `calculate_offline_xp` | `(elapsed, rank, wis, cha, haven_bonus) -> f64` | Simulates kills at 25% rate, capped at 7 days |
+| `calculate_offline_xp` | `(elapsed, xp_per_tick, haven_bonus) -> f64` | Simulates kills at 25% rate, capped at 7 days |
 | `process_offline_progression` | `(rng: &mut R, state, haven_bonus) -> OfflineReport` | Full offline XP processing, updates `last_save_time` |
 
 Offline XP formula: `(elapsed_seconds / 5.0) * 0.25 * xp_per_kill * (1 + haven_bonus/100)`, where `haven_bonus` is the Hearthstone bonus plus the Storm Sigil bonus

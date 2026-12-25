@@ -83,14 +83,11 @@ mod tests {
 
     /// Asserts XP is within the expected combat kill range for the given state.
     fn assert_xp_in_combat_range(state: &GameState, xp: u64, label: &str) {
+        let derived = default_derived(state);
         let xp_per_tick = crate::core::game_logic::xp_gain_per_tick(
             state.prestige_rank,
-            state
-                .attributes
-                .modifier(crate::character::attributes::AttributeType::Wisdom),
-            state
-                .attributes
-                .modifier(crate::character::attributes::AttributeType::Charisma),
+            derived.xp_multiplier,
+            derived.charisma_modifier,
         );
         let min_xp = (xp_per_tick * COMBAT_XP_MIN_TICKS as f64) as u64;
         let max_xp = (xp_per_tick * COMBAT_XP_MAX_TICKS as f64) as u64;
@@ -933,7 +930,7 @@ mod tests {
     fn test_combat_kill_xp_within_expected_range() {
         let mut rng = seeded_rng();
         // combat_kill_xp returns xp_per_tick * random(200..400)
-        let xp_per_tick = crate::core::game_logic::xp_gain_per_tick(0, 0, 0);
+        let xp_per_tick = crate::core::game_logic::xp_gain_per_tick(0, 1.0, 0);
         let min_expected = xp_per_tick * COMBAT_XP_MIN_TICKS as f64;
         let max_expected = xp_per_tick * COMBAT_XP_MAX_TICKS as f64;
 
@@ -981,7 +978,7 @@ mod tests {
         assert!(xp_gained > 0, "XP gained should be positive");
 
         // XP should be in the combat kill range
-        let xp_per_tick = crate::core::game_logic::xp_gain_per_tick(0, 0, 0);
+        let xp_per_tick = crate::core::game_logic::xp_gain_per_tick(0, 1.0, 0);
         let min_xp = (xp_per_tick * COMBAT_XP_MIN_TICKS as f64) as u64;
         let max_xp = (xp_per_tick * COMBAT_XP_MAX_TICKS as f64) as u64;
         assert!(
