@@ -213,7 +213,7 @@ The system SHALL move a single ship along a static route graph shaped as a spine
 
 The chart SHALL have 38 ports and 45 roads in four chapters: the Shallows (I), the Drift Roads (II), the Starless Deep (III), and the Roots of Light (IV). It SHALL be the same for every crossing and every hero. Every way from the Last Harbor to the Tree leads through 26 ports: the Last Harbor, seven more in each of the first three chapters, and four in the last. It passes every soul that can join, two to four shipyards, three to seven rest stops, and three or four way-stations, and its roads add up to 39.5 to 43.5 days.
 
-Going ashore (Enter) SHALL play the port's scene once and give the port's provisions, up to what the hold can carry, and its keepsake, a memento that is listed in the manifest and does nothing else. A scene can have extra lines for a soul aboard, the road that led there, the pace, a known rumor, or a drift on the way; they give nothing. Some ports offer more:
+Going ashore (Enter) SHALL play the port's scene once and give the port's provisions, up to what the hold can carry, and its keepsake, a memento that is listed in the manifest and does nothing else. A scene can have extra lines for a soul aboard, the road that led there, the pace, a known rumor, or a drift on the way; they give nothing. The scene tells what the provisions on the gauge really went up by, or that the hold is full. Some ports offer more:
 
 - a lantern, which some stories wait for (see "Named souls and their stories")
 - a rest stop, which mends strain (see "Strain and hull scars")
@@ -463,7 +463,7 @@ Three roads SHALL carry a named threat. Its outcome SHALL be settled by the crew
 | The Thorns | a soul holds a station | the most strained of them is lost (if equal: Helm, then Tender, then Watch) |
 | The Thorns | otherwise | 20 provisions and 1 scar |
 
-The Thorns are the only place where a soul can be lost, and ferry runs left to themselves never take that road. The name of a lost soul SHALL be carved into the hull for good (see "What a new crossing starts with").
+A hold with fewer provisions than a threat takes gives what it has, and the scene tells how much that was. The Thorns are the only place where a soul can be lost, and ferry runs left to themselves never take that road. The name of a lost soul SHALL be carved into the hull for good (see "What a new crossing starts with").
 
 #### Scenario: Too late to slow down
 
@@ -547,7 +547,7 @@ A rumor is a hint about a road or a port. There SHALL be eight. A known rumor SH
 | 7 | the Sleepers' Trench | 24 to 27 | - |
 | 8 | the Ember Hold | 26 to 29 and 28 to 29 | - |
 
-Way-stations SHALL sell one rumor per visit for 6 provisions: the first on their list that is not known yet. The Shoal Markets sell 2, 1, and 3; the Wandering Fair 4 and 5; the Pilgrims' Buoy 6 and 8; the Last Lantern 7.
+Way-stations SHALL sell one rumor per visit for 6 provisions: the first on their list that is not known yet. The Shoal Markets sell 2, 1, and 3; the Wandering Fair 4 and 5; the Pilgrims' Buoy 6 and 8; the Last Lantern 7. The offer SHALL show, once the port's scene is read, only while the way-station has a rumor to sell. When the gauge shows fewer than 6 provisions, the chart SHALL say so instead, and nothing can be bought.
 
 Hailing a pilgrim ship, a silence-bank at the Easy pace, and a singing or strange night stood by a sound soul skilled at the Watch each give the first rumor of the table that is not known yet. Some stories give a rumor of their own (see "Named souls and their stories").
 
@@ -603,7 +603,7 @@ What happened on the ship while the player was away SHALL be kept and read on re
 
 Pages not yet read SHALL be saved with the crossing, so they are still there when the program was closed from outside.
 
-The first message opens with the next key the player presses, whichever it is; every other page opens by itself once nothing else is open. A page waits until the player turns it, and no other key works until every message is read. Time at sea goes on meanwhile.
+The first message opens with the next key the player presses, whichever it is, and until then the chart SHALL show how many messages wait in place of its keys; every other page opens by itself once nothing else is open. A page waits until the player turns it, and no other key works until every message is read. Time at sea goes on meanwhile.
 
 #### Scenario: Back after a day of ferry work
 
@@ -955,11 +955,11 @@ The voyage loop SHALL surface crossing and era state to the achievement layer by
 
 From the chart the player SHALL open the souls and their stations (`[S]`), the watch for the next three nights (`[W]`), the pace (`[T]`), the last eight entries of the log with the rumors held (`[R]`), and the Reckoning (`[L]`). `[H]` hails a ship, `[B]` buys a rumor, and `[Q]` saves and leaves. An open page, an ask, or a yard offer SHALL be answered first. The chart shows a port without a name until the crew has been there, can see it ahead on a road, has passed it by, or, while in port, holds a rumor that names it.
 
-At the Tree, `[N]` opens the Dock, `[M]` the manifest, `[K]` the keepsake chart, and `[R]` the whole log with the letters in full. The manifest SHALL list who came ashore, who left and where, who was lost, the keepsakes, how many letters came and from whom, how many rumors were heard, and each refit with the one that was left. The keepsake chart SHALL show the roads taken and closed; it never goes dark.
+At the Tree, `[N]` opens the Dock, `[M]` the manifest, `[K]` the keepsake chart, `[R]` the whole log with the letters in full, and `[L]` the Reckoning. The manifest SHALL list who came ashore, who left and where, who was lost, the keepsakes, how many letters came and from whom, how many rumors were heard, and each refit with the one that was left. The keepsake chart SHALL show the roads taken and closed; it never goes dark.
 
 The Reckoning SHALL show the souls delivered and still waiting, the Salvage, each yard's level, next price, and next effect, the districts, and the records. Before the first landfall it only says that there is no colony yet.
 
-A page or window that is longer than the terminal SHALL still show the keys that work, down to 40x16. The up and down arrows scroll the log, the manifest, and the Reckoning. In a list to choose from, such as the roads or the souls, the chosen entry SHALL stay in view.
+A page or window that is longer than the terminal SHALL still show the keys that work, down to 40x16. The up and down arrows scroll the log, the manifest, and the Reckoning. In a list to choose from, such as the roads or the souls, the chosen entry SHALL stay in view. A window's title SHALL be readable in full, and a line of keys SHALL break only between two keys.
 
 #### Scenario: The Reckoning before the first landfall
 

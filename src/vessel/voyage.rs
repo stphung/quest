@@ -321,6 +321,14 @@ pub struct ScenePlayback {
     pub payout_note: String,
 }
 
+/// What a way-station has for the crew (see `VoyageState::rumor_for_sale`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RumorOffer {
+    ForSale(RumorId),
+    /// There is a rumor, but the hold can't pay for it.
+    TooDear,
+}
+
 /// How a road's named threat ends for the ship. Settled when she arrives,
 /// told and paid when the port's scene plays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1259,9 +1267,10 @@ impl VoyageState {
         // The authored payout, applied once.
         let payout = def.payout;
         if payout.provisions > 0 {
-            self.provisions =
-                (self.provisions + f64::from(payout.provisions)).min(self.provisions_cap);
-            payout_notes.push(format!("the hold gains {}", payout.provisions));
+            payout_notes.push(match self.stow(f64::from(payout.provisions)) {
+                0 => "the hold is full".to_string(),
+                gained => format!("the hold gains {gained}"),
+            });
         }
         if let Some(rumor) = payout.rumor {
             if !self.knows_rumor(rumor) {
@@ -1361,6 +1370,24 @@ impl VoyageState {
         }
     }
 
+    /// Put provisions in the hold, as much as fits. Returns what the gauge gains.
+    fn stow(&mut self, provisions: f64) -> u32 {
+        let before = self.provisions_display();
+        self.provisions = (self.provisions + provisions).min(self.provisions_cap);
+        self.provisions_display().saturating_sub(before)
+    }
+
+    /// A threat takes provisions, as much as there is. Returns the payout note,
+    /// with what the gauge loses.
+    fn pay_toll(&mut self, who_takes: &str, provisions: f64) -> String {
+        let before = self.provisions_display();
+        self.provisions = (self.provisions - provisions).max(0.0);
+        match before - self.provisions_display() {
+            0 => "the hold was empty".to_string(),
+            taken => format!("{who_takes} {taken}"),
+        }
+    }
+
     /// Pay for a threat's outcome. Returns the scene line and payout notes.
     fn apply_threat(&mut self, outcome: ThreatOutcome) -> (String, Vec<String>) {
         let (line, note) = match outcome {
@@ -1371,41 +1398,41 @@ impl VoyageState {
                     "The Warden rises to count you — and Sefa sings the office \
                      for the unburied. The white water goes still, and \
                      something like a tithe-mark is pressed into the rail.",
-                    "kept: the Warden's token",
+                    "kept: the Warden's token".to_string(),
                 )
             }
             ThreatOutcome::WardenRespected => {
-                self.provisions = (self.provisions - 15.0).max(0.0);
+                let toll = self.pay_toll("the Warden takes", 15.0);
                 (
                     "The Warden takes its toll from the hold, slowly, while \
                      the crew stands silent and lets it. Slow and respectful \
                      buys passage. It does not buy exemption.",
-                    "the Warden takes 15",
+                    toll,
                 )
             }
             ThreatOutcome::WardenHurried => {
-                self.provisions = (self.provisions - 15.0).max(0.0);
+                let toll = self.pay_toll("the Warden takes", 15.0);
                 self.scar_hull(WearCause::ThreatRoad);
                 (
                     "You hurry the reef, and the Warden hurries with you. It \
                      takes its toll from the hold and something less \
                      replaceable from the crew's sleep.",
-                    "the Warden takes 15 \u{00b7} the hull scars",
+                    format!("{toll} \u{00b7} the hull scars"),
                 )
             }
             ThreatOutcome::SilenceHeld => (
                 "The Silence leans on the ship for three days. The souls \
                  at rest hold the crew's voice for them — a hand on a \
                  shoulder, a note passed, a meal made loudly. It passes.",
-                "",
+                String::new(),
             ),
             ThreatOutcome::SilenceSat => {
-                self.provisions = (self.provisions - 10.0).max(0.0);
+                let toll = self.pay_toll("the Silence takes", 10.0);
                 (
                     "Every soul stood a post and nobody held the middle of \
                      the ship. The Silence sat there instead, and the leg's \
                      log is three blank pages.",
-                    "the Silence takes 10",
+                    toll,
                 )
             }
             ThreatOutcome::ThornsRead => {
@@ -1416,17 +1443,17 @@ impl VoyageState {
                      like a sentence he wrote. The hull never touches. At \
                      the far end he hands back the wheel and says, 'Now it's \
                      a road.'",
-                    "kept: a thorn spar",
+                    "kept: a thorn spar".to_string(),
                 )
             }
             ThreatOutcome::ThornsOnTheKeel => {
-                self.provisions = (self.provisions - 10.0).max(0.0);
+                let toll = self.pay_toll("the thorns take", 10.0);
                 self.scar_hull(WearCause::ThreatRoad);
                 (
                     "The thorns close on the hull and the quiet keel holds — \
                      barely, loudly, expensively. The crew spends the last \
                      mile listening to the wood argue and win.",
-                    "the thorns take 10",
+                    toll,
                 )
             }
             ThreatOutcome::ThornsTake(lost) => {
@@ -1443,17 +1470,17 @@ impl VoyageState {
                 );
             }
             ThreatOutcome::ThornsOnTheHull => {
-                self.provisions = (self.provisions - 20.0).max(0.0);
+                let toll = self.pay_toll("the thorns take", 20.0);
                 self.scar_hull(WearCause::ThreatRoad);
                 (
                     "With every soul below, the ship takes the thorns on \
                      her own skin. She holds. It costs the hold, and the \
                      scars stay.",
-                    "the thorns take 20 \u{00b7} the hull scars",
+                    format!("{toll} \u{00b7} the hull scars"),
                 )
             }
         };
-        let notes = (!note.is_empty()).then(|| note.to_string());
+        let notes = (!note.is_empty()).then_some(note);
         (line.to_string(), notes.into_iter().collect())
     }
 
@@ -1583,22 +1610,38 @@ impl VoyageState {
         Ok(())
     }
 
-    /// Buy the next rumor a way-station holds: flat price, one per visit.
-    pub fn buy_rumor(&mut self) -> Option<RumorId> {
-        let VoyagePhase::HoldingStation { waypoint, .. } = self.phase else {
+    /// The next rumor the way-station has for the crew: one per visit, once the
+    /// port's scene is read. `None` when it has nothing left to tell.
+    pub fn rumor_for_sale(&self) -> Option<RumorOffer> {
+        let VoyagePhase::HoldingStation {
+            waypoint,
+            scene_state: SceneState::Played,
+            ..
+        } = self.phase
+        else {
             return None;
         };
-        if !route::waypoint(waypoint).has_feature(Feature::WayStation)
-            || self.rumor_bought_this_visit
-            || self.provisions < RUMOR_PRICE
-        {
+        if self.rumor_bought_this_visit {
             return None;
         }
         let next = route::way_station_stock(waypoint)
             .iter()
-            .find(|id| !self.knows_rumor(**id))
-            .copied()?;
-        self.provisions -= RUMOR_PRICE;
+            .find(|id| !self.knows_rumor(**id))?;
+        // By the gauge's whole number, so that the offer never contradicts it.
+        Some(if self.provisions_display() < RUMOR_PRICE as u32 {
+            RumorOffer::TooDear
+        } else {
+            RumorOffer::ForSale(*next)
+        })
+    }
+
+    /// Buy the rumor for sale at a way-station, at a flat price.
+    pub fn buy_rumor(&mut self) -> Option<RumorId> {
+        let waypoint = self.current_waypoint()?;
+        let Some(RumorOffer::ForSale(next)) = self.rumor_for_sale() else {
+            return None;
+        };
+        self.provisions = (self.provisions - RUMOR_PRICE).max(0.0);
         self.rumor_bought_this_visit = true;
         self.rumors.push(LearnedRumor {
             rumor: next,
@@ -1644,7 +1687,7 @@ impl VoyageState {
         let Some(def) = letters::letter_by_event(event) else {
             return;
         };
-        self.provisions = (self.provisions + LETTER_PARCEL_PROVISIONS).min(self.provisions_cap);
+        self.stow(LETTER_PARCEL_PROVISIONS);
         self.push_log(format!("A letter from {}", def.sender));
         self.letter_events.push(event);
     }
@@ -2287,6 +2330,101 @@ mod tests {
         assert!(v.knows_rumor(bought));
         assert_eq!(v.provisions, before - RUMOR_PRICE);
         assert!(v.buy_rumor().is_none(), "one per visit");
+    }
+
+    #[test]
+    fn a_way_station_offers_only_what_it_can_sell() {
+        let (mut v, _) = at_first_junction();
+        let RumorOffer::ForSale(offered) = v.rumor_for_sale().unwrap() else {
+            panic!("a full hold can pay");
+        };
+        assert_eq!(v.clone().buy_rumor(), Some(offered));
+
+        // What counts is the number on the gauge.
+        for (hold, gauge, can_pay) in [(6.0, 6, true), (5.6, 6, true), (5.4, 5, false)] {
+            let mut v = v.clone();
+            v.provisions = hold;
+            assert_eq!(v.provisions_display(), gauge);
+            assert_eq!(v.rumor_for_sale() != Some(RumorOffer::TooDear), can_pay);
+            assert_eq!(v.buy_rumor().is_some(), can_pay);
+            assert!(v.provisions >= 0.0);
+        }
+
+        // Every rumor on the list is known, however it was learned.
+        for rumor in route::way_station_stock(WaypointId(2)) {
+            if !v.knows_rumor(*rumor) {
+                v.rumors.push(LearnedRumor {
+                    rumor: *rumor,
+                    learned_at: ROUTE_START,
+                });
+            }
+        }
+        assert_eq!(v.rumor_for_sale(), None);
+        assert_eq!(v.buy_rumor(), None);
+    }
+
+    /// At a port with its scene still to play.
+    fn landing_at(waypoint: u16, provisions: f64) -> VoyageState {
+        let mut v = started();
+        v.phase = VoyagePhase::HoldingStation {
+            waypoint: WaypointId(waypoint),
+            arrived_at_min: 0,
+            scene_state: SceneState::Waiting,
+            arrived_by: None,
+        };
+        v.provisions = provisions;
+        v
+    }
+
+    #[test]
+    fn a_scene_tells_what_the_hold_really_gained() {
+        // The Shoal Markets give 25.
+        for (hold, note) in [
+            (60.0, "the hold gains 25"),
+            (90.0, "the hold gains 10"),
+            (94.6, "the hold gains 5"),
+            (99.4, "the hold gains 1"),
+            (99.6, "the hold is full"),
+            (100.0, "the hold is full"),
+        ] {
+            let mut v = landing_at(2, hold);
+            let before = v.provisions_display();
+            let playback = v.play_arrival_scene().unwrap();
+            assert!(
+                playback.payout_note.starts_with(note),
+                "{hold}: {playback:?}"
+            );
+            if let Some(gained) = note.strip_prefix("the hold gains ") {
+                assert_eq!(gained, (v.provisions_display() - before).to_string());
+            }
+        }
+    }
+
+    #[test]
+    fn a_threat_tells_what_it_really_took() {
+        use ThreatOutcome::*;
+        for (outcome, full, thin) in [
+            (WardenRespected, "the Warden takes 15", "the Warden takes 4"),
+            (
+                WardenHurried,
+                "the Warden takes 15 \u{00b7} the hull scars",
+                "the Warden takes 4 \u{00b7} the hull scars",
+            ),
+            (SilenceSat, "the Silence takes 10", "the Silence takes 4"),
+            (ThornsOnTheKeel, "the thorns take 10", "the thorns take 4"),
+            (
+                ThornsOnTheHull,
+                "the thorns take 20 \u{00b7} the hull scars",
+                "the thorns take 4 \u{00b7} the hull scars",
+            ),
+        ] {
+            for (hold, note) in [(60.0, full), (4.3, thin)] {
+                let (_, notes) = landing_at(2, hold).apply_threat(outcome);
+                assert_eq!(notes, [note]);
+            }
+            let (_, notes) = landing_at(2, 0.0).apply_threat(outcome);
+            assert!(notes[0].starts_with("the hold was empty"), "{notes:?}");
+        }
     }
 
     #[test]
