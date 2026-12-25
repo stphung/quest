@@ -488,6 +488,10 @@ fn a_ferry_run_carries_passengers_and_the_rested_crew() {
     let mut before = VoyageState::begin("ferry".to_string(), 1, t0());
     before.souls[2].strain = 2;
 
+    colony.crossings_completed = 16;
+    let v = VoyageState::begin_ferry(&before, 5, t0(), &colony, 1.0);
+    assert_eq!(v.crossing_number, 17);
+    colony.crossings_completed = 1;
     let v = VoyageState::begin_ferry(&before, 5, t0(), &colony, 1.0);
     assert_eq!(v.crossing_number, 2);
     assert_eq!(

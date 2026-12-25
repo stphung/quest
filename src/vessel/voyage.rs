@@ -535,6 +535,10 @@ pub struct VoyageState {
     /// The colony's Hearth stood at the launch: a rest stop heals fully.
     #[serde(default)]
     pub hearth: bool,
+    /// The colony's file was lost after the era had ended, so there is nothing
+    /// to count again (see `vessel::recovery`).
+    #[serde(default)]
+    pub colony_lost: bool,
 }
 
 fn default_provisions_cap() -> f64 {
@@ -631,6 +635,7 @@ impl VoyageState {
             carved_before: Vec::new(),
             charted: Vec::new(),
             hearth: false,
+            colony_lost: false,
         }
     }
 
@@ -655,7 +660,8 @@ impl VoyageState {
         use crate::vessel::colony::District;
         let mut v = VoyageState::begin(before.character_id.clone(), voyage_seed, now);
         v.intro_pending = false;
-        v.crossing_number = colony.crossings_completed + 2;
+        // The maiden voyage was the first, whatever the colony counted.
+        v.crossing_number = colony.crossings_completed.max(1) + 1;
         v.passengers = colony.next_expedition();
         v.drive_time_mult = colony.drive_time_mult();
 
@@ -694,6 +700,29 @@ impl VoyageState {
         v.provisions_cap = start.provisions_cap;
         v.provisions = start.provisions;
         v.hull_wear = start.hull_wear;
+        v
+    }
+
+    /// The ship at the Tree after her voyage file was lost: the colony says that
+    /// she got there. The three of the launch are aboard. The finale and their
+    /// stories have been told, so nothing is told or delivered twice.
+    pub fn moored_at_the_tree(
+        voyage_seed: u64,
+        now: UtcTime,
+        colony: &crate::vessel::colony::ColonyState,
+    ) -> Self {
+        let mut v = VoyageState::begin(colony.character_id.clone(), voyage_seed, now);
+        v.intro_pending = false;
+        v.finale_shown = true;
+        v.crossing_number = colony.crossings_completed.max(1);
+        v.visited.push(ROUTE_SINK);
+        v.phase = VoyagePhase::Arrived {
+            at_min: colony.days_last_crossing * MINUTES_PER_DAY,
+        };
+        for s in &mut v.souls {
+            s.arc_beat = souls::soul(s.soul).arc.len() as u8;
+        }
+        v.push_log("Moored at the Tree. The pages before this are lost.".to_string());
         v
     }
 

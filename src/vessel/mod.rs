@@ -11,6 +11,7 @@ pub mod letters;
 pub mod nights;
 pub mod persistence;
 pub mod pilgrims;
+pub mod recovery;
 pub mod refits;
 pub mod route;
 pub mod scenes;

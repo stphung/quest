@@ -5,6 +5,9 @@
 //! `voyage.json` and `colony.json` for all heroes. The ID stamped in such a file
 //! says whose it is. It is read for that hero only, and replaced by the hero's
 //! own file at the next save.
+//!
+//! A damaged file is never overwritten: it is moved aside first (#902). What the
+//! hero goes on with is decided in `recovery`.
 
 use super::colony::ColonyState;
 use super::voyage::VoyageState;
@@ -15,7 +18,7 @@ use std::{
 };
 
 /// Something that each hero has at most one of, in a file of its own.
-trait HeroFile: Serialize + DeserializeOwned {
+pub(super) trait HeroFile: Serialize + DeserializeOwned {
     const KIND: &'static str;
     fn character_id(&self) -> &str;
 }
@@ -54,14 +57,116 @@ fn shared_file<T: HeroFile>(quest_dir: &Path) -> PathBuf {
     quest_dir.join(format!("{}.json", T::KIND))
 }
 
+/// What is in a file, for one hero.
+enum Contents<T> {
+    Mine(T),
+    /// A sound file that belongs to another hero.
+    Foreign,
+    Missing,
+    /// `mine` when the text still holds the hero's ID.
+    Damaged {
+        mine: bool,
+    },
+}
+
+/// What the save folder has of a hero's voyage or colony.
+pub(super) struct Found<T> {
+    pub state: Option<T>,
+    /// The hero's file that can't be read. `state` can still be there, from the
+    /// shared file.
+    pub damaged: Option<PathBuf>,
+}
+
+/// Look for the hero's file, and then in the shared one. Changes nothing.
+pub(super) fn find<T: HeroFile>(quest_dir: &Path, character_id: &str) -> Found<T> {
+    let own = own_file::<T>(quest_dir, character_id);
+    let damaged = match inspect(&own, character_id) {
+        Contents::Mine(state) => {
+            return Found {
+                state: Some(state),
+                damaged: None,
+            }
+        }
+        Contents::Missing => None,
+        // Another hero's file under this name was put there by hand.
+        Contents::Foreign | Contents::Damaged { .. } => Some(own),
+    };
+    let shared = shared_file::<T>(quest_dir);
+    match inspect(&shared, character_id) {
+        Contents::Mine(state) => Found {
+            state: Some(state),
+            damaged,
+        },
+        // Nobody can tell whose it is when the ID is gone too.
+        Contents::Damaged { mine: true } => Found {
+            state: None,
+            damaged: damaged.or(Some(shared)),
+        },
+        _ => Found {
+            state: None,
+            damaged,
+        },
+    }
+}
+
+fn inspect<T: HeroFile>(path: &Path, character_id: &str) -> Contents<T> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Contents::Missing,
+        Err(_) => return Contents::Damaged { mine: false },
+    };
+    match serde_json::from_slice::<T>(&bytes) {
+        Ok(state) if state.character_id() == character_id => Contents::Mine(state),
+        Ok(_) => Contents::Foreign,
+        Err(_) => {
+            let id = format!("\"{character_id}\"");
+            let mine = !character_id.is_empty() && String::from_utf8_lossy(&bytes).contains(&id);
+            Contents::Damaged { mine }
+        }
+    }
+}
+
+/// Ends the name of a damaged file that was moved aside. It must not end in
+/// `.json`, or the hero list would show the file as a damaged hero.
+const DAMAGED_SUFFIX: &str = ".damaged";
+
+/// Move a damaged file out of the way, next to the hero's own one, and return
+/// its new name. A file that was moved aside before keeps its name and content.
+pub(super) fn set_aside<T: HeroFile>(
+    quest_dir: &Path,
+    character_id: &str,
+    damaged: &Path,
+) -> io::Result<String> {
+    let base = file_name(&own_file::<T>(quest_dir, character_id)) + DAMAGED_SUFFIX;
+    let mut name = base.clone();
+    let mut n = 2;
+    while fs::symlink_metadata(quest_dir.join(&name)).is_ok() {
+        name = format!("{base}-{n}");
+        n += 1;
+    }
+    fs::rename(damaged, quest_dir.join(&name))?;
+    Ok(name)
+}
+
+pub(super) fn file_name(path: &Path) -> String {
+    let name = path.file_name().unwrap_or_default();
+    name.to_string_lossy().into_owned()
+}
+
 fn load<T: HeroFile>(quest_dir: &Path, character_id: &str) -> Option<T> {
-    read(&own_file::<T>(quest_dir, character_id), character_id)
-        .or_else(|| read(&shared_file::<T>(quest_dir), character_id))
+    find(quest_dir, character_id).state
 }
 
 fn save<T: HeroFile>(quest_dir: &Path, state: &T) -> io::Result<()> {
-    write(&own_file::<T>(quest_dir, state.character_id()), state)?;
-    remove_shared::<T>(quest_dir, state.character_id());
+    let id = state.character_id();
+    let own = own_file::<T>(quest_dir, id);
+    // The file can have been damaged while the game ran. If it can't be moved,
+    // it is better not to save than to write over it.
+    if own.is_file() && !matches!(inspect::<T>(&own, id), Contents::Mine(_)) {
+        set_aside::<T>(quest_dir, id, &own)?;
+    }
+    write(&own, state)?;
+    remove_shared::<T>(quest_dir, id);
     Ok(())
 }
 
@@ -74,9 +179,10 @@ fn remove_shared<T: HeroFile>(quest_dir: &Path, character_id: &str) {
 }
 
 fn read<T: HeroFile>(path: &Path, character_id: &str) -> Option<T> {
-    let json = fs::read_to_string(path).ok()?;
-    let state: T = serde_json::from_str(&json).ok()?;
-    (state.character_id() == character_id).then_some(state)
+    match inspect(path, character_id) {
+        Contents::Mine(state) => Some(state),
+        _ => None,
+    }
 }
 
 fn write<T: HeroFile>(path: &Path, state: &T) -> io::Result<()> {
@@ -88,10 +194,18 @@ fn write<T: HeroFile>(path: &Path, state: &T) -> io::Result<()> {
     crate::core::save_file::write_save_file(path, &json)
 }
 
-/// Remove the crossing and the colony of a deleted hero.
+/// Remove the crossing and the colony of a deleted hero, and the damaged files
+/// of either that were moved aside.
 pub fn delete_hero_files(quest_dir: &Path, character_id: &str) {
     fn delete<T: HeroFile>(quest_dir: &Path, character_id: &str) {
-        let _ = fs::remove_file(own_file::<T>(quest_dir, character_id));
+        let own = own_file::<T>(quest_dir, character_id);
+        let aside = file_name(&own) + DAMAGED_SUFFIX;
+        for entry in fs::read_dir(quest_dir).into_iter().flatten().flatten() {
+            if entry.file_name().to_string_lossy().starts_with(&aside) {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+        let _ = fs::remove_file(own);
         remove_shared::<T>(quest_dir, character_id);
     }
     delete::<VoyageState>(quest_dir, character_id);
@@ -99,12 +213,14 @@ pub fn delete_hero_files(quest_dir: &Path, character_id: &str) {
 }
 
 /// Load the voyage for `character_id`, if one is underway. A missing file,
-/// unreadable JSON, or another character's voyage all return `None` — the
-/// caller treats that as "no crossing started".
+/// unreadable JSON, or another character's voyage all return `None`. The game
+/// goes through `recovery::open_crossing`, which tells them apart.
+#[allow(dead_code)] // For tests and tools.
 pub fn load_voyage(character_id: &str) -> Option<VoyageState> {
     load_voyage_in(&crate::core::paths::get_quest_dir().ok()?, character_id)
 }
 
+#[allow(dead_code)] // For tests and tools.
 pub fn load_voyage_in(quest_dir: &Path, character_id: &str) -> Option<VoyageState> {
     load(quest_dir, character_id)
 }
@@ -127,13 +243,13 @@ pub fn save_voyage_to_path(voyage: &VoyageState, path: &Path) -> io::Result<()> 
     write(path, voyage)
 }
 
-/// Load the colony for `character_id`. A missing file, unreadable JSON,
-/// or another character's colony all return `None` — the caller founds a
-/// fresh one when the first crossing arrives.
+/// Load the colony for `character_id`. Returns `None` like [`load_voyage`].
+#[allow(dead_code)] // For tests and tools.
 pub fn load_colony(character_id: &str) -> Option<ColonyState> {
     load_colony_in(&crate::core::paths::get_quest_dir().ok()?, character_id)
 }
 
+#[allow(dead_code)] // For tests and tools.
 pub fn load_colony_in(quest_dir: &Path, character_id: &str) -> Option<ColonyState> {
     load(quest_dir, character_id)
 }
@@ -291,6 +407,64 @@ mod tests {
         save_voyage_in(dir.path(), &voyage("b", 3)).unwrap();
         delete_hero_files(dir.path(), "b");
         assert_eq!(fs::read_to_string(&shared).unwrap(), "{{not json");
+    }
+
+    /// #902: a damaged file used to be overwritten by the next save.
+    #[test]
+    fn a_save_moves_a_damaged_file_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        let own = dir.path().join("voyage-a.json");
+        let text = |name: &str| fs::read_to_string(dir.path().join(name)).unwrap();
+        for damaged in ["{{first", "{{second", "{{third"] {
+            fs::write(&own, damaged).unwrap();
+            save_voyage_in(dir.path(), &voyage("a", 1)).unwrap();
+        }
+        assert_eq!(text("voyage-a.json.damaged"), "{{first");
+        assert_eq!(text("voyage-a.json.damaged-2"), "{{second");
+        assert_eq!(text("voyage-a.json.damaged-3"), "{{third");
+        assert_eq!(load_voyage_in(dir.path(), "a").unwrap().voyage_seed, 1);
+
+        // They go with their hero, and only with that one.
+        fs::write(dir.path().join("voyage-b.json.damaged"), "{{b").unwrap();
+        delete_hero_files(dir.path(), "a");
+        assert_eq!(names(dir.path()), ["voyage-b.json.damaged"]);
+    }
+
+    #[test]
+    fn a_damaged_file_is_told_from_a_missing_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let own = dir.join("voyage-a.json");
+        let shared = dir.join("voyage.json");
+        let find = || find::<VoyageState>(dir, "a");
+
+        assert!(find().state.is_none() && find().damaged.is_none());
+
+        // Bytes that are no text, nothing at all, and another hero's file.
+        let foreign = serde_json::to_vec(&voyage("b", 1)).unwrap();
+        for content in [&b"\xff\xfe"[..], b"", b"{}", &foreign] {
+            fs::write(&own, content).unwrap();
+            assert!(find().state.is_none());
+            assert_eq!(find().damaged.as_ref(), Some(&own));
+            assert_eq!(fs::read(&own).unwrap(), content, "looking changes nothing");
+        }
+
+        // The shared file still helps out.
+        save_voyage_to_path(&voyage("a", 7), &shared).unwrap();
+        assert_eq!(find().state.unwrap().voyage_seed, 7);
+        assert_eq!(find().damaged.as_ref(), Some(&own));
+
+        // Cut short, it tells whose it is only while the ID is there.
+        fs::remove_file(&own).unwrap();
+        for (content, damaged) in [
+            (r#"{"character_id": "a", "voy"#, Some(&shared)),
+            (r#"{"character_id": "b", "voy"#, None),
+            ("", None),
+        ] {
+            fs::write(&shared, content).unwrap();
+            assert!(find().state.is_none());
+            assert_eq!(find().damaged.as_ref(), damaged, "{content}");
+        }
     }
 
     #[test]

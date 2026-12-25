@@ -225,7 +225,7 @@ pub fn handle_voyage_input(
         VoyageView::Dock { confirm_pending } => match key.code {
             // The quiet harbor: no one is left to carry, so there is no jump.
             KeyCode::Char('j') | KeyCode::Char('J') | KeyCode::Enter
-                if colony.is_some_and(ColonyState::era_over) =>
+                if colony.is_none_or(ColonyState::era_over) =>
             {
                 VoyageInputResult::Handled
             }
@@ -678,7 +678,8 @@ mod tests {
         voyage: &mut VoyageState,
         ui: &mut VoyageUiState,
     ) -> VoyageInputResult {
-        super::handle_voyage_input(key, voyage, ui, None)
+        let colony = ColonyState::found("c".to_string());
+        super::handle_voyage_input(key, voyage, ui, Some(&colony))
     }
 
     fn fresh() -> (VoyageState, VoyageUiState) {
@@ -936,10 +937,13 @@ mod tests {
         ] {
             let (mut v, mut ui) = fresh();
             v.phase = VoyagePhase::Arrived { at_min: 0 };
-            ui.view = dock;
-            let r = super::handle_voyage_input(key(code), &mut v, &mut ui, Some(&colony));
-            assert_eq!(r, VoyageInputResult::Handled, "{code:?}");
-            assert_eq!(ui.view, view, "{code:?}");
+            // The colony is missing if its file was lost after the ending.
+            for colony in [Some(&colony), None] {
+                ui.view = dock;
+                let r = super::handle_voyage_input(key(code), &mut v, &mut ui, colony);
+                assert_eq!(r, VoyageInputResult::Handled, "{code:?}");
+                assert_eq!(ui.view, view, "{code:?}");
+            }
         }
     }
 

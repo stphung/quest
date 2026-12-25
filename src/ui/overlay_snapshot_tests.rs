@@ -1620,6 +1620,99 @@ fn the_chart_tells_of_waiting_messages() {
     }
 }
 
+/// The messages about lost save files are the longest: they name the files.
+#[test]
+fn every_message_about_a_lost_file_fits_the_smallest_terminal() {
+    use crate::vessel::persistence::{save_colony_in, save_voyage_in};
+    const ID: &str = "00000000-0000-4000-8000-000000000001";
+    let mut colony = fixtures::colony_midera();
+    colony.character_id = ID.to_string();
+    let mut era_over = fixtures::colony_era_complete();
+    era_over.character_id = ID.to_string();
+    let maiden = crate::vessel::voyage::VoyageState::begin(ID.to_string(), 1, frozen_utc());
+    let mut landed = fixtures::voyage_arrived(ID.to_string(), frozen_utc());
+    let first_landed = landed.clone();
+    landed.crossing_number = 17;
+    landed.passengers = 12_460;
+    let mut at_sea = maiden.clone();
+    at_sea.crossing_number = 17;
+
+    let mut hero = crate::core::game_state::GameState::new("Hero".to_string(), 0);
+    hero.character_id = ID.to_string();
+    hero.vessel_arrived = true;
+    let mut ended = hero.clone();
+    ended.last_crossing_complete = true;
+    // `None` is a damaged file.
+    let cases = [
+        ("tree", &hero, None, Some(&colony)),
+        ("harbor", &ended, None, Some(&era_over)),
+        ("both", &hero, None, None),
+        ("maiden", &hero, Some(&maiden), None),
+        ("first landfall", &hero, Some(&first_landed), None),
+        ("landfall", &hero, Some(&landed), None),
+        ("at sea", &hero, Some(&at_sea), None),
+        ("ended", &ended, Some(&landed), None),
+    ];
+    for (name, hero, voyage, colony) in cases {
+        for may_save in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let damage = |kind: &str| {
+                std::fs::write(dir.path().join(format!("{kind}-{ID}.json")), "{{").unwrap();
+            };
+            match voyage {
+                Some(voyage) => save_voyage_in(dir.path(), voyage).unwrap(),
+                None => damage("voyage"),
+            }
+            match colony {
+                Some(colony) => save_colony_in(dir.path(), colony).unwrap(),
+                None => damage("colony"),
+            }
+            let mut open =
+                crate::vessel::recovery::open_crossing(dir.path(), hero, 1, frozen_utc(), may_save);
+            open.voyage.intro_pending = false;
+            let ui = crate::vessel::VoyageUiState::default();
+            let frame = render_overlay_sized(40, 16, |f| {
+                let area = f.area();
+                let ctx = LayoutContext::from_frame(f);
+                super::voyage_scene::render_voyage(f, area, &open.voyage, &ui, &ctx, None);
+            });
+            assert!(
+                frame.contains("earlier save.")
+                    && frame.contains("[Esc] Close")
+                    && !frame.contains('\u{25bc}'),
+                "{name}: {frame}"
+            );
+        }
+    }
+}
+
+/// After the Last Crossing nothing is for sale: no prices and no keys (#902).
+#[test]
+fn snapshot_voyage_reckoning_era_over() {
+    let mut voyage = arrived_voyage();
+    let colony = fixtures::colony_era_complete();
+    let ui = crate::vessel::VoyageUiState {
+        view: crate::vessel::VoyageView::Reckoning { scroll: 0 },
+    };
+    let draw = |cols, rows, voyage: &crate::vessel::voyage::VoyageState, colony| {
+        render_overlay_sized(cols, rows, |f| {
+            let area = f.area();
+            let ctx = LayoutContext::from_frame(f);
+            super::voyage_scene::render_voyage(f, area, voyage, &ui, &ctx, colony);
+        })
+    };
+    for (tier, cols, rows) in [("xl", 160, 45), ("s", 40, 16)] {
+        assert_overlay_snapshot(
+            &format!("voyage_reckoning_era_over_{tier}_{cols}x{rows}"),
+            || draw(cols, rows, &voyage, Some(&colony)),
+        );
+    }
+    voyage.colony_lost = true;
+    assert_overlay_snapshot("voyage_reckoning_lost_s_40x16", || {
+        draw(40, 16, &voyage, None)
+    });
+}
+
 #[test]
 fn snapshot_voyage_dock_era_over() {
     // After the Last Crossing: the quiet harbor — no charge bar, no jump

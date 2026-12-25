@@ -40,6 +40,7 @@ The system SHALL keep everything it saves in the save directory, in these files:
 | `voyage-<hero ID>.json` | the current Act 2 crossing | only the hero that is on it | during a voyage |
 | `colony-<hero ID>.json` | the Act 2 colony | only the hero that founded it | from the first arrival on |
 | `voyage.json`, `colony.json` | the crossing and the colony of one hero, from an older version | only the hero whose ID is in them | never; see "Act 2 Voyage and Colony Files Are Character-Keyed" |
+| `voyage-<hero ID>.json.damaged`, `colony-<hero ID>.json.damaged` | a damaged crossing or colony, kept for the player | only that hero | when it is found; more of them end in `.damaged-2`, `.damaged-3`, and so on |
 | `.git`, `.gitignore` | the save history | the whole folder | see time-vault |
 | `.cloud.json` | the link to the cloud repository, with its access token | this computer | see time-vault |
 | `backups/` | copies of the save files, made before an update is installed | the whole folder | see self-update |
@@ -258,11 +259,13 @@ When the game is started with `--debug`, the system SHALL NOT write any save fil
 
 ### Requirement: Act 2 Voyage and Colony Files Are Character-Keyed
 
-The system SHALL keep the Act 2 crossing of each hero in `voyage-<hero ID>.json` and its colony in `colony-<hero ID>.json`. The ID is the one saved with the hero: it is unique and never changes, so a rename leaves these files alone, and heroes with similar names have separate ones. A lowercase letter, a digit, and a hyphen SHALL stand for themselves in the file name, and any other byte of an ID as `%` and its two-digit hexadecimal code. Saving a hero's crossing or colony SHALL leave those of every other hero as they are. Deleting a hero SHALL remove its two files, unless another hero file has the same ID.
+The system SHALL keep the Act 2 crossing of each hero in `voyage-<hero ID>.json` and its colony in `colony-<hero ID>.json`. The ID is the one saved with the hero: it is unique and never changes, so a rename leaves these files alone, and heroes with similar names have separate ones. A lowercase letter, a digit, and a hyphen SHALL stand for themselves in the file name, and any other byte of an ID as `%` and its two-digit hexadecimal code. Saving a hero's crossing or colony SHALL leave those of every other hero as they are. Deleting a hero SHALL remove its two files and the damaged ones that were moved aside, unless another hero file has the same ID.
 
-Each file SHALL also hold the ID of its hero. A load SHALL return the stored state only when that ID matches; a different ID, a missing file, or unreadable JSON SHALL all count as "no crossing" or "no colony", so that a hero never gets the Act 2 progress of another one.
+Each file SHALL also hold the ID of its hero. A load SHALL return the stored state only when that ID matches, so that a hero never gets the Act 2 progress of another one.
 
-Older versions had one `voyage.json` and one `colony.json` for all heroes. The hero whose ID is in such a file SHALL own it. As long as that hero has no readable file of its own, the system SHALL load the old one for it, and never for another hero. Loading SHALL NOT move or change it. Once the hero's own file is written, the old one SHALL be removed. The system SHALL leave an old file alone when it belongs to another hero or cannot be read.
+Older versions had one `voyage.json` and one `colony.json` for all heroes. The hero whose ID is in such a file SHALL own it. As long as that hero has no readable file of its own, the system SHALL load the old one for it, and never for another hero. Loading SHALL NOT move or change it. Once the hero's own file is written, the old one SHALL be removed. The system SHALL leave an old file alone when it belongs to another hero, or when it cannot be read and does not show whose it is.
+
+A missing file SHALL be told from a damaged one, which is there but cannot be read as this hero's crossing or colony. A damaged file SHALL NOT be overwritten or deleted. When the hero is opened, or before a save would replace it, the system SHALL move it aside in the save folder, under its own name with `.damaged` added. A file moved aside earlier SHALL stay as it is, and the next one gets a number. A file moved aside is never loaded, is not listed as a hero, and is part of the save history. An old `voyage.json` or `colony.json` that is damaged but still shows the hero's ID counts as that hero's damaged file. What the hero goes on with, and what the player is told, is in `vessel-act2`. In debug mode nothing is moved.
 
 #### Scenario: Two heroes on the Voyage
 
@@ -280,7 +283,13 @@ Older versions had one `voyage.json` and one `colony.json` for all heroes. The h
 - **THEN** the crossing goes on where it was, and the arrival adds to the same colony
 - **AND** both are now in files with Astrid's ID in the name, and the two old files are gone
 
-#### Scenario: Missing or corrupt voyage means no crossing
+#### Scenario: A new hero has no voyage file
 
-- **WHEN** a hero's voyage file is absent or contains invalid JSON, and there is no `voyage.json` with its ID
-- **THEN** the load returns nothing and the game treats it as no crossing in progress
+- **WHEN** a hero has just launched, and there is no voyage file with its ID
+- **THEN** the maiden voyage begins, and nothing is said about files
+
+#### Scenario: A damaged voyage file is kept
+
+- **WHEN** the voyage file of a hero holds invalid JSON, and `voyage-<hero ID>.json.damaged` is there from an earlier time
+- **THEN** opening the hero moves the file to `voyage-<hero ID>.json.damaged-2`, and the earlier one keeps its content
+- **AND** the hero's new crossing is saved in `voyage-<hero ID>.json`

@@ -476,12 +476,26 @@ impl ColonyState {
         (self.drive_time_mult() - next).abs() < 1e-9
     }
 
+    /// The Drive level that makes the roads this short, for a ship whose colony
+    /// was lost. A time between two levels counts as the slower one.
+    pub fn drive_level_for(time_mult: f64) -> u32 {
+        let mut c = ColonyState::found(String::new());
+        while !c.drive_maxed() {
+            c.drive_level += 1;
+            if c.drive_time_mult() < time_mult - 1e-9 {
+                return c.drive_level - 1;
+            }
+        }
+        c.drive_level
+    }
+
     /// Spend Salvage to raise the Drive one level. Returns false (no change)
-    /// if there isn't enough in hand, or if she's already at her limit — a
-    /// level that buys zero speed is never worth escalating Salvage for.
+    /// if there isn't enough in hand, if the era is over and the yards are
+    /// closed, or if she's already at her limit — a level that buys zero speed
+    /// is never worth escalating Salvage for.
     pub fn buy_drive(&mut self) -> bool {
         let cost = self.drive_cost();
-        if self.salvage < cost || self.drive_maxed() {
+        if self.era_over() || self.salvage < cost || self.drive_maxed() {
             return false;
         }
         self.salvage -= cost;
@@ -489,10 +503,11 @@ impl ColonyState {
         true
     }
 
-    /// Spend Salvage to widen the hold one level. Returns false if short.
+    /// Spend Salvage to widen the hold one level. Returns false if short, or if
+    /// the yards are closed.
     pub fn buy_capacity(&mut self) -> bool {
         let cost = self.cap_cost();
-        if self.salvage < cost {
+        if self.era_over() || self.salvage < cost {
             return false;
         }
         self.salvage -= cost;
@@ -528,10 +543,11 @@ impl ColonyState {
     }
 
     /// Spend Salvage to raise the Ward one level. Returns false if short, or
-    /// if she's already at the floor — same reasoning as `buy_drive`.
+    /// if she's already at the floor or the yards are closed — same reasoning as
+    /// `buy_drive`.
     pub fn buy_ward(&mut self) -> bool {
         let cost = self.ward_cost();
-        if self.salvage < cost || self.ward_maxed() {
+        if self.era_over() || self.salvage < cost || self.ward_maxed() {
             return false;
         }
         self.salvage -= cost;
@@ -742,6 +758,31 @@ mod tests {
         // Far past the floor, she never goes quicker than the floor.
         c.drive_level = 100;
         assert!((c.drive_time_mult() - DRIVE_FLOOR).abs() < 1e-9, "floor");
+    }
+
+    #[test]
+    fn a_drive_time_gives_its_level_back() {
+        let mut c = ColonyState::found("t".into());
+        for level in 0..=9 {
+            c.drive_level = level;
+            assert_eq!(ColonyState::drive_level_for(c.drive_time_mult()), level);
+        }
+        c.drive_level = 14; // The Beacon went past the limit in older versions.
+        assert_eq!(ColonyState::drive_level_for(c.drive_time_mult()), 9);
+        assert_eq!(ColonyState::drive_level_for(0.8), 0, "between two levels");
+    }
+
+    /// #902: the ship will never sail again.
+    #[test]
+    fn the_yards_close_with_the_era() {
+        let mut c = ColonyState::found("t".into());
+        c.salvage = 1_000;
+        c.souls_remaining = 1;
+        assert!(c.buy_drive() && c.buy_capacity() && c.buy_ward());
+        c.souls_remaining = 0;
+        let before = c.clone();
+        assert!(!c.buy_drive() && !c.buy_capacity() && !c.buy_ward());
+        assert_eq!(c, before);
     }
 
     #[test]

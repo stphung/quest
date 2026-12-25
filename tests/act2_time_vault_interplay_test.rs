@@ -107,6 +107,44 @@ fn snapshots_from_before_the_files_were_split_still_restore() {
     assert_eq!(seeds(), [Some(2), Some(3)]);
 }
 
+/// #902: the message about a damaged file says that the vault may have an earlier
+/// save. The damaged file is in no hero list, and in the snapshots.
+#[test]
+fn a_damaged_voyage_can_be_restored_from_an_earlier_snapshot() {
+    use quest::vessel::recovery::open_crossing;
+    let dir = tempfile::tempdir().unwrap();
+    let quest_dir = dir.path();
+    let t0 = "2026-07-03T12:00:00Z".parse().unwrap();
+    let mut hero = quest::GameState::new("Hero".to_string(), 0);
+    hero.character_id = "hero".to_string();
+    let manager = quest::character::CharacterManager::with_dir(quest_dir.to_path_buf()).unwrap();
+    manager.save_character(&hero).unwrap();
+
+    let repo = HistoryRepo::init(quest_dir).expect("init");
+    save_voyage_in(quest_dir, &VoyageState::begin("hero".to_string(), 7, t0)).unwrap();
+    repo.commit(&SaveEvent::ManualSave, &meta("Hero")).unwrap();
+    let sound = repo.head_id().unwrap();
+
+    std::fs::write(quest_dir.join("voyage-hero.json"), "{{").unwrap();
+    let open = open_crossing(quest_dir, &hero, 8, t0, true);
+    assert_eq!(open.voyage.voyage_seed, 8);
+    let heroes = manager.list_characters().unwrap();
+    assert_eq!(heroes.len(), 1, "the damaged file is not listed as a hero");
+    repo.commit(&SaveEvent::ManualSave, &meta("Hero")).unwrap();
+    let after = repo.head_id().unwrap();
+
+    repo.restore_to(&sound).unwrap();
+    assert_eq!(load_voyage_in(quest_dir, "hero").unwrap().voyage_seed, 7);
+    let open = open_crossing(quest_dir, &hero, 9, t0, true);
+    assert!(open.voyage.voyage_seed == 7 && open.voyage.pages.is_empty());
+
+    let aside = quest_dir.join("voyage-hero.json.damaged");
+    repo.restore_to(&after).unwrap();
+    assert_eq!(std::fs::read_to_string(&aside).unwrap(), "{{");
+    manager.delete_character("hero.json").unwrap();
+    assert!(!aside.exists(), "it goes with its hero");
+}
+
 /// Fixtures for the `drive-game` skill: a second hero leaves the first one's
 /// files alone, and making a hero again replaces its old ones.
 #[test]
