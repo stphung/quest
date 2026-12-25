@@ -105,12 +105,22 @@ pub fn handle_voyage_input(
         VoyageView::Souls { selected } => handle_souls_keys(key, voyage, ui, selected),
         VoyageView::Watch { selected } => handle_watch_keys(key, voyage, ui, selected),
         VoyageView::Farewell { selected } => handle_farewell_keys(key, voyage, ui, selected),
-        VoyageView::Rumors => {
-            if matches!(
-                key.code,
-                KeyCode::Esc | KeyCode::Char('r') | KeyCode::Char('R')
-            ) {
-                ui.view = VoyageView::Chart;
+        VoyageView::Rumors { scroll } => {
+            match key.code {
+                KeyCode::Up | KeyCode::Char('k') => {
+                    ui.view = VoyageView::Rumors {
+                        scroll: scroll.saturating_sub(1),
+                    };
+                }
+                KeyCode::Down | KeyCode::Char('j') => {
+                    ui.view = VoyageView::Rumors {
+                        scroll: (scroll + 1).min(60),
+                    };
+                }
+                KeyCode::Esc | KeyCode::Char('r') | KeyCode::Char('R') => {
+                    ui.view = VoyageView::Chart;
+                }
+                _ => {}
             }
             VoyageInputResult::Handled
         }
@@ -169,7 +179,19 @@ pub fn handle_voyage_input(
             }
             VoyageInputResult::Handled
         }
-        VoyageView::Reckoning => match key.code {
+        VoyageView::Reckoning { scroll } => match key.code {
+            KeyCode::Up | KeyCode::Char('k') => {
+                ui.view = VoyageView::Reckoning {
+                    scroll: scroll.saturating_sub(1),
+                };
+                VoyageInputResult::Handled
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                ui.view = VoyageView::Reckoning {
+                    scroll: (scroll + 1).min(60),
+                };
+                VoyageInputResult::Handled
+            }
             KeyCode::Esc | KeyCode::Char('l') | KeyCode::Char('L') => {
                 ui.view = VoyageView::Chart;
                 VoyageInputResult::Handled
@@ -222,7 +244,7 @@ pub fn handle_voyage_input(
                 VoyageInputResult::Handled
             }
             KeyCode::Char('l') | KeyCode::Char('L') => {
-                ui.view = VoyageView::Reckoning;
+                ui.view = VoyageView::Reckoning { scroll: 0 };
                 VoyageInputResult::Handled
             }
             KeyCode::Char('r') | KeyCode::Char('R') => {
@@ -491,7 +513,7 @@ fn handle_chart_keys(
             VoyageInputResult::Handled
         }
         KeyCode::Char('l') | KeyCode::Char('L') => {
-            ui.view = VoyageView::Reckoning;
+            ui.view = VoyageView::Reckoning { scroll: 0 };
             VoyageInputResult::Handled
         }
         KeyCode::Char('r') | KeyCode::Char('R') => {
@@ -500,7 +522,7 @@ fn handle_chart_keys(
             ui.view = if voyage.arrived() {
                 VoyageView::Record { scroll: 0 }
             } else {
-                VoyageView::Rumors
+                VoyageView::Rumors { scroll: 0 }
             };
             VoyageInputResult::Handled
         }
@@ -724,7 +746,7 @@ mod tests {
         handle_voyage_input(key(KeyCode::Char('K')), &mut v, &mut ui);
         assert_eq!(ui.view, VoyageView::Chart);
         handle_voyage_input(key(KeyCode::Char('r')), &mut v, &mut ui);
-        assert_eq!(ui.view, VoyageView::Rumors);
+        assert_eq!(ui.view, VoyageView::Rumors { scroll: 0 });
         handle_voyage_input(key(KeyCode::Esc), &mut v, &mut ui);
 
         // Moored at the Tree, they open — and Esc walks back to the harbor.
@@ -867,7 +889,7 @@ mod tests {
             confirm_pending: false,
         };
         handle_voyage_input(key(KeyCode::Char('l')), &mut v, &mut ui);
-        assert_eq!(ui.view, VoyageView::Reckoning);
+        assert_eq!(ui.view, VoyageView::Reckoning { scroll: 0 });
 
         ui.view = VoyageView::Dock {
             confirm_pending: false,
@@ -915,6 +937,30 @@ mod tests {
         assert_eq!(ui.view, VoyageView::Chart);
     }
 
+    /// Neither page fits a small terminal.
+    #[test]
+    fn the_log_and_the_reckoning_scroll() {
+        let (mut v, mut ui) = fresh();
+        for (open, page) in [
+            (
+                'r',
+                (|scroll| VoyageView::Rumors { scroll }) as fn(u16) -> _,
+            ),
+            ('l', |scroll| VoyageView::Reckoning { scroll }),
+        ] {
+            let mut press = |code| {
+                handle_voyage_input(key(code), &mut v, &mut ui);
+                ui.view
+            };
+            assert_eq!(press(KeyCode::Char(open)), page(0));
+            assert_eq!(press(KeyCode::Up), page(0));
+            assert_eq!(press(KeyCode::Down), page(1));
+            assert_eq!(press(KeyCode::Char('j')), page(2));
+            assert_eq!(press(KeyCode::Up), page(1));
+            assert_eq!(press(KeyCode::Esc), VoyageView::Chart);
+        }
+    }
+
     #[test]
     fn quit_only_from_the_chart() {
         let (mut v, mut ui) = fresh();
@@ -922,7 +968,7 @@ mod tests {
             handle_voyage_input(key(KeyCode::Char('q')), &mut v, &mut ui),
             VoyageInputResult::Quit
         );
-        ui.view = VoyageView::Rumors;
+        ui.view = VoyageView::Rumors { scroll: 0 };
         assert_ne!(
             handle_voyage_input(key(KeyCode::Char('q')), &mut v, &mut ui),
             VoyageInputResult::Quit

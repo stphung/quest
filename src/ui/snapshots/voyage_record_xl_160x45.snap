@@ -47,8 +47,8 @@ Buffer {
         "│  Layer 30 holds. Dues collected, ale drunk, nobody dead who didn't sign for it. The lift you paid for runs sweet.                                            │",
         "│  P.S. Tell Torvald his chair is still his chair. We voted.                                                                                                   │",
         "│                                                                                                                                                              │",
-        "│From the fisher-fleets:                                                                                                                                       │",
-        "│  Big run of silverback this month. We salted more than we can eat, so some of it is in this box. The sea here still behaves, mostly, which we take as your   │",
+        "│From the fisher-fleets:                                                                                                                                       ▼",
+        "│↑↓ scroll  ·  [Esc] the harbor                                                                                                                                │",
         "└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘",
     ],
     styles: [
@@ -173,9 +173,10 @@ Buffer {
         x: 159, y: 41, fg: Rgb(255, 215, 0), bg: Reset, underline: Reset, modifier: NONE,
         x: 1, y: 42, fg: White, bg: Reset, underline: Reset, modifier: NONE,
         x: 24, y: 42, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
-        x: 159, y: 42, fg: Rgb(255, 215, 0), bg: Reset, underline: Reset, modifier: NONE,
-        x: 1, y: 43, fg: Gray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 156, y: 43, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 159, y: 42, fg: White, bg: Reset, underline: Reset, modifier: NONE,
+        x: 0, y: 43, fg: Rgb(255, 215, 0), bg: Reset, underline: Reset, modifier: NONE,
+        x: 1, y: 43, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
+        x: 31, y: 43, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 159, y: 43, fg: Rgb(255, 215, 0), bg: Reset, underline: Reset, modifier: NONE,
     ]
 }
