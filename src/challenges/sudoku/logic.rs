@@ -175,15 +175,8 @@ impl DifficultyInfo for SudokuDifficulty {
 
 impl_apply_game_result! {
     variant: Sudoku;
-    result_body: |result, _state, _reward| {
-        match result {
-            SudokuResult::Win => (true, ""),
-            SudokuResult::Loss => (false, "The sigil matrix fractures. The pattern is lost."),
-        }
-    }
+    result_body: |result, _state, _reward| { matches!(result, SudokuResult::Win) }
     game_type: crate::achievements::MinigameType::SigilMatrix;
-    icon: "\u{2B21}";
-    win_message: "The sigil matrix hums with power! Pattern complete.";
 }
 
 #[cfg(test)]

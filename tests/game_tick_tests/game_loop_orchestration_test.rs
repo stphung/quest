@@ -11,7 +11,7 @@
 //! - Leviathan encounter overlay gating (lines 880-894)
 //! - Achievement persistence timing (lines 936-940)
 //! - Visual effect lifecycle (bridge function lines 1132-1137)
-//! - TickEvent → combat log mapping contract (bridge function lines 1008-1122)
+//! - TickEvent payload contract
 //! - Debug mode achievement suppression
 //! - Autosave conditions (lines 944-957)
 
@@ -519,13 +519,12 @@ fn test_debug_mode_suppresses_achievement_save_flag_for_leviathan() {
 }
 
 // =============================================================================
-// 6. TickEvent → Combat Log Mapping Contract
+// 6. TickEvent payload contract
 // =============================================================================
 
 #[test]
 fn test_player_attack_event_has_message_and_damage() {
-    // Contract: PlayerAttack events have damage > 0 and non-empty message
-    // Bridge function maps these to add_log_entry + 3 visual effects
+    // Contract: PlayerAttack events have damage > 0
     let mut state = strong_state();
     let mut tc = 0u32;
     let mut ach = Achievements::default();

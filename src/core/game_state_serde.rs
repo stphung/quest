@@ -78,7 +78,7 @@ impl From<&crate::core::game_state::GameState> for FlatGameState {
 }
 
 impl FlatGameState {
-    pub(crate) fn into_game_state(self) -> crate::core::game_state::GameState {
+    pub(crate) fn into_game_state(mut self) -> crate::core::game_state::GameState {
         use crate::challenges::chess::ChessStats;
         use crate::challenges::menu::ChallengeMenu;
         use crate::character::derived_stats::DerivedStats;
@@ -86,6 +86,8 @@ impl FlatGameState {
         use crate::core::game_state::GameState;
         use crate::core::ticker::Ticker;
         use std::collections::VecDeque;
+
+        self.equipment.upgrade_old_items();
 
         GameState {
             // Persisted fields

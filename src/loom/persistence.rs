@@ -1,4 +1,6 @@
 use super::types::LoomState;
+use crate::character::manager::CharacterManager;
+use crate::core::clock::UtcTime;
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -26,10 +28,36 @@ pub fn load_loom_from_path(path: &Path) -> LoomState {
             }
             repair_numbers(&mut state);
             repair_links(&mut state);
+            if state.persistent.discovered && state.persistent.advanced_to_ms == 0 {
+                state.persistent.advanced_to_ms = last_saved_ms(path);
+            }
             state
         }
         Err(_) => LoomState::new(),
     }
+}
+
+/// When an older version saved this Loom, in milliseconds. Zero if nothing tells.
+///
+/// Those versions did not write down how far the Loom had been simulated, but
+/// they saved it together with the hero in play, so the latest save of any hero
+/// is that moment. Heroes that were created but never played don't count: the
+/// Loom was not saved with them. Renaming a hero also counted as saving it then,
+/// but left the Loom alone, so the file's own time is the limit.
+fn last_saved_ms(path: &Path) -> i64 {
+    let last_played = path
+        .parent()
+        .map(|quest_dir| CharacterManager::with_dir(quest_dir.to_path_buf()))
+        .and_then(|manager| manager.ok()?.list_characters().ok())
+        .unwrap_or_default()
+        .iter()
+        .filter(|hero| hero.play_time_seconds > 0)
+        .map(|hero| hero.last_save_time * 1000)
+        .max()
+        .unwrap_or(0);
+    let written = fs::metadata(path).and_then(|file| file.modified()).ok();
+    let written = written.and_then(UtcTime::from_system);
+    written.map_or(last_played, |time| last_played.min(time.as_millis()))
 }
 
 /// Give every saved number that is not finite a safe default. JSON cannot hold
@@ -426,5 +454,79 @@ mod tests {
         // resolves to, the joined path must end with "loom.json".
         let path = loom_save_path().unwrap();
         assert_eq!(path.file_name().and_then(|f| f.to_str()), Some("loom.json"));
+    }
+
+    // ── The clock of a file from before it was saved ─────────────────────────
+
+    fn write_hero(dir: &Path, name: &str, last_save_time: i64, play_time_seconds: u64) {
+        let manager = CharacterManager::with_dir(dir.to_path_buf()).unwrap();
+        let mut hero = crate::fixtures::fresh(name, 0);
+        hero.play_time_seconds = play_time_seconds;
+        manager.save_character(&hero).unwrap();
+        let path = dir.join(format!("{name}.json"));
+        let mut json: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        json["last_save_time"] = last_save_time.into();
+        fs::write(&path, json.to_string()).unwrap();
+    }
+
+    /// Write a finished Loom the way the last version without a clock did.
+    fn write_old_loom(path: &Path) {
+        let mut json = serde_json::to_value(crate::fixtures::loom_finished(7)).unwrap();
+        let fields = json["persistent"].as_object_mut().unwrap();
+        fields.remove("advanced_to_ms").expect("the field is saved");
+        fs::write(path, json.to_string()).unwrap();
+    }
+
+    #[test]
+    fn a_file_without_a_clock_takes_the_time_a_hero_was_last_in_play() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("loom.json");
+        write_old_loom(&path);
+        write_hero(dir.path(), "week", 1_000_000, 500);
+        write_hero(dir.path(), "yesterday", 1_600_000, 500);
+        write_hero(dir.path(), "never_played", 1_700_000, 0);
+        let loaded = load_loom_from_path(&path);
+        assert_eq!(loaded.persistent.advanced_to_ms, 1_600_000_000);
+
+        // Once it has a clock, the heroes no longer matter.
+        save_loom_to_path(&loaded, &path).unwrap();
+        write_hero(dir.path(), "week", 1_900_000, 500);
+        let again = load_loom_from_path(&path);
+        assert_eq!(again.persistent.advanced_to_ms, 1_600_000_000);
+    }
+
+    /// Renaming a hero counted as saving it, but the Loom stayed behind.
+    #[test]
+    fn a_file_without_a_clock_is_not_newer_than_the_file_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("loom.json");
+        write_old_loom(&path);
+        let written = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_500_000);
+        let file = fs::File::options().write(true).open(&path).unwrap();
+        file.set_modified(written).unwrap();
+        write_hero(dir.path(), "renamed", 1_600_000, 500);
+        let loaded = load_loom_from_path(&path);
+        assert_eq!(loaded.persistent.advanced_to_ms, 1_500_000_000);
+    }
+
+    #[test]
+    fn a_file_without_a_clock_and_without_heroes_starts_with_the_next_tick() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("loom.json");
+        write_old_loom(&path);
+        assert_eq!(load_loom_from_path(&path).persistent.advanced_to_ms, 0);
+    }
+
+    /// The player can go back to an older version, so a field this version does
+    /// not know must not cost the Loom. The same held before the clock.
+    #[test]
+    fn a_field_from_another_version_is_ignored() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("loom.json");
+        let mut json = serde_json::to_value(full_loom()).unwrap();
+        json["persistent"]["from_the_future"] = 1.into();
+        fs::write(&path, json.to_string()).unwrap();
+        assert!(load_loom_from_path(&path).persistent.discovered);
     }
 }

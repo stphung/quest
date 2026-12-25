@@ -1089,125 +1089,9 @@ pub(super) fn tick_loom(
         return;
     }
 
-    // Loom uses wall-clock time. Compute real elapsed seconds since last tick.
+    // The time since the last tick, or since the computer went to sleep.
     let now = UtcTime::now();
-    let wall_delta = match loom.last_tick_at {
-        Some(prev) => {
-            let elapsed = (now - prev).as_millis().max(0) as f64 / 1000.0;
-            // Cap at 1 second to avoid huge jumps on resume/load.
-            elapsed.min(1.0)
-        }
-        None => 0.1, // First tick after load — use nominal 100ms.
-    };
-    loom.last_tick_at = Some(now);
-
-    // Apply debug time warp to wall delta (for testing only).
-    let warp = if loom.time_warp > 1.0 {
-        loom.time_warp
-    } else {
-        1.0
-    };
-    let tick_seconds: f64 = wall_delta * warp;
-
-    // Tick shuttle construction (decrement timers, complete when done).
-    let completed_shuttles = crate::loom::tick_shuttle_construction(loom, tick_seconds);
-    if !completed_shuttles.is_empty() {
-        result.loom_changed = true;
-    }
-
-    // Tick direct-pull shuttle processing.
-    let shuttle_produced = crate::loom::tick_shuttle_pull(loom, tick_seconds);
-
-    // Update stall flags for UI display.
-    crate::loom::tick_stall_detection(loom);
-
-    // Update shuttle stall flags.
-    crate::loom::tick_shuttle_stall_detection(loom);
-
-    // Tick extractor upgrade timers (before base production so completed upgrades apply immediately).
-    crate::loom::tick_node_upgrades(loom, tick_seconds);
-
-    // Tick base production for all unlocked nodes.
-    let mut produced = crate::loom::tick_base_production(loom, tick_seconds);
-
-    // Merge shuttle production into base production map for pattern sustain.
-    for (resource, amount) in shuttle_produced {
-        *produced.entry(resource).or_insert(0.0) += amount;
-    }
-
-    // Tick neighbor unlocking.
-    let newly_unlocked = crate::loom::tick_neighbor_unlocking(loom, tick_seconds);
-    if !newly_unlocked.is_empty() {
-        result.loom_changed = true;
-        loom.graph_dirty = true;
-    }
-
-    // Push per-tick production amounts into rate trackers.
-    // Divide by time_warp so the rolling-window rate reflects the logical (un-warped)
-    // production rate. The actual buffers already received the full warped amount.
-    for (resource, &amount) in &produced {
-        loom.rate_trackers
-            .entry(*resource)
-            .or_default()
-            .push(amount / warp);
-    }
-    // Push 0.0 for resources not produced this tick (so their rate decays naturally).
-    let all_resources = [
-        crate::loom::Resource::Ember,
-        crate::loom::Resource::Reflection,
-        crate::loom::Resource::VoidEssence,
-        crate::loom::Resource::Memory,
-        crate::loom::Resource::Silence,
-        crate::loom::Resource::Resonance,
-        crate::loom::Resource::ForgedLight,
-        crate::loom::Resource::EchoGlass,
-        crate::loom::Resource::StillbornSong,
-        crate::loom::Resource::CondensedEmber,
-        crate::loom::Resource::EmberEcho,
-        crate::loom::Resource::PurifiedVoid,
-        crate::loom::Resource::WovenReality,
-    ];
-    for resource in &all_resources {
-        if !produced.contains_key(resource) {
-            loom.rate_trackers.entry(*resource).or_default().push(0.0);
-        }
-    }
-
-    // Read measured rates from trackers for pattern sustain, reusing the
-    // scratch map on LoomState (this runs every tick — avoid reallocating).
-    loom.scratch_rates.clear();
-    for (resource, tracker) in &loom.rate_trackers {
-        loom.scratch_rates
-            .insert(*resource, tracker.rate_per_hour());
-    }
-
-    let pattern_completed =
-        crate::loom::tick_pattern_sustain(&mut loom.persistent, &loom.scratch_rates, tick_seconds);
-    if pattern_completed {
-        result.loom_changed = true;
-        loom.graph_dirty = true;
-        let completed_count = loom.persistent.completed_pattern_count();
-        achievements.on_loom_pattern_completed(completed_count, Some(&state.character_name));
-        // Sync Loom zone unlocks on pattern completion
-        let loom_cap = crate::loom::loom_zone_cap_for_patterns(completed_count);
-        state.cached_loom_zone_cap = loom_cap;
-        let fracture_cap = state.cached_fracture_zone_cap;
-        let storms_end = state
-            .zone_progression
-            .is_zone_unlocked(crate::core::constants::EXPANSE_ZONE_ID);
-        crate::zones::sync_account_zone_unlocks(
-            &mut state.zone_progression,
-            storms_end,
-            fracture_cap,
-            state.prestige_rank,
-            loom_cap,
-            state.ascension_level,
-        );
-        // Set pending milestone for tick.rs consumption (mirrors Deep's pending_fracture_region_unlock)
-        if let Some(milestone) = crate::loom::PatternMilestone::from_count(completed_count) {
-            loom.persistent.pending_pattern_milestones.push(milestone);
-        }
-    }
+    result.loom_changed |= crate::loom::catch_up(loom, state, achievements, now.as_millis());
 
     // Tick WR→PR conversion (active after all 28 patterns complete).
     if crate::loom::all_patterns_complete(&loom.persistent) {
@@ -1228,9 +1112,12 @@ pub(super) fn tick_loom(
             let pr_per_hour = crate::loom::wr_to_pr_per_hour(wr_rate);
             if pr_per_hour > 0 {
                 let fill_secs = (3600i64 / pr_per_hour as i64).max(1);
-                let last = loom.persistent.wr_pr_last_granted_at;
-                // Cap elapsed to 7 days to prevent exploits from bogus timestamps
-                let elapsed = (now - last).min(604800);
+                // Time beyond 7 days is forfeited here, not left for later ticks.
+                let last = loom
+                    .persistent
+                    .wr_pr_last_granted_at
+                    .max(now - crate::core::constants::MAX_OFFLINE_SECONDS);
+                let elapsed = now - last;
                 if elapsed >= fill_secs {
                     let completed_cycles = (elapsed / fill_secs) as u32;
                     state.prestige_rank = state.prestige_rank.saturating_add(completed_cycles);
@@ -3692,7 +3579,7 @@ mod tests {
 
         tick_loom(&deep, &mut loom, &mut state, &mut achievements, &mut result);
 
-        assert!(loom.last_tick_at.is_none());
+        assert_eq!(loom.persistent.advanced_to_ms, 0);
     }
 
     #[test]
@@ -3706,12 +3593,14 @@ mod tests {
         let mut achievements = Achievements::default();
         let mut result = TickResult::default();
 
+        // The first tick starts the clock, so there is nothing to credit yet.
         tick_loom(&deep, &mut loom, &mut state, &mut achievements, &mut result);
-        assert!(loom.last_tick_at.is_some());
+        assert!(loom.persistent.advanced_to_ms > 0);
+        assert_eq!(loom.persistent.nodes[0].buffer, 0.0);
 
-        // A second tick exercises the "previous tick exists" wall-clock delta branch.
+        loom.persistent.advanced_to_ms -= 100;
         tick_loom(&deep, &mut loom, &mut state, &mut achievements, &mut result);
-        assert!(loom.last_tick_at.is_some());
+        assert!(loom.persistent.nodes[0].buffer > 0.0);
     }
 
     #[test]
@@ -3741,7 +3630,7 @@ mod tests {
         }];
         // Force a real wall-clock delta so the sustain timer clearly exceeds the
         // tiny requirement duration on the very next tick.
-        loom.last_tick_at = Some(UtcTime::now() - SignedDuration::from_secs(1));
+        loom.persistent.advanced_to_ms = UtcTime::now().as_millis() - 1000;
 
         let mut state = GameState::new("Hero".to_string(), 0);
         let mut achievements = Achievements::default();
@@ -3777,14 +3666,14 @@ mod tests {
         // tick_loom's "no production this tick" pass appends one 0.0 sample after
         // this, so the resulting rate is diluted but still well above zero.
         let mut tracker = crate::loom::RateTracker::new();
-        tracker.push(0.02);
+        tracker.push(0.02, 0.1);
         loom.rate_trackers
             .insert(crate::loom::Resource::WovenReality, tracker);
 
         // Last grant far enough in the past that `elapsed >= fill_secs` on this tick.
         let now_ts = clock::now_secs();
         loom.persistent.wr_pr_last_granted_at = now_ts - 1000;
-        loom.last_tick_at = Some(UtcTime::now() - SignedDuration::from_millis(100));
+        loom.persistent.advanced_to_ms = UtcTime::now().as_millis() - 100;
 
         let mut state = GameState::new("Hero".to_string(), 0);
         let prestige_before = state.prestige_rank;
@@ -3822,7 +3711,7 @@ mod tests {
         // resolves to 0 and the grant body (`if pr_per_hour > 0`) must be skipped.
         let now_ts = clock::now_secs();
         loom.persistent.wr_pr_last_granted_at = now_ts - 1000;
-        loom.last_tick_at = Some(UtcTime::now() - SignedDuration::from_millis(100));
+        loom.persistent.advanced_to_ms = UtcTime::now().as_millis() - 100;
 
         let mut state = GameState::new("Hero".to_string(), 0);
         let prestige_before = state.prestige_rank;
@@ -3856,6 +3745,7 @@ mod tests {
         // nominal 100ms tick into hours of wall-clock-equivalent progress, enough
         // to cross the 2.0-hour neighbor unlock threshold from a cold start.
         loom.time_warp = 100_000.0;
+        loom.persistent.advanced_to_ms = UtcTime::now().as_millis() - 100;
 
         let mut state = GameState::new("Hero".to_string(), 0);
         let mut achievements = Achievements::default();
@@ -3921,6 +3811,7 @@ mod tests {
         loom.persistent.shuttles.push(building_shuttle);
 
         loom.time_warp = 1_000.0;
+        loom.persistent.advanced_to_ms = UtcTime::now().as_millis() - 100;
 
         let mut state = GameState::new("Hero".to_string(), 0);
         let mut achievements = Achievements::default();
@@ -3990,7 +3881,7 @@ mod tests {
         loom.persistent.active_pattern = 3;
         // Force a real wall-clock delta so the sustain timer clearly exceeds the
         // tiny requirement duration on the very next tick.
-        loom.last_tick_at = Some(UtcTime::now() - SignedDuration::from_secs(1));
+        loom.persistent.advanced_to_ms = UtcTime::now().as_millis() - 1000;
 
         let mut state = GameState::new("Hero".to_string(), 0);
         let mut achievements = Achievements::default();
@@ -4000,6 +3891,107 @@ mod tests {
 
         assert!(loom.persistent.patterns[3].completed);
         assert_eq!(loom.persistent.completed_pattern_count(), 4);
+        assert_eq!(
+            loom.persistent.pending_pattern_milestones,
+            vec![crate::loom::PatternMilestone::ThreadWilds]
+        );
+    }
+
+    // ── tick_loom after time away ────────────────────────────────────────────
+
+    const HOUR: i64 = 3600;
+
+    /// Tick once with a finished Loom after `away` seconds without a tick.
+    /// Returns the Prestige Ranks that this tick and the next ten pay.
+    fn ranks_after(loom: &mut crate::loom::LoomState, away: i64) -> u32 {
+        let now = UtcTime::now();
+        loom.persistent.advanced_to_ms = now.as_millis() - away * 1000;
+        loom.persistent.wr_pr_last_granted_at = now.as_secs() - away;
+        ranks_from_ticks(loom)
+    }
+
+    fn ranks_from_ticks(loom: &mut crate::loom::LoomState) -> u32 {
+        let deep = crate::deep::DeepState::new();
+        let mut state = GameState::new("Hero".to_string(), 0);
+        for _ in 0..11 {
+            tick_loom(
+                &deep,
+                loom,
+                &mut state,
+                &mut Achievements::default(),
+                &mut TickResult::default(),
+            );
+        }
+        state.prestige_rank
+    }
+
+    #[test]
+    fn tick_loom_pays_the_prestige_ranks_of_at_most_7_days() {
+        // 50 units/hr make 75 PR/hr: one Prestige Rank every 48 seconds.
+        let mut loom = crate::fixtures::loom_finished(7);
+        assert_eq!(ranks_after(&mut loom, 8 * HOUR), 600);
+        assert_eq!(ranks_after(&mut loom, 7 * 24 * HOUR), 12_600);
+        assert_eq!(ranks_after(&mut loom, 10 * 24 * HOUR), 12_600);
+        assert_eq!(ranks_from_ticks(&mut loom), 0, "paid again");
+    }
+
+    /// The Extractors were being upgraded the whole time, so the first tick
+    /// back finds no Weave Rate, and later ones pay.
+    #[test]
+    fn tick_loom_forfeits_the_time_beyond_7_days_also_when_it_pays_late() {
+        let mut loom = crate::fixtures::loom_finished(7);
+        loom.persistent.nodes[0].upgrading = true;
+        loom.persistent.nodes[0].upgrade_remaining_secs = 1e9;
+        assert_eq!(ranks_after(&mut loom, 10 * 24 * HOUR), 0);
+        loom.persistent.nodes[0].upgrading = false;
+        loom.rate_trackers.clear();
+        loom.persistent.advanced_to_ms -= 1000;
+        assert_eq!(ranks_from_ticks(&mut loom), 12_600);
+    }
+
+    #[test]
+    fn tick_loom_pays_a_second_hero_only_for_the_time_since_the_first_one() {
+        let mut loom = crate::fixtures::loom_finished(7);
+        assert_eq!(ranks_after(&mut loom, 24 * HOUR), 1_800);
+        let lived = |loom: &crate::loom::LoomState| {
+            loom.persistent.patterns[28].requirements[0].sustained_secs
+        };
+        let before = lived(&loom);
+        // Whatever the second hero's own last save says.
+        assert_eq!(ranks_from_ticks(&mut loom), 0);
+        assert!(lived(&loom) - before < 5.0);
+    }
+
+    #[test]
+    fn tick_loom_survives_a_clock_that_was_set_backwards() {
+        let mut loom = crate::fixtures::loom_finished(7);
+        assert_eq!(ranks_after(&mut loom, -3 * 24 * HOUR), 0);
+        let now = clock::now_secs();
+        assert!((now - loom.persistent.wr_pr_last_granted_at).abs() < 5);
+        assert!((now * 1000 - loom.persistent.advanced_to_ms).abs() < 5_000);
+    }
+
+    #[test]
+    fn tick_loom_reports_every_pattern_completed_during_time_away() {
+        let deep = crate::deep::DeepState::new();
+        let mut loom = crate::fixtures::loom_finished(7);
+        // Four patterns are missing, among them the milestone at 4.
+        for (i, pattern) in loom.persistent.patterns.iter_mut().enumerate() {
+            pattern.completed = i > 3 && !pattern.eternal;
+        }
+        for pattern in &mut loom.persistent.patterns[4..28] {
+            pattern.eternal = true; // out of the count
+        }
+        loom.persistent.active_pattern = 0;
+        loom.persistent.advanced_to_ms = UtcTime::now().as_millis() - 13 * HOUR * 1000;
+        let mut state = GameState::new("Hero".to_string(), 0);
+        let mut achievements = Achievements::default();
+        let mut result = TickResult::default();
+        tick_loom(&deep, &mut loom, &mut state, &mut achievements, &mut result);
+
+        assert_eq!(loom.persistent.completed_pattern_count(), 4);
+        assert!(result.loom_changed);
+        assert_eq!(state.cached_loom_zone_cap, 34);
         assert_eq!(
             loom.persistent.pending_pattern_milestones,
             vec![crate::loom::PatternMilestone::ThreadWilds]

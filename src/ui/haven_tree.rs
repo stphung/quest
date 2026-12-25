@@ -30,6 +30,14 @@ fn stars_width(room: HavenRoomId) -> usize {
     2 + room.max_tier() as usize + 1
 }
 
+/// Columns the rows need so that no name is cut: those of a locked room without
+/// an indent, and one for the arrows of a list that scrolls.
+pub(super) fn width_for_names() -> usize {
+    let widths = HavenRoomId::ALL.iter();
+    let widths = widths.map(|room| stars_width(*room) + 2 + room.name().len());
+    widths.max().unwrap_or(0) + 1
+}
+
 /// Columns to indent each level of the tree. A narrow panel gives them up
 /// before it cuts names.
 fn indent_step(haven: &Haven, width: usize) -> usize {

@@ -746,30 +746,6 @@ fn combat_state_update_max_hp_increases_max_only() {
 }
 
 #[test]
-fn combat_state_add_log_entry() {
-    let mut cs = CombatState::new(100);
-    cs.add_log_entry("Hit for 10".to_string(), false, true);
-    assert_eq!(cs.combat_log.len(), 1);
-    assert_eq!(cs.combat_log[0].message, "Hit for 10");
-    assert!(!cs.combat_log[0].is_crit);
-    assert!(cs.combat_log[0].is_player_action);
-}
-
-#[test]
-fn combat_state_log_entry_cap() {
-    let mut cs = CombatState::new(100);
-    // Add more than COMBAT_LOG_CAPACITY entries
-    for i in 0..20 {
-        cs.add_log_entry(format!("Entry {}", i), false, true);
-    }
-    // Should be capped (COMBAT_LOG_CAPACITY is typically 10)
-    assert!(
-        cs.combat_log.len() <= 10,
-        "Log should be capped at capacity"
-    );
-}
-
-#[test]
 fn combat_state_is_player_alive() {
     let mut cs = CombatState::new(10);
     assert!(cs.is_player_alive());

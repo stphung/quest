@@ -28,7 +28,7 @@ The system SHALL provide exactly three God Items, each occupying a distinct equi
 - **Sleipnir**: Boots slot; grants +40 Dexterity and +20 Wisdom.
 - **Megingjord**: Ring slot; grants +40 Strength and +20 Constitution.
 
-The attributes and the XP Gain affix act like those of any other item (see `items`, which also says which of them do nothing yet).
+The attributes and the XP Gain affix act like those of any other item (see `items`).
 
 #### Scenario: Asprika identity
 

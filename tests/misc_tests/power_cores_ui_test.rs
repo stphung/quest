@@ -593,7 +593,7 @@ fn test_get_unlocked_cores_returns_cores_in_definition_order() {
 // Section 8: PowerCoreGranted TickEvent ticker message format
 //
 // The TickEvent::PowerCoreGranted variant carries a `core_name: &'static str`.
-// The tick event mapping in tick_events.rs formats the log/ticker message.
+// The tick event mapping in tick_events.rs formats the ticker message.
 // These tests verify the variant structure and that the core_name is correct.
 // =========================================================================
 

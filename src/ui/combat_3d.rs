@@ -21,7 +21,7 @@ fn effective_zone_id(game_state: &GameState) -> u32 {
         .unwrap_or(game_state.zone_progression.current_zone_id)
 }
 
-/// Renders the enemy sprite (borderless, no combat log)
+/// Renders the enemy sprite (borderless)
 pub fn render_combat_3d(frame: &mut Frame, area: Rect, game_state: &GameState) {
     if area.height < 3 || area.width < 20 {
         let msg = Paragraph::new("Area too small").alignment(Alignment::Center);

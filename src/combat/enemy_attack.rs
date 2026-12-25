@@ -69,6 +69,7 @@ pub(crate) fn resolve_enemy_attack<R: Rng>(
                 rng,
                 state,
                 achievements,
+                derived,
                 bonuses.xp_gain_percent,
                 fracture_zone_cap,
                 loom_zone_cap,

@@ -97,7 +97,7 @@ fn haven_text_stays_inside_its_panels() {
             for height in [16, 30] {
                 for selected in [0, 5, 13] {
                     let screen = haven_screen(width, height, &haven, selected);
-                    let list_width = (width - 2) * 40 / 100;
+                    let list_width = haven_scene::tree_panel_width(width as usize - 2) as u16;
                     let (top, bottom) = (4, height - 3);
                     for column in [1, list_width, list_width + 1, width - 2] {
                         assert_frame(&screen, column, top, bottom);
@@ -108,11 +108,11 @@ fn haven_text_stays_inside_its_panels() {
     }
 }
 
-/// Room names stay whole down to 60 columns.
+/// Room names stay whole down to 50 columns.
 #[test]
 fn haven_gives_up_the_indent_before_the_names() {
     let haven = Haven::new();
-    for width in [60, 66, 74, 75, 80] {
+    for width in 50..=80 {
         let screen = haven_screen(width, 24, &haven, 0);
         for room in HavenRoomId::ALL {
             assert_row(&screen, &[room.name()], "Haven");
@@ -249,16 +249,55 @@ fn deep_shows_the_selected_mission_offer_and_its_layer() {
     {
         for (i, offer) in deep.session.available_missions.iter().enumerate() {
             let screen = deep_screen(width, height, &deep, &deep_ui(DeepView::NewMission, i));
-            let cost = format!("{} Warband Marks", offer.marks_cost);
+            let cost = format!("{} ", offer.marks_cost);
             assert_row(&screen, &[">", &cost], "offers");
             let rows = rows(&screen);
-            let row = rows.iter().position(|r| r.contains(&cost)).unwrap();
+            let selected = |r: &String| r.contains('>') && r.contains(&cost);
+            let row = rows.iter().position(selected).unwrap();
             let header = rows[..row].iter().rev().find(|r| r.contains("-- Layer"));
             let layer = format!("-- Layer {} ", offer.layer);
             assert!(
                 header.is_some_and(|h| h.contains(&layer)),
                 "the offer is not below its Layer at {width}x{height}\n{}",
                 rows.join("\n")
+            );
+        }
+    }
+}
+
+/// Every offer has its name, its time, and its price, with a gap between the
+/// columns, also a mission with the longest time and the highest price.
+#[test]
+fn deep_offers_show_time_and_price_at_every_width() {
+    let mut deep = full_deep();
+    let offers = &mut deep.session.available_missions;
+    offers.truncate(3);
+    offers[1].mission_type = MissionType::Breakthrough;
+    offers[1].duration_secs = 10 * 3600 + 48 * 60;
+    offers[1].marks_cost = 1050;
+    offers[2].mission_type = MissionType::Recon;
+    offers[2].marks_cost = 0;
+    let expected = [
+        ("Ex", "2h", "100"),
+        ("Br", "10h 48m", "1050"),
+        ("Recon", "2h", "Free"),
+    ];
+    for width in 40..=170 {
+        let screen = deep_screen(width, 24, &deep, &deep_ui(DeepView::NewMission, 0));
+        for (name, time, cost) in expected {
+            assert_row(&screen, &[name, time, cost], "offers");
+        }
+        // Sparks of the scenery may drift through the gaps, but no text.
+        let list = rows(&screen);
+        for row in list.iter().filter(|r| r.contains("10h 48m")) {
+            let (name, rest) = row.split_once("10h 48m").unwrap();
+            assert!(!name.ends_with(char::is_alphanumeric), "{width}: {row}");
+            let (risk, _) = rest.split_once("1050").unwrap();
+            assert!(!risk.ends_with(char::is_alphanumeric), "{width}: {row}");
+            let words: String = risk.chars().filter(|c| c.is_alphabetic()).collect();
+            assert!(
+                ["", "High", "Medium"].contains(&words.as_str()),
+                "{width}: {row}"
             );
         }
     }

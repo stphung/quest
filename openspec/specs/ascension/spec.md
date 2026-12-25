@@ -179,7 +179,7 @@ The player SHALL be able to open the Ascension dialog once the Deep is discovere
 
 ### Requirement: An ascension takes effect at once
 
-A successful ascension SHALL raise the multiplier from the next tick on. Everything that depends on the current Prestige Rank, such as the experience multiplier and the flat prestige bonuses (see character-progression), SHALL fall to the value for the rank that is left after paying. Level and equipment SHALL stay as they are, and the hero SHALL stay in the current zone, even when the rank that is left is below its requirement. Moving on to the next zone SHALL depend on the rank that is left (see zones). The game SHALL write the new tier and multiplier to the log, save at once, and record a snapshot in the Time Vault (see time-vault).
+A successful ascension SHALL raise the multiplier from the next tick on. Everything that depends on the current Prestige Rank, such as the experience multiplier and the flat prestige bonuses (see character-progression), SHALL fall to the value for the rank that is left after paying. Level and equipment SHALL stay as they are, and the hero SHALL stay in the current zone, even when the rank that is left is below its requirement. Moving on to the next zone SHALL depend on the rank that is left (see zones). The game SHALL announce the new tier in the ticker, save at once, and record a snapshot in the Time Vault (see time-vault).
 
 #### Scenario: Paying lowers the bonuses that depend on rank
 

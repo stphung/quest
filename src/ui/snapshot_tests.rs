@@ -12,14 +12,16 @@
 //! skill if the change is visual.
 
 use super::{clock, draw_ui_with_update};
-use crate::achievements::Achievements;
+use crate::achievements::{AchievementId, Achievements};
 use crate::core::clock::UtcTime;
 use crate::core::GameState;
 use crate::deep::DeepState;
 use crate::fixtures;
+use crate::utils::build_info::BUILD_COMMIT;
+use crate::utils::updater::UpdateInfo;
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
-use ratatui::{backend::TestBackend, Terminal};
+use ratatui::{backend::TestBackend, buffer::Buffer, Terminal};
 
 /// 2025-06-15T15:06:40Z — arbitrary but fixed; every spinner frame, pulse
 /// phase, and countdown in a snapshot derives from this instant.
@@ -50,6 +52,7 @@ struct Scene<'a> {
     haven_discovered: bool,
     soulforge_discovered: bool,
     loom_discovered: bool,
+    update: Option<UpdateInfo>,
 }
 
 impl<'a> Scene<'a> {
@@ -62,13 +65,53 @@ impl<'a> Scene<'a> {
             haven_discovered: false,
             soulforge_discovered: false,
             loom_discovered: false,
+            update: None,
         }
+    }
+
+    /// Everything the main view has a key hint for, and a waiting update.
+    fn everything_discovered(state: &'a GameState) -> Self {
+        Self {
+            deep: fixtures::deep_state_active(frozen_utc()),
+            haven_discovered: true,
+            soulforge_discovered: true,
+            loom_discovered: true,
+            update: Some(waiting_update()),
+            ..Self::new(state)
+        }
+    }
+}
+
+fn waiting_update() -> UpdateInfo {
+    UpdateInfo {
+        current_version: "2025-06-14".into(),
+        current_commit: "aaaaaaa".into(),
+        new_version: "2025-06-15".into(),
+        new_commit: "bbbbbbb".into(),
+        changelog: Vec::new(),
+        changelog_times: Vec::new(),
+        changelog_total: 0,
+        current_and_previous: Vec::new(),
+        current_and_previous_times: Vec::new(),
     }
 }
 
 /// Renders one frame of the main game UI at the given terminal size and
 /// returns the buffer's debug view.
 fn render_scene(scene: &Scene, width: u16, height: u16) -> String {
+    format!("{:?}", render_buffer(scene, width, height))
+}
+
+/// The text of one rendered frame, one string per terminal row.
+fn render_rows(scene: &Scene, width: u16, height: u16) -> Vec<String> {
+    render_buffer(scene, width, height)
+        .content()
+        .chunks(width as usize)
+        .map(|row| row.iter().map(|cell| cell.symbol()).collect())
+        .collect()
+}
+
+fn render_buffer(scene: &Scene, width: u16, height: u16) -> Buffer {
     let _clock = clock::freeze_at_millis(FROZEN_MILLIS);
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal
@@ -76,7 +119,7 @@ fn render_scene(scene: &Scene, width: u16, height: u16) -> String {
             draw_ui_with_update(
                 frame,
                 scene.state,
-                None,  // update_info
+                scene.update.as_ref(),
                 false, // update_check_completed
                 false, // update_check_failed
                 scene.haven_discovered,
@@ -90,7 +133,7 @@ fn render_scene(scene: &Scene, width: u16, height: u16) -> String {
             );
         })
         .unwrap();
-    format!("{:?}", terminal.backend().buffer())
+    terminal.backend().buffer().clone()
 }
 
 fn render_main(state: &GameState, width: u16, height: u16) -> String {
@@ -107,10 +150,10 @@ fn assert_scene_snapshot(name: &str, scene: &Scene, width: u16, height: u16) {
     // Same snapshot files are asserted from both the lib and bin test
     // targets; a bare name keeps them shared and the directory readable.
     settings.set_prepend_module_to_snapshot(false);
-    // The footer title shows BUILD_COMMIT (7 hex chars, or "unknown" in
-    // clean checkouts). Mask it so snapshots don't churn on every commit;
-    // both forms are 7 chars, so alignment is unaffected.
-    settings.add_filter(r"┌ ([0-9a-f]{7}|unknown) ─", "┌ 0000000 ─");
+    // The key hints show BUILD_COMMIT (7 hex chars, or "unknown" in clean
+    // checkouts). Mask it so snapshots don't churn on every commit; both
+    // forms are 7 chars, so alignment is unaffected.
+    settings.add_filter(&format!(r"\b{BUILD_COMMIT}\b"), "0000000");
     settings.bind(|| insta::assert_snapshot!(name, frame));
 }
 
@@ -158,6 +201,7 @@ fn snapshot_combat_active() {
     fixtures::engage_enemy(&mut state);
     assert_frame_snapshot("combat_xl_160x45", &state, 160, 45);
     assert_frame_snapshot("combat_m_60x24", &state, 60, 24);
+    assert_frame_snapshot("combat_s_40x16", &state, 40, 16);
 }
 
 /// All account-level systems visible at once: discovered Deep with a
@@ -175,6 +219,14 @@ fn snapshot_systems_discovered() {
     scene.loom_discovered = true;
     assert_scene_snapshot("systems_discovered_xl_160x45", &scene, 160, 45);
     assert_scene_snapshot("systems_discovered_l_80x30", &scene, 80, 30);
+}
+
+/// The key hints of the medium layout with more to show than fits.
+#[test]
+fn snapshot_key_hints_medium() {
+    let state = fixtures::endgame("Hints", CREATED_AT, &mut gear_rng());
+    let scene = Scene::everything_discovered(&state);
+    assert_scene_snapshot("key_hints_m_60x24", &scene, 60, 24);
 }
 
 /// Minigame overlays: one freshly started instance of every challenge
@@ -214,6 +266,78 @@ fn dungeon_fight_hides_the_countdown_of_a_waiting_boss() {
     let frame = render_main(&state, 160, 45);
     assert!(frame.contains("Rat"));
     assert!(!frame.contains("Enrage:"));
+}
+
+/// The dungeon of the small and medium layouts: the map, and below it the
+/// health of both sides.
+#[test]
+fn snapshot_dungeon_fight_in_small_layouts() {
+    let mut state = fixtures::midgame("Dungeon", CREATED_AT, &mut gear_rng());
+    state.active_dungeon = Some(fixtures::dungeon_in_progress(8));
+    fixtures::engage_enemy(&mut state);
+    assert_frame_snapshot("dungeon_active_m_60x24", &state, 60, 24);
+    assert_frame_snapshot("dungeon_active_s_40x16", &state, 40, 16);
+}
+
+/// Every layout has the name and the health of both sides in numbers, in a
+/// fight and in a dungeon.
+#[test]
+fn health_is_in_sight_in_every_layout() {
+    let mut state = fixtures::midgame("Health", CREATED_AT, &mut gear_rng());
+    state.combat_state.player_max_hp = 500;
+    state.combat_state.player_current_hp = 321;
+    let mut enemy = crate::combat::Enemy::new("Rat".into(), 700, 5);
+    enemy.current_hp = 456;
+    state.combat_state.current_enemy = Some(enemy);
+    for in_dungeon in [false, true] {
+        state.active_dungeon = in_dungeon.then(|| fixtures::dungeon_in_progress(8));
+        for (width, height) in [(40, 16), (60, 20), (60, 24), (79, 29), (80, 30), (120, 40)] {
+            let frame = render_rows(&Scene::new(&state), width, height).join("\n");
+            for text in ["321/500", "Rat", "456/700", "You:", "Foe:"] {
+                assert!(
+                    frame.contains(text),
+                    "{text} at {width}x{height}, dungeon {in_dungeon}"
+                );
+            }
+        }
+    }
+}
+
+/// At the bottom of the main view, a key hint is whole or missing, and a
+/// waiting update is in sight in every window.
+#[test]
+fn key_hints_are_whole_and_a_waiting_update_is_in_sight() {
+    let mut state = fixtures::endgame("Hints", CREATED_AT, &mut gear_rng());
+    state.character_level = 400; // enough for the next prestige
+    let mut scene = Scene::everything_discovered(&state);
+    scene.achievements.pending_notifications = vec![AchievementId::SlayerI; 12];
+    for height in [16, 24, 30, 31, 32, 33, 40] {
+        for width in 40..=200 {
+            let rows = render_rows(&scene, width, height);
+            let hints = rows[rows.len() - 2..].join("\n");
+            assert!(hints.contains("Update"), "{width}x{height}\n{hints}");
+            if width >= 80 && height >= 30 {
+                for key in "PHSGDLUATW!".chars() {
+                    assert!(
+                        hints.contains(&format!("[{key}]")),
+                        "{key} {width}x{height}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// The two lines of hints must not cost a minigame its last row: Chess needs
+/// 22 of the rows between the bars at the top and the bottom.
+#[test]
+fn medium_layout_keeps_its_rows_for_a_minigame() {
+    let mut state = fixtures::midgame("Chess", CREATED_AT, &mut gear_rng());
+    let games = fixtures::all_challenges(&mut ChaCha8Rng::seed_from_u64(GEAR_SEED));
+    let (_, chess) = games.into_iter().find(|(key, _)| *key == "chess").unwrap();
+    state.active_minigame = Some(chess);
+    let frame = render_rows(&Scene::new(&state), 60, 27).join("\n");
+    assert!(!frame.contains("Need"), "{frame}");
 }
 
 /// An in-progress fishing session — one fish already landed, mid-reel on

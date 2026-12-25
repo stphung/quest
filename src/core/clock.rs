@@ -15,6 +15,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
 use std::ops::{Add, AddAssign, Sub, SubAssign};
 use std::str::FromStr;
+use std::time::SystemTime;
 
 pub use jiff::SignedDuration;
 
@@ -51,6 +52,12 @@ impl UtcTime {
     #[allow(dead_code)] // only tests need it
     pub fn from_millis(millis: i64) -> Option<Self> {
         Timestamp::from_millisecond(millis).ok().map(Self)
+    }
+
+    /// The moment a file was written, for example. `None` if the time is
+    /// outside the years -9999 to 9999.
+    pub fn from_system(time: SystemTime) -> Option<Self> {
+        Timestamp::try_from(time).ok().map(Self)
     }
 
     /// Midnight UTC at the start of a day written as `YYYY-MM-DD`.
@@ -203,6 +210,20 @@ mod tests {
             assert_eq!(serde_json::from_str::<UtcTime>(&json).unwrap(), moment);
             assert_eq!(moment.as_secs(), secs, "{text}");
             assert_eq!(moment.as_millis(), secs * 1000 + nanos / 1_000_000);
+        }
+    }
+
+    #[test]
+    fn reads_the_time_of_a_file() {
+        use std::time::{Duration, UNIX_EPOCH};
+        let after = UNIX_EPOCH + Duration::from_nanos(1_710_057_600_123_456_789);
+        let before = UNIX_EPOCH - Duration::from_micros(1_500);
+        for (file, text, millis) in [
+            (after, "2024-03-10T08:00:00.123456789Z", 1_710_057_600_123),
+            (before, "1969-12-31T23:59:59.998500Z", -2),
+        ] {
+            let moment = UtcTime::from_system(file).unwrap();
+            assert_eq!((moment, moment.as_millis()), (time(text), millis));
         }
     }
 

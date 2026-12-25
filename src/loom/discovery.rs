@@ -5,6 +5,8 @@ pub fn complete_discovery(loom: &mut LoomState) {
         return;
     }
     loom.persistent.discovered = true;
+    // The clock starts with the next tick, whatever an earlier reload left here.
+    loom.persistent.advanced_to_ms = 0;
     loom.persistent.patterns = create_pattern_sequence();
     // Unlock all 6 extractors immediately (no archetype selection needed).
     super::logic::initialize_loom(loom);

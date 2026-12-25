@@ -334,7 +334,7 @@ A tick returns before stage 11c while the hero is fishing, and the main loop doe
 - **`core/tick.rs`**: `game_tick()` takes `deep: &mut DeepState`. Stage 11c ticks Deep missions. Note: `game_tick()` is `#[deprecated(note = "Use game_tick_with_context instead")]` — it is not the live call path. Production code (`main.rs`, chrono surge) calls `game_tick_with_context()`, which threads `deep` through the `TickContext` struct instead.
 - **`core/tick_stages.rs`**: `process_combat_events()` triggers Deep discovery on `BossDefeatResult::ExpanseCycle` when `!discovered && prestige_rank >= DEEP_MIN_PRESTIGE_RANK`. Emits `TickEvent::DeepDiscovered`, sets `deep_changed` flag.
 - **`core/tick_types.rs`**: `TickEvent::DeepDiscovered` variant, `TickResult::deep_changed` flag
-- **`tick_events.rs`**: `TickFlags::deep_discovered` field, combat log message on discovery
+- **`tick_events.rs`**: `TickFlags::deep_discovered` field on discovery
 - **`input/mod.rs`**: `[D]` keybind opens overlay when `deep.discovered`. Routes to `handle_deep()`.
 - **`input/deep_input.rs`**: Deep overlay input handler (navigation, mission selection, collecting results). Builds and launches missions itself, see "Written but not connected" above
 - **`input/types.rs`**: `GameOverlay::DeepDiscovery` variant; the Deep overlay itself is tracked via `DeepUiState.open` (set by `open_at_frontier()`), not a `GameOverlay` variant

@@ -545,7 +545,10 @@ fn build_node_render_info(
                 let is_sustaining = !pat.completed
                     && pat.requirements.iter().all(|req| {
                         req.completed
-                            || rates.get(&req.resource).copied().unwrap_or(0.0) >= req.required_rate
+                            || crate::loom::rate_is_met(
+                                rates.get(&req.resource).copied().unwrap_or(0.0),
+                                req.required_rate,
+                            )
                     });
 
                 // C: Play/pause prefix.
@@ -586,7 +589,8 @@ fn build_node_render_info(
                     .map(|req| {
                         let emoji = resource_emoji(req.resource);
                         let current = rates.get(&req.resource).copied().unwrap_or(0.0);
-                        let met = req.completed || current >= req.required_rate;
+                        let met =
+                            req.completed || crate::loom::rate_is_met(current, req.required_rate);
                         let (icon, color) = if met {
                             ("\u{2713}", Color::Rgb(80, 180, 100)) // ✓ green
                         } else {

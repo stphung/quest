@@ -1274,6 +1274,7 @@ mod tests {
             &mut rand::rng(),
             state,
             &mut achievements,
+            &Default::default(),
             0.0,
             fracture_zone_cap,
             loom_zone_cap,

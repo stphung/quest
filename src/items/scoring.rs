@@ -263,6 +263,19 @@ mod tests {
     }
 
     #[test]
+    fn a_crit_multiplier_counts_as_strength() {
+        let worn = weapon(Rarity::Common, strength(4), vec![]);
+        let cruel = weapon(
+            Rarity::Rare,
+            strength(3),
+            affix(AffixType::CritMultiplier, 6.0),
+        );
+        let plain = weapon(Rarity::Rare, strength(3), vec![]);
+        assert!(!takes(worn.clone(), plain));
+        assert!(takes(worn, cruel));
+    }
+
+    #[test]
     fn a_stronger_item_with_less_power_is_refused() {
         let worn = weapon(Rarity::Epic, strength(2), vec![]);
         let strong = weapon(Rarity::Common, strength(20), vec![]);

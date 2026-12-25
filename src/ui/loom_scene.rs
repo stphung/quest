@@ -1273,7 +1273,7 @@ fn render_bottom_panel_pattern(
         let re = resource_emoji(&req.resource);
         let rn = resource_name(&req.resource);
         let current_rate = rates.get(&req.resource).copied().unwrap_or(0.0);
-        let is_met = current_rate >= req.required_rate;
+        let is_met = crate::loom::rate_is_met(current_rate, req.required_rate);
 
         let status_icon = if req.completed {
             ("\u{2713}", Color::Rgb(100, 200, 120)) // ✓ green

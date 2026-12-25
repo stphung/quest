@@ -121,7 +121,6 @@ Returned by `process_offline_progression()` to summarize what happened while the
 ```rust
 pub struct OfflineReport {
     pub elapsed_seconds: i64,
-    pub total_level_ups: u32,
     pub xp_gained: u64,
     pub level_before: u32,
     pub level_after: u32,
@@ -133,7 +132,7 @@ pub struct OfflineReport {
 
 ### `TickEvent` (`tick_types.rs`)
 
-Enum with 50 variants describing everything that can happen in a single tick. The presentation layer (`apply_tick_events()` in `src/tick_events.rs`) maps these to combat log entries, ticker entries, and visual effects; `main.rs` reads them to find milestones for the save history. No screen draws the log or the visual effects: the ticker and the floating damage numbers took their place. Game logic never touches UI types.
+Enum with 50 variants describing everything that can happen in a single tick. The presentation layer (`apply_tick_events()` in `src/tick_events.rs`) maps these to ticker entries, floating damage numbers, and visual effects; `main.rs` reads them to find milestones for the save history. No screen draws the visual effects. Game logic never touches UI types.
 
 **Categories:**
 - **Combat**: `PlayerAttack`, `PlayerAttackBlocked`, `EnemyAttack`, `EnemyDefeated`, `PlayerDied`, `PlayerDiedInDungeon`, `DamageReflected`, `RegenComplete`, `BossEnrage`, `CombatRetreat`
@@ -153,7 +152,7 @@ Enum with 50 variants describing everything that can happen in a single tick. Th
 
 The game never sends `DungeonBossUnlocked`, `DungeonCompleted`, `DeepEventPending`, `DeepMercInjured`, `DeepMercLost`, `DeepBreakthrough`, `DeepGuildRankUp`, or `Ascended`.
 
-Some variants carry a pre-formatted message string with unicode escapes (e.g., `\u{2694}` for crossed swords), which the presentation layer uses directly for log entries. The others carry only the facts, and `tick_events.rs` writes the text.
+Some variants carry a pre-formatted message string with unicode escapes (e.g., `\u{2694}` for crossed swords), which the simulator can print. `tick_events.rs` writes its own, shorter ticker text from the other fields; only `VesselWhisper` is shown as it is.
 
 ### `TickResult` (`tick_types.rs`)
 
@@ -205,7 +204,7 @@ The old `game_tick()` function with individual parameters is `#[deprecated]` —
 | 2. Challenge discovery | Rolls for new challenge discovery (P1+ required, Haven bonus applied, skipped during Chrono Surge) |
 | 3. Sync player HP | When `derived_stats_dirty` is set, recalculates `DerivedStats` (with `enhancement.levels`), the prestige bonuses, and the god item bonuses. Then sets `combat_state.player_max_hp`: derived HP plus `flat_hp`, times the ascension multiplier, times the sigil max HP % |
 | 4. Dungeon exploration | Calls `update_dungeon()`, processes room entry and treasure. Keys, completion, and failure come from stage 6 |
-| 4b. Loom of Worlds | `tick_stages::tick_loom(...)` — checks Loom discovery (fires when Deep's Gateway at Layer 30 opens), then if discovered ticks shuttle construction/pull, Extractor upgrades, base production, neighbor unlocking, pattern sustain, and WR→PR conversion. Runs on wall-clock time, at most 1 second per tick, regardless of whether fishing or combat runs this tick. Stands still during a Chrono Surge |
+| 4b. Loom of Worlds | `tick_stages::tick_loom(...)` — checks Loom discovery (fires when Deep's Gateway at Layer 30 opens), then if discovered brings the Loom up to now with `loom::catch_up()` and pays the WR→PR conversion. Runs on wall-clock time, regardless of whether fishing or combat runs this tick. Stands still during a Chrono Surge; the next tick credits the real seconds the surge took |
 | 5. Fishing | If fishing active: ticks session, handles catches/items/rank-ups/Leviathan, updates play time, **returns early** (skips combat) |
 | 6. Combat | Calls `run_combat()`, which builds the unified `CombatBonuses` (prestige, Haven, god items, sigils, ascension multiplier) and updates the power rating, maps `CombatEvent` to `TickEvent`, applies XP, handles kills/deaths, processes item drops and discoveries. Also triggers Deep discovery (first Expanse cycle boss kill at P15+) and Vessel signal discovery (first Zone 50 final boss kill) inline in `process_combat_events` |
 | 6b. HUD decay | Decays combat HUD flash timers |
@@ -244,7 +243,7 @@ The old `game_tick()` function with individual parameters is `#[deprecated]` —
 |----------|-----------|---------|
 | `xp_for_next_level` | `(level: u32) -> u64` | XP curve: `100 * level^1.5` |
 | `prestige_multiplier` | `(rank: u32, cha_modifier: i32) -> f64` | Base from prestige tier + CHA bonus (0.1 per modifier point) |
-| `xp_gain_per_tick` | `(prestige_rank, wis_mod, cha_mod) -> f64` | `1.0 * prestige_mult * (1 + wis_mod * 0.05)` |
+| `xp_gain_per_tick` | `(prestige_rank, xp_multiplier, cha_mod) -> f64` | `1.0 * prestige_mult * xp_multiplier`. Take the last two from `DerivedStats`, so that equipment counts |
 | `apply_tick_xp` | `(rng: &mut R, state, xp: f64) -> (levelups, attrs)` | Applies XP, processes level-ups in a loop, distributes +3 attribute points per level |
 | `distribute_level_up_points` | `(rng: &mut R, state) -> Vec<AttributeType>` | Randomly distributes 3 points among non-capped attributes |
 | `combat_kill_xp` | `(rng: &mut R, passive_rate, haven_bonus) -> u64` | Random 200-400 ticks of XP per kill, with the bonus of the Training Yard and Storm Sigils |
@@ -253,7 +252,7 @@ The old `game_tick()` function with individual parameters is `#[deprecated]` —
 
 | Function | Signature | Purpose |
 |----------|-----------|---------|
-| `calculate_offline_xp` | `(elapsed, rank, wis, cha, haven_bonus) -> f64` | Simulates kills at 25% rate, capped at 7 days |
+| `calculate_offline_xp` | `(elapsed, xp_per_tick, haven_bonus) -> f64` | Simulates kills at 25% rate, capped at 7 days |
 | `process_offline_progression` | `(rng: &mut R, state, haven_bonus) -> OfflineReport` | Full offline XP processing, updates `last_save_time` |
 
 Offline XP formula: `(elapsed_seconds / 5.0) * 0.25 * xp_per_kill * (1 + haven_bonus/100)`, where `haven_bonus` is the Hearthstone bonus plus the Storm Sigil bonus
@@ -415,14 +414,14 @@ Re-exports the above (plus offline.rs) for backward compatibility; carries no di
 ### Other modules depend on core
 - **main.rs**: Calls `game_tick_with_context()`, processes `TickResult`, saves, and opens the overlays a tick asks for
 - **main_helpers/chrono_surge.rs** and **bin/simulator/**: Call `game_tick_with_context()` as well
-- **tick_events.rs**: `apply_tick_events()` turns `TickEvent`s into log entries, ticker entries, and visual effects
+- **tick_events.rs**: `apply_tick_events()` turns `TickEvent`s into ticker entries, floating damage numbers, and visual effects
 - **main_helpers/offline.rs**: `apply_offline_xp()` calls `process_offline_progression()`
 - **character/manager.rs**, **character/persistence.rs**: Create, save, and load `GameState`
 - **UI modules**: Read `GameState` fields for display (read-only)
 
 ## Design Decisions
 
-- **tick.rs has zero `ui::` imports**: All UI updates happen in `src/tick_events.rs` and `main.rs`, by mapping `TickEvent` variants to log entries and visual effects.
+- **tick.rs has zero `ui::` imports**: All UI updates happen in `src/tick_events.rs` and `main.rs`, by mapping `TickEvent` variants to ticker entries, damage numbers, and visual effects.
 - **tick.rs DOES call `add_recent_drop()`**: For fishing catches and item drops. This is state mutation, not UI.
 - **Some messages are pre-formatted**: Those TickEvent variants carry a message string with unicode escapes. The presentation layer uses it directly rather than formatting again.
 - **`achievements_changed` / `haven_changed` / `deep_changed` flags**: Signal that IO is needed. The presentation layer (main.rs) owns the actual file writes.

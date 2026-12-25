@@ -70,11 +70,11 @@ The main view SHALL show these parts, depending on the layout:
 | The Deep and the Power Cores, once The Deep is discovered | no | no | yes |
 | Zone progress, see "Show the zone's progress and the next gate" | no | no | yes |
 | Notice that challenges are waiting | no | no | yes |
-| Update status (see `self-update`) | no | no | yes |
+| Update status (see `self-update`) | a waiting update | a waiting update | yes |
 
 For each slot, the equipment list SHALL show the item's name with its enhancement level, if it has one, and its rarity, tier, zone, and power, or that the slot is empty. No screen shows the attributes and affixes of a single item.
 
-Equipment SHALL give up its rows first. Once The Deep is discovered, all seven slots are in sight only from 41 rows, one more with an Ascension level and six more with Storm Sigils, and none is in sight at 80x30.
+Equipment SHALL give up its rows first. Once The Deep is discovered, all seven slots are in sight only from 39 rows, one more with an Ascension level and six more with Storm Sigils, and none is in sight at 80x30.
 
 #### Scenario: Two more rows
 
@@ -88,7 +88,7 @@ Equipment SHALL give up its rows first. Once The Deep is discovered, all seven s
 
 ### Requirement: Show one activity at a time
 
-The main view SHALL show the first of these that applies: an open minigame, the open challenge menu, a fishing session, a dungeon run, or the fight. In the small layout, the first four SHALL also take the place of the XP progress, the health of both sides, and the ticker. In the large and extra large layouts, a short block about the zone SHALL stay above a minigame.
+The main view SHALL show the first of these that applies: an open minigame, the open challenge menu, a fishing session, a dungeon run, or the fight. In the small layout, the first four SHALL also take the place of the XP progress and the ticker, and the first three that of the health of both sides. In the large and extra large layouts, a short block about the zone SHALL stay above a minigame.
 
 #### Scenario: Minigame during a dungeon run
 
@@ -125,14 +125,17 @@ Every hit SHALL show for 0.8 seconds next to the health it changes. Critical hit
 
 From the medium layout up, a picture of the enemy SHALL stand in front of the zone's scenery, and a line SHALL say when the hero is recovering. Zones 1 to 30 each have their own scenery, and Zones 31 to 50 share one. Without an enemy, every layout SHALL say that the hero is looking for one.
 
-In the large and extra large layouts, health and attack times SHALL stay in sight during a dungeon run and while the challenge menu is open.
-
-Known gaps: the small layout has rows for the health of both sides but shows no numbers in them today, and the small and medium layouts show no health at all during a dungeon run.
+Every layout SHALL show the health of both sides in numbers. Health and attack times SHALL stay in sight during a dungeon run, and in the large and extra large layouts also while the challenge menu is open.
 
 #### Scenario: Critical hit
 
 - **WHEN** the hero lands a critical hit for 120 damage
 - **THEN** 120 shows for 0.8 seconds, marked as a critical hit, and the enemy's health bar gets shorter
+
+#### Scenario: Dungeon fight on a small terminal
+
+- **WHEN** the hero fights in a dungeon in a 40x16 terminal
+- **THEN** the health of both sides stands below the map in numbers, with the time until their next attacks
 
 #### Scenario: Boss fight on a medium terminal
 
@@ -179,21 +182,33 @@ The bottom of the main view SHALL name the keys. A key for something that is not
 | Layout | Keys left out of the hints |
 |---|---|
 | Small | All but Esc, P, and ! |
-| Medium | Tab, U, V |
+| Medium | Tab, V |
 | Large and extra large | None. Tab stands with the notice about waiting challenges, V with the hero's Prestige Rank |
 
 A key that is left out SHALL still work.
 
-Known gaps: the hints of the large layout need 32 rows, or 33 with the notice about waiting challenges, so an 80x30 terminal shows none of them today. Hints that do not fit on their line are cut at the end. With everything discovered, all keys fit only from 125 columns, or 96 in the medium layout. The update status comes last on its line, and a waiting update is then in sight only from 146 columns.
+The hints SHALL have one line in the small layout and two in the others, or one in the medium layout while a minigame is open. A hint SHALL be shown whole or not at all. When space is short, the wording SHALL get shorter first, and the running build and an update status that asks for nothing SHALL be left out. Then the hints SHALL go one by one, in this order: ! and W, T, A, P, U, and the other systems. What waits for the player SHALL outlast them: a possible prestige, new achievements, and news from The Deep. Esc and a waiting update SHALL always be in sight.
+
+From 80x30 up, all hints fit, also with everything discovered.
 
 #### Scenario: Key without a hint
 
 - **WHEN** the player presses A in a 40x16 terminal
 - **THEN** the achievements open, although the bottom line does not name the key
 
+#### Scenario: Update while everything is discovered
+
+- **WHEN** an update is waiting and the hero has discovered everything in an 80x30 terminal
+- **THEN** the bottom of the main view names all keys and says that there is an update
+
+#### Scenario: Too many hints for the line
+
+- **WHEN** the hints of a 60x24 terminal do not all fit
+- **THEN** the key of the bug report is left out first, and no hint is cut
+
 #### Scenario: New system
 
-- **WHEN** the hero discovers the Haven in an 80x32 terminal
+- **WHEN** the hero discovers the Haven in an 80x30 terminal
 - **THEN** the bottom of the main view names H from then on
 
 ### Requirement: Give the keys to one thing at a time
@@ -293,8 +308,6 @@ It SHALL NOT report single hits, kills, or the XP of a kill. During a Chrono Sur
 
 The messages SHALL move by 4 characters per second, and faster the more text is waiting, up to 20 times. At most 30 messages SHALL be kept, and a new one SHALL then replace the oldest. Once Stormglass is discovered, the balance SHALL stand at the left end at all times.
 
-Known gap: the combat log, to which several other capabilities add lines, is shown on no screen today, so a message that goes only there reaches nobody.
-
 #### Scenario: Item found
 
 - **WHEN** an enemy drops an item and the hero puts it on
@@ -340,6 +353,8 @@ Text that is too long SHALL be cut at the edge of its panel, or continue on the 
 
 The lists of achievements, titles, challenges, Haven rooms, timelines, and snapshots, and in The Deep those of Layers, mission offers, running missions, and mercenaries, SHALL scroll so that the highlighted entry stays in sight.
 
+From 50 columns, the list of Haven rooms SHALL show every name whole. Every mission offer in The Deep SHALL show its name, its time, and its price at every width. Where the columns do not fit, the list of offers SHALL shorten the word behind the price, then leave out the risk label, whose sign stays in front of the name, and only then shorten the name.
+
 #### Scenario: Long name and title
 
 - **WHEN** a hero's name and title leave no room for the zone on the one line of a 40x16 terminal
@@ -349,6 +364,11 @@ The lists of achievements, titles, challenges, Haven rooms, timelines, and snaps
 
 - **WHEN** the player moves down to the last room of the Haven in a window of 16 rows
 - **THEN** the list scrolls, and that room is in sight and highlighted
+
+#### Scenario: Mission offers in a narrow window
+
+- **WHEN** the player opens the mission offers of The Deep in a window of 50 columns
+- **THEN** every offer shows its time and its price, with a gap between them
 
 #### Scenario: Wide character at the edge
 

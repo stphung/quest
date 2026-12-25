@@ -700,7 +700,7 @@ mod tests {
         let tracker = loom.rate_trackers.entry(Resource::Ember).or_default();
         // Push enough to get a non-zero rate
         for _ in 0..10 {
-            tracker.push(1.0);
+            tracker.push(1.0, 0.1);
         }
 
         let mut lg = build_graph(&loom);

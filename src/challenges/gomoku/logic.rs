@@ -236,16 +236,8 @@ pub fn process_human_move(game: &mut GomokuGame) -> bool {
 
 impl_apply_game_result! {
     variant: Gomoku;
-    result_body: |result, state, reward| {
-        match result {
-            GomokuResult::Win => (true, ""),
-            GomokuResult::Loss => (false, "The strategist nods respectfully and departs."),
-            GomokuResult::Draw => (false, "A rare draw. The strategist seems impressed."),
-        }
-    }
+    result_body: |result, _state, _reward| { matches!(result, GomokuResult::Win) }
     game_type: crate::achievements::MinigameType::Gomoku;
-    icon: "\u{25CE}";
-    win_message: "Victory! The strategist bows in defeat.";
 }
 
 /// Process AI thinking (called each tick).
@@ -746,24 +738,5 @@ mod integration_tests {
         state.active_minigame = Some(ActiveMinigame::Gomoku(game));
 
         assert!(apply_game_result(&mut state, MAX_FISHING_RANK).is_none());
-    }
-
-    #[test]
-    fn test_apply_game_result_adds_combat_log() {
-        use crate::core::game_state::GameState;
-
-        let mut state = GameState::new("Test".to_string(), 0);
-        let initial_log_len = state.combat_state.combat_log.len();
-
-        let mut game = GomokuGame::new(GomokuDifficulty::Journeyman);
-        game.game_result = Some(GomokuResult::Win);
-        state.active_minigame = Some(ActiveMinigame::Gomoku(game));
-
-        apply_game_result(&mut state, MAX_FISHING_RANK);
-
-        assert!(
-            state.combat_state.combat_log.len() > initial_log_len,
-            "Should add combat log entries"
-        );
     }
 }

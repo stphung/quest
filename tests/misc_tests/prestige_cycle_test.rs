@@ -418,9 +418,9 @@ fn test_prestige_xp_multiplier() {
 
     // Compare XP rates at different prestige levels
     // Formula: 1 + 0.5 * rank^0.7
-    let xp_rank_0 = xp_gain_per_tick(0, 0, 0);
-    let xp_rank_1 = xp_gain_per_tick(1, 0, 0);
-    let xp_rank_5 = xp_gain_per_tick(5, 0, 0);
+    let xp_rank_0 = xp_gain_per_tick(0, 1.0, 0);
+    let xp_rank_1 = xp_gain_per_tick(1, 1.0, 0);
+    let xp_rank_5 = xp_gain_per_tick(5, 1.0, 0);
 
     // Rank 1: 1 + 0.5 * 1^0.7 = 1.5
     assert!((xp_rank_1 / xp_rank_0 - 1.5).abs() < 0.001);

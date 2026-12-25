@@ -400,7 +400,7 @@ fn test_offline_progression_can_level_up() {
     let initial_level = state.character_level;
     let report = process_offline_progression(&mut rng, &mut state, 0.0);
 
-    if report.total_level_ups > 0 {
+    if report.level_after > report.level_before {
         assert!(
             state.character_level > initial_level,
             "Level should increase from offline level ups"
@@ -645,23 +645,6 @@ fn test_combat_state_hp_consistency() {
     assert!(state.combat_state.player_current_hp > 0);
     assert!(state.combat_state.player_max_hp > 0);
     assert!(state.combat_state.player_current_hp <= state.combat_state.player_max_hp);
-}
-
-#[test]
-fn test_combat_log_entries_added() {
-    let mut state = GameState::new("Log Test".to_string(), 0);
-
-    let initial_log_len = state.combat_state.combat_log.len();
-
-    state
-        .combat_state
-        .add_log_entry("Test message".to_string(), false, true);
-
-    assert_eq!(
-        state.combat_state.combat_log.len(),
-        initial_log_len + 1,
-        "Log should have new entry"
-    );
 }
 
 #[test]

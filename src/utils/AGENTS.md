@@ -43,7 +43,7 @@ A debug run saves nothing from play, but the start screen still writes: creating
 | Loom | Trigger Loom discovery, select archetype, unlock nodes, grant resources, complete/advance patterns, build test shuttles, clear shuttles, toggle time warp (10,000x) |
 | Borders | Pick one of 13 UI border styles (the menu stays open) |
 
-Debug menu actions return a status message string that is logged to the combat log with a `[DEBUG]` prefix. Discovery actions also trigger the appropriate modal overlay.
+Debug menu actions return a status message string. No screen shows it: `src/input/mod.rs` uses it to pick the overlay that a discovery action opens.
 
 ## Updater
 
@@ -76,7 +76,7 @@ Unit tests are built without those two. They get the stand-ins in `bug_report::t
 
 ## Integration Points
 
-- **build_info.rs**: Referenced by `updater.rs`, `bug_report.rs`, `perf_log.rs`, `main.rs` (`--version`), `main_helpers/update.rs` (start screen), and `ui/stats_panel.rs` (footer)
+- **build_info.rs**: Referenced by `updater.rs`, `bug_report.rs`, `perf_log.rs`, `main.rs` (`--version`), `main_helpers/update.rs` (start screen), and `ui/key_hints.rs`
 - **updater.rs**: `check_update_info()` is spawned in a background thread directly from `main.rs` for update checks; `main_helpers/update.rs` supplies the jittered check interval and renders the result on the splash screen; `run_update_command()` handles the CLI `quest update`
 - **bug_report.rs**: Called from `input/mod.rs` (! hotkey) for overlay generation and browser launch; `open_browser()` also opens the wiki, from the game and the start screen
 - **debug_menu.rs**: State managed by `main.rs`; input handled in `input/mod.rs`; rendered by `ui/debug_menu_scene.rs`

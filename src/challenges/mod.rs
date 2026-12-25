@@ -32,25 +32,17 @@ macro_rules! difficulty_enum_impl {
 
 /// Generate a standard `apply_game_result` function for a challenge minigame.
 ///
-/// The `result_body` block receives these bindings and must evaluate to `(bool, &str)`:
+/// The `result_body` block receives these bindings and must say whether the player won:
 /// - `result`: the game result enum value (e.g., `ChessResult::Win`)
-/// - `state`: `&mut GameState` (for custom stats tracking or logging)
+/// - `state`: `&mut GameState` (for custom stats tracking)
 /// - `reward`: `ChallengeReward` (for chess stats that reference prestige earned)
 ///
 /// # Usage
 /// ```text
 /// impl_apply_game_result! {
 ///     variant: Gomoku;
-///     result_body: |result, state, reward| {
-///         match result {
-///             GomokuResult::Win => (true, ""),
-///             GomokuResult::Loss => (false, "The strategist nods respectfully."),
-///             GomokuResult::Draw => (false, "A rare draw."),
-///         }
-///     }
+///     result_body: |result, _state, _reward| { matches!(result, GomokuResult::Win) }
 ///     game_type: MinigameType::Gomoku;
-///     icon: "\u{25CE}";
-///     win_message: "Victory!";
 /// }
 /// ```
 ///
@@ -68,8 +60,6 @@ macro_rules! impl_apply_game_result {
         variant: $Variant:ident;
         result_body: |$result_var:ident, $state_var:ident, $reward_var:ident| { $($body:tt)* }
         game_type: $game_type:expr;
-        icon: $icon:expr;
-        win_message: $win_msg:expr;
     ) => {
         pub fn $fn_name(
             $state_var: &mut crate::core::game_state::GameState,
@@ -85,7 +75,7 @@ macro_rules! impl_apply_game_result {
             let $result_var = game_result_opt?;
             let $reward_var = difficulty.reward();
 
-            let (won, loss_message): (bool, &str) = { $($body)* };
+            let won: bool = { $($body)* };
 
             apply_challenge_rewards(
                 $state_var,
@@ -94,9 +84,6 @@ macro_rules! impl_apply_game_result {
                     game_type: $game_type,
                     difficulty: difficulty.difficulty_enum(),
                     reward: $reward_var,
-                    icon: $icon,
-                    win_message: $win_msg,
-                    loss_message,
                 },
                 max_fishing_rank,
             )
@@ -106,16 +93,12 @@ macro_rules! impl_apply_game_result {
         variant: $Variant:ident;
         result_body: |$result_var:ident, $state_var:ident, $reward_var:ident| { $($body:tt)* }
         game_type: $game_type:expr;
-        icon: $icon:expr;
-        win_message: $win_msg:expr;
     ) => {
         impl_apply_game_result! {
             fn apply_game_result;
             variant: $Variant;
             result_body: |$result_var, $state_var, $reward_var| { $($body)* }
             game_type: $game_type;
-            icon: $icon;
-            win_message: $win_msg;
         }
     };
 }
@@ -225,15 +208,9 @@ pub struct GameResultInfo {
     pub difficulty: crate::achievements::MinigameDifficulty,
     /// The reward to apply (only used if won)
     pub reward: menu::ChallengeReward,
-    /// Icon prefix for combat log entries (e.g., "♟", "◎")
-    pub icon: &'static str,
-    /// Combat log message on win
-    pub win_message: &'static str,
-    /// Combat log message on loss/forfeit/draw
-    pub loss_message: &'static str,
 }
 
-/// Apply challenge rewards to game state, clear active_minigame, and log results.
+/// Apply challenge rewards to game state, and clear active_minigame.
 /// Returns `Some(MinigameWinInfo)` if the player won, `None` otherwise.
 ///
 /// `max_fishing_rank` is the hero's own maximum, from `get_max_fishing_rank()`.
@@ -244,87 +221,27 @@ pub fn apply_challenge_rewards(
     max_fishing_rank: u32,
 ) -> Option<MinigameWinInfo> {
     if info.won {
-        let old_prestige = state.prestige_rank;
-
         // Stormglass reward (or XP fallback if not discovered)
-        let (sg_gained, xp_gained) = if info.reward.stormglass > 0 {
+        if info.reward.stormglass > 0 {
             if state.stormglass_discovered {
                 state.stormglass += info.reward.stormglass;
-                (info.reward.stormglass, 0u64)
             } else {
                 // Fallback: stormglass / 10 = XP% of next level
                 let xp_percent = info.reward.stormglass / 10;
                 let xp_for_level =
                     crate::core::game_logic::xp_for_next_level(state.character_level.max(1));
-                let xp = (xp_for_level * xp_percent) / 100;
-                state.character_xp += xp;
-                (0u64, xp)
+                state.character_xp += (xp_for_level * xp_percent) / 100;
             }
-        } else {
-            (0u64, 0u64)
-        };
+        }
 
         // Prestige reward
         state.prestige_rank += info.reward.prestige_ranks;
 
         // Fishing rank reward (capped at the hero's maximum)
-        let can_rank_up = state.fishing.rank < max_fishing_rank;
-        let fishing_rank_up = if info.reward.fishing_ranks > 0 && can_rank_up {
+        if info.reward.fishing_ranks > 0 && state.fishing.rank < max_fishing_rank {
             state.fishing.rank =
                 (state.fishing.rank + info.reward.fishing_ranks).min(max_fishing_rank);
-            true
-        } else {
-            false
-        };
-
-        // Combat log entries
-        state.combat_state.add_log_entry(
-            format!("{} {}", info.icon, info.win_message),
-            false,
-            true,
-        );
-        if info.reward.prestige_ranks > 0 {
-            state.combat_state.add_log_entry(
-                format!(
-                    "{} +{} Prestige Ranks (P{} \u{2192} P{})",
-                    info.icon, info.reward.prestige_ranks, old_prestige, state.prestige_rank
-                ),
-                false,
-                true,
-            );
         }
-        if fishing_rank_up {
-            state.combat_state.add_log_entry(
-                format!(
-                    "{} Fishing rank up! Now rank {}: {}",
-                    info.icon,
-                    state.fishing.rank,
-                    state.fishing.rank_name()
-                ),
-                false,
-                true,
-            );
-        }
-        if sg_gained > 0 {
-            state.combat_state.add_log_entry(
-                format!("{} +{} Stormglass", info.icon, sg_gained),
-                false,
-                true,
-            );
-        }
-        if xp_gained > 0 {
-            state.combat_state.add_log_entry(
-                format!("{} +{} XP", info.icon, xp_gained),
-                false,
-                true,
-            );
-        }
-    } else {
-        state.combat_state.add_log_entry(
-            format!("{} {}", info.icon, info.loss_message),
-            false,
-            true,
-        );
     }
 
     state.active_minigame = None;
@@ -376,9 +293,6 @@ mod tests {
             game_type: crate::achievements::MinigameType::Chess,
             difficulty: crate::achievements::MinigameDifficulty::Novice,
             reward,
-            icon: "T",
-            win_message: "You won!",
-            loss_message: "You lost.",
         }
     }
 
@@ -543,39 +457,6 @@ mod tests {
         assert_eq!(state.prestige_rank, 5);
         assert_eq!(state.character_xp, old_xp);
         assert_eq!(state.fishing.rank, old_fishing);
-    }
-
-    #[test]
-    fn test_apply_rewards_adds_combat_log_on_win() {
-        let mut state = GameState::new("Test".to_string(), 0);
-        state.combat_state.combat_log.clear();
-        let reward = menu::ChallengeReward {
-            prestige_ranks: 1,
-            stormglass: 500,
-            ..Default::default()
-        };
-
-        apply_challenge_rewards(&mut state, make_info(true, reward), MAX_FISHING_RANK);
-
-        // Should have win message + prestige + SG/XP entries
-        assert!(state.combat_state.combat_log.len() >= 2);
-        assert!(state.combat_state.combat_log[0]
-            .message
-            .contains("You won!"));
-    }
-
-    #[test]
-    fn test_apply_rewards_adds_combat_log_on_loss() {
-        let mut state = GameState::new("Test".to_string(), 0);
-        state.combat_state.combat_log.clear();
-        let reward = menu::ChallengeReward::default();
-
-        apply_challenge_rewards(&mut state, make_info(false, reward), MAX_FISHING_RANK);
-
-        assert_eq!(state.combat_state.combat_log.len(), 1);
-        assert!(state.combat_state.combat_log[0]
-            .message
-            .contains("You lost."));
     }
 
     #[test]

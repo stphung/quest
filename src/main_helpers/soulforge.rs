@@ -21,7 +21,7 @@ const SLOTS: [EquipmentSlot; 7] = [
 ///
 /// Returns the event to save and commit, or `None` if nothing changed. An
 /// attempt that no longer fits the hero or the account is cancelled, and the
-/// overlay and combat log say why (see [`settle_attempt`]).
+/// overlay says why (see [`settle_attempt`]).
 pub fn finish_hammering(
     soulforge_ui: &mut SoulforgeUiState,
     state: &mut GameState,
@@ -33,11 +33,6 @@ pub fn finish_hammering(
 
     if let Err(reason) = settle_attempt(enhancement, &mut state.prestige_rank, attempt) {
         soulforge_ui.phase = SoulforgePhase::Cancelled(reason);
-        state.combat_state.add_log_entry(
-            format!("\u{2692} Enhancement cancelled. {reason}"),
-            false,
-            true,
-        );
         return None;
     }
 
@@ -59,11 +54,6 @@ pub fn finish_hammering(
 
     if attempt.success {
         soulforge_ui.phase = SoulforgePhase::ResultSuccess;
-        state.combat_state.add_log_entry(
-            format!("\u{2692} {} enhanced to +{}!", slot_name, attempt.new_level),
-            false,
-            true,
-        );
         return Some(SaveEvent::SoulforgeEnhanced(
             slot_name.to_string(),
             attempt.new_level,
@@ -71,25 +61,12 @@ pub fn finish_hammering(
     }
 
     soulforge_ui.phase = SoulforgePhase::ResultFailure;
-    state.combat_state.add_log_entry(
-        format!(
-            "\u{2692} Enhancement failed! {} dropped to +{}.",
-            slot_name, attempt.new_level
-        ),
-        false,
-        true,
-    );
 
     // Stormglass consolation for failed enhancements (target +5 and above)
     if state.stormglass_discovered {
         let consolation = crate::stormglass::earning::soulforge_consolation(attempt.old_level + 1);
         if consolation > 0 {
             state.stormglass += consolation;
-            state.combat_state.add_log_entry(
-                format!("\u{1F48E} +{consolation} Stormglass recovered from failed enhancement"),
-                false,
-                true,
-            );
         }
     }
 
@@ -128,11 +105,6 @@ mod tests {
         )
     }
 
-    fn log(h: &InputHarness) -> Vec<&str> {
-        let log = &h.state.combat_state.combat_log;
-        log.iter().map(|entry| entry.message.as_str()).collect()
-    }
-
     /// The bug in #839: a cloud pull leaves the hero 1 rank while a 4-rank
     /// attempt is hammering. The rank used to wrap to 4,294,967,293.
     #[test]
@@ -148,10 +120,6 @@ mod tests {
         assert!(h.achievements.unlocked.is_empty());
         let reason = AttemptCancelled::CannotAfford { cost: 4, have: 1 };
         assert_eq!(h.soulforge_ui.phase, SoulforgePhase::Cancelled(reason));
-        assert_eq!(
-            log(&h),
-            ["\u{2692} Enhancement cancelled. Prestige Ranks needed: 4. You have 1."]
-        );
         h.replay("Enter");
         assert_eq!(h.soulforge_ui.phase, SoulforgePhase::Menu);
     }
@@ -166,10 +134,6 @@ mod tests {
 
         assert_eq!(h.state.prestige_rank, 20);
         assert_eq!(h.enhancement.level(0), 9);
-        assert_eq!(
-            log(&h),
-            ["\u{2692} Enhancement cancelled. This slot is now +9, not +3."]
-        );
     }
 
     #[test]
@@ -187,7 +151,6 @@ mod tests {
         assert_eq!(h.soulforge_ui.phase, SoulforgePhase::ResultSuccess);
         assert_eq!(h.soulforge_ui.animation_tick, 0);
         assert!(!h.achievements.unlocked.is_empty());
-        assert_eq!(log(&h), ["\u{2692} Weapon enhanced to +4!"]);
     }
 
     #[test]

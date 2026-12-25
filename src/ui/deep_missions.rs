@@ -219,10 +219,74 @@ fn format_hours(secs: u64) -> String {
     }
 }
 
-/// Render one available-mission row using fixed column positions for alignment.
-///
-/// Columns (relative to `left`):
-///   cursor(1)  icon(1+sp)  name(variable)  eta  risk  cost
+/// How the price of a mission is written, from the widest form to the tightest.
+#[derive(Clone, Copy)]
+enum CostStyle {
+    WarbandMarks,
+    Marks,
+    Sign,
+}
+
+impl CostStyle {
+    /// Columns for a price of up to four digits.
+    fn width(self) -> i32 {
+        match self {
+            CostStyle::WarbandMarks => 18,
+            CostStyle::Marks => 10,
+            CostStyle::Sign => 6,
+        }
+    }
+
+    fn text(self, cost: u32) -> String {
+        match self {
+            _ if cost == 0 => "Free".to_string(),
+            CostStyle::WarbandMarks => format!("{cost} Warband Marks"),
+            CostStyle::Marks => format!("{cost} Marks"),
+            CostStyle::Sign => format!("{cost} \u{25c6}"),
+        }
+    }
+}
+
+/// Columns for the risk label and for the mission time, with the gap behind.
+const RISK_WIDTH: i32 = 7;
+const ETA_WIDTH: i32 = 8;
+
+/// The columns of an offer that depend on the width of the list, and are the
+/// same in every row of it.
+struct OfferColumns {
+    name_width: i32,
+    cost: CostStyle,
+    /// A narrow list leaves the label out. The icon in front has the risk too.
+    risk_label: bool,
+}
+
+impl OfferColumns {
+    /// The widest form that leaves room for the name of the usual missions.
+    fn for_width(row_width: usize) -> Self {
+        const NAME_WIDTH: i32 = 12;
+        let columns = |cost: CostStyle, risk_label: bool| OfferColumns {
+            // Cursor and icon take 4 columns, and one stays free at the end.
+            name_width: row_width as i32
+                - 6
+                - cost.width()
+                - ETA_WIDTH
+                - if risk_label { RISK_WIDTH } else { 0 },
+            cost,
+            risk_label,
+        };
+        [
+            columns(CostStyle::WarbandMarks, true),
+            columns(CostStyle::Marks, true),
+            columns(CostStyle::Marks, false),
+        ]
+        .into_iter()
+        .find(|c| c.name_width >= NAME_WIDTH)
+        .unwrap_or_else(|| columns(CostStyle::Sign, false))
+    }
+}
+
+/// Render one available-mission row using fixed column positions for alignment:
+/// cursor, icon, name, time, risk, cost (see [`OfferColumns`]).
 fn render_mission_row(
     buffer: &mut [Vec<SceneCell>],
     row: i32,
@@ -233,45 +297,41 @@ fn render_mission_row(
 ) {
     let tc = mission_type_color(mission.mission_type);
     let rt = mission.mission_type.risk_tier();
-
-    // Fixed column positions (computed from right edge for alignment)
-    let col_cursor = left;
-    let col_icon = left + 2;
-    let col_name = left + 4;
-    // Cost column: "Free" (4) or "NNN Warband Marks" (max ~18). Allocate 18 chars from right edge.
-    let col_cost = (left + row_width as i32 - 19).max(col_name + 12);
-    // Risk column: "Safe"/"Low"/"Med"/"High" — 4 chars, just left of cost
-    let col_risk = (col_cost - 6).max(col_name + 8);
-    // ETA column: "2h"/"10h"/"2h 5m" — up to 6 chars, just left of risk
-    let col_eta = (col_risk - 7).max(col_name + 4);
-    let max_name_chars = (col_eta - col_name - 1).max(4) as usize;
+    let columns = OfferColumns::for_width(row_width);
 
     // Cursor
     if is_selected {
-        put_text(buffer, row, col_cursor, ">", Color::Cyan);
+        put_text(buffer, row, left, ">", Color::Cyan);
     }
     // Risk icon (colored independently)
-    put_text(buffer, row, col_icon, risk_icon(rt), risk_color(rt));
+    put_text(buffer, row, left + 2, risk_icon(rt), risk_color(rt));
     // Type name
+    let mut col = left + 4;
     let type_name = mission_type_label(mission.mission_type);
-    let name_display = truncate_text(&type_name, max_name_chars);
-    put_text(buffer, row, col_name, &name_display, tc);
-    // ETA (right-aligned in column)
-    let eta = format_hours(mission.duration_secs);
-    let eta_col = col_eta + (6 - eta.len() as i32).max(0);
-    put_text(buffer, row, eta_col, &eta, Color::DarkGray);
+    let name_display = truncate_text(&type_name, columns.name_width.max(4) as usize);
+    put_text(buffer, row, col, &name_display, tc);
+    col += columns.name_width + 1;
+    // Time (right-aligned in column)
+    let eta = format!("{:>7}", format_hours(mission.duration_secs));
+    put_text(buffer, row, col, &eta, Color::DarkGray);
+    col += ETA_WIDTH;
     // Risk label
-    let risk = risk_label(rt);
-    put_text(buffer, row, col_risk, risk, risk_color(rt));
-    // Cost
-    let cost_str = if mission.marks_cost > 0 {
-        format!("{} Warband Marks", mission.marks_cost)
-    } else {
-        "Free".to_string()
-    };
-    let cost_col = col_cost + (18 - cost_str.len() as i32).max(0);
+    if columns.risk_label {
+        put_text(buffer, row, col, risk_label(rt), risk_color(rt));
+        col += RISK_WIDTH;
+    }
+    // Cost (right-aligned in column)
+    let cost = columns.cost.text(mission.marks_cost);
+    let width = columns.cost.width() as usize;
     let right = left + row_width as i32;
-    put_text_until(buffer, row, cost_col, right, &cost_str, MARKS_COLOR);
+    put_text_until(
+        buffer,
+        row,
+        col,
+        right,
+        &format!("{cost:>width$}"),
+        MARKS_COLOR,
+    );
 }
 
 /// Render a block-character progress bar.

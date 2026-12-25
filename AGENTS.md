@@ -114,7 +114,7 @@ Agent-invocable skills — ask in natural language to trigger them.
 
 ## Architecture
 
-Entry point: `src/main.rs` — runs a 100ms tick game loop using Ratatui (with Crossterm backend). Its sibling `src/tick_events.rs` (binary-only, not part of the library crate) turns core `TickEvent`s into ticker messages and damage numbers via `apply_tick_events()`. It also writes combat-log entries and visual effects, which no screen shows.
+Entry point: `src/main.rs` — runs a 100ms tick game loop using Ratatui (with Crossterm backend). Its sibling `src/tick_events.rs` (binary-only, not part of the library crate) turns core `TickEvent`s into ticker messages and damage numbers via `apply_tick_events()`. It also creates visual effects, which no screen shows.
 
 Larger modules have their own `AGENTS.md` with implementation patterns, integration points, and extension guides (see the table below). Read a module's `AGENTS.md` before changing the module; it may not have loaded for you.
 
@@ -197,7 +197,7 @@ Haven bonuses are passed as explicit parameters rather than accessed globally. T
 - **HP regen after kill**: 2.5s
 - **Autosave**: every 30s
 - **Update check**: every 15min +/-5min jitter
-- **XP gain**: Mostly from defeating enemies (200-400 ticks of passive XP per kill, scaled by the prestige multiplier, WIS, CHA, and the Haven + Storm Sigil XP bonus). Fish, the dungeon boss bonus, and challenge wins before Stormglass is discovered give XP too
+- **XP gain**: Mostly from defeating enemies (200-400 ticks of passive XP per kill, scaled by the prestige multiplier, WIS and CHA (own and on items), XP Gain affixes, and the Haven + Storm Sigil XP bonus). Fish, the dungeon boss bonus, and challenge wins before Stormglass is discovered give XP too
 - **Offline XP**: 25% rate, max 7 days (simulates kills)
 - **Mob item drop rate**: 15% base + 1% per prestige rank (capped at 25%), max rarity Epic
 - **Boss item drops**: Guaranteed, can include Legendary (2% normal boss, 5% every boss in Zone 10)

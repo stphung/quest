@@ -17,7 +17,7 @@ You need a design spec or clear description covering:
 - Win/loss conditions
 - Rewards per difficulty tier (stormglass, prestige_ranks, fishing_ranks)
 - Achievement names and point values
-- Unicode icon for combat log messages
+- Unicode icon for the challenge menu
 - Discovery weight (see `CHALLENGE_TABLE` in `src/challenges/menu.rs`)
 
 If you don't have a spec, use the `brainstorming` skill first.
@@ -79,17 +79,8 @@ pub use types::*;
 
 impl_apply_game_result! {
     variant: <Game>;
-    result_body: |result, _state, _reward| {
-        use <game>::types::<Game>Result;
-        let (won, loss_message) = match result {
-            <Game>Result::Win => (true, ""),
-            <Game>Result::Loss => (false, "The runes remain!"),
-        };
-        (won, loss_message)
-    }
+    result_body: |result, _state, _reward| { matches!(result, <Game>Result::Win) }
     game_type: "<game>";
-    icon: "\u{XXXX}";
-    win_message: "Victory message!";
 }
 ```
 

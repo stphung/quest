@@ -9,14 +9,6 @@ pub use types::{RunicLightsDifficulty, RunicLightsGame, RunicLightsInput, RunicL
 impl_apply_game_result! {
     fn apply_runic_lights_result;
     variant: RunicLights;
-    result_body: |result, _state, _reward| {
-        use RunicLightsResult::*;
-        match result {
-            Win => (true, ""),
-            Loss => (false, "The runes remain ablaze."),
-        }
-    }
+    result_body: |result, _state, _reward| { matches!(result, RunicLightsResult::Win) }
     game_type: crate::achievements::MinigameType::RunicLights;
-    icon: "\u{25C7}";
-    win_message: "All runes extinguished!";
 }
