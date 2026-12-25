@@ -103,10 +103,10 @@ fn early_game_assertions() -> Vec<Assertion> {
             value: 50.0,
         },
         Assertion {
-            name: "At most 20 deaths in 2h (observed 0-1)",
+            name: "At most 40 deaths in 2h (observed 19-24)",
             metric: |s| s.total_deaths as f64,
             op: AssertionOp::LessOrEqual,
-            value: 20.0,
+            value: 40.0,
         },
         Assertion {
             name: "At least 5 achievements in 2h (observed 10-13)",
@@ -440,6 +440,16 @@ mod tests {
             stats.pr_earned - stats.pr_spent,
             u64::from(state.prestige_rank)
         );
+    }
+
+    /// A new hero loses to bosses in every run, and each such death causes a
+    /// retreat, so a run without deaths means the check can't see them.
+    #[test]
+    fn deaths_of_a_new_hero_are_counted() {
+        let scenario = &scenarios()[0];
+        let (stats, _, _) = run_simulation(&scenario.config(), 1);
+        assert!(stats.combat_retreats > 0);
+        assert!(stats.total_deaths > 0);
     }
 
     #[test]

@@ -341,7 +341,7 @@ fn main() -> io::Result<()> {
                 main_helpers::offline::resolve_deep_offline(
                     &mut deep_state,
                     &mut global_achievements,
-                    &state.character_name,
+                    &state,
                 );
 
                 // Resolve Loom production that occurred while offline
@@ -517,6 +517,32 @@ fn main() -> io::Result<()> {
                             }
                         }
 
+                        // Process deferred commit. This comes before the voyage
+                        // branch, which would otherwise keep the launch out of
+                        // the history.
+                        if pending_commit.is_some()
+                            && main_helpers::persistence::commit_is_due(
+                                last_save_instant,
+                                vessel::on_voyage(&state),
+                            )
+                        {
+                            if let Some(event) = pending_commit.take() {
+                                if let Some(ref repo) = history_repo {
+                                    // Save spinner done — show timestamp, start commit
+                                    last_save_instant = None;
+                                    if commit_save(&state, &event, repo) {
+                                        last_commit_instant = Some(Instant::now());
+                                        last_commit_time = Some(Local::now());
+                                    }
+                                    main_helpers::cloud_sync::start_upload(
+                                        &mut cloud,
+                                        &mut overlay,
+                                        &quest_dir,
+                                    );
+                                }
+                            }
+                        }
+
                         // ── Act 2: The Crossing ─────────────────────────────
                         // After the launch burn, the loop belongs to the
                         // voyage: chart, holds, junctions. This branch ends in
@@ -529,7 +555,7 @@ fn main() -> io::Result<()> {
                         // "Act 1 idles beneath" here — that phrasing has
                         // misled design docs into assuming Act 1 output keeps
                         // accumulating during the era. It does not.
-                        if state.vessel_launched && vessel::act2_enabled() {
+                        if vessel::on_voyage(&state) {
                             // The 5-beat launch transition (spec 4) plays once,
                             // between the burn and the first Voyage frame. It
                             // owns the screen and blocks all other input.
@@ -615,7 +641,7 @@ fn main() -> io::Result<()> {
                             for event in v.take_soul_events() {
                                 let def = vessel::souls::soul(event.soul);
                                 if let Some(beat) = def.arc.get(event.beat as usize) {
-                                    voyage_ui.moments.push_back(vessel::SceneModal {
+                                    v.pages.waiting.push_back(vessel::SceneModal {
                                         title: beat.title.to_string(),
                                         body: beat.text.to_string(),
                                     });
@@ -625,7 +651,7 @@ fn main() -> io::Result<()> {
                             // queue as readable moments.
                             for event in v.take_letter_events() {
                                 if event == vessel::letters::MAIL_FAILS_EVENT {
-                                    voyage_ui.moments.push_back(vessel::SceneModal {
+                                    v.pages.waiting.push_back(vessel::SceneModal {
                                         title: "Mail-hour".to_string(),
                                         body: "The crew gathers on deck out of habit.                                                Nothing comes. The world behind has gone                                                out; from here to the Tree, the only                                                lights are the ones aboard."
                                             .to_string(),
@@ -643,7 +669,7 @@ fn main() -> io::Result<()> {
                                             body.push_str(ps);
                                         }
                                     }
-                                    voyage_ui.moments.push_back(vessel::SceneModal {
+                                    v.pages.waiting.push_back(vessel::SceneModal {
                                         title: format!("A letter from {}", def.sender),
                                         body,
                                     });
@@ -687,8 +713,8 @@ fn main() -> io::Result<()> {
                                         format!("{}.", cause.text()),
                                     ),
                                 };
-                                voyage_ui
-                                    .moments
+                                v.pages
+                                    .waiting
                                     .push_back(vessel::SceneModal { title, body });
                             }
                             if v.take_pending_recovery_scene() {
@@ -699,7 +725,7 @@ fn main() -> io::Result<()> {
                                     .map(|w| vessel::route::waypoint(*w).chapter)
                                     .unwrap_or(vessel::route::Chapter::Shallows);
                                 let (title, body) = vessel::scenes::recovery_scene(chapter);
-                                voyage_ui.moments.push_back(vessel::SceneModal {
+                                v.pages.waiting.push_back(vessel::SceneModal {
                                     title: title.to_string(),
                                     body: body.to_string(),
                                 });
@@ -742,7 +768,7 @@ fn main() -> io::Result<()> {
                                     global_achievements
                                         .on_vessel_arrived(Some(&state.character_name));
                                 }
-                                voyage_ui.moments.push_back(vessel::SceneModal {
+                                v.pages.waiting.push_back(vessel::SceneModal {
                                     title: "Landfall".to_string(),
                                     body: format!(
                                         "{delivered} souls step onto the living branch. \
@@ -752,7 +778,7 @@ fn main() -> io::Result<()> {
                                     ),
                                 });
                                 for d in delivery.new_districts {
-                                    voyage_ui.moments.push_back(vessel::SceneModal {
+                                    v.pages.waiting.push_back(vessel::SceneModal {
                                         title: format!("The colony raises {}", d.name()),
                                         body: format!("From here on, {}.", d.bonus()),
                                     });
@@ -762,7 +788,7 @@ fn main() -> io::Result<()> {
                                 // discovery beat, distinct from district
                                 // growth: the old world's own decline.
                                 for m in delivery.new_world_milestones {
-                                    voyage_ui.moments.push_back(vessel::SceneModal {
+                                    v.pages.waiting.push_back(vessel::SceneModal {
                                         title: m.title().to_string(),
                                         body: m.body().to_string(),
                                     });
@@ -783,8 +809,7 @@ fn main() -> io::Result<()> {
                                     // committed.
                                     col.dock(Utc::now());
                                 }
-                                voyage_ui.scene_play =
-                                    Some(vessel::ScenePlay { playback, index: 0 });
+                                v.open_finale(playback);
                                 if !debug_mode {
                                     let _ = vessel::persistence::save_voyage(v);
                                     let _ = vessel::persistence::save_colony(col);
@@ -827,24 +852,25 @@ fn main() -> io::Result<()> {
                                 for id in global_achievements.take_modal_queue() {
                                     if let Some(def) = crate::achievements::get_achievement_def(id)
                                     {
-                                        voyage_ui.moments.push_back(vessel::SceneModal {
+                                        v.pages.waiting.push_back(vessel::SceneModal {
                                             title: format!("Achievement: {}", def.name),
                                             body: def.description.to_string(),
                                         });
                                     }
+                                }
+                                // The unlock may be on disk already, so its
+                                // page has to be too.
+                                if !debug_mode {
+                                    let _ = vessel::persistence::save_voyage(v);
                                 }
                             }
                             // Ports the ship made on her own while the
                             // ferryman was away (auto-sail): read them one
                             // at a time, oldest first, whenever the screen
                             // is otherwise clear.
-                            if voyage_ui.scene_play.is_none()
-                                && voyage_ui.scene_modal.is_none()
-                                && voyage_ui.moments.is_empty()
-                            {
+                            if v.pages.is_empty() {
                                 if let Some(playback) = v.take_next_unread_scene() {
-                                    voyage_ui.scene_play =
-                                        Some(vessel::ScenePlay { playback, index: 0 });
+                                    v.pages.scene = Some(vessel::ScenePlay { playback, index: 0 });
                                 } else if v.arrived() {
                                     // The era-end epilogue: reads once the
                                     // screen is otherwise clear — whether in
@@ -854,7 +880,7 @@ fn main() -> io::Result<()> {
                                     if let Some(playback) =
                                         colony.as_mut().and_then(|c| c.take_era_end_playback())
                                     {
-                                        voyage_ui.scene_play =
+                                        v.pages.scene =
                                             Some(vessel::ScenePlay { playback, index: 0 });
                                         if !debug_mode {
                                             if let Some(c) = colony.as_ref() {
@@ -1016,32 +1042,6 @@ fn main() -> io::Result<()> {
                             } else {
                                 // Not finished yet, put it back
                                 update_check_handle = Some(handle);
-                            }
-                        }
-
-                        // Process deferred commit after save spinner has been
-                        // visible for at least 500ms. The handler runs before
-                        // render, so without this delay the save spinner would
-                        // be set and cleared between frames, never drawn.
-                        if pending_commit.is_some()
-                            && last_save_instant
-                                .map(|t| t.elapsed() >= Duration::from_millis(500))
-                                .unwrap_or(true)
-                        {
-                            if let Some(event) = pending_commit.take() {
-                                if let Some(ref repo) = history_repo {
-                                    // Save spinner done — show timestamp, start commit
-                                    last_save_instant = None;
-                                    if commit_save(&state, &event, repo) {
-                                        last_commit_instant = Some(Instant::now());
-                                        last_commit_time = Some(Local::now());
-                                    }
-                                    main_helpers::cloud_sync::start_upload(
-                                        &mut cloud,
-                                        &mut overlay,
-                                        &quest_dir,
-                                    );
-                                }
                             }
                         }
 

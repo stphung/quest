@@ -266,6 +266,7 @@ fn run_simulation(config: &SimConfig, seed: u64) -> (SimStats, GameState, Option
         injection_state.pr_earned += u64::from(state.prestige_rank.saturating_sub(pr_before));
 
         // Detect zone changes
+        let zone_before = prev_zone;
         let curr_zone = (
             state.zone_progression.current_zone_id,
             state.zone_progression.current_subzone_id,
@@ -316,7 +317,7 @@ fn run_simulation(config: &SimConfig, seed: u64) -> (SimStats, GameState, Option
 
         stats.pr_earned = injection_state.pr_earned;
         stats.pr_spent = injection_state.pr_spent;
-        stats.process_tick(tick, &result, &state, curr_zone);
+        stats.process_tick(tick, &result, zone_before, curr_zone);
 
         if config.verbose {
             print_tick_events(tick, &result);
