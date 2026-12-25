@@ -147,7 +147,7 @@ A rename SHALL NOT make a Time Vault snapshot of its own. The next snapshot hold
 
 The delete screen SHALL show the hero's name, level, and prestige rank name, from the medium layout up also the play time, and SHALL ask the player to type the hero's name. Enter SHALL delete the hero only when the text matches the name exactly, including upper and lower case; otherwise Enter SHALL do nothing. Esc SHALL leave the screen without deleting. When the delete screen closes, the start screen SHALL highlight the first hero.
 
-A delete SHALL remove only that hero's save file. Progress shared by all heroes SHALL stay. Time Vault snapshots taken earlier still hold the hero.
+A delete SHALL remove only that hero's save file and, in Act 2, its crossing and colony (persistence has the files). Progress shared by all heroes SHALL stay. Time Vault snapshots taken earlier still hold the hero.
 
 #### Scenario: Name typed exactly
 

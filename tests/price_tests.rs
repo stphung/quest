@@ -261,21 +261,49 @@ fn the_ship_waits_at_the_thorn_run_when_the_scene_would_take_a_soul() {
 }
 
 #[test]
-fn only_a_whole_road_at_grueling_scars_the_hull() {
-    let sail = |before: Trim, after: Trim| {
+fn more_than_half_a_road_at_grueling_scars_the_hull() {
+    // The first road is one day long at the Steady pace.
+    let sail = |hours: i64, before: Trim, after: Trim| {
         let mut v = underway(7);
         v.set_trim(before);
-        v.tick(t0() + gh(10));
+        v.tick(t0() + gh(hours));
         v.set_trim(after);
-        let mut now = t0() + gh(10);
+        let mut now = t0() + gh(hours);
         while v.current_waypoint().is_none() {
             now += gh(1);
             v.tick(now);
         }
         v.hull_wear
     };
-    assert_eq!(sail(Trim::Run, Trim::Run), 1);
-    assert_eq!(sail(Trim::Cruise, Trim::Run), 0, "Grueling only at the end");
+    assert_eq!(sail(10, Trim::Run, Trim::Run), 1);
+    assert_eq!(sail(16, Trim::Run, Trim::Mourn), 1, "slowing down late");
+    assert_eq!(sail(6, Trim::Run, Trim::Cruise), 0, "less than half");
+    assert_eq!(sail(16, Trim::Cruise, Trim::Run), 0, "only at the end");
+    assert_eq!(sail(5, Trim::Cruise, Trim::Run), 1, "most of it");
+}
+
+#[test]
+fn the_hearth_lets_a_rest_stop_heal_fully() {
+    use quest::vessel::route::{Feature, ROADS};
+    let road = ROADS
+        .iter()
+        .find(|r| quest::vessel::route::waypoint(r.to).has_feature(Feature::RestStop))
+        .unwrap();
+    let strain_after_a_rest_stop = |hearth: bool| {
+        let mut v = underway(7);
+        v.hearth = hearth;
+        v.souls[2].strain = 2;
+        v.phase = VoyagePhase::Traveling {
+            road: road.id,
+            departed_at_min: 0,
+            progress_days: f64::from(road.base_days) - 0.001,
+        };
+        v.tick(t0() + gm(5));
+        assert!(v.current_waypoint().is_some());
+        v.souls[2].strain
+    };
+    assert_eq!(strain_after_a_rest_stop(false), 1);
+    assert_eq!(strain_after_a_rest_stop(true), 0);
 }
 
 // ── Compat and the covenant ─────────────────────────────────────────────────

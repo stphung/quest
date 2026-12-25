@@ -1,7 +1,7 @@
 //! Save-format compatibility corpus.
 //!
-//! `tests/fixtures/saves/v1/` holds save files committed in the format the
-//! game wrote at the time the corpus was generated. These tests load every
+//! `tests/fixtures/saves/v1/` and `v2/` hold save files committed in the format
+//! the game wrote at the time the corpus was generated. These tests load every
 //! file through the same deserialization paths the game uses; if a change
 //! to a serialized type breaks loading of an existing save, a test here
 //! fails.
@@ -34,6 +34,10 @@ fn corpus_dir() -> PathBuf {
         .join("fixtures")
         .join("saves")
         .join("v1")
+}
+
+fn corpus_v2_dir() -> PathBuf {
+    corpus_dir().with_file_name("v2")
 }
 
 fn read(name: &str) -> String {
@@ -345,6 +349,32 @@ fn vessel_corpus_loads_through_real_paths() {
     assert!(load_colony_from_path(&cpath, "someone-else").is_none());
 }
 
+/// `v2/`: two launched heroes, each with a crossing and a colony of its own
+/// (#888). The v1 files are the layout before that, with one of each for all
+/// heroes. The game finds them in the same way, by the save folder and the ID.
+#[test]
+fn each_hero_finds_its_own_vessel_files() {
+    use quest::vessel::persistence::{load_colony_in, load_voyage_in};
+
+    assert!(load_voyage_in(&corpus_dir(), "corpus-fixture").is_some());
+    assert!(load_colony_in(&corpus_dir(), "corpus-fixture").is_some());
+    assert!(load_voyage_in(&corpus_dir(), "someone-else").is_none());
+
+    let dir = corpus_v2_dir();
+    let manager = CharacterManager::with_dir(dir.clone()).unwrap();
+    for (file, crossing, delivered) in [("astrid.json", 1, 400), ("bjorn.json", 17, 30_000)] {
+        let hero = manager.load_character(file).expect(file);
+        assert!(hero.vessel_launched);
+        let voyage = load_voyage_in(&dir, &hero.character_id).expect(file);
+        assert_eq!(voyage.crossing_number, crossing, "{file}");
+        assert_eq!(voyage.pages.waiting.len(), 1, "{file}: the unread page");
+        let colony = load_colony_in(&dir, &hero.character_id).expect(file);
+        assert_eq!(colony.souls_delivered, delivered, "{file}");
+    }
+    let heroes = manager.list_characters().unwrap();
+    assert_eq!(heroes.len(), 2, "crossings are not listed as heroes");
+}
+
 // ── Corpus generator ──────────────────────────────────────────────────────
 
 /// Regenerates `tests/fixtures/saves/v1/` in the CURRENT save format.
@@ -471,4 +501,40 @@ fn generate_vessel_corpus_v1_addition() {
     const FROZEN_MILLIS: i64 = 1_750_000_000_123;
     let now = chrono::DateTime::from_timestamp_millis(FROZEN_MILLIS).unwrap();
     write_vessel_corpus(&corpus_dir(), now);
+}
+
+/// One-shot generator for `v2/`. Kept for provenance. Run manually with:
+/// `cargo test --test save_compat_tests generate_corpus_v2 -- --ignored`
+#[test]
+#[ignore]
+fn generate_corpus_v2() {
+    use quest::fixtures;
+    use quest::vessel::persistence::{save_colony_in, save_voyage_in};
+
+    let now = chrono::DateTime::from_timestamp_millis(1_780_000_000_123).unwrap();
+    let dir = corpus_v2_dir();
+    let manager = CharacterManager::with_dir(dir.clone()).unwrap();
+    for (n, name, crossing, delivered) in [(1, "Astrid", 1, 400), (2, "Bjorn", 17, 30_000)] {
+        let mut hero = fixtures::fresh(name, now.timestamp());
+        hero.character_id = format!("00000000-0000-4000-8000-00000000000{n}");
+        hero.vessel_signal_discovered = true;
+        hero.vessel_launched = true;
+        hero.vessel_transition_played = true;
+        hero.vessel_arrived = true;
+        manager.save_character(&hero).unwrap();
+
+        let mut voyage = fixtures::voyage_mid_leg(now);
+        voyage.character_id = hero.character_id.clone();
+        voyage.crossing_number = crossing;
+        voyage.pages.waiting.push_back(quest::vessel::SceneModal {
+            title: "Mail-hour".to_string(),
+            body: "Nothing comes.".to_string(),
+        });
+        save_voyage_in(&dir, &voyage).unwrap();
+
+        let mut colony = fixtures::colony_midera();
+        colony.character_id = hero.character_id;
+        colony.souls_delivered = delivered;
+        save_colony_in(&dir, &colony).unwrap();
+    }
 }

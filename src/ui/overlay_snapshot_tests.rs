@@ -924,7 +924,7 @@ fn snapshot_voyage_reckoning_early() {
         let voyage = fixtures::voyage_mid_leg(frozen_utc());
         let colony = fixtures::colony_early();
         let ui = crate::vessel::VoyageUiState {
-            view: crate::vessel::VoyageView::Reckoning,
+            view: crate::vessel::VoyageView::Reckoning { scroll: 0 },
         };
         render_overlay(|f| {
             let area = f.area();
@@ -940,7 +940,7 @@ fn snapshot_voyage_reckoning() {
         let voyage = fixtures::voyage_mid_leg(frozen_utc());
         let colony = fixtures::colony_midera();
         let ui = crate::vessel::VoyageUiState {
-            view: crate::vessel::VoyageView::Reckoning,
+            view: crate::vessel::VoyageView::Reckoning { scroll: 0 },
         };
         render_overlay(|f| {
             let area = f.area();
@@ -1021,90 +1021,293 @@ fn snapshot_voyage_keepsake_chart() {
     });
 }
 
-/// Every voyage panel at the smallest supported terminal (60×24): the
-/// release-polish small-terminal net. A panel that can't fit must degrade
-/// deliberately (compact layout or an explicit notice), never overflow or
-/// panic — these snapshots are what pin that.
+/// Every voyage panel at the smallest M terminal (60×24) and at the smallest
+/// supported one (40×16): the release-polish small-terminal net. A panel that
+/// can't fit must degrade deliberately (compact layout or an explicit notice),
+/// never overflow or panic — these snapshots are what pin that.
 #[test]
 fn snapshot_voyage_panels_small_terminal() {
     use crate::vessel::{VoyageUiState, VoyageView};
-    let cases: Vec<(&str, VoyageView, bool, bool)> = vec![
-        // (name, view, use_arrived_voyage, docked_colony)
+    let at_junction = || fixtures::voyage_at_first_junction(frozen_utc());
+    let docked = VoyageView::Dock {
+        confirm_pending: false,
+    };
+    let cases = [
         (
-            "voyage_junction_m_60x24",
+            "junction",
             VoyageView::Junction { selected: 0 },
-            false,
-            false,
+            at_junction(),
+        ),
+        ("trim", VoyageView::Trim { selected: 1 }, at_junction()),
+        (
+            "rumors",
+            VoyageView::Rumors { scroll: 0 },
+            voyage_with_a_full_log(),
+        ),
+        ("souls", VoyageView::Souls { selected: 0 }, at_junction()),
+        ("watch", VoyageView::Watch { selected: 0 }, at_junction()),
+        (
+            "souls_last",
+            VoyageView::Souls { selected: 6 },
+            voyage_with_a_full_crew_and_no_ask(),
         ),
         (
-            "voyage_trim_m_60x24",
-            VoyageView::Trim { selected: 1 },
-            false,
-            false,
+            "junction_last",
+            VoyageView::Junction { selected: 1 },
+            voyage_at_the_last_lantern(),
         ),
         (
-            "voyage_souls_m_60x24",
-            VoyageView::Souls { selected: 0 },
-            false,
-            false,
+            "farewell",
+            VoyageView::Farewell { selected: 0 },
+            voyage_with_a_full_crew(),
         ),
         (
-            "voyage_watch_m_60x24",
-            VoyageView::Watch { selected: 0 },
-            false,
-            false,
+            "reckoning",
+            VoyageView::Reckoning { scroll: 0 },
+            arrived_voyage(),
         ),
+        ("dock", docked, arrived_voyage()),
         (
-            "voyage_reckoning_m_60x24",
-            VoyageView::Reckoning,
-            true,
-            false,
-        ),
-        (
-            "voyage_dock_m_60x24",
+            "dock_confirm",
             VoyageView::Dock {
-                confirm_pending: false,
+                confirm_pending: true,
             },
-            true,
-            true,
+            arrived_voyage(),
         ),
         (
-            "voyage_manifest_m_60x24",
+            "manifest",
             VoyageView::Manifest { scroll: 0 },
-            true,
-            false,
+            arrived_voyage(),
         ),
         (
-            "voyage_keepsake_m_60x24",
+            "keepsake",
             VoyageView::Keepsake { x: 40, y: 40 },
-            true,
-            false,
+            arrived_voyage(),
         ),
-        (
-            "voyage_record_m_60x24",
-            VoyageView::Record { scroll: 0 },
-            true,
-            false,
-        ),
+        ("record", VoyageView::Record { scroll: 0 }, arrived_voyage()),
     ];
-    for (name, view, arrived, docked) in cases {
-        assert_overlay_snapshot(name, || {
-            let voyage = if arrived {
-                arrived_voyage()
-            } else {
-                fixtures::voyage_at_first_junction(frozen_utc())
-            };
-            let mut colony = fixtures::colony_midera();
-            if docked {
-                colony.dock(frozen_utc());
-            }
-            let ui = VoyageUiState { view };
-            render_overlay_sized(60, 24, |f| {
+    for (name, view, voyage) in cases {
+        let mut colony = fixtures::colony_midera();
+        if name.starts_with("dock") {
+            colony.dock(frozen_utc());
+        }
+        let ui = VoyageUiState { view };
+        for (tier, cols, rows) in [("m", 60, 24), ("s", 40, 16)] {
+            assert_overlay_snapshot(&format!("voyage_{name}_{tier}_{cols}x{rows}"), || {
+                render_overlay_sized(cols, rows, |f| {
+                    let area = f.area();
+                    let ctx = LayoutContext::from_frame(f);
+                    super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, Some(&colony));
+                })
+            });
+        }
+    }
+}
+
+/// Seven aboard, which is a full crew, and the last soul asking.
+fn voyage_with_a_full_crew() -> crate::vessel::voyage::VoyageState {
+    use crate::vessel::souls::SoulId;
+    let mut voyage = fixtures::voyage_at_first_junction(frozen_utc());
+    let strangers = (0..8).map(SoulId).filter(|id| !voyage.met(*id));
+    for id in strangers.collect::<Vec<_>>() {
+        voyage.pending_ask = Some(id);
+        voyage.accept_ask();
+    }
+    assert!(voyage.pending_ask.is_some());
+    voyage
+}
+
+fn voyage_with_a_full_crew_and_no_ask() -> crate::vessel::voyage::VoyageState {
+    let mut voyage = voyage_with_a_full_crew();
+    voyage.pending_ask = None;
+    voyage
+}
+
+/// The longest card there is, below another one: the whole crew has something to
+/// say about the road.
+fn voyage_at_the_last_lantern() -> crate::vessel::voyage::VoyageState {
+    let mut voyage = voyage_with_a_full_crew_and_no_ask();
+    voyage.phase = crate::vessel::voyage::VoyagePhase::HoldingStation {
+        waypoint: crate::vessel::route::WaypointId(24),
+        arrived_at_min: voyage.processed_minutes,
+        scene_state: crate::vessel::voyage::SceneState::Played,
+        arrived_by: None,
+    };
+    voyage
+}
+
+/// More in the log than a small terminal can show.
+fn voyage_with_a_full_log() -> crate::vessel::voyage::VoyageState {
+    use crate::vessel::route::{RumorId, WaypointId};
+    let mut voyage = arrived_voyage();
+    voyage.rumors = [0, 1]
+        .map(|n| crate::vessel::voyage::LearnedRumor {
+            rumor: RumorId(n),
+            learned_at: WaypointId(4),
+        })
+        .to_vec();
+    voyage
+}
+
+/// What covers the chart in the smallest supported terminal: the strip, and
+/// the windows that open on it.
+#[test]
+fn snapshot_voyage_windows_smallest_terminal() {
+    use crate::vessel::{SceneModal, ScenePlay};
+    let at_junction = || fixtures::voyage_at_first_junction(frozen_utc());
+    let under_way = fixtures::voyage_mid_leg(frozen_utc());
+    let mut ferry = under_way.clone();
+    ferry.crossing_number = 2;
+    ferry.passengers = 1238;
+    // Everything a port can offer at once: roads, a rumor, and the way on.
+    let mut port = at_junction();
+    port.phase = crate::vessel::voyage::VoyagePhase::HoldingStation {
+        waypoint: crate::vessel::route::WaypointId(12),
+        arrived_at_min: port.processed_minutes,
+        scene_state: crate::vessel::voyage::SceneState::Played,
+        arrived_by: None,
+    };
+    port.crossing_number = 2;
+    port.passengers = 1238;
+    let mut intro = at_junction();
+    intro.intro_pending = true;
+    let mut ask = at_junction();
+    ask.pending_ask = Some(crate::vessel::souls::SoulId(4));
+    let mut refit = at_junction();
+    refit.pending_refit = Some(0);
+    let mut mend = refit.clone();
+    mend.hull_wear = 2;
+    let mut message = at_junction();
+    message.pages.message = Some(SceneModal {
+        title: "Lio is strained".to_string(),
+        body: "Stood three nights running \u{2014} their kind hands falter until they rest."
+            .to_string(),
+    });
+    // The longest letter there is, and the longest page of a scene.
+    let last = &crate::vessel::letters::LAST_LETTER;
+    let mut letter = at_junction();
+    letter.pages.message = Some(SceneModal {
+        title: format!("A letter from {}", last.sender),
+        body: last.text.to_string(),
+    });
+    let mut scene = at_junction();
+    scene.pages.scene = Some(ScenePlay {
+        playback: crate::vessel::voyage::ScenePlayback {
+            title: "The Shallows Gate".to_string(),
+            paragraphs: vec![crate::vessel::scenes::chapter_close_beat(
+                crate::vessel::route::Chapter::Shallows,
+            )
+            .to_string()],
+            payout_note: "the hold gains 15 \u{00b7} a rumor learned".to_string(),
+        },
+        index: 0,
+    });
+    for (name, voyage) in [
+        ("strip", under_way),
+        ("strip_ferry", ferry),
+        ("strip_port", port),
+        ("harbor_strip", arrived_voyage()),
+        ("intro", intro),
+        ("ask", ask),
+        ("ask_full", voyage_with_a_full_crew()),
+        ("refit", refit),
+        ("refit_mend", mend),
+        ("message", message),
+        ("letter", letter),
+        ("scene_playback", scene),
+    ] {
+        assert_overlay_snapshot(&format!("voyage_{name}_s_40x16"), || {
+            let ui = crate::vessel::VoyageUiState::default();
+            let colony = fixtures::colony_midera();
+            render_overlay_sized(40, 16, |f| {
                 let area = f.area();
                 let ctx = LayoutContext::from_frame(f);
                 super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, Some(&colony));
             })
         });
+    }
+}
+
+/// A window can't be scrolled, so all of its text has to be there. Letters used to
+/// lose their end, in a terminal of any size.
+#[test]
+fn every_scene_letter_and_refit_fits_the_smallest_terminal() {
+    use crate::vessel::{
+        letters, refits::REFIT_PAIRS, route::Chapter, scenes, SceneModal, ScenePlay,
+    };
+    let assert_fits = |voyage: &crate::vessel::voyage::VoyageState, last: &str| {
+        let ui = crate::vessel::VoyageUiState::default();
+        let frame = render_overlay_sized(40, 16, |f| {
+            let area = f.area();
+            let ctx = LayoutContext::from_frame(f);
+            super::voyage_scene::render_voyage(f, area, voyage, &ui, &ctx, None);
+        });
+        assert!(
+            frame.contains(last) && !frame.contains('\u{25bc}'),
+            "{frame}"
+        );
+    };
+
+    let mut pages: Vec<String> = scenes::SCENES
+        .iter()
+        .flat_map(|scene| scene.beats.iter().map(|beat| beat.to_string()))
+        .collect();
+    let chapters = [
+        Chapter::Shallows,
+        Chapter::DriftRoads,
+        Chapter::StarlessDeep,
+        Chapter::RootsOfLight,
+    ];
+    pages.extend(chapters.map(|c| scenes::chapter_close_beat(c).to_string()));
+    pages.extend(crate::vessel::souls::SOULS.map(|soul| soul.rail_line.to_string()));
+    pages.extend(
+        [
+            scenes::FINALE_HARBOR,
+            scenes::FINALE_LAMP,
+            scenes::EPILOGUE_LANDFALL,
+            scenes::EPILOGUE_SHIP_AT_REST,
+            scenes::EPILOGUE_VERITY,
+            scenes::EPILOGUE_DOOR_AJAR,
+        ]
+        .map(str::to_string),
+    );
+    pages.push(scenes::epilogue_account_beat(88_600, 11_400, 22, 300, 6));
+    let mut voyage = fixtures::voyage_at_first_junction(frozen_utc());
+    for page in pages {
+        voyage.pages.scene = Some(ScenePlay {
+            playback: crate::vessel::voyage::ScenePlayback {
+                title: "Scene".to_string(),
+                paragraphs: vec![page],
+                payout_note: "the hold gains 15 \u{00b7} a rumor learned".to_string(),
+            },
+            index: 0,
+        });
+        assert_fits(&voyage, "[Enter] Close");
+    }
+
+    voyage.pages.scene = None;
+    let mut messages: Vec<String> = letters::LETTERS
+        .iter()
+        .chain([&letters::LAST_LETTER])
+        .map(|letter| match letter.postscript {
+            Some((_, postscript)) => format!("{}\n\n{postscript}", letter.text),
+            None => letter.text.to_string(),
+        })
+        .collect();
+    messages.extend(chapters.map(|c| scenes::recovery_scene(c).1.to_string()));
+    let arcs = crate::vessel::souls::SOULS.iter().flat_map(|s| s.arc);
+    messages.extend(arcs.map(|beat| beat.text.to_string()));
+    for body in messages {
+        let title = "A letter".to_string();
+        voyage.pages.message = Some(SceneModal { title, body });
+        assert_fits(&voyage, "[Esc] Close");
+    }
+
+    voyage.pages.message = None;
+    voyage.hull_wear = 6;
+    for pair in 0..REFIT_PAIRS.len() {
+        voyage.pending_refit = Some(pair as u8);
+        assert_fits(&voyage, "choice.");
     }
 }
 
@@ -1198,6 +1401,53 @@ fn keepsake_chart_never_reveals_the_fog() {
     }
 }
 
+/// Every line of the whole chart as one string.
+fn whole_chart(voyage: &crate::vessel::voyage::VoyageState) -> String {
+    let dark = std::collections::HashSet::new();
+    super::voyage_scene::chart_lines_centered(voyage, 160, 90, 60, 45, &dark)
+        .iter()
+        .flat_map(|l| l.spans.iter().map(|s| s.content.clone()))
+        .collect()
+}
+
+#[test]
+fn the_lantern_mast_names_one_road_further() {
+    use crate::vessel::route;
+    let _clock = clock::freeze_at_millis(FROZEN_MILLIS);
+    let mut voyage = fixtures::voyage_mid_leg(frozen_utc());
+    let next = voyage.current_road().unwrap().to;
+    let beyond: Vec<_> = route::roads_from(next)
+        .map(|r| route::waypoint(r.to))
+        .collect();
+    let after: Vec<_> = beyond
+        .iter()
+        .flat_map(|w| route::roads_from(w.id).map(|r| route::waypoint(r.to)))
+        .filter(|w| !beyond.iter().any(|b| b.id == w.id))
+        .collect();
+    let chart = whole_chart(&voyage);
+    assert!(beyond.iter().any(|w| !chart.contains(w.name)));
+    voyage
+        .refits
+        .push(crate::vessel::refits::RefitId::LanternMast);
+    let chart = whole_chart(&voyage);
+    assert!(beyond.iter().all(|w| chart.contains(w.name)));
+    assert!(after.iter().all(|w| !chart.contains(w.name)));
+}
+
+#[test]
+fn the_chart_keeps_the_names_of_earlier_crossings() {
+    let _clock = clock::freeze_at_millis(FROZEN_MILLIS);
+    let before = arrived_voyage();
+    let colony = crate::vessel::colony::ColonyState::found("chart".to_string());
+    let next =
+        crate::vessel::voyage::VoyageState::begin_ferry(&before, 5, frozen_utc(), &colony, 1.0);
+    let (old, new) = (whole_chart(&before), whole_chart(&next));
+    for port in &before.visited {
+        let name = crate::vessel::route::waypoint(*port).name;
+        assert!(!old.contains(name) || new.contains(name), "{name} is gone");
+    }
+}
+
 #[test]
 fn snapshot_voyage_watch_panel() {
     assert_overlay_snapshot("voyage_watch_xl_160x45", || {
@@ -1225,6 +1475,21 @@ fn snapshot_launch_transition_first_beat() {
             super::vessel_scene::render_launch_transition(f, area, 1, FROZEN_MILLIS as u128);
         })
     });
+}
+
+/// The longest sentence of the launch is 59 columns wide.
+#[test]
+fn launch_transition_keeps_every_word_on_the_smallest_terminal() {
+    use crate::vessel::transition::{beat, BEAT_COUNT};
+    for n in 1..BEAT_COUNT {
+        let frame = render_overlay_sized(40, 16, |f| {
+            super::vessel_scene::render_launch_transition(f, f.area(), n, FROZEN_MILLIS as u128);
+        });
+        for word in beat(n).lines.iter().flat_map(|line| line.split(' ')) {
+            assert!(frame.contains(word), "beat {n} lost {word:?}:\n{frame}");
+        }
+        assert!(frame.contains("[Enter]"), "{frame}");
+    }
 }
 
 #[test]

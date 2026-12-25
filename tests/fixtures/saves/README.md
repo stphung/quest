@@ -24,3 +24,4 @@ Rules:
 | Generation | Created | Notes |
 |------------|---------|-------|
 | `v1/` | 2026-07 | Initial corpus: 4 character saves + deep/haven/loom/enhancement/achievements; a fifth character save (`act1systems.json`) added 2026-07-04; voyage/colony (Act 2) added 2026-07-12 |
+| `v2/` | 2026-12 | Act 2 only: two launched heroes, each with its own `voyage-<id>.json` and `colony-<id>.json` (#888). Written by `generate_corpus_v2` |

@@ -68,7 +68,7 @@ Write every save file, new ones included, with `core::save_file::write_save_file
 - Character creation flows through `creation.rs::process_creation_input()` → `GameState::new()` → `persistence.rs::create_character()`, which refuses a file name that is taken and then calls `save_character()`
 - `load_character(filename)` — Loads from JSON file (`persistence.rs`)
 - `save_character(state)` — Serializes GameState to JSON and sets `last_save_time` to now, from which time away counts (`persistence.rs`)
-- `delete_character(filename)` — Removes JSON file (`persistence.rs`)
+- `delete_character(filename)` — Removes the JSON file, and the hero's Act 2 files unless another hero file has the same `character_id` (`persistence.rs`)
 - `rename_character(old_filename, new_name)` — Loads the hero, saves it under the new name with its old `last_save_time` (else its time away would be lost), then removes the old file if the name differs (`persistence.rs`)
 - `list_characters()` — Lists all `.json` files in `~/.quest/` (`persistence.rs`), skipping account-level files without a `character_name`; marks entries `is_corrupted: true` when full load fails, and sorts results by `last_save_time` descending
 

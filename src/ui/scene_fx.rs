@@ -171,7 +171,7 @@ pub fn put_text_centered_wrap(
 }
 
 /// Word-wrap text to fit within `max_width` display columns.
-fn wrap_text(text: &str, max_width: usize) -> Vec<String> {
+pub fn wrap_text(text: &str, max_width: usize) -> Vec<String> {
     let mut lines = Vec::new();
     let mut current_line = String::new();
     let mut current_width = 0usize;

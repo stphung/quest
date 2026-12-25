@@ -27,7 +27,7 @@ Buffer {
         "│                     ◉·Saint Elm's Rest        ·          │",
         "│                      ·                       ·           │",
         "│                       ·                      ·           │",
-        "│←↑↓→ pan  ·  ✕ roads not taken ·  ◌ what the fog kept  ·  │",
+        "│               ←↑↓→ pan  ·  [Esc] the harbor              │",
         "└──────────────────────────────────────────────────────────┘",
     ],
     styles: [
@@ -152,7 +152,9 @@ Buffer {
         x: 47, y: 21, fg: Rgb(70, 80, 110), bg: Reset, underline: Reset, modifier: NONE,
         x: 48, y: 21, fg: Rgb(45, 52, 74), bg: Reset, underline: Reset, modifier: NONE,
         x: 59, y: 21, fg: Rgb(255, 215, 0), bg: Reset, underline: Reset, modifier: NONE,
-        x: 1, y: 22, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
+        x: 1, y: 22, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 16, y: 22, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
+        x: 45, y: 22, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 59, y: 22, fg: Rgb(255, 215, 0), bg: Reset, underline: Reset, modifier: NONE,
     ]
 }
