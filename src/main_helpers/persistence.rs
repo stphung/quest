@@ -97,8 +97,7 @@ pub fn snapshot_current(
 /// Make sure a snapshot holds the save files as they are on disk, for the start
 /// screen, where no hero is in play.
 ///
-/// The snapshot describes the hero saved last. A conflict with the cloud shows
-/// that to the player, who decides by it.
+/// The snapshot's label in the Time Vault names the hero saved last.
 pub fn snapshot_files(
     character_manager: &CharacterManager,
     history_repo: &HistoryRepo,

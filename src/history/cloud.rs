@@ -5,10 +5,9 @@
 
 use std::path::Path;
 
+use super::git::{check_unlocked, replace_saves};
 use git2::{BranchType, Repository};
 use serde::{Deserialize, Serialize};
-
-use super::git::parse_commit_suffix;
 
 // ── Constants ────────────────────────────────────────────────────────────
 
@@ -109,31 +108,36 @@ pub enum CloudOpResult {
 }
 
 /// What [`apply_fetched`] did with the downloaded branches.
-#[derive(Debug, Clone)]
-pub enum PullOutcome {
-    /// The remote was newer: the save files on disk have been replaced, so the
-    /// game must reload them.
-    Pulled,
-    /// The save files on disk did not change. The game must not reload: the
-    /// files are older than what it holds in memory.
-    UpToDate,
-    /// At least one branch has diverged (ahead AND behind). Nothing changed.
-    Diverged(BranchDivergence),
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PullOutcome {
+    /// Whether the save files on disk have been replaced. If so, the game must
+    /// reload them. If not, it must not: they are older than what it holds in
+    /// memory.
+    pub replaced: bool,
+    /// A branch that has diverged (ahead AND behind) and was left as it is.
+    pub conflict: Option<BranchDivergence>,
 }
 
 /// Describes a single branch that has diverged between local and remote.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BranchDivergence {
     /// Name of the diverged branch.
     pub branch_name: String,
-    /// Local head metadata.
-    pub local_level: u32,
-    pub local_prestige: u32,
-    pub local_playtime: u64,
-    /// Remote head metadata.
-    pub remote_level: u32,
-    pub remote_prestige: u32,
-    pub remote_playtime: u64,
+    /// The heroes in each version.
+    pub local: Vec<HeroSummary>,
+    pub cloud: Vec<HeroSummary>,
+}
+
+/// What the player tells one version of a hero from another by. The names are
+/// those of the save file.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct HeroSummary {
+    pub character_name: String,
+    pub character_level: u32,
+    #[serde(default)]
+    pub prestige_rank: u32,
+    #[serde(default)]
+    pub play_time_seconds: u64,
 }
 
 /// How the player settles a [`BranchDivergence`].
@@ -528,7 +532,11 @@ fn push_branch(
     Ok(())
 }
 
-/// Push all local branches to the cloud remote.
+/// Push all local branches to the cloud remote, except those for which it has a
+/// newer version or that have diverged.
+///
+/// Fails if the cloud has a newer version that isn't downloaded yet. Never force
+/// that: it would delete progress made on another computer.
 pub fn push_all_branches(quest_dir: &Path, token: &str) -> Result<(), String> {
     let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
 
@@ -541,10 +549,21 @@ pub fn push_all_branches(quest_dir: &Path, token: &str) -> Result<(), String> {
         .branches(Some(BranchType::Local))
         .map_err(|e| format!("Failed to list branches: {e}"))?
         .filter_map(|b| b.ok())
-        .filter_map(|(branch, _)| branch.name().ok().flatten().map(|n| n.to_string()))
+        .filter_map(|(branch, _)| branch.name().ok().map(|n| n.to_string()))
         .collect();
 
     for branch_name in &branches {
+        // The server would refuse it, and the branches after it would wait.
+        let known = repo.refname_to_id(&format!("refs/remotes/{REMOTE_NAME}/{branch_name}"));
+        let local = repo.refname_to_id(&format!("refs/heads/{branch_name}"));
+        if let (Ok(local_oid), Ok(remote_oid)) = (local, known) {
+            let (_, behind) = repo
+                .graph_ahead_behind(local_oid, remote_oid)
+                .map_err(|e| format!("Failed to compare '{branch_name}': {e}"))?;
+            if behind > 0 {
+                continue;
+            }
+        }
         match push_branch(&repo, branch_name, token, false) {
             Ok(()) => {}
             Err(e) if e.contains("push declined") || e.contains("repository rule") => {
@@ -552,11 +571,6 @@ pub fn push_all_branches(quest_dir: &Path, token: &str) -> Result<(), String> {
                 // in historical commits. Squash the branch to a single clean
                 // orphan commit and force-push.
                 squash_branch_clean(&repo, branch_name)?;
-                push_branch(&repo, branch_name, token, true)?;
-            }
-            Err(e) if e.contains("non-fast-forward") => {
-                // Remote has commits local doesn't (e.g. GitHub auto-init
-                // README). Local saves are authoritative — force-push.
                 push_branch(&repo, branch_name, token, true)?;
             }
             Err(e) => return Err(e),
@@ -701,7 +715,7 @@ pub fn check_divergence(quest_dir: &Path) -> Result<Option<BranchDivergence>, St
         .branches(Some(BranchType::Local))
         .map_err(|e| format!("Failed to list branches: {e}"))?
         .filter_map(|b| b.ok())
-        .filter_map(|(branch, _)| branch.name().ok().flatten().map(|n| n.to_string()))
+        .filter_map(|(branch, _)| branch.name().ok().map(|n| n.to_string()))
         .collect();
 
     for branch_name in &branches {
@@ -739,44 +753,171 @@ fn compare_with_cloud(
         return Ok(None);
     }
 
-    // Diverged — extract metadata from both heads.
-    let local_commit = repo
-        .find_commit(local_oid)
-        .map_err(|e| format!("Failed to find local commit: {e}"))?;
-    let remote_commit = repo
-        .find_commit(remote_oid)
-        .map_err(|e| format!("Failed to find remote commit: {e}"))?;
-    let (local_level, local_prestige, _, local_playtime) =
-        parse_commit_suffix(local_commit.message().unwrap_or(""));
-    let (remote_level, remote_prestige, _, remote_playtime) =
-        parse_commit_suffix(remote_commit.message().unwrap_or(""));
-
+    let heroes = |oid| {
+        heroes_in(repo, oid)
+            .map_err(|e| format!("Failed to read the saves of '{branch_name}': {e}"))
+    };
     Ok(Some(BranchDivergence {
         branch_name: branch_name.to_string(),
-        local_level,
-        local_prestige,
-        local_playtime,
-        remote_level,
-        remote_prestige,
-        remote_playtime,
+        local: heroes(local_oid)?,
+        cloud: heroes(remote_oid)?,
     }))
 }
 
+/// Every hero in a snapshot, in the order of their file names.
+///
+/// The snapshot's message names only one of them, which may not be the one that
+/// the player cares about.
+fn heroes_in(repo: &Repository, commit: git2::Oid) -> Result<Vec<HeroSummary>, git2::Error> {
+    let tree = repo.find_commit(commit)?.tree()?;
+    // The account's own files have no name and level, so they don't parse.
+    let hero = |entry: git2::TreeEntry| {
+        let blob = repo.find_blob(entry.id()).ok()?;
+        serde_json::from_slice(blob.content()).ok()
+    };
+    Ok(tree.iter().filter_map(hero).collect())
+}
+
+/// Whether [`apply_fetched`] would replace the save files with a newer version
+/// from the cloud.
+///
+/// Saves that are in no snapshot would be lost without a word, because only
+/// snapshots are compared. Make a snapshot first: if there was anything to
+/// save, the timeline has then diverged, and the player is asked (#861).
+///
+/// Taking the cloud's saves on an unplayed computer doesn't count, because
+/// there are no save files to lose.
+pub fn would_replace_saves(quest_dir: &Path) -> Result<bool, String> {
+    let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
+    let head = repo
+        .head()
+        .map_err(|e| format!("Failed to read the active timeline: {e}"))?;
+    let (Some(local_oid), Ok(branch_name)) = (head.target(), head.shorthand()) else {
+        return Ok(false);
+    };
+    let Ok(remote_oid) = repo.refname_to_id(&format!("refs/remotes/{REMOTE_NAME}/{branch_name}"))
+    else {
+        return Ok(false); // Only on this computer.
+    };
+    let (ahead, behind) = repo
+        .graph_ahead_behind(local_oid, remote_oid)
+        .map_err(|e| format!("Failed to compare '{branch_name}': {e}"))?;
+    Ok(ahead == 0 && behind > 0)
+}
+
+/// Whether [`push_all_branches`] has anything to send: snapshots that the cloud
+/// didn't have when it was last contacted, on a branch that hasn't diverged. A
+/// computer on which nothing was played has none to offer.
+pub fn has_unsent_snapshots(quest_dir: &Path) -> Result<bool, String> {
+    let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
+    if is_unplayed(&repo, quest_dir).unwrap_or(false) {
+        return Ok(false);
+    }
+    let branches = repo
+        .branches(Some(BranchType::Local))
+        .map_err(|e| format!("Failed to list branches: {e}"))?;
+    for (branch, _) in branches.filter_map(|b| b.ok()) {
+        let (Some(local_oid), Ok(name)) = (branch.get().target(), branch.get().shorthand()) else {
+            continue;
+        };
+        let Ok(remote_oid) = repo.refname_to_id(&format!("refs/remotes/{REMOTE_NAME}/{name}"))
+        else {
+            return Ok(true);
+        };
+        let (ahead, behind) = repo
+            .graph_ahead_behind(local_oid, remote_oid)
+            .map_err(|e| format!("Failed to compare '{name}': {e}"))?;
+        if ahead > 0 && behind == 0 {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Second half of a pull: bring the branches downloaded by [`fetch_all`] into
-/// the local timelines, unless one has diverged.
+/// the local timelines. One that has diverged is left as it is and doesn't hold
+/// up the others.
 ///
 /// This can replace the save files. Call it from the thread that saves the
 /// game, with no background save running, and reload before the next save.
 /// Otherwise that save writes the old progress over the pulled files (#841).
+/// See [`would_replace_saves`] for what to do first.
 pub fn apply_fetched(quest_dir: &Path) -> Result<PullOutcome, String> {
-    if let Some(divergence) = check_divergence(quest_dir)? {
-        return Ok(PullOutcome::Diverged(divergence));
-    }
-    Ok(if fast_forward_all(quest_dir)? {
-        PullOutcome::Pulled
-    } else {
-        PullOutcome::UpToDate
+    let restored = take_cloud_main_if_unplayed(quest_dir)?;
+    // First, so that nothing can fail once the save files have been replaced.
+    let conflict = check_divergence(quest_dir)?;
+    Ok(PullOutcome {
+        replaced: fast_forward_all(quest_dir)? || restored,
+        conflict,
     })
+}
+
+/// Take the cloud's `main` if nothing has ever been played on this computer.
+/// Returns whether it did.
+///
+/// Every computer starts its own history, so the `main` of a new one shares no
+/// snapshot with the cloud's and would count as a conflict (#857).
+///
+/// Does nothing if the cloud has no `main`, or one that isn't from this game:
+/// the player can type any repo name.
+fn take_cloud_main_if_unplayed(quest_dir: &Path) -> Result<bool, String> {
+    let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
+    let Ok(cloud_main) = repo.refname_to_id(&format!("refs/remotes/{REMOTE_NAME}/main")) else {
+        return Ok(false);
+    };
+    if repo.refname_to_id("refs/heads/main") == Ok(cloud_main)
+        || !is_unplayed(&repo, quest_dir).unwrap_or(false)
+        || !is_save_history(&repo, cloud_main).unwrap_or(false)
+    {
+        return Ok(false);
+    }
+    reset_to_remote(quest_dir, "main")?;
+    Ok(true)
+}
+
+/// Whether this computer holds nothing but what `HistoryRepo::init` creates.
+///
+/// The caller overwrites the history and the save files, so anything else
+/// counts as progress: a second timeline, a second snapshot, a file in the
+/// first snapshot, or any file on disk, even one the game doesn't know. Treat
+/// an error as progress too.
+fn is_unplayed(repo: &Repository, quest_dir: &Path) -> Result<bool, Box<dyn std::error::Error>> {
+    let head = repo.head()?;
+    let only_main =
+        head.name()? == "refs/heads/main" && repo.branches(Some(BranchType::Local))?.count() == 1;
+    let snapshot = head.peel_to_commit()?;
+    let only_first_snapshot = snapshot.parent_count() == 0;
+    let empty_snapshot = snapshot
+        .tree()?
+        .iter()
+        .all(|entry| entry.name() == Ok(".gitignore"));
+    if !(only_main && only_first_snapshot && empty_snapshot) {
+        return Ok(false);
+    }
+    // Look at the folder itself. Git's status leaves out ignored files.
+    for entry in std::fs::read_dir(quest_dir)? {
+        let name = entry?.file_name();
+        if ![".git", ".gitignore", ".cloud.json"]
+            .iter()
+            .any(|own| name == *own)
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Whether a commit holds the ignore rule that every save history has.
+///
+/// Without that rule, the next snapshot would include the GitHub token.
+fn is_save_history(repo: &Repository, commit: git2::Oid) -> Result<bool, git2::Error> {
+    let tree = repo.find_commit(commit)?.tree()?;
+    let Some(ignore) = tree.get_name(".gitignore") else {
+        return Ok(false);
+    };
+    let ignore = repo.find_blob(ignore.id())?;
+    let rules = String::from_utf8_lossy(ignore.content());
+    Ok(rules.lines().any(|rule| rule.trim() == ".cloud.json"))
 }
 
 /// Fast-forward all local branches that are behind their remote counterpart.
@@ -789,7 +930,7 @@ pub fn apply_fetched(quest_dir: &Path) -> Result<PullOutcome, String> {
 /// any saves not yet committed, alone.
 fn fast_forward_all(quest_dir: &Path) -> Result<bool, String> {
     let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
-    let mut updated = false;
+    let mut newer_saves = None;
 
     // Determine which branch is currently checked out.
     let head_branch = repo
@@ -802,14 +943,15 @@ fn fast_forward_all(quest_dir: &Path) -> Result<bool, String> {
         .branches(Some(BranchType::Remote))
         .map_err(|e| format!("Failed to list remote branches: {e}"))?
         .filter_map(|b| b.ok())
-        .filter_map(|(branch, _)| branch.name().ok().flatten().map(|n| n.to_string()))
+        .filter_map(|(branch, _)| branch.name().ok().map(|n| n.to_string()))
         .filter(|n| n.starts_with(&format!("{REMOTE_NAME}/")))
         .collect();
 
     for remote_branch_name in &remote_branches {
         let local_name = match remote_branch_name.strip_prefix(&format!("{REMOTE_NAME}/")) {
+            // Not a timeline. Running `git fetch` by hand creates it.
+            Some("HEAD") | None => continue,
             Some(n) => n,
-            None => continue,
         };
 
         let remote_ref = format!("refs/remotes/{remote_branch_name}");
@@ -833,7 +975,9 @@ fn fast_forward_all(quest_dir: &Path) -> Result<bool, String> {
                     continue; // Local is ahead or diverged — skip (don't lose local work).
                 }
 
-                if behind > 0 {
+                if behind > 0 && head_branch.as_deref() == Some(local_name) {
+                    newer_saves = Some(remote_oid);
+                } else if behind > 0 {
                     // Fast-forward: move the local ref to the remote commit.
                     repo.reference(
                         &local_ref,
@@ -842,7 +986,6 @@ fn fast_forward_all(quest_dir: &Path) -> Result<bool, String> {
                         &format!("cloud sync: fast-forward {local_name}"),
                     )
                     .map_err(|e| format!("Failed to fast-forward '{local_name}': {e}"))?;
-                    updated |= head_branch.as_deref() == Some(local_name);
                 }
             }
             Err(_) => {
@@ -857,20 +1000,16 @@ fn fast_forward_all(quest_dir: &Path) -> Result<bool, String> {
         }
     }
 
-    // If the current branch was updated, reset the working tree.
-    if updated {
-        if let Some(ref branch_name) = head_branch {
-            let local_ref = format!("refs/heads/{branch_name}");
-            if let Ok(oid) = repo.refname_to_id(&local_ref) {
-                if let Ok(commit) = repo.find_commit(oid) {
-                    repo.reset(commit.as_object(), git2::ResetType::Hard, None)
-                        .map_err(|e| format!("Failed to reset working tree: {e}"))?;
-                }
-            }
-        }
-    }
-
-    Ok(updated)
+    // The current branch comes last, so that nothing can fail once the save
+    // files have been replaced. It must not move without them: the next save
+    // would then count as newer than the cloud's version and replace it.
+    let Some(oid) = newer_saves else {
+        return Ok(false);
+    };
+    repo.find_commit(oid)
+        .and_then(|commit| replace_saves(&repo, &commit))
+        .map_err(|e| format!("Can't load newer saves: {e}"))?;
+    Ok(true)
 }
 
 // ── High-level operations ────────────────────────────────────────────────
@@ -919,25 +1058,34 @@ pub fn link_github(
     Ok(config)
 }
 
-/// Link and pull: validate PAT, ensure repo, add remote, fetch, fast-forward, save config.
+/// Link and download: validate PAT, ensure repo, then [`link_and_fetch`].
 ///
-/// Designed for new machines restoring saves from the cloud. It replaces save
-/// files from a background thread, so the caller must block everything that
-/// saves until it finishes. The restore prompt does that.
+/// Designed for new machines restoring saves from the cloud. It doesn't touch
+/// the save files, so it can run on a background thread. Whoever receives the
+/// result applies the pull.
 pub fn link_and_pull(
     quest_dir: &Path,
     token: &str,
     repo_name: &str,
 ) -> Result<CloudConfig, String> {
-    // 1. Validate the token and get the username.
     let username = github_get_username(token)?;
+    // Creates the repo if there is none with this name.
+    let repo_url = github_ensure_repo(token, repo_name, true)?;
+    let config = CloudConfig {
+        token: token.to_string(),
+        username,
+        repo_url,
+    };
+    link_and_fetch(quest_dir, &config)?;
+    Ok(config)
+}
 
-    // 2. Ensure the remote repo exists (repo already exists when updating token).
-    let clone_url = github_ensure_repo(token, repo_name, true)?;
-
-    // 3. Add or update the git remote.
+/// The part of [`link_and_pull`] that doesn't need GitHub's API: add remote,
+/// fetch, save config.
+pub fn link_and_fetch(quest_dir: &Path, config: &CloudConfig) -> Result<(), String> {
+    // 1. Add or update the git remote.
     let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
-    let auth_url = authenticated_url(&clone_url, token);
+    let auth_url = authenticated_url(&config.repo_url, &config.token);
 
     if repo.find_remote(REMOTE_NAME).is_ok() {
         repo.remote_delete(REMOTE_NAME)
@@ -946,24 +1094,14 @@ pub fn link_and_pull(
     repo.remote(REMOTE_NAME, &auth_url)
         .map_err(|e| format!("Failed to add remote: {e}"))?;
 
-    // 4. Configure fetch refspec so `fetch_all` works.
+    // 2. Configure fetch refspec so `fetch_all` works.
     configure_fetch_refspec(&repo)?;
 
-    // 5. Fetch all branches from remote.
-    fetch_all(quest_dir, token)?;
+    // 3. Fetch all branches from remote.
+    fetch_all(quest_dir, &config.token)?;
 
-    // 6. Fast-forward local branches.
-    fast_forward_all(quest_dir)?;
-
-    // 7. Save config.
-    let config = CloudConfig {
-        token: token.to_string(),
-        username,
-        repo_url: clone_url,
-    };
-    save_config(quest_dir, &config)?;
-
-    Ok(config)
+    // 4. Save config.
+    save_config(quest_dir, config)
 }
 
 /// Update the PAT for an existing cloud link.
@@ -1075,8 +1213,8 @@ pub fn reset_to_remote(quest_dir: &Path, branch_name: &str) -> Result<bool, Stri
         .and_then(|r| r.shorthand().ok().map(|s| s.to_string()));
     let is_current = head_branch.as_deref() == Some(branch_name);
     if is_current {
-        repo.reset(remote_commit.as_object(), git2::ResetType::Hard, None)
-            .map_err(|e| format!("Failed to reset to remote: {e}"))?;
+        replace_saves(&repo, &remote_commit)
+            .map_err(|e| format!("Can't load the cloud's saves: {e}"))?;
     } else {
         // Not on this branch — just move the ref directly.
         let local_ref = format!("refs/heads/{branch_name}");
@@ -1099,6 +1237,9 @@ pub fn reset_to_remote(quest_dir: &Path, branch_name: &str) -> Result<bool, Stri
 /// first (#840).
 pub fn backup_and_reset(quest_dir: &Path, branch_name: &str) -> Result<bool, String> {
     let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
+
+    // Before the backup, or trying again would find that it exists already.
+    check_unlocked(&repo).map_err(|e| format!("Can't load the cloud's saves: {e}"))?;
 
     // Resolve local head.
     let local_oid = repo
@@ -1132,11 +1273,7 @@ fn configure_fetch_refspec(repo: &Repository) -> Result<(), String> {
     let expected = format!("+refs/heads/*:refs/remotes/{REMOTE_NAME}/*");
     let has_refspec = remote
         .fetch_refspecs()
-        .map(|specs| {
-            specs
-                .iter()
-                .any(|s| s.ok().flatten().is_some_and(|s| s == expected))
-        })
+        .map(|specs| specs.iter().any(|s| s.is_ok_and(|s| s == expected)))
         .unwrap_or(false);
 
     if !has_refspec {
@@ -1259,6 +1396,20 @@ mod tests {
         remote_at("main", new);
         assert_eq!(fast_forward_all(dir.path()), Ok(true));
         assert_eq!(std::fs::read_to_string(&save).unwrap(), "new");
+    }
+
+    /// A player who runs `git fetch` in the save folder gets a `cloud/HEAD`.
+    #[test]
+    fn a_pull_ignores_the_clouds_head() {
+        let dir = tempfile::tempdir().unwrap();
+        crate::history::HistoryRepo::init(dir.path()).unwrap();
+        let repo = Repository::open(dir.path()).unwrap();
+        let tip = repo.head().unwrap().target().unwrap();
+        let (main, head) = ("refs/remotes/cloud/main", "refs/remotes/cloud/HEAD");
+        repo.reference(main, tip, true, "test").unwrap();
+        repo.reference_symbolic(head, main, true, "test").unwrap();
+        assert!(!fast_forward_all(dir.path()).unwrap());
+        assert_eq!(repo.branches(Some(BranchType::Local)).unwrap().count(), 1);
     }
 
     #[test]
