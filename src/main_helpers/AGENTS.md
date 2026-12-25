@@ -8,7 +8,7 @@ Thin orchestration wrappers extracted from `main.rs` to keep the game loop reada
 |------|---------|
 | `mod.rs` | Module declarations and public re-exports |
 | `achievements.rs` | `log_synced_achievements()` -- adds newly synced achievements to the combat log, which no screen shows; `track_input_achievements()` -- tracks manual prestige, fishing rank, and minigame win achievements triggered directly by player input |
-| `chrono_surge.rs` | Chrono Surge batched tick execution for accelerated gameplay. `finish_in_game_reload()` stops a surge whose hero was replaced |
+| `chrono_surge.rs` | Chrono Surge batched tick execution for accelerated gameplay. `finish_chrono_surge()` runs the rest of the same batches when Esc skips the show. `finish_in_game_reload()` stops a surge whose hero was replaced |
 | `cloud_sync.rs` | Cloud sync state and operations (polling results, dispatching cloud input actions) |
 | `game_context.rs` | Shared game context structs to reduce argument counts on hot-path functions |
 | `game_screen.rs` | `GameScreen` -- takes over the terminal, and gives it back when it is dropped or the game thread crashes. The message of a crash on another thread is not printed while the game is on the screen, so the code that waits for the thread must report the failure |

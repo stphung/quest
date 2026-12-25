@@ -668,7 +668,7 @@ mod tests {
         h.replay("Enter");
         assert_eq!(h.exchange_ui.phase, ExchangePhase::Menu);
 
-        // Of the 13 invokable types, leave only two that are not pending.
+        // Of the 14 invokable types, leave only two that are not pending.
         let mut h = exchange(INVOKE_TRIAL_COST);
         for ct in [
             ChallengeType::Chess,
@@ -682,6 +682,7 @@ mod tests {
             ChallengeType::Jezzball,
             ChallengeType::RunicShift,
             ChallengeType::Sudoku,
+            ChallengeType::ShardFusion,
         ] {
             h.state.challenge_menu.add_challenge(create_challenge(&ct));
         }

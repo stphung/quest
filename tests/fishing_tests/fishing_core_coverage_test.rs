@@ -339,7 +339,7 @@ fn test_legendary_fish_frequently_produce_items() {
 
         // Check if this tick caught a fish and got an item
         for msg in &result.messages {
-            if msg.contains("Found item:") {
+            if msg.text.contains("Found item:") {
                 items_found_count += 1;
             }
         }

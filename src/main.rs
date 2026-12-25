@@ -37,7 +37,7 @@ use main_helpers::achievements::track_input_achievements;
 use main_helpers::character_screens::{
     handle_creation_frame, handle_delete_frame, handle_rename_frame, ScreenTransition,
 };
-use main_helpers::chrono_surge::run_chrono_surge_batch;
+use main_helpers::chrono_surge::{finish_chrono_surge, run_chrono_surge_batch};
 use main_helpers::game_screen::GameScreen;
 use main_helpers::input_routing::{
     dispatch_chrono_surge, dispatch_time_vault_action, route_game_input, InputAction,
@@ -106,28 +106,6 @@ fn play_screen_transition(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>)
         std::thread::sleep(Duration::from_millis(14));
     }
     Ok(())
-}
-
-fn tally_chrono_surge_events(surge: &mut ChronoSurgeState, events: &[core::tick::TickEvent]) {
-    for event in events {
-        match event {
-            core::tick::TickEvent::EnemyDefeated { .. }
-            | core::tick::TickEvent::SubzoneBossDefeated { .. }
-            | core::tick::TickEvent::DungeonBossDefeated { .. }
-            | core::tick::TickEvent::DungeonEliteDefeated { .. } => {
-                surge.kills += 1;
-            }
-            core::tick::TickEvent::ItemDropped { equipped: true, .. }
-            | core::tick::TickEvent::DungeonTreasureFound { equipped: true, .. }
-            | core::tick::TickEvent::FishingItemFound { equipped: true, .. } => {
-                surge.items_equipped += 1;
-            }
-            core::tick::TickEvent::LeveledUp { .. } => {
-                surge.levels_gained += 1;
-            }
-            _ => {}
-        }
-    }
 }
 
 /// Extract a meaningful save event from tick events for git history commits.
@@ -1195,46 +1173,21 @@ fn main() -> io::Result<()> {
                                 // ticks headlessly), all other keys ignored during surge.
                                 if chrono_surge.is_some() {
                                     if key_event.code == ratatui::crossterm::event::KeyCode::Esc {
-                                        // Run all remaining ticks headlessly
-                                        let mut rng = rand::rng();
-                                        let sg_before_skip = state.stormglass;
-                                        while chrono_surge.as_ref().unwrap().ticks_remaining > 0 {
-                                            let mut ctx = core::tick_context::TickContext {
-                                                state: &mut state,
-                                                tick_counter: &mut tick_counter,
-                                                haven: &mut haven,
-                                                enhancement: &mut enhancement,
-                                                deep: &mut deep_state,
-                                                achievements: &mut global_achievements,
-                                                loom: &mut loom_state,
-                                                debug_mode,
-                                            };
-                                            let tick_result = core::tick::game_tick_with_context(
-                                                &mut ctx, &mut rng,
-                                            );
-                                            let surge = chrono_surge.as_mut().unwrap();
-                                            tally_chrono_surge_events(surge, &tick_result.events);
-                                            surge.ticks_remaining -= 1;
-                                        }
-                                        // No SG during surge — restore to pre-skip value
-                                        state.stormglass = sg_before_skip;
+                                        let (summary, surge_event) = finish_chrono_surge(
+                                            chrono_surge.as_mut().unwrap(),
+                                            &mut state,
+                                            &mut tick_counter,
+                                            &mut haven,
+                                            &mut enhancement,
+                                            &mut deep_state,
+                                            &mut global_achievements,
+                                            &mut loom_state,
+                                            debug_mode,
+                                        );
                                         state.chrono_surge_active = false;
-                                        let surge = chrono_surge.take().unwrap();
-                                        chrono_summary = Some(ChronoSurgeSummary {
-                                            kills: surge.kills,
-                                            levels_gained: surge.levels_gained,
-                                            items_equipped: surge.items_equipped,
-                                            missions_completed: surge.missions_completed,
-                                            ticks_completed: surge.ticks_total,
-                                            ticks_total: surge.ticks_total,
-                                            overcharged: surge.overcharged,
-                                        });
+                                        chrono_surge = None;
+                                        chrono_summary = Some(summary);
                                         if !debug_mode {
-                                            let surge_event = history::SaveEvent::ChronoSurge {
-                                                levels_gained: surge.levels_gained,
-                                                kills: surge.kills,
-                                                ticks: surge.ticks_total,
-                                            };
                                             save_files(
                                                 &character_manager,
                                                 &state,

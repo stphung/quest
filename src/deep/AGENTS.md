@@ -307,7 +307,7 @@ pub enum DeepView { Active, NewMission, Roster, Infrastructure, EventResponse, R
 - `run_softlock_safeguards(session, persistent, now, rng) -> bool` — Refresh recruits (24 hours or empty), remove lost mercs once all results are collected, and give a stuck company a way out
 - `tick_all_missions(session, persistent, now, rng) -> MissionTickSummary` — Heal injuries and resolve missions that are due
 - `resolve_mission(mission, session, persistent, now, rng)` — Outcome, Marks, casualties, levels, familiarity, clearing, infrastructure, Gateway
-- `accelerate_missions(session, acceleration) -> u32` — Chrono Surge: move running missions closer to their end. Called for the animated part of a surge, not for the ticks that run after Esc
+- `accelerate_missions(session, acceleration) -> u32` — Chrono Surge: move running missions closer to their end. Called after every batch of a surge, also when Esc skips the show
 
 **Deep simulator and tests only:** `start_mission()`, `validate_squad_assignment()`, `tick_mission()`, `resolve_offline_missions()`, `daily_supply_run_resets_at()`, `is_daily_supply_run_available()`
 
@@ -343,6 +343,7 @@ A tick returns before stage 11c while the hero is fishing, and the main loop doe
 - **`main_helpers/persistence.rs`**: `save_all()` includes `deep` parameter, calls `save_deep()` when discovered
 - **`main_helpers/offline.rs`**: `resolve_deep_offline()` completes missions that finished while game was closed
 - **`ui/deep_scene.rs`** and the other `ui/deep_*.rs` files: Deep overlay rendering (Active, NewMission, Roster, Infrastructure, EventResponse, Recruit views)
+- **`ui/deep_help.rs`**: The `?` help pages. Tables come from the constants in this module; update the text around them when a rule changes
 - **`ui/stats_panel.rs`**: Marks the `[D]` entry while missions run and while results wait. **`ui/stats_prestige.rs`** draws the Deep panel
 - **`achievements/`**: Deep-related achievements (discovery, layer milestones, guild ranks)
 

@@ -42,7 +42,8 @@ impl ZoneProgression {
     /// Handles boss defeat for the current subzone and auto-advances.
     /// Returns a description of what happened (for UI feedback).
     ///
-    /// Uses achievements to check for Stormbreaker and to unlock StormsEnd.
+    /// Uses achievements to check for Stormbreaker. The caller unlocks what the
+    /// result earns, Storm's End included, because it knows the hero's name.
     #[allow(dead_code)]
     pub fn on_boss_defeated(
         &mut self,
@@ -84,9 +85,7 @@ impl ZoneProgression {
         }
 
         if is_zone_boss {
-            // Final zone completion triggers StormsEnd achievement and unlocks The Expanse
             if zone_id == FINAL_ZONE_ID {
-                achievements.unlock(AchievementId::StormsEnd, None);
                 // Unlock The Expanse and advance to it
                 self.unlock_zone(EXPANSE_ZONE_ID);
                 self.current_zone_id = EXPANSE_ZONE_ID;
@@ -173,9 +172,8 @@ impl ZoneProgression {
 
         // Zone boss defeated — handle progression
 
-        // Zone 10: StormsEnd
+        // Zone 10 opens the Expanse
         if zone_id == FINAL_ZONE_ID {
-            achievements.unlock(AchievementId::StormsEnd, None);
             self.unlock_zone(EXPANSE_ZONE_ID);
         }
 
@@ -565,7 +563,8 @@ mod tests {
 
         let result = prog.on_boss_defeated(20, &mut achievements);
         assert_eq!(result, BossDefeatResult::StormsEnd);
-        assert!(achievements.is_unlocked(AchievementId::StormsEnd));
+        // The caller unlocks it, with the hero's name
+        assert!(!achievements.is_unlocked(AchievementId::StormsEnd));
         assert!(prog.is_zone_unlocked(EXPANSE_ZONE_ID));
         assert_eq!(prog.current_zone_id, EXPANSE_ZONE_ID);
     }
@@ -927,7 +926,8 @@ mod tests {
 
         let result = prog.on_boss_defeated_with_cap(20, &mut achievements, 11, 30, 0);
         assert_eq!(result, BossDefeatResult::StormsEnd);
-        assert!(achievements.is_unlocked(AchievementId::StormsEnd));
+        // The caller unlocks it, with the hero's name
+        assert!(!achievements.is_unlocked(AchievementId::StormsEnd));
         assert!(prog.is_zone_unlocked(EXPANSE_ZONE_ID));
         assert_eq!(prog.current_zone_id, EXPANSE_ZONE_ID);
         assert_eq!(prog.current_subzone_id, 1);

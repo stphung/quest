@@ -147,7 +147,7 @@ Zone 10 (Storm Citadel) final boss requires Stormbreaker:
 ## Zone 11: The Expanse
 
 Infinite endgame zone unlocked by completing Zone 10:
-- `on_boss_defeated_with_cap()` unlocks `AchievementId::StormsEnd` and zone 11 and moves the player there, at any prestige rank
+- `on_boss_defeated_with_cap()` unlocks zone 11 and moves the player there, at any prestige rank. `process_zone_achievements()` in `core/tick_stages.rs` then unlocks `AchievementId::StormsEnd`, with the hero's name
 - Has 4 subzones that cycle infinitely (`ExpanseCycle` result loops to subzone 1)
 - `prestige_requirement: 25` -- only used by `sync_account_zone_unlocks()` (together with StormsEnd), `reset_for_prestige()`, and the gate hint in the zone panel; it does not hold back a player who completes Zone 10
 - Enemy stats are static like in every other zone; they do not grow from cycle to cycle
