@@ -33,7 +33,7 @@ The system SHALL record a new snapshot of the full save state when a meaningful 
 
 Activating a Storm Sigil SHALL also record a snapshot, and so SHALL launching the Vessel, the first arrival at the end of a crossing, and finishing the Last Crossing. When several milestones happen at the same moment, the system SHALL record one snapshot, labeled with the first of them.
 
-The full save state is every file in the save folder except the cloud-configuration file. It includes the backups that `quest update` makes (see self-update), without the copies of that file in them. Restoring a snapshot, forking, switching, and a download SHALL keep the backups that are in the save folder, also those that the loaded snapshot lacks.
+The full save state is every file in the save folder except the cloud-configuration file. It includes the backups that `quest update` makes (see self-update), without the copies of that file in them. Restoring a snapshot, forking, switching, and a download SHALL keep the backups that are in the save folder, also those that the loaded snapshot lacks. A new backup alone SHALL NOT count as a change or as progress: it records no snapshot and leads to no conflict, and it becomes part of the next snapshot. Every other change SHALL count, also one to an older backup.
 
 #### Scenario: Milestone records a snapshot
 
@@ -219,6 +219,11 @@ A cloud pull SHALL download in the background without changing any save file. Th
 
 - **WHEN** the save files match the last snapshot and the cloud has a newer version of the active timeline
 - **THEN** the newer version replaces them without a question, and no snapshot is added
+
+#### Scenario: Only updated since the last snapshot
+
+- **WHEN** the save folder holds nothing new but a backup that `quest update` made, and the cloud has a newer version of the active timeline
+- **THEN** the newer version replaces the save files without a question, and the backup stays in the save folder
 
 #### Scenario: The progress cannot be snapshotted
 
