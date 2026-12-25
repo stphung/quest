@@ -9,6 +9,7 @@ use crate::deep::DeepState;
 use crate::enhancement::types::EnhancementProgress;
 use crate::haven::types::Haven;
 use crate::history::SaveEvent;
+use crate::main_helpers::persistence::extract_save_event;
 use crate::stormglass::types::{ChronoSurgeState, ChronoSurgeSummary};
 
 /// Result returned from a single Chrono Surge batch execution.
@@ -74,6 +75,7 @@ pub fn run_chrono_surge_batch(
             || tick_result.god_items_changed
             || tick_result.deep_changed
             || tick_result.loom_changed
+            || extract_save_event(&tick_result.events).is_some()
         {
             needs_save = true;
         }

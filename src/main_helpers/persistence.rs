@@ -5,11 +5,13 @@ use std::thread::JoinHandle;
 use crate::achievements;
 use crate::character::manager::CharacterManager;
 use crate::core::game_state::GameState;
+use crate::core::tick::TickEvent;
 use crate::deep;
 use crate::enhancement;
 use crate::haven;
 use crate::history::{CommitMetadata, HistoryError, HistoryRepo, SaveEvent};
 use crate::loom;
+use crate::zones::BossDefeatResult;
 
 /// Save all game state files to disk (JSON only, no git commit).
 ///
@@ -39,6 +41,29 @@ pub fn save_files(
     if loom_state.persistent.discovered {
         loom::save_loom(loom_state).ok();
     }
+}
+
+/// The milestone in these events that is worth a snapshot, if there is one: the
+/// first, if there are several. The game saves at once for it.
+pub fn extract_save_event(events: &[TickEvent]) -> Option<SaveEvent> {
+    events.iter().find_map(|event| match event {
+        TickEvent::SubzoneBossDefeated { result, .. } => match result {
+            BossDefeatResult::ZoneComplete { old_zone, .. } => {
+                Some(SaveEvent::ZoneBossDefeated(old_zone.to_string()))
+            }
+            BossDefeatResult::StormsEnd => {
+                Some(SaveEvent::ZoneBossDefeated("Storm Citadel".to_string()))
+            }
+            _ => None,
+        },
+        // This is what completes a dungeon. `DungeonCompleted` is never sent.
+        TickEvent::DungeonBossDefeated { .. } => Some(SaveEvent::DungeonCompleted),
+        TickEvent::StormLeviathanCaught => Some(SaveEvent::StormLeviathanCaught),
+        TickEvent::AchievementUnlocked { name } => {
+            Some(SaveEvent::AchievementUnlocked(name.clone()))
+        }
+        _ => None,
+    })
 }
 
 /// Create a git commit for the current save state.
@@ -499,5 +524,46 @@ mod tests {
         account.manager.delete_character("hero.json").unwrap();
         snapshot_files(&account.manager, &repo).unwrap();
         assert_eq!(repo.list_commits("main").unwrap()[0].message, "Auto-save");
+    }
+
+    /// The boss's death ends a dungeon run. It used to make no snapshot.
+    #[test]
+    fn a_completed_dungeon_is_a_milestone() {
+        use crate::core::{tick::game_tick_with_context, tick_context::TickContext};
+        let mut account = Account::new(true);
+        let repo = HistoryRepo::init(account.dir.path()).unwrap();
+        account.state = fixtures::fresh("Hero", 0);
+        let mut dungeon = fixtures::dungeon_in_progress(1);
+        let position = dungeon.player_position;
+        let room = dungeon.get_room_mut(position.0, position.1).unwrap();
+        room.room_type = crate::dungeon::RoomType::Boss;
+        dungeon.current_room_cleared = false;
+        account.state.active_dungeon = Some(dungeon);
+        let mut boss = crate::combat::Enemy::new("Boss".to_string(), 1, 1);
+        boss.defense = 0;
+        account.state.combat_state.current_enemy = Some(boss);
+
+        let mut rng = rand::rng();
+        let mut tick_counter = 0;
+        let event = (0..100).find_map(|_| {
+            let mut ctx = TickContext {
+                state: &mut account.state,
+                tick_counter: &mut tick_counter,
+                haven: &mut account.haven,
+                enhancement: &mut account.enhancement,
+                deep: &mut account.deep,
+                achievements: &mut account.achievements,
+                loom: &mut account.loom,
+                debug_mode: false,
+            };
+            let result = game_tick_with_context(&mut ctx, &mut rng);
+            let finished = account.state.active_dungeon.is_none();
+            finished.then(|| extract_save_event(&result.events))
+        });
+        let event = event.expect("the boss dies").expect("a milestone");
+        assert_eq!(event, SaveEvent::DungeonCompleted);
+        assert!(account.save_all(Some(&event), Some(&repo)));
+        let label = &repo.list_commits("main").unwrap()[0].message;
+        assert!(label.starts_with("Completed a dungeon | "), "{label}");
     }
 }

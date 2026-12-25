@@ -191,11 +191,14 @@ While a hero is in play, the system SHALL notice when the computer has slept or 
 
 Time asleep that is noticed while the welcome-back message or the Time Vault is open SHALL be credited when it closes.
 
-Known gap: that time is lost today when the welcome-back message or the Time Vault stays open until the next autosave.
-
 #### Scenario: Laptop closed for two hours
 
 - **WHEN** the player closes a laptop with a hero in play and opens it again after 2 hours
+- **THEN** 2 hours of offline experience are credited and the welcome-back message appears
+
+#### Scenario: Asleep with the Time Vault open
+
+- **WHEN** the computer sleeps for 2 hours while the Time Vault is open, and the player closes the Time Vault 5 minutes after waking it
 - **THEN** 2 hours of offline experience are credited and the welcome-back message appears
 
 #### Scenario: Short nap
