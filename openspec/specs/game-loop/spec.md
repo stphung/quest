@@ -177,7 +177,7 @@ The system SHALL, when a hero is opened more than 60 seconds after its last save
 
 ### Requirement: What moves on while the game is closed
 
-When a hero is opened, the system SHALL also bring the systems that follow the real clock up to date: Power Cores (see power-cores), Deep missions with the mercenaries and the mission pool (see deep), the Loom (see loom), and an Act 2 voyage (see vessel-act2). Nothing else SHALL move on while the game is closed: the hero finds no items, earns no Stormglass, clears no zones, and discovers nothing. A dungeon run waits where the hero left it.
+When a hero is opened, the system SHALL also bring the systems that follow the real clock up to date: Power Cores (see power-cores), Deep missions with the mercenaries and the mission pool (see deep), the Loom (see loom), and an Act 2 voyage (see vessel-act2). For a hero on an Act 2 voyage only the voyage moves on, without offline experience. Nothing else SHALL move on while the game is closed: the hero finds no items, earns no Stormglass, clears no zones, and discovers nothing. A dungeon run waits where the hero left it.
 
 #### Scenario: Back after a night
 
@@ -226,8 +226,6 @@ The system SHALL save everything when the player leaves a running hero (see pers
 The system SHALL take every chance result of a tick from one source of random numbers that the caller supplies, so that two runs from the same starting state and the same seed give the same results. The running game SHALL supply a source that is seeded freshly every time. The headless simulators SHALL supply one with a fixed seed, and tests can do the same.
 
 What follows the real clock can still differ: the Loom, Deep missions, Power Cores, and the moment when the pop-up for new achievements appears.
-
-Known gap: some chance results do not follow the seed today. These are an enemy's name, its HP and damage (up to 10 percent up or down), the size and layout of a dungeon, and the quality and bonuses of the items in its treasure rooms. They also change how many random numbers a fight uses. Two runs with the same seed are therefore alike but not equal, and a check that plays the game has to leave room for the difference (see balance-verification).
 
 #### Scenario: Two runs with the same seed
 

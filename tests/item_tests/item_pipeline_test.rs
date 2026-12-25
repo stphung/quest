@@ -5,7 +5,7 @@
 
 use quest::core::constants::{ITEM_DROP_BASE_CHANCE, ITEM_DROP_MAX_CHANCE};
 use quest::items::drops::{drop_chance_for_prestige, roll_rarity_for_mob, try_drop_from_mob};
-use quest::items::generation::{generate_item, generate_item_with_rng};
+use quest::items::generation::generate_item_with_rng;
 use quest::items::scoring::auto_equip_if_better;
 use quest::items::types::{Affix, AffixType, AttributeBonuses, EquipmentSlot, Item, Rarity};
 use quest::GameState;
@@ -134,7 +134,7 @@ fn test_generated_items_have_correct_slot() {
     ];
 
     for slot in slots {
-        let item = generate_item(slot, Rarity::Rare, 10);
+        let item = generate_item_with_rng(slot, Rarity::Rare, 10, &mut rand::rng());
         assert_eq!(
             item.slot, slot,
             "Generated item should have the requested slot"
@@ -153,7 +153,7 @@ fn test_generated_items_have_correct_rarity() {
     ];
 
     for rarity in rarities {
-        let item = generate_item(EquipmentSlot::Weapon, rarity, 10);
+        let item = generate_item_with_rng(EquipmentSlot::Weapon, rarity, 10, &mut rand::rng());
         assert_eq!(
             item.rarity, rarity,
             "Generated item should have the requested rarity"
@@ -179,7 +179,7 @@ fn test_generated_items_always_have_positive_attributes() {
 
 #[test]
 fn test_generated_items_have_nonempty_display_name() {
-    let item = generate_item(EquipmentSlot::Boots, Rarity::Epic, 15);
+    let item = generate_item_with_rng(EquipmentSlot::Boots, Rarity::Epic, 15, &mut rand::rng());
     assert!(
         !item.display_name.is_empty(),
         "Generated items must have a display name"
@@ -312,7 +312,7 @@ fn test_power_increases_with_rarity_on_average() {
 
 #[test]
 fn test_power_is_deterministic_for_same_item() {
-    let item = generate_item(EquipmentSlot::Weapon, Rarity::Rare, 10);
+    let item = generate_item_with_rng(EquipmentSlot::Weapon, Rarity::Rare, 10, &mut rand::rng());
 
     let power1 = item.power();
     let power2 = item.power();
@@ -346,7 +346,7 @@ fn test_auto_equip_into_empty_slot_always_succeeds() {
         assert!(game_state.equipment.get(slot).is_none());
 
         // Any item with positive attributes should equip into an empty slot
-        let item = generate_item(slot, Rarity::Common, 1);
+        let item = generate_item_with_rng(slot, Rarity::Common, 1, &mut rand::rng());
         let equipped = auto_equip_if_better(item, &mut game_state);
 
         assert!(
@@ -746,7 +746,7 @@ fn test_full_pipeline_equip_all_seven_slots_from_drops() {
 
     // Generate and equip one item per slot
     for slot in slots {
-        let item = generate_item(slot, Rarity::Rare, 10);
+        let item = generate_item_with_rng(slot, Rarity::Rare, 10, &mut rand::rng());
         let equipped = auto_equip_if_better(item, &mut game_state);
         assert!(equipped, "Should equip into empty slot {:?}", slot);
     }

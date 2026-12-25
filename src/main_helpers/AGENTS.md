@@ -8,7 +8,7 @@ Thin orchestration wrappers extracted from `main.rs` to keep the game loop reada
 |------|---------|
 | `mod.rs` | Module declarations and public re-exports |
 | `achievements.rs` | `log_synced_achievements()` -- adds newly synced achievements to the combat log, which no screen shows; `track_input_achievements()` -- tracks manual prestige, fishing rank, and minigame win achievements triggered directly by player input |
-| `chrono_surge.rs` | Chrono Surge batched tick execution for accelerated gameplay. `finish_in_game_reload()` stops a surge whose hero was replaced |
+| `chrono_surge.rs` | Chrono Surge batched tick execution for accelerated gameplay. `finish_chrono_surge()` runs the rest of the same batches when Esc skips the show. `finish_in_game_reload()` stops a surge whose hero was replaced |
 | `cloud_sync.rs` | Cloud sync state and operations (polling results, dispatching cloud input actions) |
 | `game_context.rs` | Shared game context structs to reduce argument counts on hot-path functions |
 | `game_screen.rs` | `GameScreen` -- takes over the terminal, and gives it back when it is dropped or the game thread crashes. The message of a crash on another thread is not printed while the game is on the screen, so the code that waits for the thread must report the failure |
@@ -38,7 +38,7 @@ Each file wraps a single concern that would otherwise clutter `main.rs`:
 - **Bridges**: `main.rs` <-> domain modules (`character/`, `achievements/`, `haven/`, `enhancement/`, `deep/`, `history/`, `stormglass/`, `loom/`)
 - **Input flow**: `main.rs` -> `input/mod.rs` (handle_game_input) -> `InputResult` -> `input_routing.rs` (route_game_input) -> `persistence.rs` (save_all)
 - **Rendering flow**: `main.rs` -> `overlay.rs` (draw_game_overlays) -> `ui/` scene modules
-- **Offline flow** (opening a hero): `update.rs` (load_character_for_game) -> `offline.rs` (apply_offline_xp, only after more than 60 seconds away) and `power_cores` (apply_offline_power_cores), then `main.rs` -> `offline.rs` (resolve_deep_offline, resolve_loom_offline). After the computer slept with a hero in play, `main.rs` calls only `apply_offline_xp`
+- **Offline flow** (opening a hero): `update.rs` (load_character_for_game) -> `offline.rs` (apply_offline_xp, only after more than 60 seconds away) and `power_cores` (apply_offline_power_cores), then `main.rs` -> `offline.rs` (resolve_deep_offline, resolve_loom_offline). A hero on the Voyage (`vessel::on_voyage()`) gets none of it. After the computer slept with a hero in play, `main.rs` calls only `apply_offline_xp`
 - **Cloud flow**: `cloud_ops.rs` (spawn_cloud_pull, background) -> `cloud_sync.rs` (poll_cloud_result: finish the autosave, apply the pull, reload the hero) -> `cloud_ops.rs` (apply_cloud_action: reload everything else). The last two run back to back at the top of the game loop, before the voyage branch, so no save can land in between
 - **First launch** (start screen, no heroes): `update.rs`'s `lead_to_first_hero()` decides between the restore prompt, hero creation, and the start screen. It keeps what it has already shown in `CharacterSelectScreen`, so don't replace that with a new one during a session: the prompt would come back
 - **Cloud restore flow** (start screen, no heroes): `update.rs` (the restore prompt spawns `history::cloud::link_and_pull()`, and blocks all other input until it finishes) -> `CloudOpResult::Linked` -> `finish_pull()`, like any other pull. `cloud_ops.rs` tests cover it with `restore_from_cloud()`

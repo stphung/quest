@@ -5,9 +5,10 @@
 //! progression facts: the hero levels, clears zones, earns and spends PR, and
 //! unlocks the late-game systems. Run via `simulator --check-progression`.
 //!
-//! Thresholds carry ~2x headroom over observed values because the tick loop is
-//! not perfectly deterministic (some systems read wall-clock time), so a
-//! failure here means progression genuinely regressed, not that RNG drifted.
+//! Two runs with the same seed are equal, but any change to the game that rolls
+//! one random number more or less gives every seed a different run. Thresholds
+//! carry ~2x headroom over observed values for that reason, so a failure here
+//! means progression genuinely regressed, not that a seed got unlucky.
 
 use super::assertions::{Assertion, AssertionOp};
 use super::report::ticks_to_time;
@@ -102,10 +103,10 @@ fn early_game_assertions() -> Vec<Assertion> {
             value: 50.0,
         },
         Assertion {
-            name: "At most 20 deaths in 2h (observed 0-1)",
+            name: "At most 40 deaths in 2h (observed 19-24)",
             metric: |s| s.total_deaths as f64,
             op: AssertionOp::LessOrEqual,
-            value: 20.0,
+            value: 40.0,
         },
         Assertion {
             name: "At least 5 achievements in 2h (observed 10-13)",
@@ -408,5 +409,67 @@ mod tests {
         let config = scenario.config();
         let (stats, _, _) = run_simulation(&config, 1);
         assert!((scenario.assertions)()[0].check(&stats));
+    }
+
+    #[test]
+    fn rank_comparison_fails_when_purchases_cost_more_than_was_earned() {
+        let assertions = prestige_economy_assertions();
+        let check = assertions
+            .iter()
+            .find(|a| a.name.contains("covers PR spending"))
+            .unwrap();
+        let mut stats = SimStats {
+            pr_earned: 20,
+            pr_spent: 20,
+            ..SimStats::default()
+        };
+        assert!(check.check(&stats));
+        stats.pr_spent = 21;
+        assert!(!check.check(&stats));
+    }
+
+    #[test]
+    fn ranks_earned_minus_spent_is_what_the_hero_has_left() {
+        let config = SimConfig {
+            ticks: 40_000,
+            ..scenarios()[1].config()
+        };
+        let (stats, state, _) = run_simulation(&config, 1);
+        assert!(stats.pr_spent > 0);
+        assert_eq!(
+            stats.pr_earned - stats.pr_spent,
+            u64::from(state.prestige_rank)
+        );
+    }
+
+    /// A new hero loses to bosses in every run, and each such death causes a
+    /// retreat, so a run without deaths means the check can't see them.
+    #[test]
+    fn deaths_of_a_new_hero_are_counted() {
+        let scenario = &scenarios()[0];
+        let (stats, _, _) = run_simulation(&scenario.config(), 1);
+        assert!(stats.combat_retreats > 0);
+        assert!(stats.total_deaths > 0);
+    }
+
+    #[test]
+    fn two_runs_with_one_seed_are_equal() {
+        for scenario in scenarios() {
+            let config = SimConfig {
+                ticks: 40_000,
+                ..scenario.config()
+            };
+            let (first, hero, _) = run_simulation(&config, 1);
+            let (second, twin, _) = run_simulation(&config, 1);
+            assert_eq!(first, second, "{}", scenario.name);
+            assert_eq!(
+                format!("{:?}", hero.equipment),
+                format!("{:?}", twin.equipment),
+                "{}",
+                scenario.name
+            );
+            let (other, _, _) = run_simulation(&config, 2);
+            assert_ne!(first, other, "{}", scenario.name);
+        }
     }
 }

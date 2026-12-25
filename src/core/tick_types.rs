@@ -47,7 +47,9 @@ pub enum TickEvent {
     PlayerDiedInDungeon,
 
     /// Player was overwhelmed and retreated to a safer zone.
-    CombatRetreat { zone_name: String },
+    /// `died` tells a death from a stalemate that the player survives; the
+    /// death has no `PlayerDied` of its own.
+    CombatRetreat { zone_name: String, died: bool },
 
     // ── Item Drops ──────────────────────────────────────────────
     /// An item was dropped and auto-equip was evaluated.

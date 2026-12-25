@@ -137,6 +137,7 @@ fn scenario_dungeon(seed: u64) -> InputHarness {
         h.state.character_level,
         h.state.prestige_rank,
         h.state.zone_progression.current_zone_id,
+        &mut rand::rng(),
     ));
     h
 }
@@ -293,9 +294,6 @@ fn fuzz_voyage_input_never_panics() {
             };
             let mut ui = VoyageUiState {
                 view: VoyageView::Chart,
-                scene_play: None,
-                scene_modal: None,
-                moments: Default::default(),
             };
             let result = panic::catch_unwind(AssertUnwindSafe(|| {
                 let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();

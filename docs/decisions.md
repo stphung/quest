@@ -594,8 +594,20 @@ random number generator as a parameter so that tests can use a seed.
 It calls the same tick as the game, and uses the game's own functions to prestige, ascend and win
 challenges. Three kinds of player (casual, optimal and speedrun) stand in for real ones.
 
-**Why**: a second copy of the rules would drift. The change in Prestige Ranks before and after each
-tick captures every way to earn or spend them, without a list to keep up to date.
+**Why**: a second copy of the rules would drift. The change in Prestige Ranks around each
+step shows what the hero earned. What it spent is counted by price, so a purchase that the game
+forgets to charge for makes the check fail.
 
 **Turned down**: a separate program, computer players for the minigames, and rolling every Soulforge
 attempt, which tests luck and not balance.
+
+### A new hero may die 40 times in two hours (2026-12-24)
+
+The progression check used to allow 20 deaths. It now counts every death, also one that makes the hero
+retreat, and allows 40.
+
+**Why**: the game did not get harder. The check never saw the deaths that cause a retreat, which are
+nearly all of them for a new hero, so it reported about none. With all of them counted, seeds 1 to 40
+give 8 to 24 deaths. The limit leaves room above that, like the others.
+
+**Turned down**: keeping 20 and making the start of the game easier.

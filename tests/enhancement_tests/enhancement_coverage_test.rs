@@ -946,7 +946,7 @@ mod soulforge_tick_integration {
     fn game_tick_soulforge_discovery_blocked_by_active_dungeon() {
         let mut state = GameState::new("Dungeon Blocker".to_string(), 0);
         state.prestige_rank = 50; // Very high — would discover quickly without blockage
-        state.active_dungeon = Some(generate_dungeon(1, 0, 1));
+        state.active_dungeon = Some(generate_dungeon(1, 0, 1, &mut rand::rng()));
 
         let mut tick_counter = 0u32;
         let mut haven = Haven::default();
@@ -962,7 +962,7 @@ mod soulforge_tick_integration {
         // one, so a handful of ticks is sufficient to confirm the guard holds stably.
         let mut loom = quest::loom::LoomState::new();
         for _ in 0..5 {
-            state.active_dungeon = Some(generate_dungeon(1, 0, 1));
+            state.active_dungeon = Some(generate_dungeon(1, 0, 1, &mut rand::rng()));
             let mut ctx = TickContext {
                 state: &mut state,
                 tick_counter: &mut tick_counter,

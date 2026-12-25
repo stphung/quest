@@ -222,9 +222,8 @@ impl DungeonSize {
 
     /// Rolls a dungeon size based on progression
     /// Size can vary ±1 from the expected tier for variety
-    pub fn roll_from_progression(level: u32, prestige_rank: u32) -> Self {
+    pub fn roll_from_progression(level: u32, prestige_rank: u32, rng: &mut impl rand::Rng) -> Self {
         use rand::RngExt;
-        let mut rng = rand::rng();
 
         let expected_tier = Self::base_tier(level, prestige_rank);
 
@@ -701,11 +700,11 @@ mod tests {
 
     #[test]
     fn test_dungeon_size_roll_from_progression_stays_near_expected_tier() {
-        // roll_from_progression uses internal thread RNG with a +/-1 variance.
+        // roll_from_progression varies the tier by +/-1.
         // At level 50 / prestige 0 (expected tier = Medium = 1), the roll should
         // only ever produce Small, Medium, or Large across many trials.
         for _ in 0..200 {
-            let size = DungeonSize::roll_from_progression(50, 0);
+            let size = DungeonSize::roll_from_progression(50, 0, &mut rand::rng());
             assert!(
                 matches!(
                     size,
@@ -722,7 +721,7 @@ mod tests {
         // At the very lowest tier (level 0, prestige 0), a -1 variation roll
         // should clamp to tier 0 (Small) instead of underflowing.
         for _ in 0..200 {
-            let size = DungeonSize::roll_from_progression(0, 0);
+            let size = DungeonSize::roll_from_progression(0, 0, &mut rand::rng());
             assert!(
                 matches!(size, DungeonSize::Small | DungeonSize::Medium),
                 "Unexpected size {:?} rolled at the lowest progression tier",

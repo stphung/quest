@@ -1,14 +1,12 @@
 //! Enemy generation functions for zone combat, dungeon encounters, and bosses.
 
-use rand::RngExt;
+use rand::{Rng, RngExt};
 
 use super::types::Enemy;
 use crate::core::constants::*;
 use crate::zones::{get_subzone, Subzone, Zone};
 
-pub fn generate_enemy_name() -> String {
-    let mut rng = rand::rng();
-
+pub fn generate_enemy_name(rng: &mut impl Rng) -> String {
     let prefixes = [
         "Grizz", "Sav", "Dark", "Blood", "Bone", "Shadow", "Fel", "Dire", "Wild", "Grim",
     ];
@@ -35,8 +33,7 @@ fn zone_base_stats(zone_id: u32) -> (u64, u64, u64, u64, u64, u64) {
 
 /// Calculates enemy stats for a given zone and subzone depth (1-based).
 /// Returns (hp, damage, defense) with variance applied.
-fn calc_zone_enemy_stats(zone_id: u32, subzone_depth: u32) -> (u64, u64, u64) {
-    let mut rng = rand::rng();
+fn calc_zone_enemy_stats(zone_id: u32, subzone_depth: u32, rng: &mut impl Rng) -> (u64, u64, u64) {
     let (base_hp, hp_step, base_dmg, dmg_step, base_def, def_step) = zone_base_stats(zone_id);
 
     let depth_offset = subzone_depth.saturating_sub(1) as u64;
@@ -54,17 +51,17 @@ fn calc_zone_enemy_stats(zone_id: u32, subzone_depth: u32) -> (u64, u64, u64) {
 }
 
 /// Generates a zone-based dungeon enemy using zone_id for base stats.
-pub fn generate_dungeon_enemy(zone_id: u32) -> Enemy {
-    let (hp, damage, defense) = calc_zone_enemy_stats(zone_id, 1);
-    let name = generate_enemy_name();
+pub fn generate_dungeon_enemy(zone_id: u32, rng: &mut impl Rng) -> Enemy {
+    let (hp, damage, defense) = calc_zone_enemy_stats(zone_id, 1, rng);
+    let name = generate_enemy_name(rng);
     Enemy::new_with_defense(name, hp, damage, defense)
 }
 
 /// Generates a dungeon elite enemy using zone-based stats with elite multipliers.
-pub fn generate_dungeon_elite(zone_id: u32) -> Enemy {
-    let (hp, damage, defense) = calc_zone_enemy_stats(zone_id, 1);
+pub fn generate_dungeon_elite(zone_id: u32, rng: &mut impl Rng) -> Enemy {
+    let (hp, damage, defense) = calc_zone_enemy_stats(zone_id, 1, rng);
     let (hp_m, dmg_m, def_m) = DUNGEON_ELITE_MULTIPLIERS;
-    let name = format!("Elite {}", generate_enemy_name());
+    let name = format!("Elite {}", generate_enemy_name(rng));
     Enemy::new_with_defense(
         name,
         (hp as f64 * hp_m).max(1.0) as u64,
@@ -74,10 +71,10 @@ pub fn generate_dungeon_elite(zone_id: u32) -> Enemy {
 }
 
 /// Generates a dungeon boss enemy using zone-based stats with boss multipliers.
-pub fn generate_dungeon_boss(zone_id: u32) -> Enemy {
-    let (hp, damage, defense) = calc_zone_enemy_stats(zone_id, 1);
+pub fn generate_dungeon_boss(zone_id: u32, rng: &mut impl Rng) -> Enemy {
+    let (hp, damage, defense) = calc_zone_enemy_stats(zone_id, 1, rng);
     let (hp_m, dmg_m, def_m) = DUNGEON_BOSS_MULTIPLIERS;
-    let name = format!("Boss {}", generate_enemy_name());
+    let name = format!("Boss {}", generate_enemy_name(rng));
     Enemy::new_with_defense(
         name,
         (hp as f64 * hp_m).max(1.0) as u64,
@@ -270,8 +267,7 @@ fn get_zone_enemy_suffixes(zone_id: u32) -> &'static [&'static str] {
 }
 
 /// Generates a zone-themed enemy name
-pub fn generate_zone_enemy_name(zone_id: u32) -> String {
-    let mut rng = rand::rng();
+pub fn generate_zone_enemy_name(zone_id: u32, rng: &mut impl Rng) -> String {
     let prefixes = get_zone_enemy_prefixes(zone_id);
     let suffixes = get_zone_enemy_suffixes(zone_id);
 
@@ -283,15 +279,15 @@ pub fn generate_zone_enemy_name(zone_id: u32) -> String {
 
 /// Generates an enemy scaled for the current zone and subzone using static zone-based stats.
 /// Player stats are NOT used as input.
-pub fn generate_zone_enemy(zone: &Zone, subzone: &Subzone) -> Enemy {
-    let (hp, damage, defense) = calc_zone_enemy_stats(zone.id, subzone.depth);
-    let name = generate_zone_enemy_name(zone.id);
+pub fn generate_zone_enemy(zone: &Zone, subzone: &Subzone, rng: &mut impl Rng) -> Enemy {
+    let (hp, damage, defense) = calc_zone_enemy_stats(zone.id, subzone.depth, rng);
+    let name = generate_zone_enemy_name(zone.id, rng);
     Enemy::new_with_defense(name, hp, damage, defense)
 }
 
 /// Generates a subzone boss with the boss's actual name using zone-based static stats.
-pub fn generate_subzone_boss(zone: &Zone, subzone: &Subzone) -> Enemy {
-    let (base_hp, base_damage, base_defense) = calc_zone_enemy_stats(zone.id, subzone.depth);
+pub fn generate_subzone_boss(zone: &Zone, subzone: &Subzone, rng: &mut impl Rng) -> Enemy {
+    let (base_hp, base_damage, base_defense) = calc_zone_enemy_stats(zone.id, subzone.depth, rng);
 
     let (hp_mult, dmg_mult, def_mult) = if subzone.boss.is_zone_boss {
         ZONE_BOSS_MULTIPLIERS
@@ -312,22 +308,22 @@ pub fn generate_subzone_boss(zone: &Zone, subzone: &Subzone) -> Enemy {
 }
 
 /// Generates an enemy for the player's current zone and subzone using static zone-based stats.
-pub fn generate_enemy_for_current_zone(zone_id: u32, subzone_id: u32) -> Enemy {
+pub fn generate_enemy_for_current_zone(zone_id: u32, subzone_id: u32, rng: &mut impl Rng) -> Enemy {
     if let Some((zone, subzone)) = get_subzone(zone_id, subzone_id) {
-        return generate_zone_enemy(zone, subzone);
+        return generate_zone_enemy(zone, subzone, rng);
     }
     // Fallback: use zone 1, subzone 1 stats
-    let (hp, damage, defense) = calc_zone_enemy_stats(zone_id, 1);
-    Enemy::new_with_defense(generate_enemy_name(), hp, damage, defense)
+    let (hp, damage, defense) = calc_zone_enemy_stats(zone_id, 1, rng);
+    Enemy::new_with_defense(generate_enemy_name(rng), hp, damage, defense)
 }
 
 /// Generates the subzone boss for the given zone/subzone using static zone-based stats.
-pub fn generate_boss_for_current_zone(zone_id: u32, subzone_id: u32) -> Enemy {
+pub fn generate_boss_for_current_zone(zone_id: u32, subzone_id: u32, rng: &mut impl Rng) -> Enemy {
     if let Some((zone, subzone)) = get_subzone(zone_id, subzone_id) {
-        return generate_subzone_boss(zone, subzone);
+        return generate_subzone_boss(zone, subzone, rng);
     }
     // Fallback: zone boss with zone_id stats
-    let (hp, damage, defense) = calc_zone_enemy_stats(zone_id, 1);
+    let (hp, damage, defense) = calc_zone_enemy_stats(zone_id, 1, rng);
     let (hp_m, dmg_m, def_m) = ZONE_BOSS_MULTIPLIERS;
     Enemy::new_with_defense(
         "Unknown Boss".to_string(),
@@ -343,14 +339,14 @@ mod tests {
 
     #[test]
     fn test_generate_enemy_name() {
-        let name = generate_enemy_name();
+        let name = generate_enemy_name(&mut rand::rng());
         assert!(!name.is_empty());
         assert!(name.contains(' ')); // Should have space between parts
     }
 
     #[test]
     fn test_generate_dungeon_enemy() {
-        let enemy = generate_dungeon_enemy(1);
+        let enemy = generate_dungeon_enemy(1, &mut rand::rng());
         assert!(!enemy.name.is_empty());
         assert!(enemy.max_hp >= 1);
         assert!(enemy.damage >= 1);
@@ -359,7 +355,7 @@ mod tests {
 
     #[test]
     fn test_generate_dungeon_elite() {
-        let enemy = generate_dungeon_elite(1);
+        let enemy = generate_dungeon_elite(1, &mut rand::rng());
         assert!(enemy.name.starts_with("Elite "));
         // Elite should have higher HP than base zone 1 enemy
         assert!(enemy.max_hp >= 30); // Zone 1 base HP is 30, elite is 1.5x
@@ -367,7 +363,7 @@ mod tests {
 
     #[test]
     fn test_generate_dungeon_boss() {
-        let enemy = generate_dungeon_boss(1);
+        let enemy = generate_dungeon_boss(1, &mut rand::rng());
         assert!(enemy.name.starts_with("Boss "));
         // Boss should have higher HP than base zone 1 enemy
         assert!(enemy.max_hp >= 50); // Zone 1 base HP is 30, boss is 2.5x
@@ -376,12 +372,12 @@ mod tests {
     #[test]
     fn test_generate_zone_enemy_name() {
         // Test zone 1 (Meadow)
-        let name = generate_zone_enemy_name(1);
+        let name = generate_zone_enemy_name(1, &mut rand::rng());
         assert!(!name.is_empty());
         assert!(name.contains(' ')); // Should have space between prefix and suffix
 
         // Test zone 10 (Storm Citadel)
-        let name10 = generate_zone_enemy_name(10);
+        let name10 = generate_zone_enemy_name(10, &mut rand::rng());
         assert!(!name10.is_empty());
     }
 
@@ -393,7 +389,7 @@ mod tests {
         let zone1 = &zones[0];
         let subzone1 = &zone1.subzones[0];
 
-        let enemy = generate_zone_enemy(zone1, subzone1);
+        let enemy = generate_zone_enemy(zone1, subzone1, &mut rand::rng());
         assert!(!enemy.name.is_empty());
         // Zone 1 base HP is 55, with variance 0.9-1.1 -> 49-60
         assert!(enemy.max_hp >= 45 && enemy.max_hp <= 65);
@@ -409,11 +405,11 @@ mod tests {
 
         // Zone 1, subzone 1 - base HP 30
         let zone1 = &zones[0];
-        let enemy1 = generate_zone_enemy(zone1, &zone1.subzones[0]);
+        let enemy1 = generate_zone_enemy(zone1, &zone1.subzones[0], &mut rand::rng());
 
         // Zone 5, subzone 1 - base HP 170 (much higher than zone 1)
         let zone5 = &zones[4];
-        let enemy5 = generate_zone_enemy(zone5, &zone5.subzones[0]);
+        let enemy5 = generate_zone_enemy(zone5, &zone5.subzones[0], &mut rand::rng());
 
         // Zone 5 should always be much stronger (170 vs 30 base HP)
         assert!(enemy5.max_hp > enemy1.max_hp);
@@ -429,7 +425,7 @@ mod tests {
 
         // Test regular subzone boss (subzone 1)
         let subzone1 = &zone1.subzones[0];
-        let boss1 = generate_subzone_boss(zone1, subzone1);
+        let boss1 = generate_subzone_boss(zone1, subzone1, &mut rand::rng());
         assert_eq!(boss1.name, "Field Guardian");
         assert!(!subzone1.boss.is_zone_boss);
         // Subzone boss: 2.5x HP of base ~30 = ~75
@@ -437,7 +433,7 @@ mod tests {
 
         // Test zone boss (subzone 3 - Sporeling Queen)
         let subzone3 = &zone1.subzones[2];
-        let zone_boss = generate_subzone_boss(zone1, subzone3);
+        let zone_boss = generate_subzone_boss(zone1, subzone3, &mut rand::rng());
         assert_eq!(zone_boss.name, "Sporeling Queen");
         assert!(subzone3.boss.is_zone_boss);
         // Zone boss: 4.0x HP of base ~40 (depth 3) = ~160
@@ -449,12 +445,12 @@ mod tests {
 
     #[test]
     fn test_generate_enemy_for_current_zone_static() {
-        let enemy = generate_enemy_for_current_zone(1, 1);
+        let enemy = generate_enemy_for_current_zone(1, 1, &mut rand::rng());
         assert!(!enemy.name.is_empty());
         assert!(enemy.max_hp >= 20); // Zone 1 base HP ~30
 
         // Test fallback for invalid zone
-        let fallback = generate_enemy_for_current_zone(999, 1);
+        let fallback = generate_enemy_for_current_zone(999, 1, &mut rand::rng());
         assert!(!fallback.name.is_empty());
         assert!(fallback.max_hp >= 1);
     }
@@ -466,11 +462,11 @@ mod tests {
         let zones = get_all_zones();
 
         // Zone 1 has 0 base defense
-        let zone1_enemy = generate_zone_enemy(&zones[0], &zones[0].subzones[0]);
+        let zone1_enemy = generate_zone_enemy(&zones[0], &zones[0].subzones[0], &mut rand::rng());
         assert_eq!(zone1_enemy.defense, 0);
 
         // Zone 5 has 11 base defense
-        let zone5_enemy = generate_zone_enemy(&zones[4], &zones[4].subzones[0]);
+        let zone5_enemy = generate_zone_enemy(&zones[4], &zones[4].subzones[0], &mut rand::rng());
         assert!(zone5_enemy.defense >= 10);
     }
 
@@ -482,10 +478,10 @@ mod tests {
         let zone2 = &zones[1]; // Dark Forest: base_hp=50, hp_step=8
 
         // Subzone 1 (depth 1): base stats
-        let e1 = generate_zone_enemy(zone2, &zone2.subzones[0]);
+        let e1 = generate_zone_enemy(zone2, &zone2.subzones[0], &mut rand::rng());
         // Subzone 3 (depth 3): base + 2*step
         let last_subzone = zone2.subzones.last().unwrap();
-        let e3 = generate_zone_enemy(zone2, last_subzone);
+        let e3 = generate_zone_enemy(zone2, last_subzone, &mut rand::rng());
 
         // Deeper subzone enemy should have higher HP on average
         // With zone 2: depth 1 = 50 HP, depth 3 = 50+2*8 = 66 HP
@@ -505,7 +501,7 @@ mod tests {
 
         // Zone 50 depth-5 raw HP (~4.3B) x zone boss multiplier (5.0) far
         // exceeds u32::MAX; before the u64 migration this clamped at ~4.29B.
-        let boss = generate_subzone_boss(zone50, last_subzone);
+        let boss = generate_subzone_boss(zone50, last_subzone, &mut rand::rng());
         assert!(
             boss.max_hp > u32::MAX as u64,
             "Zone 50 boss HP {} should exceed u32::MAX",
@@ -525,7 +521,7 @@ mod tests {
         for zone_id in 43..=50 {
             let zone = zones.iter().find(|z| z.id == zone_id).unwrap();
             let last_subzone = zone.subzones.last().unwrap();
-            let boss = generate_subzone_boss(zone, last_subzone);
+            let boss = generate_subzone_boss(zone, last_subzone, &mut rand::rng());
             assert!(
                 boss.max_hp > prev_hp,
                 "Zone {} boss HP {} should exceed zone {} boss HP {}",
@@ -615,7 +611,7 @@ mod tests {
         // at least once, including the Loom zone ranges that no other test
         // reaches directly.
         for zone_id in 1..=50u32 {
-            let name = generate_zone_enemy_name(zone_id);
+            let name = generate_zone_enemy_name(zone_id, &mut rand::rng());
             assert!(!name.is_empty(), "zone {zone_id} produced an empty name");
             assert!(
                 name.contains(' '),
@@ -627,13 +623,13 @@ mod tests {
     #[test]
     fn test_generate_boss_for_current_zone_static() {
         // Valid zone/subzone: delegates to generate_subzone_boss with real data.
-        let boss = generate_boss_for_current_zone(1, 1);
+        let boss = generate_boss_for_current_zone(1, 1, &mut rand::rng());
         assert_eq!(boss.name, "Field Guardian");
         assert!(boss.max_hp >= 50);
 
         // Invalid zone/subzone: falls back to "Unknown Boss" with zone-boss
         // multipliers applied to zone_id's base stats (depth 1).
-        let fallback = generate_boss_for_current_zone(999, 1);
+        let fallback = generate_boss_for_current_zone(999, 1, &mut rand::rng());
         assert_eq!(fallback.name, "Unknown Boss");
         assert!(fallback.max_hp >= 1);
         assert!(fallback.damage >= 1);

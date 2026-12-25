@@ -9,6 +9,7 @@ use ratatui::{
 };
 
 use super::achievement_browser_scene::AchievementBrowserState;
+use super::game_common::format_number;
 
 /// Build the label string for a single category tab.
 fn tab_label(cat: AchievementCategory, achievements: &Achievements) -> String {
@@ -25,15 +26,40 @@ fn tab_label(cat: AchievementCategory, achievements: &Achievements) -> String {
     }
 }
 
-/// Build one act's selector label: name + unlocked/total across its
+/// Space between the two act labels.
+const ACT_GAP: &str = "  ";
+
+/// How much an act label says. The row uses the longest form that fits.
+#[derive(Clone, Copy)]
+enum ActLabel {
+    /// `ACT I · The Ascent (2/240) 10/31,860 pts`
+    Full,
+    /// `ACT I · The Ascent (2/240) 10 pts`
+    Earned,
+    /// `ACT I (2/240) 10 pts`
+    Short,
+}
+
+/// Build one act's selector label: name, unlocked/total, and points across its
 /// categories.
-fn act_label(act: Act, achievements: &Achievements) -> String {
+fn act_label(act: Act, achievements: &Achievements, form: ActLabel) -> String {
     let (unlocked, total) = act
         .categories()
         .iter()
         .map(|c| achievements.count_by_category(*c))
         .fold((0usize, 0usize), |(au, at), (u, t)| (au + u, at + t));
-    format!(" {} ({}/{}) ", act.name(), unlocked, total)
+    let (earned, max) = achievements.score_by_act(act);
+    let earned = format_number(earned as u64);
+    let name = act.name();
+    let short_name = name.split(" \u{b7} ").next().unwrap_or(name);
+    match form {
+        ActLabel::Full => format!(
+            " {name} ({unlocked}/{total}) {earned}/{} pts ",
+            format_number(max as u64)
+        ),
+        ActLabel::Earned => format!(" {name} ({unlocked}/{total}) {earned} pts "),
+        ActLabel::Short => format!(" {short_name} ({unlocked}/{total}) {earned} pts "),
+    }
 }
 
 /// Render the act selector row above the subsection tabs. Act II's label
@@ -45,8 +71,20 @@ pub(super) fn render_act_row(
     achievements: &Achievements,
     ui_state: &AchievementBrowserState,
 ) {
+    const ACTS: [Act; 2] = [Act::ActI, Act::ActII];
+    let labels = |form| ACTS.map(|act| act_label(act, achievements, form));
+    // A marker before each label, and a gap between the two.
+    let fits = |form| {
+        let text: usize = labels(form).iter().map(|l| l.chars().count()).sum();
+        text + ACTS.len() + ACT_GAP.len() <= area.width as usize
+    };
+    let form = [ActLabel::Full, ActLabel::Earned]
+        .into_iter()
+        .find(|form| fits(*form))
+        .unwrap_or(ActLabel::Short);
+
     let mut spans: Vec<Span> = Vec::new();
-    for act in [Act::ActI, Act::ActII] {
+    for (act, label) in ACTS.into_iter().zip(labels(form)) {
         let selected = act == ui_state.selected_act;
         let dark = act == Act::ActII && !crate::vessel::act2_enabled();
         let style = if selected {
@@ -59,8 +97,10 @@ pub(super) fn render_act_row(
             Style::default().fg(Color::Gray)
         };
         spans.push(Span::styled(if selected { "\u{25B6}" } else { " " }, style));
-        spans.push(Span::styled(act_label(act, achievements), style));
-        spans.push(Span::raw("  "));
+        spans.push(Span::styled(label, style));
+        if act == Act::ActI {
+            spans.push(Span::raw(ACT_GAP));
+        }
     }
     let row = Paragraph::new(Line::from(spans)).alignment(ratatui::layout::Alignment::Center);
     frame.render_widget(row, area);

@@ -16,6 +16,7 @@ pub mod combat_effects;
 pub(crate) mod combat_scene;
 pub mod debug_menu_scene;
 mod deep_events;
+mod deep_help;
 mod deep_layers;
 mod deep_missions;
 mod deep_results;

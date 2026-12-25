@@ -67,7 +67,7 @@ fn simulate_combat_tick(
     state.combat_state.update_max_hp(derived.max_hp);
 
     // Spawn enemy if needed (game_tick line 1526)
-    spawn_enemy_if_needed(state);
+    spawn_enemy_if_needed(state, &mut rand::rng());
 
     // Update combat (game_tick line 1219)
     update_combat(
@@ -335,7 +335,12 @@ fn test_dungeon_discovery_blocked_while_in_dungeon() {
     let mut state = GameState::new("Dungeon Block Test".to_string(), 0);
 
     // Put player in a dungeon
-    let dungeon = generate_dungeon(state.character_level, state.prestige_rank, 1);
+    let dungeon = generate_dungeon(
+        state.character_level,
+        state.prestige_rank,
+        1,
+        &mut rand::rng(),
+    );
     state.active_dungeon = Some(dungeon);
 
     // game_tick checks active_dungeon.is_none() before trying (line 1322)
@@ -455,7 +460,7 @@ fn test_fishing_tick_produces_messages() {
     for message in &result.messages {
         state
             .combat_state
-            .add_log_entry(format!("🎣 {}", message), false, true);
+            .add_log_entry(format!("🎣 {}", message.text), false, true);
     }
 
     // Verify messages were produced and logged
@@ -541,7 +546,12 @@ fn test_dungeon_tick_produces_events() {
     state.character_level = 10;
 
     // Generate and enter a dungeon
-    let dungeon = generate_dungeon(state.character_level, state.prestige_rank, 1);
+    let dungeon = generate_dungeon(
+        state.character_level,
+        state.prestige_rank,
+        1,
+        &mut rand::rng(),
+    );
     state.active_dungeon = Some(dungeon);
 
     let delta_time = TICK_INTERVAL_MS as f64 / 1000.0;
@@ -573,7 +583,12 @@ fn test_dungeon_treasure_room_gives_item() {
     state.character_level = 10;
 
     // Generate a dungeon
-    let dungeon = generate_dungeon(state.character_level, state.prestige_rank, 1);
+    let dungeon = generate_dungeon(
+        state.character_level,
+        state.prestige_rank,
+        1,
+        &mut rand::rng(),
+    );
     state.active_dungeon = Some(dungeon);
 
     // Navigate to a treasure room (simulate game_tick treasure handling, line 1068-1078)
@@ -624,7 +639,12 @@ fn test_dungeon_elite_gives_key() {
     let mut state = GameState::new("Dungeon Key Test".to_string(), 0);
     state.character_level = 10;
 
-    let dungeon = generate_dungeon(state.character_level, state.prestige_rank, 1);
+    let dungeon = generate_dungeon(
+        state.character_level,
+        state.prestige_rank,
+        1,
+        &mut rand::rng(),
+    );
     state.active_dungeon = Some(dungeon);
 
     // game_tick calls on_elite_defeated when elite dies (line 1364)
@@ -645,7 +665,12 @@ fn test_dungeon_boss_defeat_clears_dungeon() {
     let mut state = GameState::new("Dungeon Boss Test".to_string(), 0);
     state.character_level = 10;
 
-    let dungeon = generate_dungeon(state.character_level, state.prestige_rank, 1);
+    let dungeon = generate_dungeon(
+        state.character_level,
+        state.prestige_rank,
+        1,
+        &mut rand::rng(),
+    );
     state.active_dungeon = Some(dungeon);
 
     // Give the key
@@ -759,7 +784,7 @@ fn test_enemy_spawns_when_none_exists() {
     assert!(state.combat_state.current_enemy.is_none());
 
     // game_tick calls spawn_enemy_if_needed (line 1526)
-    spawn_enemy_if_needed(&mut state);
+    spawn_enemy_if_needed(&mut state, &mut rand::rng());
 
     assert!(
         state.combat_state.current_enemy.is_some(),
@@ -774,7 +799,7 @@ fn test_enemy_does_not_spawn_during_regen() {
     state.combat_state.is_regenerating = true;
     state.combat_state.current_enemy = None;
 
-    spawn_enemy_if_needed(&mut state);
+    spawn_enemy_if_needed(&mut state, &mut rand::rng());
 
     assert!(
         state.combat_state.current_enemy.is_none(),
@@ -787,7 +812,12 @@ fn test_enemy_does_not_spawn_in_non_combat_dungeon_room() {
     let mut state = GameState::new("Dungeon Room Spawn Test".to_string(), 0);
     state.character_level = 10;
 
-    let dungeon = generate_dungeon(state.character_level, state.prestige_rank, 1);
+    let dungeon = generate_dungeon(
+        state.character_level,
+        state.prestige_rank,
+        1,
+        &mut rand::rng(),
+    );
     state.active_dungeon = Some(dungeon);
 
     // Player starts at entrance — no enemy should spawn there
@@ -801,7 +831,7 @@ fn test_enemy_does_not_spawn_in_non_combat_dungeon_room() {
         let dungeon = state.active_dungeon.as_mut().unwrap();
         dungeon.current_room_cleared = true;
 
-        spawn_enemy_if_needed(&mut state);
+        spawn_enemy_if_needed(&mut state, &mut rand::rng());
 
         // Entrance room is cleared, so no spawn
         assert!(
@@ -905,7 +935,7 @@ fn test_haven_combat_bonuses_passed_to_update_combat() {
     state.combat_state.update_max_hp(derived.max_hp);
 
     // Spawn an enemy
-    spawn_enemy_if_needed(&mut state);
+    spawn_enemy_if_needed(&mut state, &mut rand::rng());
     assert!(state.combat_state.current_enemy.is_some());
 
     // Run combat with combat bonuses
@@ -957,7 +987,12 @@ fn test_dungeon_combat_room_cleared_after_kill() {
     let mut state = create_strong_character("Dungeon Room Clear Test");
     state.character_level = 10;
 
-    let dungeon = generate_dungeon(state.character_level, state.prestige_rank, 1);
+    let dungeon = generate_dungeon(
+        state.character_level,
+        state.prestige_rank,
+        1,
+        &mut rand::rng(),
+    );
     state.active_dungeon = Some(dungeon);
 
     // Find a combat room and simulate clearing it

@@ -366,7 +366,10 @@ fn test_miss_ramp_increases_on_legendary_no_encounter() {
         // lure not consumed
         {
             // Check if a legendary was caught by looking at messages
-            let had_legendary = result.messages.iter().any(|m| m.contains("[Legendary]"));
+            let had_legendary = result
+                .messages
+                .iter()
+                .any(|m| m.text.contains("[Legendary]"));
             if had_legendary {
                 assert!(
                     (state.fishing.lure_miss_ramp - 0.005).abs() < 0.001,
@@ -417,7 +420,10 @@ fn test_miss_ramp_capped_at_10_percent() {
             && !result.leviathan_catch_miss
             && state2.fishing.storm_lure_active
         {
-            let had_legendary = result.messages.iter().any(|m| m.contains("[Legendary]"));
+            let had_legendary = result
+                .messages
+                .iter()
+                .any(|m| m.text.contains("[Legendary]"));
             if had_legendary {
                 // Miss ramp should stay at cap
                 assert!(
@@ -499,8 +505,11 @@ fn test_lure_not_consumed_on_non_legendary_catch() {
         let result = tick_fishing_with_haven_result(&mut state, &mut rng, &haven, 0.0);
 
         // Check if a non-legendary was caught
-        let had_legendary = result.messages.iter().any(|m| m.contains("[Legendary]"));
-        let had_catch = result.messages.iter().any(|m| m.contains("Caught"));
+        let had_legendary = result
+            .messages
+            .iter()
+            .any(|m| m.text.contains("[Legendary]"));
+        let had_catch = result.messages.iter().any(|m| m.text.contains("Caught"));
         if had_catch && !had_legendary {
             // Lure should still be active
             assert!(

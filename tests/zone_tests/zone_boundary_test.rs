@@ -547,8 +547,8 @@ fn test_storms_end_result_unlocks_expanse() {
     assert_eq!(prog.current_zone_id, EXPANSE_ZONE_ID);
     assert_eq!(prog.current_subzone_id, 1);
 
-    // StormsEnd achievement should be unlocked
-    assert!(achievements.is_unlocked(AchievementId::StormsEnd));
+    // The caller unlocks it, with the hero's name
+    assert!(!achievements.is_unlocked(AchievementId::StormsEnd));
 }
 
 #[test]

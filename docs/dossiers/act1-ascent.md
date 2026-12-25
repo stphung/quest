@@ -327,7 +327,7 @@ get one: the way to forge them was designed and is on hold (#235).
 
 ## Balance Evidence
 
-Measured on 2026-12-24 at 7dacfb8. Two runs with the same seed are alike but
+Measured on 2026-12-24 at 7dacfb8. Two runs with the same seed were alike but
 not equal, so read these as sizes, not as exact values.
 
 ### The progression check
@@ -337,14 +337,17 @@ reaches.
 
 | Check | Limits | Measured |
 |---|---|---|
-| New hero, 2 hours, 5 seeds | Zone 2 within 45 min, Level 20 within 1 h, 300 kills, 15 bosses, 50 items, at most 20 deaths | Zone 2 after 11–22 min, Level 20 after 19–21 min, 697–748 kills, 41–53 bosses, 163–187 items, no deaths counted |
+| New hero, 2 hours, 5 seeds | Zone 2 within 45 min, Level 20 within 1 h, 300 kills, 15 bosses, 50 items, at most 40 deaths | Zone 2 after 11–22 min, Level 20 after 19–21 min, 697–748 kills, 41–53 bosses, 163–187 items, 19–24 deaths (counted later the same day, see below) |
 | Prestige loop, 6 hours, 3 seeds | 3 prestiges, 15 ranks earned, 6 Haven rooms built or upgraded | 14–15 prestiges, 27–31 ranks, 15 rooms built or upgraded |
 | Endgame, 30 hours from rank 200, 2 seeds | Layer 25, 4 patterns, Ascension I, Zone 13, Level 100 | Layer 30, 6 patterns, Ascension II, Zone 17, Level 1,154–1,162 |
 
-The simulator does not count a death that makes the hero retreat, here or in the
-table below. In the last two checks a plan plays for the player and hands out challenge
-wins, Layers and patterns. They show that the systems open each other, not how
-long a player needs for them.
+The simulator used to miss every death that makes the hero retreat. It counts
+them now, and the limit went from 20 to 40 deaths for that reason. The table of a
+hundred hours below is older, so its deaths leave them out.
+
+In the last two checks a plan plays for the player and hands out challenge wins,
+Layers and patterns. They show that the systems open each other, not how long a
+player needs for them.
 
 ### Pace of the first milestones
 
