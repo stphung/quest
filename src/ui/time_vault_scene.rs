@@ -14,6 +14,7 @@ use ratatui::{
     Frame,
 };
 
+use super::list_scroll::{put_scroll_arrows, scroll_offset};
 use super::scene_fx::{
     current_millis, display_width, hash2d, lerp_rgb, put_cell, put_text, render_buffer, SceneCell,
 };
@@ -576,9 +577,11 @@ fn paint_branch_panel(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState, wid
 
     // Branch list
     let name_width = width.saturating_sub(BRANCH_NAME_X);
-    let spare_rows = height.saturating_sub(2 + state.branches.len());
+    let list_rows = height.saturating_sub(2);
+    let spare_rows = list_rows.saturating_sub(state.branches.len());
+    let offset = scroll_offset(state.branches.len(), list_rows, state.selected_branch);
     let mut next_row = 2;
-    for (i, branch) in state.branches.iter().enumerate() {
+    for (i, branch) in state.branches.iter().enumerate().skip(offset) {
         let row = next_row as i32;
         if next_row >= height {
             break;
@@ -640,6 +643,17 @@ fn paint_branch_panel(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState, wid
             );
         }
     }
+
+    // The names can fill the panel, so the arrows are in the gap next to it.
+    let more_below = offset + list_rows < state.branches.len();
+    put_scroll_arrows(
+        buffer,
+        width as i32,
+        2,
+        height as i32,
+        offset > 0,
+        more_below,
+    );
 }
 
 /// Title of the snapshot panel in at most `max` columns. It names the timeline

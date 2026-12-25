@@ -36,6 +36,7 @@ mod haven_details;
 pub mod haven_scene;
 mod haven_tree;
 pub mod jezzball_scene;
+mod list_scroll;
 pub mod loom_graph;
 pub mod loom_scene;
 pub mod minesweeper_scene;
@@ -50,6 +51,8 @@ pub mod runic_lights_scene;
 pub mod runic_shift_scene;
 mod scene_fx;
 pub mod shard_fusion_scene;
+#[cfg(test)]
+mod small_window_tests;
 pub mod snake_scene;
 #[cfg(test)]
 mod snapshot_tests;

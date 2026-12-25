@@ -3,14 +3,15 @@
 use crate::achievements::{get_achievements_by_category, get_title_text, Achievements};
 use crate::power_cores::get_power_core_def;
 use ratatui::{
-    layout::{Alignment, Rect},
+    layout::Rect,
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, List, ListItem, Paragraph},
+    widgets::{Block, Borders, List, ListItem},
     Frame,
 };
 
 use super::achievement_browser_scene::AchievementBrowserState;
+use super::list_scroll::{render_scroll_arrows, scroll_offset};
 
 /// Render the scrollable achievement list panel.
 pub(super) fn render_achievement_list(
@@ -29,16 +30,7 @@ pub(super) fn render_achievement_list(
     let total = category_achievements.len();
     let visible_height = inner.height as usize;
 
-    // Calculate scroll offset to keep selected item visible (center-scroll)
-    let max_scroll = total.saturating_sub(visible_height);
-    let scroll_offset = if total <= visible_height {
-        0
-    } else {
-        ui_state
-            .selected_index
-            .saturating_sub(visible_height / 2)
-            .min(max_scroll)
-    };
+    let scroll_offset = scroll_offset(total, visible_height, ui_state.selected_index);
 
     let items: Vec<ListItem> = category_achievements
         .iter()
@@ -108,21 +100,5 @@ pub(super) fn render_achievement_list(
     let list = List::new(items);
     frame.render_widget(list, inner);
 
-    // Scroll indicators when content overflows
-    if total > visible_height {
-        let indicator_style = Style::default().fg(Color::DarkGray);
-        if scroll_offset > 0 {
-            let up = Paragraph::new(Line::from(Span::styled(" \u{25b2}", indicator_style)))
-                .alignment(Alignment::Right);
-            frame.render_widget(up, Rect::new(inner.x, inner.y, inner.width, 1));
-        }
-        if scroll_offset < max_scroll {
-            let down = Paragraph::new(Line::from(Span::styled(" \u{25bc}", indicator_style)))
-                .alignment(Alignment::Right);
-            frame.render_widget(
-                down,
-                Rect::new(inner.x, inner.y + inner.height - 1, inner.width, 1),
-            );
-        }
-    }
+    render_scroll_arrows(frame, inner, total, scroll_offset);
 }

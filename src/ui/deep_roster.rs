@@ -6,7 +6,7 @@ use ratatui::style::Color;
 
 use super::deep_missions::archetype_color;
 use super::responsive::{LayoutContext, SizeTier};
-use super::scene_fx::{put_cell, put_text, put_text_centered, SceneCell};
+use super::scene_fx::{put_cell, put_text, put_text_centered, put_text_until, SceneCell};
 
 /// Infer quality tier glyph + color from base stats vs archetype baseline.
 pub(super) fn quality_glyph(merc: &Mercenary) -> (char, Color) {
@@ -300,7 +300,7 @@ fn render_recruit_compact(
             if is_sel { Color::Cyan } else { Color::DarkGray },
         );
         // Archetype colored
-        let arch_col = 17i32;
+        let arch_col = 18i32;
         put_text(
             buffer,
             row,
@@ -372,10 +372,11 @@ fn render_recruit_split(
     }
 
     // Left: candidate list with column header
-    put_text(
+    put_text_until(
         buffer,
         content_top,
         1,
+        detail_left,
         "  Name           Archetype  Pwr  Cost",
         Color::DarkGray,
     );
@@ -405,7 +406,7 @@ fn render_recruit_split(
         } else {
             Color::DarkGray
         };
-        put_text(buffer, row, 1, &line, text_color);
+        put_text_until(buffer, row, 1, detail_left, &line, text_color);
         put_text(
             buffer,
             row,
@@ -433,10 +434,11 @@ fn render_recruit_split(
         } else {
             Color::LightRed
         };
-        put_text(
+        put_text_until(
             buffer,
             row,
             cost_col,
+            detail_left,
             &cost_str,
             if roster_count < max_roster {
                 cost_color
