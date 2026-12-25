@@ -126,12 +126,11 @@ pub struct GameState {
     pub cached_prestige_bonuses: PrestigeCombatBonuses,
     /// Dirty flag: set when attributes, equipment, or enhancement levels change
     pub derived_stats_dirty: bool,
-    /// Rolling XP rate: XP gained per second over the last 15 minutes of combat time
+    /// XP of each of the last 900 seconds played. Seconds spent fishing are left
+    /// out, so the rate and the time to the next level are still right afterwards.
     pub xp_rate_samples: VecDeque<u64>,
     /// XP accumulated during the current second (rotated into xp_rate_samples each second)
     pub xp_this_second: u64,
-    /// True if any combat XP was earned during the current second (controls rate sampling)
-    pub combat_seconds_this_tick: bool,
     /// When the game-over screen was first shown (for dismiss cooldown)
     pub game_over_shown_at: Option<std::time::Instant>,
     /// Cached power rating — computed each tick from DPS × eHP formula
@@ -200,7 +199,6 @@ impl GameState {
             derived_stats_dirty: true,
             xp_rate_samples: VecDeque::new(),
             xp_this_second: 0,
-            combat_seconds_this_tick: false,
             game_over_shown_at: None,
             cached_power_rating: 0.0,
             cached_fracture_zone_cap: 0,
@@ -220,7 +218,16 @@ impl GameState {
         self.active_dungeon.is_some()
     }
 
-    /// Returns XP per hour based on rolling 15-minute combat-only window, or None if < 10s of data.
+    /// Add the second that just ended to the XP rate, whether or not it had a kill.
+    pub fn record_xp_sample(&mut self) {
+        self.xp_rate_samples
+            .push_back(std::mem::take(&mut self.xp_this_second));
+        if self.xp_rate_samples.len() > crate::core::constants::XP_RATE_WINDOW_SECONDS {
+            self.xp_rate_samples.pop_front();
+        }
+    }
+
+    /// XP per hour over the last 900 recorded seconds, or None with fewer than 10.
     pub fn xp_per_hour(&self) -> Option<u64> {
         if self.xp_rate_samples.len() < 10 {
             return None;

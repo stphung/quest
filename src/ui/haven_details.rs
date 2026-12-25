@@ -5,7 +5,7 @@ use crate::haven::{can_afford, tier_cost, Haven, HavenRoomId};
 use ratatui::style::Color;
 
 use super::haven_tree::word_wrap;
-use super::scene_fx::{put_cell, put_text, SceneCell};
+use super::scene_fx::{put_cell, put_text_until, SceneCell};
 
 /// Render the room detail panel into a scene buffer.
 #[allow(clippy::too_many_arguments)]
@@ -45,8 +45,12 @@ pub(super) fn render_room_detail(
         put_cell(buffer, r, left, glyphs.v, border_fg);
         put_cell(buffer, r, right, glyphs.v, border_fg);
     }
+    // Text that is too long ends at the frame.
+    let put = |buffer: &mut [Vec<SceneCell>], row, col: i32, text: &str, fg| {
+        put_text_until(buffer, row, col, right, text, fg);
+    };
     let title = format!(" {} ", room.name());
-    put_text(buffer, top, left + 1, &title, border_fg);
+    put(buffer, top, left + 1, &title, border_fg);
 
     let inner_left = left + 1;
     let inner_width = (panel_width - 2).max(1);
@@ -59,14 +63,14 @@ pub(super) fn render_room_detail(
         if row >= bottom {
             break;
         }
-        put_text(buffer, row, inner_left, line, Color::White);
+        put(buffer, row, inner_left, line, Color::White);
         row += 1;
     }
     row += 1;
 
     // Bonuses
     if row < bottom {
-        put_text(buffer, row, inner_left, "Bonuses:", Color::White);
+        put(buffer, row, inner_left, "Bonuses:", Color::White);
         row += 1;
     }
     let max_tier = room.max_tier();
@@ -87,11 +91,11 @@ pub(super) fn render_room_detail(
         let tier_label = format!("T{}: ", t);
         let bonus_text = room.format_bonus(t);
         let mut col = inner_left;
-        put_text(buffer, row, col, marker, style_fg);
+        put(buffer, row, col, marker, style_fg);
         col += marker.chars().count() as i32;
-        put_text(buffer, row, col, &tier_label, Color::DarkGray);
+        put(buffer, row, col, &tier_label, Color::DarkGray);
         col += tier_label.chars().count() as i32;
-        put_text(buffer, row, col, &bonus_text, style_fg);
+        put(buffer, row, col, &bonus_text, style_fg);
         row += 1;
     }
     row += 1;
@@ -99,7 +103,7 @@ pub(super) fn render_room_detail(
     // Requirements
     let parents = room.parents();
     if !parents.is_empty() && row < bottom {
-        put_text(buffer, row, inner_left, "Requires:", Color::White);
+        put(buffer, row, inner_left, "Requires:", Color::White);
         row += 1;
         for parent in parents {
             if row >= bottom {
@@ -118,11 +122,11 @@ pub(super) fn render_room_detail(
                 String::new()
             };
             let mut col = inner_left;
-            put_text(buffer, row, col, &format!("  {} ", marker), style_fg);
+            put(buffer, row, col, &format!("  {} ", marker), style_fg);
             col += 4;
-            put_text(buffer, row, col, parent.name(), style_fg);
+            put(buffer, row, col, parent.name(), style_fg);
             col += parent.name().chars().count() as i32;
-            put_text(buffer, row, col, &tier_info, Color::DarkGray);
+            put(buffer, row, col, &tier_info, Color::DarkGray);
             row += 1;
         }
         row += 1;
@@ -133,10 +137,10 @@ pub(super) fn render_room_detail(
         return;
     }
     if !unlocked {
-        put_text(buffer, row, inner_left, "\u{2716} Locked", Color::Red);
+        put(buffer, row, inner_left, "\u{2716} Locked", Color::Red);
         row += 1;
         if row < bottom {
-            put_text(
+            put(
                 buffer,
                 row,
                 inner_left,
@@ -154,19 +158,19 @@ pub(super) fn render_room_detail(
             Color::Red
         };
         let cost_text = format!("{} Prestige Ranks", cost);
-        put_text(buffer, row, inner_left, "Cost: ", Color::DarkGray);
-        put_text(buffer, row, inner_left + 6, &cost_text, cost_fg);
+        put(buffer, row, inner_left, "Cost: ", Color::DarkGray);
+        put(buffer, row, inner_left + 6, &cost_text, cost_fg);
         row += 1;
         if row < bottom {
             let have_text = format!("{} Prestige Ranks", prestige_rank);
-            put_text(buffer, row, inner_left, "You have: ", Color::DarkGray);
-            put_text(buffer, row, inner_left + 10, &have_text, Color::White);
+            put(buffer, row, inner_left, "You have: ", Color::DarkGray);
+            put(buffer, row, inner_left + 10, &have_text, Color::White);
         }
     } else if room == HavenRoomId::StormForge {
         use crate::achievements::AchievementId;
         let has_stormbreaker = achievements.is_unlocked(AchievementId::TheStormbreaker);
         if has_stormbreaker {
-            put_text(
+            put(
                 buffer,
                 row,
                 inner_left,
@@ -175,7 +179,7 @@ pub(super) fn render_room_detail(
             );
             row += 1;
             if row < bottom {
-                put_text(
+                put(
                     buffer,
                     row,
                     inner_left,
@@ -184,7 +188,7 @@ pub(super) fn render_room_detail(
                 );
             }
         } else {
-            put_text(
+            put(
                 buffer,
                 row,
                 inner_left,
@@ -193,7 +197,7 @@ pub(super) fn render_room_detail(
             );
             row += 1;
             if row < bottom {
-                put_text(
+                put(
                     buffer,
                     row,
                     inner_left,
@@ -203,7 +207,7 @@ pub(super) fn render_room_detail(
             }
         }
     } else {
-        put_text(
+        put(
             buffer,
             row,
             inner_left,

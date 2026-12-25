@@ -7,6 +7,7 @@
 //! code. `core::clock` is the real clock that this reads while time runs.
 
 use crate::core::clock::{self, UtcTime};
+use std::time::{Duration, Instant};
 
 #[cfg(test)]
 thread_local! {
@@ -45,6 +46,24 @@ pub fn now_utc() -> UtcTime {
     UtcTime::now()
 }
 
+/// Current `Instant`. State that a screen shows for a while records its start
+/// as one; compare it with [`elapsed`], not with `Instant::elapsed`.
+pub fn now_instant() -> Instant {
+    #[cfg(test)]
+    if let Some(ms) = frozen() {
+        // An `Instant` has no epoch, so frozen ones all count from this one.
+        static BASE: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+        return *BASE.get_or_init(Instant::now) + Duration::from_millis(ms);
+    }
+    Instant::now()
+}
+
+/// Time since `start`. Drives what a screen shows only for, or only after, a
+/// while: the save status and the last hint of a minigame.
+pub fn elapsed(start: Instant) -> Duration {
+    now_instant().saturating_duration_since(start)
+}
+
 /// Freezes the UI clock on the current thread for the lifetime of the
 /// returned guard. Rendering the same state twice under a frozen clock
 /// produces identical frames — the foundation of the snapshot tests.
@@ -74,6 +93,17 @@ mod tests {
         assert_eq!(now_millis(), 1_750_000_000_123);
         assert_eq!(now_secs(), 1_750_000_000);
         assert_eq!(now_utc().as_millis(), 1_750_000_000_123);
+    }
+
+    #[test]
+    fn test_freeze_pins_instants() {
+        let start = {
+            let _guard = freeze_at_millis(1_750_000_000_000);
+            assert_eq!(elapsed(now_instant()), Duration::ZERO);
+            now_instant()
+        };
+        let _guard = freeze_at_millis(1_750_000_000_700);
+        assert_eq!(elapsed(start), Duration::from_millis(700));
     }
 
     #[test]

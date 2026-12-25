@@ -8,19 +8,19 @@
 use crate::achievements::AchievementId;
 use crate::core::clock::{SignedDuration, UtcTime};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use super::mercenaries::MercQuality;
 
-/// Serde helper: serialize `HashMap<u64, Mercenary>` as `Vec<Mercenary>` for
+/// Serde helper: serialize `BTreeMap<u64, Mercenary>` as `Vec<Mercenary>` for
 /// backward-compatible JSON saves.
 mod roster_serde {
     use super::Mercenary;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
 
     pub fn serialize<S: Serializer>(
-        map: &HashMap<u64, Mercenary>,
+        map: &BTreeMap<u64, Mercenary>,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
         let vec: Vec<&Mercenary> = map.values().collect();
@@ -29,7 +29,7 @@ mod roster_serde {
 
     pub fn deserialize<'de, D: Deserializer<'de>>(
         deserializer: D,
-    ) -> Result<HashMap<u64, Mercenary>, D::Error> {
+    ) -> Result<BTreeMap<u64, Mercenary>, D::Error> {
         let vec = Vec::<Mercenary>::deserialize(deserializer)?;
         Ok(vec.into_iter().map(|m| (m.id, m)).collect())
     }
@@ -869,9 +869,10 @@ impl DeepPersistent {
 pub struct DeepSession {
     /// Current Warband Marks balance.
     pub warband_marks: u32,
-    /// The mercenary roster for this prestige cycle.
+    /// The mercenary roster for this prestige cycle, in the order they were
+    /// hired. Screens list it, and the cursor counts in it.
     #[serde(with = "roster_serde")]
-    pub roster: HashMap<u64, Mercenary>,
+    pub roster: BTreeMap<u64, Mercenary>,
     /// Active and recently completed missions.
     pub active_missions: Vec<Mission>,
     /// Missions available to start (mission pool).
@@ -908,7 +909,7 @@ impl Default for DeepSession {
         let now = UtcTime::now();
         Self {
             warband_marks: 0,
-            roster: HashMap::new(),
+            roster: BTreeMap::new(),
             active_missions: Vec::new(),
             available_missions: Vec::new(),
             recruit_pool: RecruitPool {

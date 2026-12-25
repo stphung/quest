@@ -9,19 +9,6 @@
 //! hidden mutable animation state (the Loom scene advances
 //! `throbber_frame`/`particle_phases` during render, so a shared-state
 //! double render would diverge; fresh state per render must not).
-//!
-//! Known exclusions:
-//! - Deep `Roster`/`Recruit` sub-views: `deep_missions::render_roster`
-//!   iterates the mercenary `HashMap` via `.values()`, so display order is
-//!   nondeterministic. Snapshot them only after that iteration is sorted.
-//! - Character-select splash: rendered by `main_helpers::update` (bin-only
-//!   module) and reads `UtcTime::now()` directly; needs a clock-routing
-//!   refactor first.
-//! - Stormglass rolling phases (`InvokeTrialRolling`/`SigilRolling`):
-//!   animate from `ExchangeUiState` wall-clock fields
-//!   (`stormglass/types.rs` reads `SystemTime` directly), which the frozen
-//!   UI clock does not cover. The Menu phase renders with those fields
-//!   `None`.
 
 use super::character_select::{draw_sync_wait, CharacterSelectScreen};
 use super::responsive::LayoutContext;
@@ -41,7 +28,7 @@ use crate::history::cloud::{BranchDivergence, HeroSummary};
 use crate::history::types::{CommitInfo, TimelineInfo};
 use crate::loom::types::LoomUiState;
 use crate::stormglass::sigils::{Sigil, SigilEffectType, SigilGrade, StormSigils, MAX_SIGIL_SLOTS};
-use crate::stormglass::types::{ExchangePhase, ExchangeUiState};
+use crate::stormglass::types::{ChronoSurgeState, ExchangePhase, ExchangeUiState};
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 use ratatui::{backend::TestBackend, Frame, Terminal};
@@ -125,6 +112,30 @@ fn snapshot_deep_overlay_missions() {
         let deep = fixtures::deep_state_active(frozen_utc());
         let mut ui = DeepUiState::new();
         ui.view = DeepView::Active;
+        render_overlay(|f| {
+            let area = f.area();
+            let ctx = LayoutContext::from_frame(f);
+            deep_scene::render_deep_overlay(f, area, &deep, &ui, None, &ctx);
+        })
+    });
+}
+
+#[test]
+fn snapshot_deep_overlay_roster() {
+    assert_overlay_snapshot("overlay_deep_roster_xl_160x45", || {
+        let mut deep = fixtures::deep_state_active(frozen_utc());
+        let mut rng = ChaCha8Rng::seed_from_u64(42);
+        let (rank, mut id) = (crate::deep::GuildRank(1), 0);
+        let next_id = || {
+            id += 1;
+            id
+        };
+        for merc in crate::deep::generate_starter_roster(rank, next_id, &mut rng) {
+            deep.session.roster.insert(merc.id, merc);
+        }
+        let mut ui = DeepUiState::new();
+        ui.open = true;
+        ui.view = DeepView::Roster;
         render_overlay(|f| {
             let area = f.area();
             let ctx = LayoutContext::from_frame(f);
@@ -230,6 +241,43 @@ fn snapshot_stormglass_overlay_menu() {
             let area = f.area();
             let ctx = LayoutContext::from_frame(f);
             stormglass_scene::render_stormglass_exchange(f, area, &ui, &state, &ctx);
+        })
+    });
+}
+
+/// The Chrono Surge menu, 100 ms after it opened from the main menu.
+#[test]
+fn snapshot_stormglass_overlay_transition() {
+    assert_overlay_snapshot("overlay_stormglass_transition_xl_160x45", || {
+        let state = fixtures::midgame("Stormglass", CREATED_AT, &mut ChaCha8Rng::seed_from_u64(42));
+        let mut ui = ExchangeUiState::new();
+        {
+            let _clock = clock::freeze_at_millis(FROZEN_MILLIS - 100);
+            ui.open();
+            ui.set_phase(ExchangePhase::ChronoSurge);
+        }
+        render_overlay(|f| {
+            let area = f.area();
+            let ctx = LayoutContext::from_frame(f);
+            stormglass_scene::render_stormglass_exchange(f, area, &ui, &state, &ctx);
+        })
+    });
+}
+
+/// An overcharged Chrono Surge, a quarter done and half a second old.
+#[test]
+fn snapshot_chrono_surge_overcharged() {
+    assert_overlay_snapshot("overlay_chrono_surge_xl_160x45", || {
+        let mut surge = {
+            let _clock = clock::freeze_at_millis(FROZEN_MILLIS - 500);
+            ChronoSurgeState::new(36_000, true)
+        };
+        surge.ticks_remaining = 27_000;
+        render_overlay(|f| {
+            let area = f.area();
+            let ctx = LayoutContext::from_frame(f);
+            stormglass_scene::render_chrono_surge_time_warp(f, area, &surge, &ctx);
+            stormglass_scene::render_chrono_surge_banner(f, area, &surge, &ctx);
         })
     });
 }

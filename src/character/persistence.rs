@@ -13,10 +13,16 @@ use super::name_validation::{sanitize_name, validate_name};
 use crate::core::constants::SAVE_FILE_VERSION;
 
 impl CharacterManager {
+    /// Save a hero that was played until now. Time away counts from here.
     pub fn save_character(&self, state: &crate::core::game_state::GameState) -> io::Result<()> {
-        // Use current time as last_save_time to prevent offline XP exploits.
-        // Previously this used state.last_save_time which was only updated on load,
-        // allowing players to accumulate offline XP during active play sessions.
+        self.write_character(state, clock::now_secs())
+    }
+
+    fn write_character(
+        &self,
+        state: &crate::core::game_state::GameState,
+        last_save_time: i64,
+    ) -> io::Result<()> {
         let save_data = CharacterSaveData {
             version: SAVE_FILE_VERSION,
             character_id: state.character_id.clone(),
@@ -26,7 +32,7 @@ impl CharacterManager {
             attributes: state.attributes,
             prestige_rank: state.prestige_rank,
             total_prestige_count: state.total_prestige_count,
-            last_save_time: clock::now_secs(),
+            last_save_time,
             play_time_seconds: state.play_time_seconds,
             combat_state: state.combat_state.clone(),
             equipment: state.equipment.clone(),
@@ -107,7 +113,6 @@ impl CharacterManager {
             derived_stats_dirty: true,
             xp_rate_samples: std::collections::VecDeque::new(),
             xp_this_second: 0,
-            combat_seconds_this_tick: false,
             game_over_shown_at: None,
             cached_power_rating: 0.0,
             cached_fracture_zone_cap: 0,
@@ -272,12 +277,12 @@ impl CharacterManager {
         // Update character name
         state.character_name = new_name.clone();
 
-        // Save with new name
-        self.save_character(&state)?;
+        // Save with new name. The hero is still away since it was last played.
+        self.write_character(&state, state.last_save_time)?;
 
         // Delete old file — but only if it differs from the new one. A rename
         // that only changes case/whitespace (e.g. "Hero" -> "HERO") sanitizes to
-        // the *same* filename, and save_character() above already overwrote it
+        // the *same* filename, and the save above already overwrote it
         // in place; removing "the old file" in that case would delete the
         // character we just renamed instead of leaving it intact.
         if old_filename != new_filename {

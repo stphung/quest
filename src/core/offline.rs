@@ -4,7 +4,7 @@
 //! at a reduced rate. Supports Haven bonuses for increased offline XP.
 
 use super::constants::*;
-use super::game_logic::{apply_tick_xp, xp_gain_per_tick};
+use super::game_logic::{process_level_ups_from_current_xp, xp_gain_per_tick};
 use super::game_state::GameState;
 use crate::character::attributes::AttributeType;
 use crate::core::clock;
@@ -78,7 +78,9 @@ pub fn process_offline_progression<R: Rng>(
     );
 
     let level_before = state.character_level;
-    let (total_level_ups, _) = apply_tick_xp(rng, state, offline_xp);
+    // Not through `apply_tick_xp()`, which would count it as earned in a second.
+    state.character_xp += offline_xp as u64;
+    let (total_level_ups, _) = process_level_ups_from_current_xp(rng, state);
     let level_after = state.character_level;
 
     state.last_save_time = current_time;
@@ -604,5 +606,14 @@ mod tests {
             report2.xp_gained,
             report1.xp_gained
         );
+    }
+
+    #[test]
+    fn offline_xp_does_not_count_towards_xp_per_hour() {
+        let mut state = GameState::new("Hero".to_string(), 0);
+        state.last_save_time = clock::now_secs() - 8 * 3600;
+        let report = process_offline_progression(&mut seeded_rng(), &mut state, 0.0);
+        assert!(report.xp_gained > 0);
+        assert_eq!(state.xp_this_second, 0);
     }
 }

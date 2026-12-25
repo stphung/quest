@@ -374,15 +374,15 @@ pub fn draw_game_overlays(
         }
     } else {
         let is_saving = last_save_instant
-            .map(|t| t.elapsed() < Duration::from_secs(1))
+            .map(|t| ui::clock::elapsed(t) < Duration::from_secs(1))
             .unwrap_or(false);
         let is_committing = extras
             .last_commit_instant
-            .map(|t| t.elapsed() < Duration::from_secs(1))
+            .map(|t| ui::clock::elapsed(t) < Duration::from_secs(1))
             .unwrap_or(false);
         let is_pushing = extras
             .last_push_instant
-            .map(|t| t.elapsed() < Duration::from_secs(1))
+            .map(|t| ui::clock::elapsed(t) < Duration::from_secs(1))
             .unwrap_or(false);
         ui::debug_menu_scene::render_save_indicator(
             frame,
@@ -398,5 +398,57 @@ pub fn draw_game_overlays(
             extras.vault_needs_attention,
             layout_ctx,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixtures;
+    use crate::input::harness::InputHarness;
+    use crate::ui::clock;
+    use ratatui::{backend::TestBackend, Terminal};
+
+    /// The corner shows a save, a snapshot, and an upload as busy for one
+    /// second, and it takes that second from the clock that tests can stop.
+    #[test]
+    fn save_status_is_busy_for_one_second() {
+        const SAVED_AT: u64 = 1_750_000_000_000;
+        let (saved_at, saved_time) = {
+            let _clock = clock::freeze_at_millis(SAVED_AT);
+            (clock::now_instant(), clock::now_utc())
+        };
+        let corner = |age_ms| {
+            let _clock = clock::freeze_at_millis(SAVED_AT + age_ms);
+            let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+            let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+            terminal
+                .draw(|frame| {
+                    let layout_ctx = LayoutContext::from_frame(frame);
+                    let extras = OverlayExtras {
+                        last_save_instant: Some(saved_at),
+                        last_save_time: Some(saved_time),
+                        last_commit_instant: Some(saved_at),
+                        last_commit_time: Some(saved_time),
+                        last_push_instant: Some(saved_at),
+                        last_push_time: Some(saved_time),
+                        has_history_repo: true,
+                        has_cloud_config: true,
+                        vault_needs_attention: false,
+                        chrono_surge: None,
+                        chrono_summary: None,
+                        layout_ctx: &layout_ctx,
+                    };
+                    draw_game_overlays(frame, &mut h.ctx(), &extras);
+                })
+                .unwrap();
+            terminal.backend().to_string()
+        };
+        let time = saved_time.format_local("%l:%M %p");
+        let time = time.trim();
+
+        assert!(!corner(999).contains(time), "{}", corner(999));
+        assert_eq!(corner(1000).matches(time).count(), 3, "{}", corner(1000));
+        assert_eq!(corner(400), corner(400));
     }
 }
