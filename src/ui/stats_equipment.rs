@@ -10,6 +10,8 @@ use ratatui::{
     Frame,
 };
 
+use super::stormglass_scene::sigil_grade_color;
+
 /// Returns the style for an enhancement prefix based on its color tier.
 pub(super) fn enhancement_style(level: u8) -> Style {
     let (r, g, b) = crate::enhancement::enhancement_color_rgb(level);
@@ -341,19 +343,6 @@ fn draw_sigil_slots(frame: &mut Frame, area: Rect, storm_sigils: &StormSigils) {
             ));
             frame.render_widget(locked_para, row_area);
         }
-    }
-}
-
-/// Returns the color for a sigil grade tier letter.
-fn sigil_grade_color(grade: crate::stormglass::sigils::SigilGrade) -> Color {
-    match grade.tier_letter() {
-        'S' => Color::Rgb(255, 215, 0),
-        'A' => Color::Green,
-        'B' => Color::Cyan,
-        'C' => Color::White,
-        'D' => Color::Gray,
-        'E' => Color::DarkGray,
-        _ => Color::Red,
     }
 }
 

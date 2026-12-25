@@ -3,7 +3,6 @@
 use crate::core::constants::*;
 
 /// Combat bonuses from prestige rank (independent of attributes/Haven).
-/// These are flat values that bypass enemy HP scaling.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PrestigeCombatBonuses {
     /// Flat damage added after Haven % multiplier, before crit

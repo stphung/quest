@@ -19,9 +19,6 @@
 //!   - Seeded `ChaCha8Rng` for all random-dependent code paths.
 //!   - Wall-clock time is represented as `UtcTime` constructed from a fixed anchor
 //!     so no test depends on the real system clock.
-//!   - Earlier drafts expected some cases to remain gated on
-//!     `src/deep/logic.rs` / `src/deep/generation.rs` (Task #10). Those paths
-//!     are now part of the active suite, so this file contains no ignored tests.
 
 use quest::core::clock::{SignedDuration, UtcTime};
 use quest::deep::{
@@ -29,9 +26,8 @@ use quest::deep::{
     is_daily_supply_run_available, resolve_event, resolve_mission, resolve_offline_missions,
     start_mission, tick_mission_events, validate_squad_assignment, AvailableMission, CheckInEvent,
     DeepPersistent, DeepSession, DeepState, EventChoice, GuildRank, Infrastructure, Layer,
-    LayerRecord, LayerTier, MercArchetype, MercQuality, MercStatus, Mercenary, Mission,
-    MissionOutcome, MissionResult, MissionStatus, MissionType, SquadAssignmentError,
-    AUTO_RESOLVE_TIMEOUT_HOURS,
+    LayerTier, MercArchetype, MercQuality, MercStatus, Mercenary, Mission, MissionOutcome,
+    MissionResult, MissionStatus, MissionType, SquadAssignmentError, AUTO_RESOLVE_TIMEOUT_HOURS,
 };
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
@@ -86,30 +82,7 @@ fn make_active_mission(
     }
 }
 
-/// Build a cleared `LayerRecord`.
-#[allow(dead_code)]
-fn cleared_layer(index: u32) -> LayerRecord {
-    LayerRecord {
-        index,
-        familiarity: 100,
-        infrastructure: Vec::new(),
-        cleared: true,
-    }
-}
-
-/// Build an uncleared `LayerRecord` (frontier).
-#[allow(dead_code)]
-fn frontier_layer(index: u32) -> LayerRecord {
-    LayerRecord {
-        index,
-        familiarity: 0,
-        infrastructure: Vec::new(),
-        cleared: false,
-    }
-}
-
 // ─── Type-level tests: always run ─────────────────────────────────────────────
-// These exercise types.rs helpers that are already implemented in Task #8.
 
 // ── MissionType properties ────────────────────────────────────────────────────
 

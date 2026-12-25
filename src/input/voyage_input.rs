@@ -18,16 +18,16 @@ pub enum VoyageInputResult {
     HandledNeedsSave,
     /// Save and leave the game.
     Quit,
-    /// At the Dock, jump committed: begin the next ferry crossing (spec 9
-    /// addendum). The loop in main.rs reads the Colony's Riftglass charge,
+    /// At the Dock, jump committed: begin the next ferry crossing.
+    /// The loop in main.rs reads the Colony's Riftglass charge,
     /// undocks, and rebuilds the voyage carrying the crew, the colony's
     /// bonuses, and any partial-charge penalty; ignored when the era is
     /// over.
     Jump,
-    /// At the Reckoning: spend Salvage in the Drive yard (spec 9). The loop
+    /// At the Reckoning: spend Salvage in the Drive yard. The loop
     /// in main.rs owns the colony, so it applies the buy and saves.
     BuyDrive,
-    /// At the Reckoning: spend Salvage at the Shipwright (spec 9).
+    /// At the Reckoning: spend Salvage at the Shipwright.
     BuyCapacity,
     /// At the Reckoning: spend Salvage in the Ward yard — buys down the dark's
     /// per-crossing toll on the still-waiting world.
@@ -692,7 +692,7 @@ mod tests {
     #[test]
     fn enter_plays_the_arrival_scene_then_opens_the_junction() {
         let (mut v, mut ui) = fresh();
-        // First Enter: go ashore — the scene playback opens (spec 4 pager),
+        // First Enter: go ashore — the scene playback opens,
         // scene marked played.
         let r = handle_voyage_input(key(KeyCode::Enter), &mut v, &mut ui);
         assert_eq!(r, VoyageInputResult::HandledNeedsSave);

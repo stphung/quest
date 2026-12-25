@@ -1,4 +1,4 @@
-//! Other pilgrims — five authored ships, not a simulation (sub-project 5).
+//! Other pilgrims — five authored ships, not a simulation.
 //!
 //! Each ship has a name, a silhouette, a one-line character, and a cyclic
 //! route script (which roads, on which day phases). Their fates are

@@ -1,16 +1,13 @@
 //! Dungeon system: types, generation, and logic.
 
-#![allow(unused_imports)]
-
-pub mod facade;
 pub mod generation;
 pub mod logic;
 pub mod pathfinding;
 pub mod rewards;
 pub mod types;
 
-pub use generation::*;
-pub use logic::*;
+#[allow(unused_imports)] // Only the integration tests take these from here
 pub use pathfinding::*;
+#[allow(unused_imports)] // Only the integration tests take these from here
 pub use rewards::*;
 pub use types::*;

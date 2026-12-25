@@ -59,7 +59,6 @@ impl Achievements {
     }
 
     /// Points earned and points possible in one act.
-    #[allow(dead_code)] // Used by binary UI
     pub fn score_by_act(&self, act: Act) -> (u32, u32) {
         use super::data::ALL_ACHIEVEMENTS;
         ALL_ACHIEVEMENTS

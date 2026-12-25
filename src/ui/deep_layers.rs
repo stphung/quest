@@ -1069,7 +1069,7 @@ fn render_layers_split(
 fn short_infra_desc(infra: Infrastructure) -> &'static str {
     match infra {
         Infrastructure::Outpost => "-25% duration on this layer",
-        Infrastructure::SupplyCache => "+50% Warband Marks from supply runs",
+        Infrastructure::SupplyCache => "+75% Warband Marks from supply runs",
         Infrastructure::Watchtower => "+40 familiarity instantly",
         Infrastructure::Bridge => "-2% duration per bridge (max -30%)",
     }
@@ -1079,7 +1079,7 @@ fn short_infra_desc(infra: Infrastructure) -> &'static str {
 fn active_infra_effect(infra: Infrastructure, total_bridges: usize) -> String {
     match infra {
         Infrastructure::Outpost => "-25% duration".to_string(),
-        Infrastructure::SupplyCache => "+50% Marks on supply runs".to_string(),
+        Infrastructure::SupplyCache => "+75% Marks on supply runs".to_string(),
         Infrastructure::Watchtower => "+40 familiarity granted".to_string(),
         Infrastructure::Bridge => {
             let pct = (total_bridges as u32).min(15) * 2;

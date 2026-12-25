@@ -1,4 +1,4 @@
-//! Helper functions extracted from main.rs for maintainability.
+//! Orchestration between main.rs and the domain modules.
 
 pub mod achievements;
 pub mod character_screens;

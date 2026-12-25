@@ -1,13 +1,10 @@
 //! Nine Men's Morris game logic: input processing, move application, and game resolution.
 
 use super::{
-    CursorDirection, MorrisDifficulty, MorrisGame, MorrisMove, MorrisPhase, MorrisResult, Player,
-    ADJACENCIES,
+    CursorDirection, MorrisGame, MorrisMove, MorrisPhase, MorrisResult, Player, ADJACENCIES,
 };
-use crate::challenges::ActiveMinigame;
-use crate::core::game_state::GameState;
 
-pub use super::ai::{calculate_think_ticks, get_ai_move, process_ai_thinking};
+pub use super::ai::process_ai_thinking;
 
 /// Input actions for the Morris game (UI-agnostic).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,13 +60,6 @@ fn process_cancel(game: &mut MorrisGame) {
             MorrisResult::Loss,
         );
     }
-}
-
-/// Start a morris game with the selected difficulty (used in tests)
-#[allow(dead_code)]
-pub fn start_morris_game(state: &mut GameState, difficulty: MorrisDifficulty) {
-    state.active_minigame = Some(ActiveMinigame::Morris(MorrisGame::new(difficulty)));
-    state.challenge_menu.close();
 }
 
 /// Get all legal moves for the current player
@@ -352,8 +342,11 @@ impl_apply_game_result! {
 
 #[cfg(test)]
 mod tests {
+    use super::super::MorrisDifficulty;
     use super::*;
+    use crate::challenges::ActiveMinigame;
     use crate::core::constants::MAX_FISHING_RANK;
+    use crate::core::game_state::GameState;
 
     // ============ Placing Moves Tests ============
 
@@ -679,27 +672,6 @@ mod tests {
 
         // Should transition to Moving phase
         assert_eq!(game.phase, MorrisPhase::Moving);
-    }
-
-    // ============ Start Game Tests ============
-
-    #[test]
-    fn test_start_morris_game() {
-        let mut state = GameState::new("Test".to_string(), 0);
-        state.challenge_menu.open();
-
-        start_morris_game(&mut state, MorrisDifficulty::Journeyman);
-
-        assert!(matches!(
-            state.active_minigame,
-            Some(ActiveMinigame::Morris(_))
-        ));
-        assert!(!state.challenge_menu.is_open);
-        if let Some(ActiveMinigame::Morris(game)) = &state.active_minigame {
-            assert_eq!(game.difficulty, MorrisDifficulty::Journeyman);
-        } else {
-            panic!("expected morris");
-        }
     }
 
     // ============ Result Application Tests ============

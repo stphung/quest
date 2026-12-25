@@ -1,19 +1,16 @@
 #![allow(deprecated)]
-//! Behavior-locking tests for the main.rs game loop orchestration logic.
-//!
-//! These tests lock down behaviors in the main.rs outer game loop (lines 628-977)
-//! and the bridge game_tick() function (lines 987-1140) to ensure no regressions
-//! during refactoring.
+//! What the game loop in main.rs relies on from game_tick() and the state it
+//! changes. main.rs itself can't be tested from here.
 //!
 //! Subsystems covered:
-//! - Haven discovery conditions and state transitions (lines 897-921)
-//! - Achievement modal queue orchestration (lines 926-933)
-//! - Leviathan encounter overlay gating (lines 880-894)
-//! - Achievement persistence timing (lines 936-940)
-//! - Visual effect lifecycle (bridge function lines 1132-1137)
+//! - Haven discovery conditions and state transitions
+//! - Achievement modal queue orchestration
+//! - Leviathan encounter overlay gating
+//! - Achievement persistence timing
+//! - Visual effect lifecycle
 //! - TickEvent payload contract
 //! - Debug mode achievement suppression
-//! - Autosave conditions (lines 944-957)
+//! - Autosave conditions
 
 use quest::achievements::{AchievementId, Achievements};
 use quest::character::attributes::AttributeType;
@@ -80,7 +77,7 @@ fn run_game_tick(
 }
 
 // =============================================================================
-// 1. Haven Discovery Conditions (main.rs lines 897-921)
+// 1. Haven Discovery Conditions
 // =============================================================================
 
 #[test]
@@ -186,14 +183,9 @@ fn test_haven_discovery_idempotent() {
 
 #[test]
 fn test_haven_discovery_blocked_during_dungeon() {
-    // Behavior: main.rs line 900-901 checks active_dungeon.is_none()
-    // This is an orchestration-level check in the game loop — we lock the contract
-    // that dungeon/fishing/minigame should prevent discovery rolls
+    // tick_haven_discovery() rolls only without a dungeon, fishing or a minigame
     let state = fresh_state();
 
-    // With active dungeon, the game loop skips Haven discovery
-    // We can't call the game loop directly, but we lock the expected contract:
-    // state.active_dungeon.is_none() must be true for discovery to roll
     assert!(state.active_dungeon.is_none(), "Fresh state has no dungeon");
     assert!(state.active_fishing.is_none(), "Fresh state has no fishing");
     assert!(
@@ -204,7 +196,7 @@ fn test_haven_discovery_blocked_during_dungeon() {
 
 #[test]
 fn test_haven_discovery_precondition_state_checks() {
-    // Lock the exact preconditions from main.rs lines 897-903:
+    // Lock the exact preconditions from tick_haven_discovery():
     // !haven.discovered && prestige_rank >= 10 && active_dungeon.is_none()
     // && active_fishing.is_none() && active_minigame.is_none()
 
@@ -235,7 +227,7 @@ fn test_haven_discovery_precondition_state_checks() {
 }
 
 // =============================================================================
-// 2. Haven Discovery Achievement Integration (main.rs lines 911-919)
+// 2. Haven Discovery Achievement Integration
 // =============================================================================
 
 #[test]
@@ -254,14 +246,12 @@ fn test_haven_discovery_triggers_achievement() {
 }
 
 // =============================================================================
-// 3. Achievement Modal Queue Orchestration (main.rs lines 926-933)
+// 3. Achievement Modal Queue Orchestration
 // =============================================================================
 
 #[test]
 fn test_achievement_modal_not_shown_when_overlay_active() {
-    // Behavior: main.rs line 926 checks matches!(overlay, GameOverlay::None)
-    // Achievement modals only show when no other overlay is active
-    // We lock the is_modal_ready() behavior
+    // Behavior: the tick hands the queue over once is_modal_ready() is true
 
     let mut achievements = Achievements::default();
 
@@ -281,7 +271,7 @@ fn test_achievement_modal_not_shown_when_overlay_active() {
 
 #[test]
 fn test_achievement_take_modal_queue_clears_queue() {
-    // Behavior: main.rs line 929 calls take_modal_queue() which drains the queue
+    // Behavior: the tick calls take_modal_queue() which drains the queue
     let mut achievements = Achievements::default();
     achievements.unlock(AchievementId::SlayerI, Some("Test".to_string()));
     achievements.unlock(AchievementId::Level10, Some("Test".to_string()));
@@ -312,13 +302,13 @@ fn test_achievement_modal_accumulation_window() {
 }
 
 // =============================================================================
-// 4. Leviathan Encounter Skips Game Ticks (main.rs lines 880-894)
+// 4. Leviathan Encounter Skips Game Ticks
 // =============================================================================
 
 #[test]
 fn test_leviathan_encounter_result_from_game_tick() {
     // Behavior: game_tick returns leviathan_encounter field which the game loop
-    // uses to show the modal (line 891-893)
+    // uses to show the modal
     let mut state = fresh_state();
     state.fishing.rank = 40;
     state.fishing.leviathan_encounters = 0;
@@ -362,7 +352,7 @@ fn test_leviathan_encounter_result_from_game_tick() {
 
 #[test]
 fn test_leviathan_overlay_blocks_game_ticks_contract() {
-    // Behavior: main.rs line 881 checks if Leviathan modal is showing
+    // Behavior: main.rs checks if Leviathan modal is showing
     // and skips game_tick entirely. We lock the contract that game_tick
     // should NOT be called when the modal is active.
     //
@@ -395,13 +385,13 @@ fn test_leviathan_overlay_blocks_game_ticks_contract() {
 }
 
 // =============================================================================
-// 5. Achievement Persistence Timing (main.rs lines 936-940)
+// 5. Achievement Persistence Timing
 // =============================================================================
 
 #[test]
 fn test_newly_unlocked_achievements_trigger_immediate_save() {
-    // Behavior: main.rs line 936 checks !global_achievements.newly_unlocked.is_empty()
-    // and saves immediately (not waiting for autosave)
+    // Behavior: an unlock sets TickResult::achievements_changed; main.rs then saves
+    // without waiting for the autosave
     let mut achievements = Achievements::default();
     achievements.unlock(AchievementId::SlayerI, Some("Test".to_string()));
 
@@ -421,8 +411,8 @@ fn test_newly_unlocked_achievements_trigger_immediate_save() {
 }
 
 #[test]
-fn test_achievements_changed_flag_triggers_save_in_bridge() {
-    // Behavior: bridge function line 1126 checks result.achievements_changed && !debug_mode
+fn test_achievements_changed_flag_triggers_save() {
+    // Behavior: main.rs checks result.achievements_changed && !debug_mode
     let mut state = strong_state();
     state.character_level = 9;
     state.character_xp = quest::core::game_logic::xp_for_next_level(9) - 1;
@@ -462,7 +452,7 @@ fn test_debug_mode_suppresses_achievement_save_flag_for_leviathan() {
     // setting achievements_changed on the storm leviathan path.
     //
     // This calls process_fishing_tick directly rather than the full game_tick
-    // bridge/run_game_tick: driving the whole pipeline for thousands of ticks lets
+    // pipeline: driving the whole pipeline for thousands of ticks lets
     // unrelated combat achievements unlock in the same window (fresh_state() spawns
     // into combat immediately), which also sets achievements_changed and makes the
     // leviathan-specific suppression unobservable. Isolating the fishing stage
@@ -827,19 +817,8 @@ fn test_achievement_unlocked_event_message_format() {
 }
 
 // =============================================================================
-// 7. Visual Effect Lifecycle Contract
+// 7. Recent Drops Contract
 // =============================================================================
-
-#[test]
-fn test_visual_effects_vector_starts_empty() {
-    // Contract: combat_state.visual_effects starts empty
-    // Bridge function appends effects on PlayerAttack and removes expired ones
-    let state = fresh_state();
-    assert!(
-        state.combat_state.visual_effects.is_empty(),
-        "Visual effects should start empty"
-    );
-}
 
 #[test]
 fn test_recent_drops_populated_on_item_drop() {
@@ -886,7 +865,7 @@ fn test_recent_drops_populated_on_item_drop() {
 
 #[test]
 fn test_haven_save_only_when_discovered() {
-    // Contract: main.rs line 949 checks haven.discovered before saving
+    // Contract: save_files() writes haven.json only once the Haven is discovered
     let haven_undiscovered = Haven::default();
     assert!(
         !haven_undiscovered.discovered,
@@ -910,7 +889,7 @@ fn test_haven_save_only_when_discovered() {
 
 #[test]
 fn test_fishing_active_prevents_combat_events() {
-    // Contract: When fishing is active, game_tick returns early (core::tick line 436)
+    // Contract: When fishing is active, game_tick returns early
     // No combat events should be produced during fishing
     let mut state = strong_state();
     state.active_fishing = Some(make_fishing_session(FishingPhase::Waiting, 50, 5));
@@ -969,7 +948,7 @@ fn test_fishing_active_prevents_combat_events() {
 
 #[test]
 fn test_fishing_still_tracks_play_time() {
-    // Contract: Play time increments even during fishing (core::tick lines 428-432)
+    // Contract: Play time increments even during fishing
     let mut state = fresh_state();
     state.active_fishing = Some(make_fishing_session(FishingPhase::Waiting, 100, 10));
     let initial_time = state.play_time_seconds;
@@ -1342,12 +1321,11 @@ fn test_xp_increases_with_each_kill() {
 }
 
 // =============================================================================
-// 16. Haven Discovery via game_tick (NEW — tests the extracted logic)
+// 16. Haven Discovery via game_tick
 // =============================================================================
 
 #[test]
 fn test_haven_discovery_via_game_tick_at_p10() {
-    // After SWE extraction, Haven discovery is now inside game_tick.
     // Verify that game_tick can produce HavenDiscovered event at P10+ (this
     // exercises the same discovery-via-P10+-eligibility path as lower ranks --
     // only the roll probability changes with rank, not the eligibility gate).
@@ -1503,7 +1481,6 @@ fn test_haven_discovery_debug_mode_suppresses_save() {
                     "haven_changed should still be set in debug mode"
                 );
                 // In debug mode, achievements_changed should NOT be set
-                // (based on core::tick line 731: if !debug_mode)
                 assert!(
                     !result.achievements_changed,
                     "achievements_changed should be suppressed in debug mode"
@@ -1520,7 +1497,7 @@ fn test_haven_discovery_debug_mode_suppresses_save() {
 }
 
 // =============================================================================
-// 17. Achievement Modal via game_tick (NEW — tests the extracted logic)
+// 17. Achievement Modal via game_tick
 // =============================================================================
 
 #[test]

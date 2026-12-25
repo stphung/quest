@@ -2,8 +2,7 @@
 
 use super::types::*;
 use crate::challenges::menu::{ChallengeReward, DifficultyInfo};
-use crate::challenges::{ActiveMinigame, GameResultInfo, MinigameWinInfo};
-use crate::core::game_state::GameState;
+use crate::challenges::ActiveMinigame;
 
 /// UI-agnostic input actions for Sigil Surge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,7 +28,12 @@ pub fn process_input(game: &mut RunicShiftGame, input: RunicShiftInput) {
         return;
     }
 
-    if game.waiting_to_start && !game.forfeit_pending && input != RunicShiftInput::Forfeit {
+    if game.forfeit_pending && input != RunicShiftInput::Forfeit {
+        crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
+        return;
+    }
+
+    if game.waiting_to_start && input != RunicShiftInput::Forfeit {
         if matches!(input, RunicShiftInput::Swap) {
             game.waiting_to_start = false;
         }
@@ -38,46 +42,34 @@ pub fn process_input(game: &mut RunicShiftGame, input: RunicShiftInput) {
 
     match input {
         RunicShiftInput::Up => {
-            if game.forfeit_pending {
-                crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-            } else if game.cursor_row > 0 {
+            if game.cursor_row > 0 {
                 game.cursor_row -= 1;
             }
         }
         RunicShiftInput::Down => {
-            if game.forfeit_pending {
-                crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-            } else if game.cursor_row + 1 < GRID_ROWS {
+            if game.cursor_row + 1 < GRID_ROWS {
                 game.cursor_row += 1;
             }
         }
         RunicShiftInput::Left => {
-            if game.forfeit_pending {
-                crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-            } else if game.cursor_col > 0 {
+            if game.cursor_col > 0 {
                 game.cursor_col -= 1;
             }
         }
         RunicShiftInput::Right => {
-            if game.forfeit_pending {
-                crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-            } else if game.cursor_col + 1 < GRID_COLS - 1 {
+            if game.cursor_col + 1 < GRID_COLS - 1 {
                 game.cursor_col += 1;
             }
         }
         RunicShiftInput::Swap => {
-            if game.forfeit_pending {
-                crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-            } else if game.has_active_animation() {
+            if game.has_active_animation() {
                 // Ignore swaps while animations are playing.
             } else {
                 attempt_swap(game);
             }
         }
         RunicShiftInput::ManualRise => {
-            if game.forfeit_pending {
-                crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-            } else if game.clear_timer_ms == 0 && !game.has_active_animation() {
+            if game.clear_timer_ms == 0 && !game.has_active_animation() {
                 game.rise_accumulated_ms = 0;
                 trigger_rise(game);
             }
@@ -89,9 +81,7 @@ pub fn process_input(game: &mut RunicShiftGame, input: RunicShiftInput) {
                 RunicShiftResult::Loss,
             );
         }
-        RunicShiftInput::Other => {
-            crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-        }
+        RunicShiftInput::Other => {}
     }
 }
 
@@ -600,6 +590,7 @@ impl_apply_game_result! {
 mod tests {
     use super::*;
     use crate::core::constants::MAX_FISHING_RANK;
+    use crate::core::game_state::GameState;
 
     fn started_game() -> RunicShiftGame {
         let mut game = RunicShiftGame::new(RunicShiftDifficulty::Novice);

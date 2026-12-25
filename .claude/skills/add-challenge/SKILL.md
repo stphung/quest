@@ -5,9 +5,17 @@ description: Complete checklist for adding a new challenge minigame to Quest. Us
 
 # Add Challenge
 
-Complete integration checklist for adding a new challenge minigame to Quest. This skill exists because challenges touch 17 files across 6 modules, and it's easy to miss one — causing compiler errors or runtime bugs that are hard to trace back to a missing match arm.
+Checklist for adding a new challenge minigame to Quest: 17 integration points, then the tests and docs that list every minigame. The compiler catches most missed match arms, but not all of them; step 5 (`CHALLENGE_TABLE`), step 6, step 7 (the return value), step 16, and the tests and docs fail silently or late.
 
-The checklist below is ordered so that each step compiles (or at least doesn't break unrelated code). Follow the order.
+Work through the steps in order. The project compiles again after step 15.
+
+Models to copy, instead of working only from the snippets below:
+- **Logic of a puzzle**: `src/challenges/vault_warden/`
+- **Computer opponent**: `src/challenges/gomoku/`
+- **Real-time game**: `src/challenges/snake/`
+- **Scene**: `src/ui/shard_fusion_scene.rs`
+
+`src/challenges/AGENTS.md` has the conventions for colors, computer opponents, and forfeits.
 
 ## Before You Start
 
@@ -17,10 +25,10 @@ You need a design spec or clear description covering:
 - Win/loss conditions
 - Rewards per difficulty tier (stormglass, prestige_ranks, fishing_ranks)
 - Achievement names and point values
-- Unicode icon for the challenge menu
+- Unicode icon for the challenge menu, different from every other game's (a test checks this)
 - Discovery weight (see `CHALLENGE_TABLE` in `src/challenges/menu.rs`)
 
-If you don't have a spec, use the `brainstorming` skill first.
+If you don't have one, start with `/opsx:propose`. The delta specs should cover the specs listed under "Tests and Docs".
 
 ## Integration Checklist
 
@@ -29,9 +37,7 @@ If you don't have a spec, use the `brainstorming` skill first.
 #### 1. Create `src/challenges/<game>/types.rs`
 
 ```rust
-use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum <Game>Difficulty {
     Novice,
     Apprentice,
@@ -39,181 +45,224 @@ pub enum <Game>Difficulty {
     Master,
 }
 
-// Generates ALL, name(), and iteration support
+// Generates ALL, from_index(), and name()
 difficulty_enum_impl!(<Game>Difficulty);
 ```
 
 Also define:
-- `<Game>Result` enum (Win, Loss, optionally Draw)
-- `<Game>Game` struct with at minimum: `difficulty`, `game_result: Option<Result>`, `forfeit_pending: bool`
-- `<Game>Input` enum (Up, Down, Left, Right, Select/Toggle, Forfeit, Other)
-- `impl <Game>Game { pub fn new(difficulty) -> Self }` constructor
+- `<Game>Result` enum: `Win`, `Loss`, optionally `Draw`. Derive `Clone, Copy`; there is no Forfeit variant
+- `<Game>Input` enum: `Up`, `Down`, `Left`, `Right`, `Select`, `Forfeit`, `Other`, or what the game needs
+- `<Game>Game` struct, deriving `Debug, Clone`, with at least `difficulty`, `game_result: Option<<Game>Result>`, and `forfeit_pending: bool`
 
-If the game has no AI, omit `ai_thinking` and `ai_think_ticks` fields.
+A game with a computer opponent also needs `ai_thinking: bool` and `ai_think_ticks: u32`; a real-time game needs `waiting_to_start: bool` and `accumulated_time_ms: u64`. An open minigame is never saved, so none of these types needs serde.
 
 #### 2. Create `src/challenges/<game>/logic.rs`
 
-Required functions:
-- `pub fn process_input(game: &mut <Game>Game, input: <Game>Input)` — must handle forfeit flow first (check `forfeit_pending`, then match input)
-- `pub fn start_<game>_game(difficulty, rng) -> ActiveMinigame` (or without rng if not needed)
-- `impl DifficultyInfo for <Game>Difficulty` — provides `name()`, `reward()`, `extra_info()`
+- `pub fn start_<game>_game<R: Rng>(difficulty: <Game>Difficulty, rng: &mut R) -> ActiveMinigame`. Leave out `rng` if the start isn't random. Never call `rand::rng()` in here, or the tests can't use a fixed seed
+- `pub fn process_input(game: &mut <Game>Game, input: <Game>Input)`, starting like this:
 
-Use shared forfeit helpers:
 ```rust
-crate::challenges::handle_forfeit(&mut game.game_result, &mut game.forfeit_pending, <Game>Result::Loss);
-crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
+if game.game_result.is_some() {
+    return;
+}
+if game.forfeit_pending && input != <Game>Input::Forfeit {
+    crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
+    return; // the key that cancels does nothing else
+}
 ```
 
-If the game has AI, add `pub fn process_ai_thinking(game, rng)` (use this exact name).
+- In its `Forfeit` arm:
 
-If the game has no AI, `tick_game` is a no-op and `ai_thinking` is always false.
+```rust
+crate::challenges::handle_forfeit(
+    &mut game.game_result,
+    &mut game.forfeit_pending,
+    <Game>Result::Loss,
+);
+```
+
+- With a computer opponent: `pub fn process_ai_thinking<R: Rng>(game: &mut <Game>Game, rng: &mut R)` (use this exact name), and `process_input` ignores all input while `ai_thinking`
+- Real-time: `pub fn tick_<game>(game: &mut <Game>Game, dt_ms: u64) -> bool`, which does nothing while the result is set, `waiting_to_start`, or `forfeit_pending`, and limits how much time one call can make up
 
 #### 3. Create `src/challenges/<game>/mod.rs`
 
 ```rust
+//! <Game> challenge — <one line on the mechanic>.
+
 pub mod logic;
 pub mod types;
 
-pub use logic::*;
-pub use types::*;
+pub use logic::{process_input, start_<game>_game};
+pub use types::{<Game>Difficulty, <Game>Game, <Game>Input, <Game>Result};
 
 impl_apply_game_result! {
+    fn apply_<game>_result;
     variant: <Game>;
     result_body: |result, _state, _reward| { matches!(result, <Game>Result::Win) }
-    game_type: "<game>";
+    game_type: crate::achievements::MinigameType::<Game>;
 }
 ```
 
-### Phase 2: Wire Into Challenge System (3 files to modify)
+### Phase 2: Wire Into Challenge System (2 files to modify, more if the game ticks)
 
 #### 4. `src/challenges/mod.rs`
 
-- Add `pub mod <game>;` to module declarations
-- Add re-export to the `pub use` block
-- Add `ActiveMinigame::<Game>(<Game>Game)` variant
-- Add match arm in `has_game_result()`: `ActiveMinigame::<Game>(g) => g.game_result.is_some()`
+- Add `pub mod <game>;` to the module declarations
+- Add the Difficulty, Game, and Result types to the `pub use self::{...}` block
+- Add an `ActiveMinigame::<Game>(<Game>Game)` variant
+- Add an arm in `has_game_result()`: `ActiveMinigame::<Game>(g) => g.game_result.is_some()`
 
 #### 5. `src/challenges/menu.rs`
 
-- Add `ChallengeType::<Game>` variant to enum
-- Add import for `<game>::types::<Game>Difficulty`
-- Add arm in `accept_selected_challenge()` to call `start_<game>_game()`
-- Add entry in `create_challenge()` with icon, description, discovery flavor text
-- Add entry in `CHALLENGE_TABLE` with discovery weight
+- Add a `ChallengeType::<Game>` variant
+- Add arms in `ChallengeType::icon()` and `ChallengeType::discovery_flavor()`
+- Implement `DifficultyInfo` for `<Game>Difficulty`: `name()`, `reward()`, and optionally `extra_info()`. It can also go in the game's `logic.rs`
+- Add an arm in `accept_selected_challenge()`:
 
-#### 6. `src/challenges/facade.rs`
+```rust
+ChallengeType::<Game> => {
+    let d = <Game>Difficulty::from_index(difficulty_index);
+    start_<game>_game(d, &mut rand::rng())
+}
+```
 
-- If game has AI: add match arm in `tick_challenge_ai_facade()` calling `process_ai_thinking()`
-- If no AI: add match arm with empty body `=> {}` (required — match is exhaustive)
+- Add an arm in `create_challenge()` with the title and description
+- Add an entry in `CHALLENGE_TABLE` with the discovery weight. The compiler does not notice if you forget it: the game is then never offered
+
+#### 6. Ticking (only if something happens without a key press)
+
+- **Computer opponent or animation**: add an arm in `tick_challenge_ai()` in `src/core/tick_stages.rs`, which runs every 100ms. It ends in `_ => {}`, so the compiler does not notice a missing arm
+- **Real-time**: call `tick_<game>()` in the real-time block of `src/main.rs`, next to `tick_snake()`, and add the game to `is_realtime_minigame()` in `src/main_helpers/scene.rs`
+
+A game that only reacts to keys needs neither.
 
 ### Phase 3: Input & UI (4 files to create/modify)
 
 #### 7. `src/input/minigame_input.rs`
 
-Add match arm in `handle_minigame()`:
+Import the game's items as the others do (`process_input as process_<game>_input`), then add an arm in `handle_minigame()`:
+
 ```rust
 ActiveMinigame::<Game>(game) => {
     if game.game_result.is_some() {
-        apply_<game>_result(state, max_fishing_rank);
-        return InputResult::Continue;
+        state.last_minigame_win = apply_<game>_result(state, max_fishing_rank);
+        return result_for_challenge(&state.last_minigame_win);
     }
     let input = match key.code {
         KeyCode::Up => <Game>Input::Up,
         KeyCode::Down => <Game>Input::Down,
         KeyCode::Left => <Game>Input::Left,
         KeyCode::Right => <Game>Input::Right,
-        KeyCode::Enter => <Game>Input::Toggle, // or Select
+        KeyCode::Enter => <Game>Input::Select,
         KeyCode::Esc => <Game>Input::Forfeit,
         _ => <Game>Input::Other,
     };
-    process_input(game, input);
+    process_<game>_input(game, input);
 }
 ```
+
+Without `last_minigame_win` the win unlocks no achievement, and without `result_for_challenge()` it isn't saved.
+
+The tests in this file have three matches to extend: the one that sets a result, `event_name()`, and the one that reads `forfeit_pending`. Add a `<game>_keys` test like the other games'.
 
 #### 8. Create `src/ui/<game>_scene.rs`
 
-Use the standard game layout pattern:
 ```rust
 use super::game_common::{
     create_game_layout, render_forfeit_status_bar, render_game_over_overlay,
-    render_status_bar, GameResultType,
+    render_info_panel_frame, render_minigame_too_small, render_status_bar, GameResultType,
 };
+
+pub fn render_<game>_scene(
+    frame: &mut Frame,
+    area: Rect,
+    game: &<Game>Game,
+    ctx: &super::responsive::LayoutContext,
+    show_dismiss_hint: bool,
+    stormglass_discovered: bool,
+) {
 ```
 
-Key functions:
-- `pub fn render_<game>(frame, area, game, ctx, show_dismiss_hint)` — main entry
-- Private `render_game_over()` — calls `render_game_over_overlay()` with 7 args: frame, area, result_type, title, message, reward, show_dismiss_hint
-- Private `render_board()` / `render_grid()` — game content
-- Private `render_info()` — info panel (difficulty, score, etc.)
-- Private `render_status_bar_content()` — forfeit check, then normal controls
+It does this, in order:
+1. If `game.game_result` is set, draw the result with `render_game_over_overlay(frame, area, result_type, title, message, reward, show_dismiss_hint)` and return. The three texts are `&str`
+2. If the area is too small for the board, call `render_minigame_too_small()` and return
+3. Call `create_game_layout()` with an info panel width of 26, then draw the board in `layout.content`, the status bar in `layout.status_bar`, and the info panel (inside `render_info_panel_frame()`) in `layout.info_panel`
 
-The `render_game_over_overlay()` title and message args are `String`, not `&str`. The reward arg uses `format!()`.
+On the result screen:
+- A `Loss` with `forfeit_pending` still set is a forfeit: show `GameResultType::Forfeit` and a text that fits
+- Get the reward text of a win from `game.difficulty.reward().description(stormglass_discovered)`. Don't write it by hand: a hero who hasn't discovered Stormglass gets XP instead
 
-Each game gets a unique border color (check existing games to avoid duplicates).
+In the status bar, a computer opponent's turn comes first (`render_thinking_status_bar()`), then `render_forfeit_status_bar()`, which returns `true` when it drew the question, then the normal controls. A real-time game shows `render_start_prompt()` while it waits to start.
+
+Rendering must not read the clock or a random number, or the snapshots change on every run (see `src/ui/AGENTS.md`).
 
 #### 9. `src/ui/mod.rs`
 
-- Add `mod <game>_scene;` declaration
-- Add match arm in `render_active_minigame()` dispatching to `<game>_scene::render_<game>()`
+- Add `pub mod <game>_scene;`
+- Add an arm in `draw_right_content()` that calls `<game>_scene::render_<game>_scene()`
 
 #### 10. `src/ui/challenge_menu_scene.rs`
 
-Add match arm in the difficulty selector block (around line 155) and in `preferred_difficulty_height()`:
+Add an arm to the difficulty selector match in `render_detail_view()`:
+
 ```rust
 ChallengeType::<Game> => {
-    render_difficulty_selector(frame, detail_area, challenge, <Game>Difficulty::ALL, ctx);
+    render_difficulty_selector(
+        frame,
+        chunks[2],
+        &<Game>Difficulty::ALL,
+        menu.selected_difficulty,
+        stormglass_discovered,
+    );
 }
 ```
 
-### Phase 4: Achievements (3 files to modify)
+### Phase 4: Achievements (4 files to modify)
 
 #### 11. `src/achievements/milestones.rs`
 
-Add variant to `MinigameType` enum:
-```rust
-pub enum MinigameType {
-    // ...existing...
-    <Game>,
-}
-```
+Add a `<Game>` variant to the `MinigameType` enum.
 
 #### 12. `src/achievements/types.rs`
 
-- Add 4 `AchievementId` variants: `<Game>Novice`, `<Game>Apprentice`, `<Game>Journeyman`, `<Game>Master`
-- Update `VARIANT_COUNT` (add 4 to the current value)
+- Add 4 `AchievementId` variants: `<Game>Novice`, `<Game>Apprentice`, `<Game>Journeyman`, `<Game>Master`. Saves hold these names, so they can't be renamed later
+- Raise `VARIANT_COUNT` by 4
 
 #### 13. `src/achievements/data.rs`
 
-Add 4 `AchievementDef` entries following the standard pattern:
-- Points: 10 (Novice), 25 (Apprentice), 50 (Journeyman), 100 (Master)
-- Category: `AchievementCategory::Challenges`
-- Description: "[Action verb] on [Difficulty] difficulty"
+- Add 4 `AchievementDef` entries (`id`, `name`, `description`, `category`, `icon`, `points`) to `ALL_ACHIEVEMENTS`:
+  - Points: 10 (Novice), 25 (Apprentice), 50 (Journeyman), 100 (Master) for most games
+  - Category: `AchievementCategory::Challenges`
+  - Description: "[What the win is] on [Difficulty] difficulty"
+- Add the 4 ids to the `all_ids` list in this file's tests
 
 #### 14. `src/achievements/handlers.rs`
 
-Add 4 match arms in `on_minigame_won()`:
+Add 4 arms in `on_minigame_won()`:
+
 ```rust
-(MinigameType::<Game>, "novice") => self.try_unlock(AchievementId::<Game>Novice, notifications),
-(MinigameType::<Game>, "apprentice") => self.try_unlock(AchievementId::<Game>Apprentice, notifications),
-(MinigameType::<Game>, "journeyman") => self.try_unlock(AchievementId::<Game>Journeyman, notifications),
-(MinigameType::<Game>, "master") => self.try_unlock(AchievementId::<Game>Master, notifications),
+(MinigameType::<Game>, MinigameDifficulty::Novice) => Some(AchievementId::<Game>Novice),
+(MinigameType::<Game>, MinigameDifficulty::Apprentice) => Some(AchievementId::<Game>Apprentice),
+(MinigameType::<Game>, MinigameDifficulty::Journeyman) => Some(AchievementId::<Game>Journeyman),
+(MinigameType::<Game>, MinigameDifficulty::Master) => Some(AchievementId::<Game>Master),
 ```
 
-### Phase 5: Remaining Integration (2 files to modify)
+### Phase 5: Remaining Integration (3 files to modify)
 
 #### 15. `src/stormglass/spending.rs`
 
-Invoke Challenge offers every type in `CHALLENGE_TABLE`, so only the name is needed here. Raise the
-count in the test `invoke_challenge_can_offer_all_14_types`.
+Invoke Challenge offers every type in `CHALLENGE_TABLE`, so it only needs the name. Add an arm in `challenge_type_name()`:
 
-Add match arm in `challenge_type_name()`:
 ```rust
 ChallengeType::<Game> => "<Full Display Name>",
 ```
 
+Raise the counts in the tests `invoke_challenge_can_offer_all_14_types` (and its name) and `invoke_challenge_leaves_out_pending_types`.
+
 #### 16. `src/ui/achievement_details.rs`
 
-Add entry to the `challenge_games` array in the challenges mastered stats section (around line 545):
+Add an entry to the `challenge_games` array. The compiler does not notice if you forget it:
+
 ```rust
 (
     "<Display Name>",
@@ -226,41 +275,38 @@ Add entry to the `challenge_games` array in the challenges mastered stats sectio
 ),
 ```
 
+The name column is 19 characters wide.
+
 #### 17. `src/utils/debug_menu.rs`
 
-Add a "Trigger <Game> Challenge" option to `DEBUG_OPTIONS` and a handler function.
+- Add a `DebugAction::Trigger<Game>Challenge` variant and list it in `CHALLENGE_ACTIONS`
+- Add its label arm ("Trigger <Game> Challenge") and its dispatch arm
+- Add `trigger_<game>_challenge(state)`, which returns a message and refuses when the challenge is already pending, and a test for it. Copy `trigger_vault_warden_challenge()`
+
+## Tests and Docs
+
+Tests that list every minigame:
+- `all_challenges()` in `src/fixtures.rs`: add a started Journeyman game at the **end**; anywhere else it changes the random rolls, and so the snapshots, of the games after it. This gives the game a full-screen snapshot and runs the input tests on it
+- The `types` list in `challenge_menu_shows_the_selected_challenge` in `src/ui/small_window_tests.rs`
+
+Docs that list or count the minigames:
+- `openspec/specs/challenges/spec.md` (the roster, the weight table with its percentages, and a requirement with the game's rules and rewards), and the counts in the `achievements`, `stormglass`, and `diagnostics` specs. If the game needs an unusually large area, also the sizes in `terminal-interface`
+- `AGENTS.md` in the repo root, `src/challenges/`, `src/achievements/`, `src/ui/`, and `src/utils/`
 
 ## Verification
 
-After all integration points are wired:
-
 ```bash
-make check   # Runs fmt, clippy, tests, build, audit
+cargo test --lib challenges
+INSTA_UPDATE=always cargo test snapshot_all_minigames  # creates minigame_<name>_xl_160x45.snap
+git status src/ui/snapshots                            # only the new file, no changed ones
+cargo test snapshot
+cargo test --bin quest minigame_input
+make check
 ```
 
-Common issues:
-- **Missing match arm**: The compiler will tell you exactly which file and match. These are exhaustive matches.
-- **VARIANT_COUNT wrong**: Achievement tests assert the count matches. If tests fail with a count mismatch, update the constant.
-- **Import errors**: Each new type needs to be imported where it's used. Follow the existing import patterns in each file.
+Read the new snapshot before you commit it. Then play the game once with the `drive-game` skill; the debug menu entry from step 17 offers it at once.
 
-## Quick Reference: Files Touched
-
-| # | File | Action | What |
-|---|------|--------|------|
-| 1 | `src/challenges/<game>/types.rs` | Create | Difficulty, Game, Result, Input types |
-| 2 | `src/challenges/<game>/logic.rs` | Create | Game logic, input processing, DifficultyInfo |
-| 3 | `src/challenges/<game>/mod.rs` | Create | Re-exports, impl_apply_game_result! |
-| 4 | `src/challenges/mod.rs` | Modify | pub mod, ActiveMinigame variant, has_game_result |
-| 5 | `src/challenges/menu.rs` | Modify | ChallengeType, create/accept/table |
-| 6 | `src/challenges/facade.rs` | Modify | AI tick dispatch (even if no-op) |
-| 7 | `src/input/minigame_input.rs` | Modify | Key-to-input mapping |
-| 8 | `src/ui/<game>_scene.rs` | Create | Rendering |
-| 9 | `src/ui/mod.rs` | Modify | Scene dispatch |
-| 10 | `src/ui/challenge_menu_scene.rs` | Modify | Difficulty selector |
-| 11 | `src/achievements/milestones.rs` | Modify | MinigameType variant |
-| 12 | `src/achievements/types.rs` | Modify | 4 AchievementId variants + VARIANT_COUNT |
-| 13 | `src/achievements/data.rs` | Modify | 4 AchievementDef entries |
-| 14 | `src/achievements/handlers.rs` | Modify | 4 on_minigame_won arms |
-| 15 | `src/stormglass/spending.rs` | Modify | challenge_type_name() |
-| 16 | `src/ui/achievement_details.rs` | Modify | Challenges mastered display |
-| 17 | `src/utils/debug_menu.rs` | Modify | Debug trigger |
+Common failures:
+- **Count mismatch in the achievement tests**: `VARIANT_COUNT`, `ALL_ACHIEVEMENTS`, and `all_ids` disagree (steps 12 and 13)
+- **Every other minigame snapshot changed**: the new game isn't last in `all_challenges()`
+- **Panic "add <game> to event_name"**: step 7, the tests

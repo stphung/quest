@@ -1,4 +1,5 @@
-//! Game input result routing extracted from main.rs game loop.
+//! Carries out what an [`InputResult`] asks for: saves, Time Vault actions, and
+//! leaving the game loop.
 
 use crate::core::clock::{self, UtcTime};
 use std::path::Path;
@@ -29,8 +30,7 @@ pub enum InputAction {
     QuitToSelect,
 }
 
-/// Process the result of `handle_game_input()` and perform side effects
-/// (saving, toggling update details).
+/// Process the result of `handle_game_input()` and save if it asks for it.
 ///
 /// Returns an [`InputAction`] telling the caller whether to continue or
 /// exit the game loop.
@@ -423,18 +423,15 @@ fn save_and_commit(
     snapshot
 }
 
-/// Reload account state and character from disk after a Time Vault operation
-/// (restore, fork, or switch). Returns the reloaded `GameState` if successful.
+/// Reload the character from disk after a Time Vault operation (restore, fork,
+/// or switch). Returns the reloaded `GameState` if successful.
+///
+/// The caller in main.rs reloads the account state.
 fn reload_game_state(
     state: &GameState,
     character_manager: &CharacterManager,
     enhancement: &EnhancementProgress,
 ) -> Option<GameState> {
-    // Reload account-level state (haven, enhancement, achievements)
-    // Note: the caller is responsible for writing these back to their
-    // mutable bindings since we return the reloaded character state only.
-    // Account state reload happens in main.rs after receiving StateReloaded.
-
     let filename = format!("{}.json", sanitize_name(&state.character_name));
     if let Ok(mut reloaded) = character_manager.load_character(&filename) {
         reloaded.recalculate_derived_stats(&enhancement.levels);

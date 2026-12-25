@@ -1,4 +1,4 @@
-#![allow(dead_code)] // Functions wired into the game loop incrementally
+#![allow(dead_code)] // Some of this is used only by the Deep simulator and the tests
 //! The Deep — Mercenary Expedition System data structures.
 //!
 //! Two-tier persistence model (both persist across prestiges):
@@ -93,18 +93,21 @@ impl LayerTier {
     }
 }
 
-/// Mercenary archetype — determines stat distribution and unlocks event options.
+/// Mercenary archetype — determines stat distribution.
+///
+/// Only the Medic changes a mission: it lowers the injury chance of the rest of
+/// the squad.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MercArchetype {
-    /// Frontline tank.  Primary: STR/CON.  Reduces squad casualties.
+    /// Frontline tank: high Power and Resilience.
     Vanguard,
-    /// Recon specialist.  Primary: DEX/WIS.  Better auto-resolve, reveals events early.
+    /// Recon specialist: high Expertise, good Resilience.
     Scout,
-    /// Elemental specialist.  Primary: INT.  Counters environmental hazards.
+    /// Elemental specialist: highest Expertise, fragile.
     Arcanist,
-    /// Healer.  Primary: WIS/CON.  Reduces injury severity and prevents merc loss.
+    /// Healer: highest Resilience, low Power.
     Medic,
-    /// Trap/obstacle specialist.  Primary: DEX/INT.  Speeds missions, unlocks alternate routes.
+    /// Trap/obstacle specialist: high Expertise, good Power.
     Saboteur,
 }
 
@@ -201,17 +204,17 @@ impl From<MercStatusCompat> for MercStatus {
 /// Type of mission.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MissionType {
-    /// 1–6h, no risk, cleared layers only.  Resource farming and safe merc XP.
+    /// 1–6h, no risk.  Resource farming and safe merc leveling.
     SupplyRun,
-    /// 1–10h, low risk, frontier layer.  Builds familiarity, reveals check-in events.
+    /// 1–10h, low risk.  Builds familiarity.
     Recon,
-    /// 3–30h, medium risk, frontier layer.  Primary progression missions.
+    /// 3–30h, medium risk.  Best Marks and familiarity per mission.
     Expedition,
     /// 4–40h, high risk, frontier layer (once per layer).  Unlocks the next layer.
     Breakthrough,
     /// 2–20h, no risk, cleared layers only.  Builds infrastructure.
     Construction(Infrastructure),
-    /// 24h, Layer 30 only.  Opens the Gateway.  One-time mission.
+    /// 72h, Layer 30 only.  Opens the Gateway.  One-time mission.
     GatewayExpedition,
 }
 
@@ -263,7 +266,7 @@ impl MissionType {
 /// Lifecycle state of a mission.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MissionStatus {
-    /// Mission accepted but not yet started (e.g., a future start-time feature).
+    /// Mission accepted but not yet started (never set by the game).
     Preparing,
     /// Mission is running — timer ticking.
     Active,
@@ -271,7 +274,7 @@ pub enum MissionStatus {
     EventPending,
     /// Mission timer completed and rewards have been calculated.
     Completed,
-    /// Mission failed (squad wiped or abandoned).
+    /// Never set by the game: a failed mission is `Completed` with a `Failure` outcome.
     Failed,
 }
 
@@ -291,11 +294,11 @@ pub enum MissionOutcome {
 pub enum Infrastructure {
     /// Reduces mission duration on this layer by 25%.
     Outpost,
-    /// Supply run missions on this layer yield bonus resources.
+    /// Supply Runs on this layer yield +75% Marks.
     SupplyCache,
-    /// Boosts familiarity and improves auto-resolve outcomes.
+    /// Grants +40 familiarity when built, and softens the auto-resolve penalty.
     Watchtower,
-    /// Unlocks a shortcut — expeditions can skip this layer when pushing deeper.
+    /// Cuts mission duration on every deeper layer by 2% (at most 30% in total).
     Bridge,
 }
 
@@ -353,12 +356,10 @@ impl Infrastructure {
 
 // ── Core Data Structs ──────────────────────────────────────────────────────────
 
-/// A single mercenary in the player's roster.
-///
-/// Resets on prestige — mercs represent one generation.
+/// A single mercenary in the player's roster.  Kept across prestiges.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Mercenary {
-    /// Unique id within this prestige cycle (monotonically assigned).
+    /// Unique id (monotonically assigned, across prestiges).
     pub id: u64,
     pub name: String,
     pub archetype: MercArchetype,
@@ -366,13 +367,13 @@ pub struct Mercenary {
     pub power: u32,
     /// Survival chance when things go wrong.
     pub resilience: u32,
-    /// Bonus to missions matching their specialty archetype.
+    /// Shown to the player, but no mission formula reads it.
     pub expertise: u32,
-    /// Level gained from completing missions; resets on prestige.
+    /// Level gained from completing missions.
     pub level: u32,
-    /// Total missions this merc has completed (informational).
+    /// Total missions this merc has completed.  Drives level-ups and promotion.
     pub missions_completed: u32,
-    /// Quality tier assigned at recruitment. Used for promotion eligibility.
+    /// Quality tier, set at recruitment and raised by promotion.
     #[serde(default)]
     pub quality: MercQuality,
     pub status: MercStatus,
@@ -382,7 +383,7 @@ impl Mercenary {
     /// Base level for all freshly recruited mercs.
     pub const BASE_LEVEL: u32 = 1;
 
-    /// XP-style missions required to gain a level (simple linear scaling).
+    /// Missions required to gain a level (simple linear scaling).
     pub fn missions_to_next_level(level: u32) -> u32 {
         3 + level * 2
     }
@@ -390,15 +391,6 @@ impl Mercenary {
     /// Whether this mercenary is available for assignment.
     pub fn is_available(&self) -> bool {
         matches!(self.status, MercStatus::Available)
-    }
-
-    /// Remaining injury recovery time in seconds, clamped to 0 when due.
-    /// Returns `None` when the merc is not injured.
-    pub fn injury_remaining_secs(&self, now: UtcTime) -> Option<i64> {
-        match self.status {
-            MercStatus::Injured { recover_at } => Some((recover_at - now).as_secs().max(0)),
-            _ => None,
-        }
     }
 
     /// Effective power accounting for level bonuses.
@@ -412,10 +404,7 @@ impl Mercenary {
     }
 }
 
-/// A single underground layer.
-///
-/// Persistent state lives in `LayerRecord` (account-level).
-/// This struct is the combined view used at runtime.
+/// A single underground layer.  Used only by tests: the game reads `LayerRecord`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Layer {
     /// 1-based layer index.
@@ -466,8 +455,7 @@ pub struct EventChoice {
     pub time_delta_secs: i64,
     /// Whether this choice carries a risk of injury or merc loss.
     pub is_risky: bool,
-    /// Index of the choice in this event's list that becomes available on success
-    /// (used for event chaining where a risky choice unlocks a bonus option later).
+    /// Whether success on this choice returns the event's chain tag.
     pub unlocks_bonus_event: bool,
     /// Percentage chance (0-100) that this risky choice results in injury/loss.
     #[serde(default)]
@@ -533,9 +521,9 @@ pub struct MissionResult {
     pub outcome: MissionOutcome,
     /// Warband Marks earned.
     pub marks_earned: u32,
-    /// XP to award to the character.
+    /// Character XP. Always 0: missions give the hero no XP.
     pub xp_earned: u32,
-    /// Item ilvl for any dropped items (None if no items).
+    /// Always None: missions drop no items.
     pub item_ilvl: Option<u32>,
     /// Merc ids that were injured as a result of this mission.
     pub injured_mercs: Vec<u64>,
@@ -543,17 +531,17 @@ pub struct MissionResult {
     pub lost_mercs: Vec<u64>,
     /// Level-ups earned by each surviving squad member (merc_id -> levels_gained).
     pub merc_level_ups: Vec<(u64, u32)>,
-    /// Whether a danger bonus was applied to merc XP (from risky event choices).
+    /// Always false: there is no danger bonus.
     #[serde(default)]
     pub danger_bonus_xp: bool,
 }
 
 /// An active or recently completed mission.
 ///
-/// Resets on prestige.  Wall-clock time is used for all timing.
+/// Keeps running across prestiges.  Wall-clock time is used for all timing.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Mission {
-    /// Unique id (monotonically assigned per prestige cycle).
+    /// Unique id (monotonically assigned, across prestiges).
     pub id: u64,
     pub mission_type: MissionType,
     /// 1-based target layer index.
@@ -571,7 +559,7 @@ pub struct Mission {
     pub status: MissionStatus,
     /// Populated when mission completes.
     pub result: Option<MissionResult>,
-    /// Whether this is the auto-queued "First Orders" starter mission.
+    /// Whether this is the "First Orders" starter mission. The game never queues it.
     #[serde(default)]
     pub is_first_orders: bool,
 }
@@ -607,13 +595,13 @@ impl Mission {
 pub struct AvailableMission {
     pub mission_type: MissionType,
     pub layer: u32,
-    /// Nominal duration in seconds (may be reduced further by infrastructure when accepted).
+    /// Duration in seconds, with familiarity and infrastructure already applied.
     pub duration_secs: u64,
-    /// Minimum combined squad Power required.
+    /// Suggested combined squad Power. The game does not enforce it.
     pub min_squad_power: u32,
-    /// Archetype that is required for this mission (player may still attempt without it).
+    /// Checked only by `validate_squad_assignment`, which the game does not call.
     pub required_archetype: Option<MercArchetype>,
-    /// Archetype whose presence improves outcomes.
+    /// Archetype that suits the layer. No effect on the outcome.
     pub recommended_archetype: Option<MercArchetype>,
     /// Warband Marks cost to send the mission (infrastructure or supply costs).
     pub marks_cost: u32,
@@ -621,7 +609,7 @@ pub struct AvailableMission {
     pub description: String,
 }
 
-/// Rotating recruit pool — refreshes daily or on prestige.
+/// Rotating recruit pool — refreshes daily.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecruitPool {
     /// Candidates available this cycle.
@@ -758,7 +746,7 @@ pub struct DeepPersistent {
     pub discovered: bool,
     /// Current guild rank (1–5).
     pub guild_rank: GuildRank,
-    /// Warband Marks cost to upgrade guild rank from current to next rank.
+    /// Leftover save field. The real cost is `economy::guild_upgrade_cost()`.
     pub guild_upgrade_cost: u32,
     /// Records for all layers reached so far (index into vec = layer_index - 1).
     pub layers: Vec<LayerRecord>,
@@ -774,7 +762,7 @@ pub struct DeepPersistent {
     /// Whether the Gateway at Layer 30 has been opened.
     #[serde(default)]
     pub gateway_opened: bool,
-    /// Whether the "First Orders" starter mission has been auto-queued.
+    /// Leftover save field: the game never queues "First Orders".
     #[serde(default)]
     pub first_orders_queued: bool,
     /// Records of completed generations (capped at 10).
@@ -864,12 +852,12 @@ impl DeepPersistent {
 
 /// Operational Deep state — mercenaries, missions, and marks.
 ///
-/// Persists across prestiges. Embedded in the character save file.
+/// Persists across prestiges. Saved in `~/.quest/deep.json` with [`DeepPersistent`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeepSession {
     /// Current Warband Marks balance.
     pub warband_marks: u32,
-    /// The mercenary roster for this prestige cycle, in the order they were
+    /// The mercenary roster, in the order they were
     /// hired. Screens list it, and the cursor counts in it.
     #[serde(with = "roster_serde")]
     pub roster: BTreeMap<u64, Mercenary>,
@@ -884,16 +872,16 @@ pub struct DeepSession {
     /// Which generation (prestige cycle) this session state belongs to.
     #[serde(default)]
     pub generation_number: u32,
-    /// Log of completed missions this prestige cycle.
+    /// The last 10 completed missions.
     #[serde(default)]
     pub warband_log: Vec<WarbandLogEntry>,
-    /// Total Warband Marks earned this generation (for generation records).
+    /// Total Warband Marks earned. Never reset, so generation records hold running totals.
     #[serde(default)]
     pub total_marks_earned: u32,
-    /// Total missions completed this generation (for generation records).
+    /// Total missions completed. Never reset either.
     #[serde(default)]
     pub total_missions_completed: u32,
-    /// Total mercs lost this generation (for generation records).
+    /// Total mercs lost. Never reset either.
     #[serde(default)]
     pub total_mercs_lost: u32,
     /// Wall-clock time when the available mission pool was last refreshed.
@@ -984,8 +972,7 @@ impl DeepSession {
 
 /// Combined runtime Deep state (both tiers in one place for convenience).
 ///
-/// `persistent` is saved to `~/.quest/deep.json`.
-/// `session` is saved alongside the character save.
+/// Saved whole to `~/.quest/deep.json`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeepState {
     pub persistent: DeepPersistent,
@@ -1003,8 +990,8 @@ impl DeepState {
         }
     }
 
-    /// Reset per-prestige state while keeping persistent state intact.
-    /// Call this at the start of each prestige cycle.
+    /// Start a new generation: advance the counter and record the one that ended.
+    /// Everything else in the Deep survives prestige.
     pub fn on_prestige(&mut self) {
         self.persistent.generation_counter += 1;
 
@@ -1025,7 +1012,7 @@ impl DeepState {
         self.session.generation_number = self.persistent.generation_counter;
     }
 
-    /// Whether The Deep is fully available (discovered and at least one mission possible).
+    /// Whether The Deep has been discovered.
     pub fn is_active(&self) -> bool {
         self.persistent.discovered
     }
@@ -1598,36 +1585,6 @@ mod tests {
             let loaded: MercStatus = serde_json::from_str(&json).unwrap();
             assert_eq!(loaded, status);
         }
-    }
-
-    #[test]
-    fn test_injury_remaining_secs() {
-        let now = UtcTime::now();
-        let merc = Mercenary {
-            id: 1,
-            name: "Test".to_string(),
-            archetype: MercArchetype::Vanguard,
-            power: 14,
-            resilience: 12,
-            expertise: 4,
-            level: 1,
-            missions_completed: 0,
-            quality: MercQuality::Common,
-            status: MercStatus::Injured {
-                recover_at: now + SignedDuration::from_hours(2),
-            },
-        };
-        assert_eq!(merc.injury_remaining_secs(now), Some(2 * 3600));
-        // Past-due injuries clamp to zero.
-        assert_eq!(
-            merc.injury_remaining_secs(now + SignedDuration::from_hours(3)),
-            Some(0)
-        );
-        let available = Mercenary {
-            status: MercStatus::Available,
-            ..merc
-        };
-        assert_eq!(available.injury_remaining_secs(now), None);
     }
 
     // ── CheckInEvent ─────────────────────────────────────────────────────────

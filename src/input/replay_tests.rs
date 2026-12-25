@@ -2,10 +2,7 @@
 //! [`InputHarness`](super::harness::InputHarness) and assert on the resulting
 //! state, the returned [`InputResult`], and (for a couple) the rendered frame.
 //!
-//! Before this harness `src/input/` had *zero* automated coverage — the only
-//! way to exercise the keyboard dispatch chain was to launch the real game in
-//! tmux and press keys by hand (the `drive-game` skill). These tests pin the
-//! parts of the priority chain that are easy to get wrong in a refactor:
+//! These tests pin the parts of the priority chain that are easy to get wrong:
 //! discovery-gated hotkeys, modal interception order, and Enter-only dismissal.
 
 use super::harness::InputHarness;

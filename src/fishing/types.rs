@@ -3,8 +3,6 @@
 //! The fishing system provides a separate progression track where players can
 //! catch fish of varying rarities to earn XP and occasionally find items.
 
-#![allow(dead_code)]
-
 use serde::{Deserialize, Serialize};
 
 use crate::items::Item;
@@ -71,7 +69,7 @@ pub struct FishingState {
     pub total_fish_caught: u32,
     pub fish_toward_next_rank: u32,
     pub legendary_catches: u32,
-    /// Storm Leviathan encounter progress (0-10). At 10, the next encounter catches it.
+    /// Storm Leviathan encounter progress (0-10). At 10, every legendary fish has a chance to be it.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub leviathan_encounters: u8,
     /// Whether the Storm Lure is currently active (purchased from Stormglass Exchange)
@@ -199,10 +197,11 @@ impl FishingState {
     /// - Master (21-25): 1500 fish per rank = 7500 total
     /// - Grandmaster (26-30): 2000 fish per rank = 10000 total (BASE MAX)
     /// - Mythic (31-35): Exponential scaling = 61000 total (requires Dock T4)
-    /// - Transcendent (36-40): Exponential scaling = 615000 total
+    /// - Transcendent (36-40): Exponential scaling = 365000 total to rank 40
     ///
-    /// Total to rank 30: 25,000 fish
-    /// Total to rank 40: 701,000 fish
+    /// Total to reach rank 30: 23,000 fish
+    /// Total to reach rank 40: 451,000 fish (rank 40 is the last, so its own
+    /// 250,000 is never needed)
     pub fn fish_required_for_rank(rank: u32) -> u32 {
         match rank {
             1..=5 => 100,

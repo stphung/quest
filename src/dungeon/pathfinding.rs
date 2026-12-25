@@ -11,8 +11,9 @@ pub const ROOM_MOVE_INTERVAL: f64 = 2.5;
 /// Faster movement when traveling through already-cleared rooms (seconds)
 pub const ROOM_TRAVEL_INTERVAL: f64 = 0.8;
 
-/// Finds the next room to explore using BFS
-/// Prioritizes: unexplored rooms, then boss (if has key)
+/// Finds the next room to step into, using BFS.
+/// With the key it heads straight for the boss, otherwise for the nearest
+/// Revealed room.
 pub fn find_next_room(dungeon: &Dungeon) -> Option<(usize, usize)> {
     let current = dungeon.player_position;
 
@@ -103,7 +104,7 @@ pub fn find_path_to(
                 return Some(path);
             }
 
-            // Can only traverse through cleared or current rooms (or revealed if it's the target)
+            // A Hidden room can be the target, but not a step on the way
             if let Some(room) = dungeon.get_room(nx, ny) {
                 let can_traverse = matches!(
                     room.state,

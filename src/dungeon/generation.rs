@@ -1,8 +1,4 @@
 //! Dungeon procedural generation algorithms.
-//!
-//! These functions will be used when dungeon discovery is integrated.
-
-#![allow(dead_code)]
 
 use super::types::{
     Dungeon, DungeonSize, Room, RoomState, RoomType, DIR_DOWN, DIR_LEFT, DIR_OFFSETS, DIR_RIGHT,
@@ -285,15 +281,11 @@ fn place_special_rooms(dungeon: &mut Dungeon, rng: &mut impl Rng) {
     room_positions.retain(|&p| p != boss_pos);
     dead_ends.retain(|&p| p != boss_pos);
 
-    // Place elite room (key guardian) in a dead end alcove that requires exploration
-    // Strategy: Find a dead end that's far from entrance (requires exploration)
-    // but not adjacent to boss (you have to seek it out)
+    // Place elite room (key guardian) in a dead end far from the entrance,
+    // so that finding the key takes exploration
     dead_ends.sort_by(|a, b| {
-        // Score = distance from entrance (want high) + distance from boss (want moderate)
-        // This places the key in a hidden corner requiring exploration
         let dist_entrance_a = distance_squared(*a, entrance_pos);
         let dist_entrance_b = distance_squared(*b, entrance_pos);
-        // Prefer rooms far from entrance
         dist_entrance_b.cmp(&dist_entrance_a)
     });
 

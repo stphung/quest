@@ -8,7 +8,7 @@ use super::events::{CombatBonuses, CombatEvent};
 /// Resolves a single enemy attack against the player.
 ///
 /// Handles the full enemy damage pipeline:
-/// 1. Total defense (derived + flat_defense bonus)
+/// 1. Total defense (derived + flat_defense bonus, then the Ascension multiplier)
 /// 2. Base damage after defense subtraction (min 1)
 /// 3. damage_reduction_percent % applied after defense subtraction (e.g. Divine Bulwark, min 1)
 /// 4. Apply damage to player HP
@@ -16,10 +16,8 @@ use super::events::{CombatBonuses, CombatEvent};
 /// 6. Check if reflection killed the enemy
 /// 7. Check if player died (dungeon exit or boss retry reset)
 ///
-/// Returns the events generated during this attack resolution.
-/// The caller should append these events and, if the function returns
-/// a non-empty vec, should return them (early return on enemy death
-/// or player death).
+/// Returns the events generated during this attack resolution. When the player
+/// retreats after a death, that is only the retreat's own events.
 pub(crate) fn resolve_enemy_attack<R: Rng>(
     rng: &mut R,
     state: &mut GameState,

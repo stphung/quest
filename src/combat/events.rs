@@ -1,12 +1,12 @@
 use crate::zones::BossDefeatResult;
 
-/// Unified combat bonuses from all sources (Haven, god items, prestige).
+/// Unified combat bonuses from all sources (Haven, god items, prestige, sigils, Ascension).
 ///
 /// The damage pipeline applies two separate damage% multipliers at different stages:
 /// 1. `early_damage_percent` — applied to base damage first (e.g. Giant's Might)
 /// 2. `damage_percent` — applied after early_damage_percent (e.g. Haven Armory)
 ///
-/// Numeric fields default to 0 (no bonus).
+/// Fields default to no bonus: 0, or 1.0 for `ascension_multiplier`.
 #[derive(Debug, Clone, Copy)]
 pub struct CombatBonuses {
     // --- Damage pipeline (player_attack.rs) ---
@@ -101,8 +101,9 @@ pub enum CombatEvent {
     RegenComplete {
         healed: u64,
     },
-    /// Boss enraged after fight timer expired — instant kill.
-    /// If weapon_blocked, player retreats to subzone 1 of the current zone.
+    /// Boss enraged after the fight timer expired. The player keeps full HP and
+    /// retreats to subzone 1 of the current zone. `weapon_blocked` tells whether
+    /// the hero lacks the weapon this boss requires.
     BossEnrage {
         weapon_blocked: bool,
         enemy_name: String,

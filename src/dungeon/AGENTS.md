@@ -9,8 +9,7 @@ src/dungeon/
 ├── mod.rs         # Public re-exports
 ├── types.rs       # Room, RoomType, RoomState, Dungeon, DungeonSize
 ├── generation.rs  # Procedural dungeon generation with connected rooms
-├── facade.rs      # tick_dungeon_facade(), a decoupled facade; only tests use it. The game calls update_dungeon() in logic.rs through tick_stages.rs
-├── logic.rs       # Room clearing, key system, boss encounters
+├── logic.rs       # update_dungeon() (called from core/tick_stages.rs), room clearing, key system, boss encounters
 ├── pathfinding.rs # BFS-based dungeon navigation, auto-exploration (ROOM_MOVE_INTERVAL 2.5s, ROOM_TRAVEL_INTERVAL 0.8s)
 └── rewards.rs     # Dungeon boss XP rewards, item generation, treasure room handling
 ```
@@ -117,7 +116,7 @@ Winning a fight sets `current_room_cleared`, which lets the explorer move on.
 ## Adding a New Room Type
 
 1. Add variant to `RoomType` enum in `types.rs`
-2. Add its `icon()` letter (only tests use it) and the `narration()` lines shown on entry
+2. Add its `narration()` lines shown on entry
 3. Add placement logic to `place_special_rooms()` in `generation.rs` (room types are placed deterministically — dead-end/distance selection plus a shuffled treasure allotment — not rolled per-room)
 4. Add entry and clearing logic in `pathfinding.rs` (`move_to_room()`) and `logic.rs`
 5. Add rendering in `ui/dungeon_map.rs` (minimap icon + color)

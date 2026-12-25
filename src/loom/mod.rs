@@ -9,31 +9,29 @@ pub mod persistence;
 pub mod recipes;
 pub mod types;
 
+// The allows are for names that only the simulators and the integration tests import.
 #[allow(unused_imports)]
 pub use clock::{advance_to, catch_up, restart_at};
 #[allow(unused_imports)]
-pub use discovery::{complete_discovery, pattern_chapter};
+pub use discovery::complete_discovery;
 #[allow(unused_imports)]
 pub use logic::{
-    archetype_nodes, build_shuttle, check_node_stall, demolish_shuttle, eligible_sources_for_tier,
-    initialize_loom, loom_zone_cap_for_patterns, node_effective_rate, node_level_multiplier,
-    node_native_resource, node_neighbors, node_upgrade_cost, node_upgrade_duration,
-    select_archetype, shuttle_build_cost, shuttle_construction_secs, shuttle_effective_intake_cap,
-    tick_base_production, tick_neighbor_unlocking, tick_node_upgrades, tick_shuttle_construction,
-    tick_shuttle_pull, tick_shuttle_stall_detection, tick_stall_detection, try_upgrade_node,
-    unlocked_tiers, wr_pr_multiplier, wr_to_pr_per_hour, ShuttleError, MAX_NODE_LEVEL,
+    build_shuttle, demolish_shuttle, eligible_sources_for_tier, initialize_loom,
+    loom_zone_cap_for_patterns, node_level_multiplier, node_upgrade_cost, select_archetype,
+    shuttle_build_cost, shuttle_construction_secs, tick_base_production, tick_neighbor_unlocking,
+    tick_node_upgrades, tick_shuttle_construction, tick_shuttle_pull, tick_shuttle_stall_detection,
+    tick_stall_detection, try_upgrade_node, unlocked_tiers, wr_pr_multiplier, wr_to_pr_per_hour,
+    MAX_NODE_LEVEL,
 };
 pub use milestones::PatternMilestone;
 #[allow(unused_imports)]
 pub use patterns::{
-    active_pattern_requirement_status, active_pattern_requirements_met, all_patterns_complete,
-    rate_is_met, tick_pattern_sustain,
+    active_pattern_requirements_met, all_patterns_complete, rate_is_met, tick_pattern_sustain,
 };
 #[allow(unused_imports)]
-pub use persistence::{load_loom, loom_save_path, save_loom};
+pub use persistence::{load_loom, save_loom};
 #[allow(unused_imports)]
 pub use types::{
-    BuildState, BuildStep, CodexEntry, LoomArchetype, LoomNode, LoomNodeRef, LoomPersistent,
-    LoomState, LoomUiState, NodeId, NodeNature, PatternRequirement, RateTracker, Resource, Shuttle,
-    WovenPattern, MAX_SHUTTLES,
+    BuildStep, LoomArchetype, LoomNodeRef, LoomState, LoomUiState, NodeId, NodeNature,
+    PatternRequirement, RateTracker, Resource, Shuttle, WovenPattern,
 };

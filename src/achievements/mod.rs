@@ -17,8 +17,7 @@ pub mod unlock;
 pub use data::{get_achievement_def, get_achievements_by_category};
 pub use milestones::{MinigameDifficulty, MinigameType};
 pub use persistence::{load_achievements, save_achievements, save_selected_title};
-#[allow(unused_imports)]
-pub use titles::{get_title_text, get_unlocked_titles};
+pub use titles::get_title_text;
 pub use types::{
     AchievementCategory, AchievementId, Achievements, Act, UiBorderStyle, UnlockedAchievement,
     SELECTABLE_UI_BORDER_STYLES,

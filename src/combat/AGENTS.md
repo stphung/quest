@@ -8,7 +8,7 @@ Turn-based auto-combat with zone-based enemy generation, prestige combat bonuses
 src/combat/
 ├── mod.rs              # Public re-exports
 ├── types.rs            # Enemy struct, CombatState
-├── logic.rs            # Re-exports (update_combat, effective_enemy_attack_interval) + tests
+├── logic.rs            # Re-exports update_combat and effective_enemy_attack_interval; most of the combat tests
 ├── orchestration.rs    # update_combat() orchestrator — coordinates attack phases
 ├── attacks.rs          # Attack interval calculations (effective_enemy_attack_interval)
 ├── enemy_generation.rs # Zone/dungeon enemy generators (generate_zone_enemy, generate_dungeon_boss, etc.)
@@ -16,7 +16,6 @@ src/combat/
 ├── enemy_attack.rs     # Enemy attack resolution (defense, damage reduction, reflection, death)
 ├── damage.rs           # Shared damage helpers, handle_enemy_death()
 ├── events.rs           # CombatEvent enum, CombatBonuses (unified struct)
-├── facade.rs           # Test-only wrapper around update_combat(); the game does not call it
 └── regen.rs            # HP regeneration after combat
 ```
 
@@ -52,7 +51,7 @@ Struct whose fields encode the combat flow:
 3. **Player damage pipeline**: base damage (from DerivedStats) -> Giant's Might % (god item) -> Haven Armory % + sigil damage % (added together) -> prestige flat damage -> ascension multiplier -> subtract enemy defense -> min 1 -> crit roll (base 2x, boosted by CritMultiplier item affixes)
 4. **Enemy damage pipeline**: enemy.damage -> subtract total defense (derived.defense + prestige flat_defense, then x ascension multiplier) -> min 1 -> damage reduction % (Divine Bulwark + sigils) -> min 1
 5. **Critical hits**: Chance from 5% base + DEX modifier + CritChance affixes + Haven Watchtower + sigils + prestige crit bonus (only the prestige part is capped, at 15%), deals `crit_multiplier` damage (`DerivedStats`, base 2.0x + CritMultiplier affix bonus)
-6. **Enemy death**: Awards XP, enters Regen state. Item drops are rolled in `core/tick_stages.rs` after ordinary kills (`CombatEvent::EnemyDied`) and subzone bosses (`SubzoneBossDefeated`), not after a dungeon elite or dungeon boss. Dungeon/fishing discovery is rolled there too, but only after ordinary kills
+6. **Enemy death**: Awards XP (200-400 ticks of passive XP), enters Regen state. Item drops are rolled in `core/tick_stages.rs` after ordinary kills (`CombatEvent::EnemyDied`) and subzone bosses (`SubzoneBossDefeated`), not after a dungeon elite or dungeon boss. Dungeon/fishing discovery is rolled there too, but only after ordinary kills
 7. **Player death**:
    - In zone, to a **boss**: Retreats immediately to Subzone 1 of the highest zone with a defeated boss (Zone 1 if none), resets `kills_in_subzone = 0`, preserves prestige
    - In zone, to a **mob**: Resets the enemy's HP and continues the same fight in place; only retreats (same as a boss death) once `consecutive_deaths >= DEATH_LOOP_THRESHOLD` (3)
@@ -107,16 +106,9 @@ Zone 11 has dramatically higher stats than Zone 10 (~6.2x HP, ~4.6x DMG, ~4.8x D
 - **attack_speed_percent**: Windborne + sigils (gear affixes come in through `derived.attack_speed_multiplier`, and the two are added together)
 - **hp_regen_percent**, **hp_regen_delay_reduction**, **regen_reduction_percent**: Regen modifiers from Haven, sigils, Sleipnir
 
-## Combat Pipelines (Quick Reference)
+## Stalemate Timeouts
 
-- **Damage pipeline**: base damage --> Giant's Might % --> Haven Armory % + sigil damage % --> prestige flat damage --> ascension multiplier --> enemy defense --> min 1 --> crit (base 2x + CritMultiplier affix bonus)
-- **Enemy damage pipeline**: enemy.damage --> subtract total defense (defense + prestige flat_defense, then x ascension multiplier) --> min 1 --> damage reduction % (Divine Bulwark + sigils) --> min 1
-- **Defense pipeline**: base defense --> prestige flat defense --> ascension multiplier --> damage reduction %
-- **Ascension multiplier**: Also applied to player max HP in `core/tick_stages.rs` (default 1.0x, 64x at Ascension VI, 324x at Ascension X)
-- **Boss enrage timer**: Bosses enrage after 60 seconds of combat, resetting player HP to max and retreating to Subzone 1 of the current zone (no death event, no prestige loss)
-- **Stalemate timeouts**: Overworld fights with an ordinary enemy auto-retreat to the last safe zone after `MOB_FIGHT_TIMEOUT_SECONDS` (30s, counted from the enemy's appearance and not restarted by a death and retry); dungeon fights use `DUNGEON_FIGHT_TIMEOUT_SECONDS` (60s, elites/bosses have up to 3.5x HP). Retreating while inside a dungeon abandons it (emits `DungeonRetreat` → `TickEvent::DungeonFailed`, no prestige loss) so the uncleared room cannot respawn its enemy in an endless loop
-
-See "Unified Combat Bonuses" above for the full field-level breakdown of `CombatBonuses`.
+Overworld fights with an ordinary enemy auto-retreat to the last safe zone after `MOB_FIGHT_TIMEOUT_SECONDS` (30s, counted from the enemy's appearance and not restarted by a death and retry); dungeon fights use `DUNGEON_FIGHT_TIMEOUT_SECONDS` (60s, elites/bosses have up to 3.5x HP). Retreating while inside a dungeon abandons it (emits `DungeonRetreat` → `TickEvent::DungeonFailed`, no prestige loss) so the uncleared room cannot respawn its enemy in an endless loop
 
 ## Boss Encounters
 
@@ -155,13 +147,4 @@ Called from `run_combat()` in `core/tick_stages.rs` each tick. Takes a generic `
 - **Dungeon** (`dungeon/logic.rs`): Dungeon room combat with zone-scaled enemies
 - **God Items** (`god_items/types.rs`): `CachedGodItemBonuses` supplies god item bonus values; `GameState::recalculate_derived_stats()` recomputes it, which `sync_derived_stats()` in `core/tick_stages.rs` calls only when the derived stats are marked dirty
 - **Stormglass** (`stormglass/sigils.rs`): `SigilBonuses` computed from etched sigils, injected into `CombatBonuses`
-- **UI** (`ui/combat_scene.rs`): HP bars, enemy sprites, visual effects
-
-## Constants (from `core/constants.rs`)
-
-- Player attack interval: 1.5s (15 ticks)
-- Enemy attack intervals: 2.0s (normal), 1.8s (boss), 1.5s (zone boss), 1.6s (dungeon elite), 1.4s (dungeon boss)
-- HP regen duration: 2.5s after kill
-- XP per kill: 200-400 ticks of passive XP
-- Boss kill tracking: 10 kills per subzone to trigger boss; a boss death, a retreat, or an enrage starts the count again
-- Boss stat multipliers: Subzone (3.0/1.5/1.8), Zone (5.0/1.8/2.5), Dungeon Elite (2.2/1.5/1.6), Dungeon Boss (3.5/1.8/2.0)
+- **UI** (`ui/combat_scene.rs`): HP bars, enemy sprites, damage numbers

@@ -1,5 +1,6 @@
-//! Integration tests for the Act 2 souls engine (spec 3): the roster
-//! invariants, crew seats, arcs on rest days, and the covenant.
+//! Integration tests for the Act 2 souls engine: the roster
+//! invariants, crew seats, arcs on rest days, and that time away never costs a
+//! soul.
 
 use quest::core::clock::{SignedDuration, UtcTime};
 use quest::vessel::route::{self, roads_from, WaypointId, ROUTE_START};

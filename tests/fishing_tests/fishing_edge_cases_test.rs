@@ -146,7 +146,7 @@ fn test_rank_40_is_hard_cap() {
 
 #[test]
 fn test_check_rank_up_uses_absolute_max_of_40() {
-    // check_rank_up (legacy) uses MAX_FISHING_RANK=40 as the cap, NOT 30.
+    // check_rank_up uses MAX_FISHING_RANK=40 as the cap, NOT 30.
     // Rank 30 with enough fish WILL rank up to 31 via check_rank_up.
     let mut fs = FishingState {
         rank: 30,

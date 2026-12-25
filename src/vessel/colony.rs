@@ -1,4 +1,4 @@
-//! The Colony — Act 2's incremental spine (sub-project 9, The Ferryman).
+//! The Colony — Act 2's incremental spine.
 //!
 //! The crossing is the *run*; the Colony is what persists above it. Every
 //! crossing delivers its souls to the living branch, and the number only
@@ -7,7 +7,8 @@
 //! taken by the dark), the next arrival is the Last Crossing: Act 3's gate.
 //!
 //! `ColonyState` lives in a file of its own for each hero, like the voyage
-//! (see `persistence`) — but it survives every crossing where the voyage is replaced.
+//! (see `persistence`), and survives every crossing where the voyage is
+//! replaced.
 //!
 //! See `openspec/specs/vessel-act2/spec.md`.
 
@@ -17,8 +18,8 @@ use serde::{Deserialize, Serialize};
 
 /// Souls in the dying world at the first launch. The whole era spends
 /// this pool down — some carried across, the rest lost to the dark. A big
-/// pool so the campaign is long: dozens of crossings, the headline number
-/// climbing into the tens of thousands.
+/// pool so the campaign is long, and the headline number climbs into the tens
+/// of thousands.
 pub const INITIAL_SOULS: u64 = 100_000;
 
 /// The ferry's hold at Shipwright level 0 — how many souls a fresh ferry
@@ -47,8 +48,7 @@ pub const DRIVE_FLOOR: f64 = 0.05;
 pub const SALVAGE_AT_LANDFALL: u64 = 3;
 /// One Salvage for every this-many souls delivered in a crossing. The full
 /// holds late in the era pay most of it, so this sets how soon the last
-/// crossings come (30 → 60, 2026-12-25: at 30 a player who spends it all
-/// was done in 2.4 months).
+/// crossings come (at 30, a player who spends it all is done in 2.4 months).
 pub const SOULS_PER_SALVAGE: u64 = 60;
 /// The founding grant — enough Salvage after the maiden voyage that the early
 /// yard choices bite at once and the ramp takes hold from the second crossing.
@@ -68,9 +68,8 @@ pub const CAP_COST_GROWTH: f64 = 1.42;
 /// eat longer. This makes every day cost souls, so *speed saves lives* —
 /// Drive (fewer days per crossing) and the Ward (a gentler dark) both cut the
 /// toll, and the slow maiden voyage is the costliest crossing there is.
-/// Raised (0.0006 → 0.0007, 2026-07-12) alongside `CAP_GROWTH` so the
-/// naive extremes stay traps with the wider holds: drive-only ~67%,
-/// cap-only ~74%, against ~87% for the balanced line.
+/// Together with `CAP_GROWTH` it keeps the naive extremes traps: drive-only
+/// saves ~67% and cap-only ~74%, against ~87% for the balanced line.
 pub const DARK_TAKES_PER_DAY: f64 = 0.0007;
 
 /// The Ward yard — the third Salvage track (speed / capacity / **attrition**).
@@ -178,9 +177,8 @@ impl District {
 /// or lost — a falling one). Like districts, this is a pure function of
 /// state, not stored progress: nothing needs to remember which already
 /// fired, `world_milestones()` just recomputes from `souls_remaining` every
-/// time. The one new mid-era noun of an otherwise flat ferry era — every
-/// milestone here can land on any crossing depending on Drive/Ward/Shipwright
-/// spend, so it isn't just "district thresholds again" on a different axis.
+/// time. A milestone here can land on any crossing, depending on
+/// Drive/Ward/Shipwright spend, so it isn't just "district thresholds again" on a different axis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorldMilestone {
     Tenth,
@@ -421,9 +419,8 @@ impl ColonyState {
     }
 
     /// How much faster than the base rate Riftglass charges — reuses the
-    /// Drive yard's own speed factor verbatim (design.md Decision 3): the
-    /// yard that makes the ship faster also punches the rift faster, no new
-    /// content needed.
+    /// Drive yard's own speed factor verbatim: the yard that makes the ship
+    /// faster also punches the rift faster.
     pub fn riftglass_rate_mult(&self) -> f64 {
         self.drive_speed_factor()
     }

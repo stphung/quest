@@ -136,16 +136,6 @@ Blocked when dungeon, fishing, or minigame is active. Once discovered, `enhancem
 - **achievements/handlers.rs**: `on_soulforge_discovered()` and `on_enhancement_upgraded()` track Soulforge-related milestones
 - **ui/soulforge_scene.rs**, **ui/soulforge_slots.rs**, **ui/soulforge_effects.rs**: Soulforge overlay rendering (slot list, enhancement animation, result and cancelled display)
 
-## Constants (`types.rs`)
+## Constants
 
-| Constant | Value | Notes |
-|----------|-------|-------|
-| `MAX_ENHANCEMENT_LEVEL` | 10 | Hard cap per slot |
-| `SOULFORGE_MIN_PRESTIGE_RANK` | 15 | Discovery requires P15+ |
-| `SOULFORGE_DISCOVERY_BASE_CHANCE` | 0.000014 | Per tick |
-| `SOULFORGE_DISCOVERY_RANK_BONUS` | 0.000007 | Per rank above 15 |
-| `ENHANCEMENT_SUCCESS_RATES` | [1.0, 1.0, 1.0, 1.0, 0.7, 0.55, 0.4, 0.3, 0.2, 0.1] | Indexed by target level - 1 |
-| `ENHANCEMENT_COSTS` | [1, 1, 1, 1, 2, 3, 3, 4, 4, 5] | Standard PR cost per target level |
-| `ENHANCEMENT_SOUL_TITHE_COSTS` | [None×4, Some(4), Some(6), Some(8), Some(25), Some(85), Some(750)] | Soul Tithe PR cost (100% success) |
-| `ENHANCEMENT_FAIL_PENALTY` | [0, 0, 0, 0, 1, 1, 1, 1, 1, 2] | Level loss on failure |
-| `ENHANCEMENT_CUMULATIVE_BONUS` | [0, 5, 10, 15, 20, 30, 40, 55, 75, 100, 150] | % bonus at each level |
+Rates, costs, penalties, and bonuses are the `ENHANCEMENT_*` arrays in `types.rs`. They are indexed by target level - 1, except `ENHANCEMENT_CUMULATIVE_BONUS`, which is indexed by the current level. The discovery constants (`SOULFORGE_*`) are in `core/constants.rs`.

@@ -1742,7 +1742,6 @@ fn squad_list(deep: &DeepState, selected: usize, top: i32, bottom: i32) -> Squad
 }
 
 /// Phase 2 left panel: squad assembly with available/unavailable merc groups.
-#[allow(clippy::too_many_arguments)]
 fn render_squad_assembly_left(
     buffer: &mut [Vec<SceneCell>],
     deep: &DeepState,

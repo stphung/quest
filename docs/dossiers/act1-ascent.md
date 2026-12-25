@@ -115,7 +115,8 @@ away:
 
 - Closed, the hero earns XP at a quarter of the normal rate, for at most seven
   days. No items, no zones, no discoveries.
-- Closed, the Deep, the Power Cores and the Loom go on.
+- Closed, the Deep, the Power Cores and the Loom go on, the Loom for at most
+  seven days.
 - **Chrono Surge**, bought with Stormglass, plays hours of the game in seconds.
   It moves Deep missions along as well, but not the Loom or the Power Cores.
 

@@ -819,7 +819,6 @@ fn inject_pattern_completions(
     }
 }
 
-/// Etch sigils per profile spec.
 /// Ensure a resource buffer has at least `amount` available (for simulator injection).
 fn inject_resource_to_buffer(loom: &mut LoomState, resource: Resource, amount: f64) {
     // Try extractor first.
@@ -842,6 +841,7 @@ fn inject_resource_to_buffer(loom: &mut LoomState, resource: Resource, amount: f
     }
 }
 
+/// Etch sigils per profile spec.
 fn inject_sigils(profile: &StrategyProfile, state: &mut GameState) {
     use SigilEffectType::*;
     use SigilGrade::*;

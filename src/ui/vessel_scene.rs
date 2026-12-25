@@ -1,7 +1,6 @@
 //! The Vessel launch-gate UI: discovery modal and construction overlay.
 //!
-//! Sub-project 1 of Act 2 — see
-//! `openspec/specs/vessel-act2/spec.md`.
+//! Specified in `openspec/specs/vessel-act2/spec.md`.
 
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
@@ -11,6 +10,7 @@ use ratatui::Frame;
 
 use crate::core::game_state::GameState;
 use crate::loom::LoomState;
+use crate::ui::game_common::format_number;
 use crate::ui::responsive::LayoutContext;
 use crate::vessel;
 
@@ -81,7 +81,7 @@ pub fn render_vessel_discovery_modal(frame: &mut Frame, area: Rect, _ctx: &Layou
     frame.render_widget(text, inner);
 }
 
-/// The 5-beat launch transition (spec 4): a full-screen, Enter-advanced
+/// The 5-beat launch transition: a full-screen, Enter-advanced
 /// sequence played once between the launch burn and the first Voyage frame.
 /// Unlike the other Vessel screens this has no border — the transition is a
 /// sequence of full-screen renders, not an overlay over the game beneath it.
@@ -206,8 +206,8 @@ fn render_construction_lines(
         "Fuel for the transformation",
         &format!(
             "P{} / {}",
-            format_thousands(state.prestige_rank),
-            format_thousands(vessel::LAUNCH_PR_COST)
+            format_number(u64::from(state.prestige_rank)),
+            format_number(u64::from(vessel::LAUNCH_PR_COST))
         ),
     ));
     lines.push(Line::from(""));
@@ -244,7 +244,7 @@ fn render_launched_lines(lines: &mut Vec<Line<'_>>, state: &GameState) {
     lines.push(Line::from(Span::styled(
         format!(
             "The burn is complete. {} Prestige Ranks became a hull.",
-            format_thousands(vessel::LAUNCH_PR_COST)
+            format_number(u64::from(vessel::LAUNCH_PR_COST))
         ),
         Style::default().fg(GOLD),
     )));
@@ -252,7 +252,7 @@ fn render_launched_lines(lines: &mut Vec<Line<'_>>, state: &GameState) {
     lines.push(Line::from(Span::styled(
         format!(
             "What remains of you: P{}",
-            format_thousands(state.prestige_rank)
+            format_number(u64::from(state.prestige_rank))
         ),
         Style::default().fg(Color::Gray),
     )));
@@ -300,12 +300,12 @@ fn render_launch_confirm_modal(frame: &mut Frame, area: Rect, state: &GameState)
         Line::from(""),
         Line::from(vec![
             Span::styled(
-                format!("P{}", format_thousands(state.prestige_rank)),
+                format!("P{}", format_number(u64::from(state.prestige_rank))),
                 Style::default().fg(GOLD).add_modifier(Modifier::BOLD),
             ),
             Span::styled("  \u{2192}  ", Style::default().fg(Color::DarkGray)),
             Span::styled(
-                format!("P{}", format_thousands(after)),
+                format!("P{}", format_number(u64::from(after))),
                 Style::default()
                     .fg(Color::White)
                     .add_modifier(Modifier::BOLD),
@@ -315,7 +315,7 @@ fn render_launch_confirm_modal(frame: &mut Frame, area: Rect, state: &GameState)
         Line::from(Span::styled(
             format!(
                 "{} Prestige Ranks are burned in one breath.",
-                format_thousands(vessel::LAUNCH_PR_COST)
+                format_number(u64::from(vessel::LAUNCH_PR_COST))
             ),
             Style::default().fg(Color::Gray),
         )),
@@ -402,28 +402,16 @@ fn income_line(state: &GameState, loom: &LoomState) -> Line<'static> {
     } else if pr_per_day == 0 {
         format!(
             "{} PR remain \u{00b7} the Loom is quiet",
-            format_thousands(remaining as u32)
+            format_number(remaining)
         )
     } else {
         let days = remaining.div_ceil(pr_per_day);
         format!(
             "Income ~{} PR/day \u{00b7} the weave will be ready in ~{} day{}",
-            format_thousands(pr_per_day as u32),
+            format_number(pr_per_day),
             days,
             if days == 1 { "" } else { "s" }
         )
     };
     Line::from(Span::styled(text, Style::default().fg(VESSEL_VIOLET_DIM)))
-}
-
-fn format_thousands(n: u32) -> String {
-    let s = n.to_string();
-    let mut out = String::with_capacity(s.len() + s.len() / 3);
-    for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
 }

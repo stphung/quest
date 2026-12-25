@@ -1,6 +1,6 @@
 //! Unit tests for The Deep — Mission Pool Refresh Logic.
 //!
-//! Tests cover the 8 required cases for Task #5:
+//! Tests cover:
 //!   1.  Pool regenerates when empty
 //!   2.  Pool regenerates after 6h even when not empty (stale pool)
 //!   3.  Pool does NOT regenerate before 6h when not empty (fresh pool)

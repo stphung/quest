@@ -4,7 +4,6 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-// Re-export for backward API compatibility
 pub use super::name_validation::{sanitize_name, validate_name};
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -49,8 +48,6 @@ pub(super) struct CharacterSaveData {
 
 #[derive(Debug, Clone)]
 pub struct CharacterInfo {
-    /// Only tests read this one: the hero list goes by file name.
-    #[allow(dead_code)]
     pub character_id: String,
     pub character_name: String,
     pub filename: String,
@@ -75,9 +72,7 @@ impl CharacterManager {
     }
 
     /// Creates a CharacterManager with a custom directory path.
-    /// Used by tests (isolated temp directories, the save-compat corpus);
-    /// the game itself resolves the directory via `get_quest_dir()`.
-    #[allow(dead_code)]
+    /// The game uses `new()` for the player's own saves.
     pub fn with_dir(quest_dir: PathBuf) -> io::Result<Self> {
         fs::create_dir_all(&quest_dir)?;
         Ok(Self { quest_dir })

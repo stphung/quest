@@ -1,4 +1,4 @@
 pub mod logic;
 pub mod types;
 
-pub use types::{FlappyBirdDifficulty, FlappyBirdGame, FlappyBirdResult, Pipe};
+pub use types::{FlappyBirdDifficulty, FlappyBirdGame, FlappyBirdResult};

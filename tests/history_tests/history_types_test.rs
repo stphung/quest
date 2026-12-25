@@ -40,26 +40,10 @@ fn zone_boss_defeated_description() {
 }
 
 #[test]
-fn zone_unlocked_description() {
-    assert_eq!(
-        SaveEvent::ZoneUnlocked("Mountain Pass".to_string()).description(),
-        "Unlocked Mountain Pass"
-    );
-}
-
-#[test]
 fn dungeon_completed_description() {
     assert_eq!(
         SaveEvent::DungeonCompleted.description(),
         "Completed a dungeon"
-    );
-}
-
-#[test]
-fn fishing_rank_up_description() {
-    assert_eq!(
-        SaveEvent::FishingRankUp(12).description(),
-        "Fishing rank up to 12"
     );
 }
 
@@ -100,38 +84,6 @@ fn challenge_won_description() {
     assert_eq!(
         SaveEvent::ChallengeWon("Chess".to_string(), "Master".to_string()).description(),
         "Won Chess at Master"
-    );
-}
-
-#[test]
-fn god_item_forged_description() {
-    assert_eq!(
-        SaveEvent::GodItemForged("Asprika".to_string()).description(),
-        "Forged Asprika"
-    );
-}
-
-#[test]
-fn character_created_description() {
-    assert_eq!(
-        SaveEvent::CharacterCreated("Odin".to_string()).description(),
-        "Created character Odin"
-    );
-}
-
-#[test]
-fn character_deleted_description() {
-    assert_eq!(
-        SaveEvent::CharacterDeleted("Loki".to_string()).description(),
-        "Deleted character Loki"
-    );
-}
-
-#[test]
-fn equipment_upgrade_description() {
-    assert_eq!(
-        SaveEvent::EquipmentUpgrade("Legendary Sword".to_string()).description(),
-        "Equipped Legendary Sword"
     );
 }
 

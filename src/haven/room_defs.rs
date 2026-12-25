@@ -110,7 +110,7 @@ impl HavenRoomId {
     }
 
     /// Child rooms that this room unlocks when built to T1+.
-    #[allow(dead_code)] // Will be used for UI graph rendering
+    #[allow(dead_code)] // Only tests use it
     pub fn children(&self) -> &'static [HavenRoomId] {
         match self {
             HavenRoomId::Hearthstone => &[HavenRoomId::Armory, HavenRoomId::Bedroom],
@@ -131,7 +131,7 @@ impl HavenRoomId {
     }
 
     /// Whether this room is a capstone (requires two parents)
-    #[allow(dead_code)] // Will be used for UI styling
+    #[allow(dead_code)] // Only tests use it
     pub fn is_capstone(&self) -> bool {
         matches!(
             self,

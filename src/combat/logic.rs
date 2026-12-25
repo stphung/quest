@@ -1,4 +1,3 @@
-// Re-exports for backward compatibility — external consumers import from combat::logic
 pub use super::attacks::effective_enemy_attack_interval;
 pub use super::orchestration::update_combat;
 

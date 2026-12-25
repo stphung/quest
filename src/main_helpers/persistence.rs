@@ -18,7 +18,6 @@ use crate::zones::BossDefeatResult;
 ///
 /// Writes character, achievements, haven, enhancement, deep, and loom state.
 /// Call [`commit_save`] separately to create a git commit.
-#[allow(clippy::too_many_arguments)]
 pub fn save_files(
     character_manager: &CharacterManager,
     state: &GameState,
@@ -211,7 +210,6 @@ pub fn save_all(
 /// Clones all state up front so the main game loop is not blocked by file I/O.
 /// Returns a [`JoinHandle`] that the caller should track to avoid spawning
 /// concurrent saves (check with `is_finished()` before spawning another).
-#[allow(clippy::too_many_arguments)]
 pub fn spawn_background_save(
     character_manager: &CharacterManager,
     state: &GameState,

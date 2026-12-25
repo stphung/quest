@@ -1,6 +1,9 @@
-// Allow dead_code: event system functions are wired into the game loop incrementally.
-#![allow(dead_code)]
+#![allow(dead_code)] // Used only by the Deep simulator and the tests: see below
 //! Check-in event system for The Deep.
+//!
+//! Written but not connected: missions launched in the game carry no events.
+//! Only `start_mission()` generates them, and only the Deep simulator and the
+//! tests call it.
 //!
 //! Events fire at progress milestones during missions, presenting the player with
 //! choices gated by squad archetype. Auto-resolve always picks the safest option
@@ -8,10 +11,10 @@
 //!
 //! # Structure
 //!
-//! - Static event templates live in this file, indexed by `EventTemplateId`.
+//! - Static event templates live in this file, and are looked up by title.
 //! - `generate_mission_events()` selects and schedules events when a mission starts.
 //! - `tick_mission_events()` checks triggers and applies auto-resolve on each tick.
-//! - `resolve_event_choice()` applies the player's explicit choice.
+//! - `resolve_event()` applies the player's choice, or the auto-resolve one.
 
 use crate::core::clock::{SignedDuration, UtcTime};
 use rand::Rng;
@@ -67,12 +70,10 @@ pub enum EventTag {
     ExploredSidePath,
     AlertedEnemies,
     HarvestedEnergy,
-    UsedArcanePower,
 }
 
 // ── Static event template ─────────────────────────────────────────────────────
 
-/// Fully resolved event template ready for use.  All choices are pre-defined.
 struct EventTemplate {
     category: EventCategory,
     title: &'static str,
@@ -1153,19 +1154,6 @@ fn personalise_description(template: &str, squad_names: &[String]) -> String {
     template.replace("{merc_name}", lead)
 }
 
-/// Personalise a choice label. For archetype-gated choices, find the matching
-/// merc name from squad_names (a vec of `"Name (Archetype)"` strings).
-/// For non-gated choices, use the first merc name.
-fn personalise_choice_label(
-    label: &str,
-    _archetype: Option<MercArchetype>,
-    _squad_names: &[String],
-) -> String {
-    // Choice labels are kept as-is from templates — they don't contain {merc_name}
-    // placeholders. We return them unmodified.
-    label.to_string()
-}
-
 // ── Narrative description templates per tier ─────────────────────────────────
 
 /// Per-tier description templates with `{merc_name}` placeholders.
@@ -1207,9 +1195,8 @@ static ABYSS_DESCRIPTIONS: &[&str] = &[
 ];
 
 /// Select a tier-appropriate description template for an event that uses
-/// the generic `{merc_name}` pattern. Returns `None` if the tier has no
-/// extra templates (caller keeps the original description).
-fn pick_tier_description(tier: LayerTier, index: usize) -> Option<&'static str> {
+/// the generic `{merc_name}` pattern.
+fn pick_tier_description(tier: LayerTier, index: usize) -> &'static str {
     let pool = match tier {
         LayerTier::Shallows => SHALLOWS_DESCRIPTIONS,
         LayerTier::Warrens => WARRENS_DESCRIPTIONS,
@@ -1217,10 +1204,7 @@ fn pick_tier_description(tier: LayerTier, index: usize) -> Option<&'static str> 
         LayerTier::SunkenReach => SUNKEN_REACH_DESCRIPTIONS,
         LayerTier::Abyss | LayerTier::Void => ABYSS_DESCRIPTIONS,
     };
-    if pool.is_empty() {
-        return None;
-    }
-    Some(pool[index % pool.len()])
+    pool[index % pool.len()]
 }
 
 // ── Conversion: EventTemplate -> CheckInEvent ─────────────────────────────────
@@ -1231,14 +1215,13 @@ fn template_to_check_in_event(
     now: UtcTime,
     squad_names: &[String],
 ) -> CheckInEvent {
-    let (time_scale, mark_scale, _injury_scale) = void_scale(layer);
+    let (time_scale, _, _) = void_scale(layer);
 
     let choices: Vec<EventChoice> = template
         .choices
         .iter()
         .map(|c| {
             let scaled_time = (c.time_delta_secs as f64 * time_scale) as i64;
-            let _scaled_cost = (c.mark_cost as f64 * mark_scale) as u32;
             // Populate risk_percent from the template's risky_success_chance.
             let risk_percent = if c.is_risky {
                 Some(((1.0 - c.risky_success_chance) * 100.0) as u8)
@@ -1246,7 +1229,7 @@ fn template_to_check_in_event(
                 None
             };
             EventChoice {
-                label: personalise_choice_label(c.label, c.required_archetype, squad_names),
+                label: c.label.to_string(),
                 required_archetype: c.required_archetype,
                 time_delta_secs: scaled_time,
                 is_risky: c.is_risky,
@@ -1371,18 +1354,11 @@ pub fn generate_mission_events_with_names(
         // However, we must ensure auto_resolve_choice is always a non-gated option.
         let mut event = template_to_check_in_event(template, layer, now, squad_names);
 
-        // Replace description with a tier-flavoured variant if available.
+        // Prepend a tier-flavoured line to the description.
         // Use the event index as the selection key to get variety across events.
         if !squad_names.is_empty() {
-            if let Some(desc_template) = pick_tier_description(tier, i) {
-                let lead_name = squad_names
-                    .first()
-                    .map(|n| n.as_str())
-                    .unwrap_or("Your squad");
-                // Prepend the flavour line to the existing description.
-                let flavour = desc_template.replace("{merc_name}", lead_name);
-                event.description = format!("{} {}", flavour, event.description);
-            }
+            let flavour = personalise_description(pick_tier_description(tier, i), squad_names);
+            event.description = format!("{} {}", flavour, event.description);
         }
 
         // Sanity: ensure auto_resolve_choice is not archetype-gated.
@@ -1498,10 +1474,7 @@ pub fn resolve_event(
             if success {
                 (
                     choice.time_delta_secs,
-                    // Risky successes may have bonus marks baked into template; use 0
-                    // if EventChoice doesn't carry marks (it does via bonus_marks field
-                    // but CheckInEvent only stores the choice label).
-                    0u32, // resolved via template below
+                    0u32, // added from the template below
                     0u32,
                     false,
                     0.0f64,
@@ -1590,12 +1563,8 @@ static ALL_TEMPLATES: [&EventTemplate; 25] = [
     &ABYSS_BOSS,
 ];
 
-fn all_templates() -> &'static [&'static EventTemplate] {
-    &ALL_TEMPLATES
-}
-
 fn find_template_by_title(title: &str) -> Option<&'static EventTemplate> {
-    all_templates().iter().find(|t| t.title == title).copied()
+    ALL_TEMPLATES.iter().find(|t| t.title == title).copied()
 }
 
 fn find_template_risky_data(
@@ -1989,7 +1958,7 @@ mod tests {
 
     #[test]
     fn test_all_templates_have_non_gated_safe_fallback() {
-        for template in all_templates() {
+        for template in ALL_TEMPLATES {
             let non_gated_safe = template
                 .choices
                 .iter()
@@ -2004,7 +1973,7 @@ mod tests {
 
     #[test]
     fn test_all_templates_auto_resolve_index_in_bounds() {
-        for template in all_templates() {
+        for template in ALL_TEMPLATES {
             assert!(
                 template.auto_resolve_index < template.choices.len(),
                 "auto_resolve_index {} out of bounds for '{}' ({} choices)",
@@ -2017,7 +1986,7 @@ mod tests {
 
     #[test]
     fn test_all_templates_auto_resolve_choice_is_not_gated() {
-        for template in all_templates() {
+        for template in ALL_TEMPLATES {
             let choice = &template.choices[template.auto_resolve_index];
             assert!(
                 choice.required_archetype.is_none(),
@@ -2029,7 +1998,7 @@ mod tests {
 
     #[test]
     fn test_all_templates_auto_resolve_choice_is_not_risky() {
-        for template in all_templates() {
+        for template in ALL_TEMPLATES {
             let choice = &template.choices[template.auto_resolve_index];
             assert!(
                 !choice.is_risky,

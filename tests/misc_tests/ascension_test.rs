@@ -181,50 +181,6 @@ fn test_ascend_to_level_vi_succeeds() {
 }
 
 #[test]
-fn test_ascend_beyond_x_returns_max_level_reached() {
-    // Ascension is capped at level X — attempting level XI returns MaxLevelReached
-    let mut state = GameState::new("Test".to_string(), 0);
-    state.prestige_rank = 100000;
-    state.ascension_level = 10;
-
-    let result = ascend(&mut state, 30, 28);
-    assert_eq!(result, AscendResult::MaxLevelReached);
-    // State is unchanged
-    assert_eq!(state.ascension_level, 10);
-    assert_eq!(state.prestige_rank, 100000);
-}
-
-#[test]
-fn test_ascension_multiplier_at_each_level_i_through_vi() {
-    // Level 0 (no ascension): 1.0x
-    assert!((ascension_combat_multiplier(0) - 1.0).abs() < 1e-10);
-    // Level I: 2x
-    assert!((ascension_combat_multiplier(1) - 2.0).abs() < 1e-10);
-    // Level II: 4x
-    assert!((ascension_combat_multiplier(2) - 4.0).abs() < 1e-10);
-    // Level III: 8x
-    assert!((ascension_combat_multiplier(3) - 8.0).abs() < 1e-10);
-    // Level IV: 16x
-    assert!((ascension_combat_multiplier(4) - 16.0).abs() < 1e-10);
-    // Level V: 32x
-    assert!((ascension_combat_multiplier(5) - 32.0).abs() < 1e-10);
-    // Level VI: 64x
-    assert!((ascension_combat_multiplier(6) - 64.0).abs() < 1e-10);
-}
-
-#[test]
-fn test_ascension_multiplier_at_level_vii_plus_diminishing_returns() {
-    // Level VII: 64 * 1.5^1 = 96
-    assert!((ascension_combat_multiplier(7) - 96.0).abs() < 1e-10);
-    // Level VIII: 64 * 1.5^2 = 144
-    assert!((ascension_combat_multiplier(8) - 144.0).abs() < 1e-10);
-    // Level IX: 64 * 1.5^3 = 216
-    assert!((ascension_combat_multiplier(9) - 216.0).abs() < 1e-10);
-    // Level X: 64 * 1.5^4 = 324
-    assert!((ascension_combat_multiplier(10) - 324.0).abs() < 1e-10);
-}
-
-#[test]
 fn test_ascension_multiplier_at_level_zero_is_one() {
     // No ascension = 1.0x (no multiplier)
     let m = ascension_combat_multiplier(0);

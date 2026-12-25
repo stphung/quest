@@ -1,4 +1,4 @@
-//! Act 2 ↔ Time Vault interplay (release-polish spec, "Act 2 State
+//! Act 2 ↔ Time Vault interplay (vessel-act2 spec, "Act 2 State
 //! Participates In Time Vault Timelines"): the vault repo is the whole
 //! quest dir, so every hero's crossing and colony are snapshotted with every
 //! commit and rewound by every restore — the hero and the era rewind

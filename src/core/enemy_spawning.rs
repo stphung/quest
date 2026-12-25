@@ -1,4 +1,3 @@
-use super::constants::*;
 use super::game_state::GameState;
 use crate::combat::enemy_generation::{
     generate_boss_for_current_zone, generate_dungeon_boss, generate_dungeon_elite,
@@ -68,6 +67,7 @@ fn spawn_dungeon_enemy(state: &mut GameState, rng: &mut impl Rng) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::constants::ZONE_ENEMY_STATS;
 
     #[test]
     fn test_spawn_enemy_if_needed() {

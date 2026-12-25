@@ -1,5 +1,4 @@
 //! Shared game context structs to reduce argument counts on hot-path functions.
-#![allow(dead_code)]
 
 use crate::achievements::Achievements;
 use crate::core::clock::UtcTime;

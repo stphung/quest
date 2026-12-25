@@ -149,25 +149,16 @@ fn render_well(frame: &mut Frame, area: Rect, game: &RunicShiftGame) {
             let is_swap_cell = swap_anim.is_some_and(|anim| {
                 row == anim.row && (col == anim.left_col || col == anim.right_col)
             });
-            let (glyph, style) = if let Some(anim) = swap_anim {
-                if let Some((glyph, style)) = swap_cell_visual(anim, row, col, clear_flash_on) {
-                    (glyph, style)
-                } else {
+            let (glyph, style) = swap_anim
+                .and_then(|anim| swap_cell_visual(anim, row, col, clear_flash_on))
+                .unwrap_or_else(|| {
                     let base_block = if hidden_cells[row][col] {
                         None
                     } else {
                         game.grid[row][col]
                     };
                     cell_visual_with_overlay(base_block, overlay_cells[row][col], clear_flash_on)
-                }
-            } else {
-                let base_block = if hidden_cells[row][col] {
-                    None
-                } else {
-                    game.grid[row][col]
-                };
-                cell_visual_with_overlay(base_block, overlay_cells[row][col], clear_flash_on)
-            };
+                });
             let highlighted = !is_swap_cell
                 && row == game.cursor_row
                 && (col == game.cursor_col || col == game.cursor_col + 1);
@@ -392,18 +383,12 @@ fn render_status_bar_content(frame: &mut Frame, area: Rect, game: &RunicShiftGam
     }
 
     if let Some(animation) = &game.board_animation {
-        let (text, color) = match animation {
-            crate::challenges::runic_shift::types::BoardAnimation::Swap(_) => {
-                ("Panels swapping...", Color::Yellow)
-            }
-            crate::challenges::runic_shift::types::BoardAnimation::Fall(_) => {
-                ("Panels falling...", Color::Yellow)
-            }
-            crate::challenges::runic_shift::types::BoardAnimation::Rise(_) => {
-                ("Panels rising...", Color::Yellow)
-            }
+        let text = match animation {
+            BoardAnimation::Swap(_) => "Panels swapping...",
+            BoardAnimation::Fall(_) => "Panels falling...",
+            BoardAnimation::Rise(_) => "Panels rising...",
         };
-        render_status_bar(frame, area, text, color, &[("[Esc]", "Forfeit")]);
+        render_status_bar(frame, area, text, Color::Yellow, &[("[Esc]", "Forfeit")]);
         return;
     }
 

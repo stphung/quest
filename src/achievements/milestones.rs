@@ -1,8 +1,7 @@
 //! Milestone threshold constants and minigame type enums.
 //!
-//! Extracted from `types.rs` to keep data structures separate from
-//! achievement threshold tables. Each constant maps a counter value
-//! to the [`AchievementId`] that should unlock when reached.
+//! Each constant maps a counter value to the [`AchievementId`] that should
+//! unlock when reached.
 
 use super::types::AchievementId;
 
@@ -10,10 +9,7 @@ use super::types::AchievementId;
 // Minigame type and difficulty enums
 // =========================================================================
 
-/// Type-safe identifier for each minigame variant.
-///
-/// Used by [`Achievements::on_minigame_won`] to replace the previous
-/// `&'static str` game-type parameter and eliminate the 40-arm string match.
+/// Which minigame was won, for `Achievements::on_minigame_won`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MinigameType {
     Chess,

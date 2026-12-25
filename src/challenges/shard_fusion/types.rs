@@ -63,14 +63,11 @@ pub const FLASH_TICKS: u32 = 1;
 
 /// Records one tile's movement for slide rendering.
 #[derive(Debug, Clone, Copy)]
-#[allow(dead_code)]
 pub struct TileMove {
     /// Source cell (row, col).
     pub from: (usize, usize),
     /// Destination cell (row, col).
     pub to: (usize, usize),
-    /// The tile value being moved.
-    pub value: u32,
 }
 
 /// Full Shard Fusion game state.
@@ -109,12 +106,6 @@ impl ShardFusionGame {
     /// Returns the highest tile value currently on the board.
     pub fn highest_tile(&self) -> u32 {
         self.board.iter().flatten().copied().max().unwrap_or(0)
-    }
-
-    /// Returns the number of empty cells on the board.
-    #[allow(dead_code)]
-    pub fn empty_count(&self) -> usize {
-        self.board.iter().flatten().filter(|&&v| v == 0).count()
     }
 }
 
@@ -188,14 +179,5 @@ mod tests {
         game.board[1][1] = 128;
         game.board[3][3] = 64;
         assert_eq!(game.highest_tile(), 128);
-    }
-
-    #[test]
-    fn test_empty_count() {
-        let mut game = ShardFusionGame::new(ShardFusionDifficulty::Novice);
-        assert_eq!(game.empty_count(), 16);
-        game.board[0][0] = 2;
-        game.board[0][1] = 4;
-        assert_eq!(game.empty_count(), 14);
     }
 }

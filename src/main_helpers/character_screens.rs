@@ -1,4 +1,4 @@
-//! Character management screen handlers extracted from main.rs.
+//! Character management screen handlers.
 //!
 //! Each function handles one frame of a character management screen:
 //! drawing the UI, polling for input, and returning a ScreenTransition
@@ -31,7 +31,7 @@ pub enum ScreenTransition {
 /// Handle one frame of the character creation screen.
 ///
 /// Draws the creation UI and polls for input. Returns a ScreenTransition
-/// indicating whether to stay, go to select, etc.
+/// indicating whether to stay or go to select.
 pub fn handle_creation_frame(
     terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
     creation_screen: &mut CharacterCreationScreen,

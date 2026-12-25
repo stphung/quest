@@ -4,7 +4,6 @@
 //! ALL requirements must be met simultaneously for any progress to occur.
 //! If even one requirement is below its rate threshold, no timers advance.
 //! When all timers reach their target duration, the pattern completes.
-#![allow(dead_code)]
 
 use super::types::{LoomPersistent, Resource};
 use std::collections::HashMap;
@@ -15,6 +14,7 @@ use std::collections::HashMap;
 ///
 /// Returns `true` if every requirement has `completed == true`,
 /// `false` if any requirement is incomplete or if there is no active pattern.
+#[allow(dead_code)] // Used only by tests
 pub fn active_pattern_requirements_met(persistent: &LoomPersistent) -> bool {
     let Some(pattern) = persistent.patterns.get(persistent.active_pattern) else {
         return false;
@@ -119,15 +119,12 @@ pub fn tick_pattern_sustain(
 ///
 /// - Sets `completed = true` on the current pattern.
 /// - Advances `active_pattern` to the next uncompleted pattern.
-/// - Grants any associated rewards (currently a no-op placeholder; rewards
-///   will be layered in as the recipe/node upgrade systems stabilize).
 fn complete_active_pattern(persistent: &mut LoomPersistent) {
     if let Some(pattern) = persistent.patterns.get_mut(persistent.active_pattern) {
         pattern.completed = true;
     }
 
     advance_to_next_pattern(persistent);
-    // Future: grant_pattern_rewards(persistent, completed_index);
 }
 
 /// Advance `active_pattern` to the first uncompleted pattern after the current one.
@@ -153,19 +150,6 @@ pub fn all_patterns_complete(persistent: &LoomPersistent) -> bool {
             .iter()
             .filter(|p| !p.eternal)
             .all(|p| p.completed)
-}
-
-/// Returns `(sustained_secs, sustain_duration_secs, completed)` for each requirement
-/// of the active pattern. Useful for the pattern bar UI to render individual progress.
-pub fn active_pattern_requirement_status(persistent: &LoomPersistent) -> Vec<(f64, f64, bool)> {
-    let Some(pattern) = persistent.patterns.get(persistent.active_pattern) else {
-        return Vec::new();
-    };
-    pattern
-        .requirements
-        .iter()
-        .map(|req| (req.sustained_secs, req.sustain_duration_secs, req.completed))
-        .collect()
 }
 
 // ── Tests ──────────────────────────────────────────────────────────────────────
@@ -311,27 +295,6 @@ mod tests {
         assert!(all_patterns_complete(&state.persistent));
     }
 
-    // ── active_pattern_requirement_status ──
-
-    #[test]
-    fn test_requirement_status_returns_sustained_and_duration() {
-        let mut state = state_with_patterns();
-        state.persistent.patterns[0].requirements[0].sustained_secs = 100.0;
-        let status = active_pattern_requirement_status(&state.persistent);
-        assert_eq!(status.len(), 1);
-        let (sustained, duration, completed) = status[0];
-        assert!((sustained - 100.0).abs() < 1e-9);
-        assert!(duration > 0.0);
-        assert!(!completed);
-    }
-
-    #[test]
-    fn test_requirement_status_empty_when_no_patterns() {
-        let state = LoomState::new();
-        let status = active_pattern_requirement_status(&state.persistent);
-        assert!(status.is_empty());
-    }
-
     // ── advance_to_next_pattern ──
 
     #[test]
@@ -446,18 +409,6 @@ mod tests {
         }
         // Eternal pattern doesn't count
         assert_eq!(state.persistent.completed_pattern_count(), 28);
-    }
-
-    #[test]
-    fn test_requirement_status_for_multi_req_pattern() {
-        let mut state = state_with_patterns();
-        // Pattern 5 "Full Circle" has 6 requirements
-        for i in 0..5 {
-            state.persistent.patterns[i].completed = true;
-        }
-        state.persistent.active_pattern = 5;
-        let status = active_pattern_requirement_status(&state.persistent);
-        assert_eq!(status.len(), 6);
     }
 
     #[test]

@@ -57,17 +57,6 @@ pub fn count_liberties(
     liberties.len()
 }
 
-/// Get liberties count for the group containing the stone at (row, col).
-#[allow(dead_code)]
-pub fn get_liberties_at(
-    board: &[[Option<Stone>; BOARD_SIZE]; BOARD_SIZE],
-    row: usize,
-    col: usize,
-) -> usize {
-    let group = get_group(board, row, col);
-    count_liberties(board, &group)
-}
-
 /// Remove a group from the board and return the number of stones captured.
 fn remove_group(
     board: &mut [[Option<Stone>; BOARD_SIZE]; BOARD_SIZE],
@@ -118,7 +107,7 @@ pub fn capture_dead_groups(
     captured
 }
 
-/// Check if a move is legal (ignoring ko for now).
+/// Check if a move is legal.
 /// A move is illegal if:
 /// 1. Position is occupied
 /// 2. Position is the ko point
@@ -348,7 +337,6 @@ fn get_empty_region(
 }
 
 use super::mcts::mcts_best_move;
-use crate::challenges::ActiveMinigame;
 
 /// Input actions for Go game (UI-agnostic).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -506,6 +494,16 @@ mod tests {
         stone: Stone,
     ) {
         board[row][col] = Some(stone);
+    }
+
+    /// Get liberties count for the group containing the stone at (row, col).
+    fn get_liberties_at(
+        board: &[[Option<Stone>; BOARD_SIZE]; BOARD_SIZE],
+        row: usize,
+        col: usize,
+    ) -> usize {
+        let group = get_group(board, row, col);
+        count_liberties(board, &group)
     }
 
     #[test]

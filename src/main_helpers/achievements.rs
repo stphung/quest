@@ -15,28 +15,12 @@ pub fn clear_synced_achievements(global_achievements: &mut achievements::Achieve
 }
 
 /// Track achievements that may have changed from input handling (prestige, fishing rank, minigame wins).
-/// Saving is handled by the caller via save_all().
+/// The caller saves.
 ///
-/// # Why this lives outside tick.rs (R4 skip rationale)
-///
-/// A previous refactoring pass (R4) considered moving these two triggers into
-/// `tick.rs` or the relevant domain modules so that all achievement tracking is
-/// co-located with game logic.  That was deferred for the following reasons:
-///
-/// **Prestige**: Manual prestige fires from user input (Enter on the prestige
-/// dialog), not from `game_tick()`, so it is tracked here by comparing the
-/// rank before and after input handling.  Passive PR gains (Power Cores,
-/// WR→PR conversion) happen inside the tick and are tracked separately by
-/// `tick_stages::track_passive_prestige_gain` at the end of each tick.
-///
-/// **Minigame wins**: `state.last_minigame_win` is set inside input handlers.
-/// `tick.rs` *could* drain it, but that would delay the achievement by one tick
-/// (100 ms) and place input-state management inside a pure-logic function.
-///
-/// The current design is a clean two-phase split: `game_tick()` handles all
-/// autonomous game events; `track_input_achievements()` handles the two cases
-/// where achievement progress is driven directly by player input.  Revisit if
-/// the number of input-driven achievements grows significantly.
+/// These come from key presses, not from `game_tick()`, so the caller compares
+/// the ranks before and after input handling. Prestige ranks earned inside the
+/// tick (Power Cores, WR→PR conversion) are tracked by
+/// `tick_stages::track_passive_prestige_gain` instead.
 pub fn track_input_achievements(
     state: &mut GameState,
     global_achievements: &mut achievements::Achievements,

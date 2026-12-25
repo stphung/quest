@@ -1,36 +1,16 @@
 //! Enemy sprite rendering: struct definitions, archetype enum, color palettes,
 //! and sprite selection logic.
 //!
-//! Sprite constant data (legacy ASCII, pixel art, suffix mapping tables)
-//! lives in `enemy_sprite_data`.
+//! The pixel art and the suffix mapping tables live in `enemy_sprite_data`.
 
 use ratatui::style::Color;
 
 use crate::core::game_state::GameState;
 use crate::zones::get_zone;
 
-// Re-export all sprite data so existing internal consumers still compile.
 pub use super::enemy_sprite_data::*;
 use super::fracture_sprites_1::*;
 use super::fracture_sprites_2::*;
-
-#[allow(dead_code)]
-pub struct EnemySprite {
-    pub base_art: &'static str,
-    pub width: usize,
-    pub height: usize,
-}
-
-#[allow(dead_code)]
-impl EnemySprite {
-    pub const fn new(art: &'static str, width: usize, height: usize) -> Self {
-        Self {
-            base_art: art,
-            width,
-            height,
-        }
-    }
-}
 
 pub struct PixelSprite {
     pub rows: &'static [&'static str],
@@ -66,35 +46,6 @@ pub enum SpriteArchetype {
 }
 
 impl SpriteArchetype {
-    #[allow(dead_code)]
-    pub fn sprite(&self) -> &'static EnemySprite {
-        match self {
-            SpriteArchetype::Insect => &SPRITE_INSECT,
-            SpriteArchetype::Quadruped => &SPRITE_QUADRUPED,
-            SpriteArchetype::Serpent => &SPRITE_SERPENT,
-            SpriteArchetype::Humanoid => &SPRITE_HUMANOID,
-            SpriteArchetype::Avian => &SPRITE_AVIAN,
-            SpriteArchetype::Elemental => &SPRITE_ELEMENTAL,
-            SpriteArchetype::Titan => &SPRITE_TITAN,
-            SpriteArchetype::Horror => &SPRITE_HORROR,
-            SpriteArchetype::Undead => &SPRITE_HUMANOID,
-            SpriteArchetype::Aquatic => &SPRITE_SERPENT,
-            SpriteArchetype::Plant => &SPRITE_TITAN,
-            SpriteArchetype::Fractured => &SPRITE_FRACTURED,
-            SpriteArchetype::Molten => &SPRITE_MOLTEN,
-            SpriteArchetype::Crystalline => &SPRITE_CRYSTALLINE,
-            SpriteArchetype::Mirrored => &SPRITE_MIRRORED,
-            SpriteArchetype::Abyssal => &SPRITE_ABYSSAL,
-            SpriteArchetype::Devouring => &SPRITE_DEVOURING,
-            SpriteArchetype::Regal => &SPRITE_REGAL,
-            SpriteArchetype::Automaton => &SPRITE_AUTOMATON,
-            SpriteArchetype::Spectral => &SPRITE_SPECTRAL,
-            SpriteArchetype::Resonant => &SPRITE_RESONANT,
-            SpriteArchetype::Primordial => &SPRITE_PRIMORDIAL,
-            SpriteArchetype::Fossilized => &SPRITE_FOSSILIZED,
-        }
-    }
-
     pub fn pixel_sprite(&self) -> &'static PixelSprite {
         match self {
             SpriteArchetype::Insect => &PIXEL_INSECT,
@@ -439,44 +390,16 @@ pub fn sprite_color_palette(zone_id: u32, tier: EnemyTier) -> SpriteColorPalette
 
 // ── Main Sprite Selection Function ──────────────────────────────────
 
-/// Gets the appropriate sprite for an enemy based on zone context.
-/// Uses zone_id for zone-themed suffix matching with archetype fallbacks.
-#[allow(dead_code)]
-pub fn get_sprite_for_enemy(enemy_name: &str, zone_id: u32) -> &'static EnemySprite {
-    get_archetype_for_enemy(enemy_name, zone_id).sprite()
-}
-
-/// Gets the appropriate archetype for an enemy based on zone context.
-/// Shared selection logic used by both ASCII and pixel sprite paths.
+/// Gets the archetype for an enemy: from its zone's suffix table, then from
+/// boss keywords, then from the generic dungeon names, then the zone default.
 pub fn get_archetype_for_enemy(enemy_name: &str, zone_id: u32) -> SpriteArchetype {
-    // Extract the suffix (last word of the name)
+    // The suffix is the last word of the name
     let suffix = enemy_name.split_whitespace().last().unwrap_or(enemy_name);
 
-    // Strip "Elite " or "Boss " prefix for dungeon enemies
-    let clean_name = enemy_name
-        .strip_prefix("Elite ")
-        .or_else(|| enemy_name.strip_prefix("Boss "))
-        .unwrap_or(enemy_name);
-    let clean_suffix = clean_name.split_whitespace().last().unwrap_or(clean_name);
-
-    // 1. Try zone-based suffix matching
-    if suffix_is_known_for_zone(zone_id, suffix) {
-        return archetype_for_suffix(zone_id, suffix);
-    }
-
-    // 2. Try boss keyword matching
-    if let Some(boss_archetype) = boss_name_archetype(enemy_name) {
-        return boss_archetype;
-    }
-
-    // 3. Try dungeon generic name matching (for "Orc", "Troll", etc.)
-    let generic = dungeon_generic_archetype(clean_suffix);
-    if clean_suffix.to_lowercase() != suffix.to_lowercase() || is_generic_suffix(clean_suffix) {
-        return generic;
-    }
-
-    // 4. Fall back to zone default
-    zone_default_archetype(zone_id)
+    archetype_for_suffix(zone_id, suffix)
+        .or_else(|| boss_name_archetype(enemy_name))
+        .or_else(|| dungeon_generic_archetype(suffix))
+        .unwrap_or_else(|| zone_default_archetype(zone_id))
 }
 
 #[cfg(test)]
@@ -484,88 +407,51 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_get_sprite_for_orc() {
-        let sprite = get_sprite_for_enemy("Grizzled Orc", 0);
-        assert_eq!(sprite.height, 10);
-        assert!(sprite.base_art.contains("●"));
-    }
-
-    #[test]
-    fn test_get_sprite_for_drake() {
-        let sprite = get_sprite_for_enemy("Dark Drake", 0);
-        assert_eq!(sprite.height, 10);
-        assert!(sprite.base_art.contains("◆"));
-    }
-
-    #[test]
-    fn test_get_sprite_default() {
-        let sprite = get_sprite_for_enemy("Unknown Monster", 0);
-        assert_eq!(sprite.height, 10);
-    }
-
-    #[test]
-    fn test_sprite_dimensions() {
-        assert_eq!(SPRITE_INSECT.height, 10);
-        assert_eq!(SPRITE_QUADRUPED.height, 10);
-        assert_eq!(SPRITE_SERPENT.height, 10);
-        assert_eq!(SPRITE_HUMANOID.height, 10);
-        assert_eq!(SPRITE_AVIAN.height, 10);
-        assert_eq!(SPRITE_ELEMENTAL.height, 10);
-        assert_eq!(SPRITE_TITAN.height, 10);
-        assert_eq!(SPRITE_HORROR.height, 10);
+    fn test_archetype_without_a_zone_table() {
+        for (name, archetype) in [
+            ("Grizzled Orc", SpriteArchetype::Humanoid),
+            ("Dark Drake", SpriteArchetype::Avian),
+            ("Unknown Monster", SpriteArchetype::Quadruped),
+        ] {
+            assert_eq!(get_archetype_for_enemy(name, 0), archetype, "{name}");
+        }
     }
 
     #[test]
     fn test_zone_sprite_selection() {
         // Zone 1 (Meadow): Beetle -> INSECT
-        let sprite = get_sprite_for_enemy("Meadow Beetle", 1);
-        assert_eq!(sprite.base_art, SPRITE_INSECT.base_art);
+        assert_eq!(
+            get_archetype_for_enemy("Meadow Beetle", 1),
+            SpriteArchetype::Insect
+        );
 
         // Zone 2 (Dark Forest): Spider -> INSECT
-        let sprite = get_sprite_for_enemy("Shadow Spider", 2);
-        assert_eq!(sprite.base_art, SPRITE_INSECT.base_art);
+        assert_eq!(
+            get_archetype_for_enemy("Shadow Spider", 2),
+            SpriteArchetype::Insect
+        );
 
         // Zone 5 (Volcanic): Phoenix -> AVIAN
-        let sprite = get_sprite_for_enemy("Flame Phoenix", 5);
-        assert_eq!(sprite.base_art, SPRITE_AVIAN.base_art);
+        assert_eq!(
+            get_archetype_for_enemy("Flame Phoenix", 5),
+            SpriteArchetype::Avian
+        );
     }
 
     #[test]
     fn test_zone_sprite_defaults() {
         // Unknown enemy name within a zone should get zone default
         // Zone 1 default: QUADRUPED
-        let sprite = get_sprite_for_enemy("Unknown Creature", 1);
-        assert_eq!(sprite.base_art, SPRITE_QUADRUPED.base_art);
+        assert_eq!(
+            get_archetype_for_enemy("Unknown Creature", 1),
+            SpriteArchetype::Quadruped
+        );
 
         // Zone 8 default: SERPENT
-        let sprite = get_sprite_for_enemy("Unknown Creature", 8);
-        assert_eq!(sprite.base_art, SPRITE_SERPENT.base_art);
-    }
-
-    #[test]
-    fn test_all_zone_sprites_are_10_lines() {
-        let archetypes = [
-            SpriteArchetype::Insect,
-            SpriteArchetype::Quadruped,
-            SpriteArchetype::Serpent,
-            SpriteArchetype::Humanoid,
-            SpriteArchetype::Avian,
-            SpriteArchetype::Elemental,
-            SpriteArchetype::Titan,
-            SpriteArchetype::Horror,
-            SpriteArchetype::Undead,
-            SpriteArchetype::Aquatic,
-            SpriteArchetype::Plant,
-        ];
-
-        for archetype in &archetypes {
-            assert_eq!(
-                archetype.sprite().height,
-                10,
-                "{:?} has wrong height",
-                archetype
-            );
-        }
+        assert_eq!(
+            get_archetype_for_enemy("Unknown Creature", 8),
+            SpriteArchetype::Serpent
+        );
     }
 
     #[test]
@@ -583,14 +469,12 @@ mod tests {
     }
 
     #[test]
-    fn test_all_zones_have_sprite_coverage() {
-        // Every zone should return a valid sprite for any enemy name
-        for zone_id in 1..=11 {
-            let sprite = get_sprite_for_enemy("SomeRandomEnemy", zone_id);
+    fn test_unknown_enemies_get_the_zone_default() {
+        for zone_id in 1..=30 {
             assert_eq!(
-                sprite.height, 10,
-                "Zone {} default sprite should be 10 lines",
-                zone_id
+                get_archetype_for_enemy("SomeUnknown Enemy", zone_id),
+                zone_default_archetype(zone_id),
+                "Zone {zone_id}"
             );
         }
     }
@@ -598,61 +482,117 @@ mod tests {
     #[test]
     fn test_archetype_for_suffix_all_zones() {
         // Zone 1
-        assert_eq!(archetype_for_suffix(1, "Beetle"), SpriteArchetype::Insect);
-        assert_eq!(archetype_for_suffix(1, "Boar"), SpriteArchetype::Quadruped);
-        assert_eq!(archetype_for_suffix(1, "Serpent"), SpriteArchetype::Serpent);
-        assert_eq!(archetype_for_suffix(1, "Sprout"), SpriteArchetype::Plant);
+        assert_eq!(
+            archetype_for_suffix(1, "Beetle"),
+            Some(SpriteArchetype::Insect)
+        );
+        assert_eq!(
+            archetype_for_suffix(1, "Boar"),
+            Some(SpriteArchetype::Quadruped)
+        );
+        assert_eq!(
+            archetype_for_suffix(1, "Serpent"),
+            Some(SpriteArchetype::Serpent)
+        );
+        assert_eq!(
+            archetype_for_suffix(1, "Sprout"),
+            Some(SpriteArchetype::Plant)
+        );
 
-        // Zone 4 — Skeleton and Mummy are now Undead
-        assert_eq!(archetype_for_suffix(4, "Skeleton"), SpriteArchetype::Undead);
-        assert_eq!(archetype_for_suffix(4, "Mummy"), SpriteArchetype::Undead);
+        // Zone 4
+        assert_eq!(
+            archetype_for_suffix(4, "Skeleton"),
+            Some(SpriteArchetype::Undead)
+        );
+        assert_eq!(
+            archetype_for_suffix(4, "Mummy"),
+            Some(SpriteArchetype::Undead)
+        );
         assert_eq!(
             archetype_for_suffix(4, "Spirit"),
-            SpriteArchetype::Elemental
+            Some(SpriteArchetype::Elemental)
         );
-        assert_eq!(archetype_for_suffix(4, "Specter"), SpriteArchetype::Horror);
+        assert_eq!(
+            archetype_for_suffix(4, "Specter"),
+            Some(SpriteArchetype::Horror)
+        );
 
-        // Zone 8 — Shark is now Aquatic
-        assert_eq!(archetype_for_suffix(8, "Shark"), SpriteArchetype::Aquatic);
-        assert_eq!(archetype_for_suffix(8, "Ray"), SpriteArchetype::Aquatic);
-        assert_eq!(archetype_for_suffix(8, "Drowned"), SpriteArchetype::Undead);
+        // Zone 8
+        assert_eq!(
+            archetype_for_suffix(8, "Shark"),
+            Some(SpriteArchetype::Aquatic)
+        );
+        assert_eq!(
+            archetype_for_suffix(8, "Ray"),
+            Some(SpriteArchetype::Aquatic)
+        );
+        assert_eq!(
+            archetype_for_suffix(8, "Drowned"),
+            Some(SpriteArchetype::Undead)
+        );
 
         // Zone 9
-        assert_eq!(archetype_for_suffix(9, "Griffin"), SpriteArchetype::Avian);
-        assert_eq!(archetype_for_suffix(9, "Djinn"), SpriteArchetype::Elemental);
+        assert_eq!(
+            archetype_for_suffix(9, "Griffin"),
+            Some(SpriteArchetype::Avian)
+        );
+        assert_eq!(
+            archetype_for_suffix(9, "Djinn"),
+            Some(SpriteArchetype::Elemental)
+        );
 
         // Zone 10
-        assert_eq!(archetype_for_suffix(10, "Titan"), SpriteArchetype::Titan);
-        assert_eq!(archetype_for_suffix(10, "Lord"), SpriteArchetype::Humanoid);
+        assert_eq!(
+            archetype_for_suffix(10, "Titan"),
+            Some(SpriteArchetype::Titan)
+        );
+        assert_eq!(
+            archetype_for_suffix(10, "Lord"),
+            Some(SpriteArchetype::Humanoid)
+        );
     }
 
     #[test]
     fn test_dungeon_generic_matching() {
         // Dungeon enemies with generic names should match via suffix
-        let sprite = get_sprite_for_enemy("Grizzled Orc", 1);
-        assert_eq!(sprite.base_art, SPRITE_HUMANOID.base_art);
+        assert_eq!(
+            get_archetype_for_enemy("Grizzled Orc", 1),
+            SpriteArchetype::Humanoid
+        );
 
-        let sprite = get_sprite_for_enemy("Elite Darken Horror", 3);
-        assert_eq!(sprite.base_art, SPRITE_HORROR.base_art);
+        assert_eq!(
+            get_archetype_for_enemy("Elite Darken Horror", 3),
+            SpriteArchetype::Horror
+        );
 
-        let sprite = get_sprite_for_enemy("Boss Savage Troll", 5);
-        assert_eq!(sprite.base_art, SPRITE_TITAN.base_art);
+        assert_eq!(
+            get_archetype_for_enemy("Boss Savage Troll", 5),
+            SpriteArchetype::Titan
+        );
     }
 
     #[test]
     fn test_boss_name_matching() {
         // Named bosses should match via keyword
-        let sprite = get_sprite_for_enemy("Sporeling Queen", 1);
-        assert_eq!(sprite.base_art, SPRITE_INSECT.base_art);
+        assert_eq!(
+            get_archetype_for_enemy("Sporeling Queen", 1),
+            SpriteArchetype::Insect
+        );
 
-        let sprite = get_sprite_for_enemy("Frost Wyrm", 3);
-        assert_eq!(sprite.base_art, SPRITE_SERPENT.base_art);
+        assert_eq!(
+            get_archetype_for_enemy("Frost Wyrm", 3),
+            SpriteArchetype::Serpent
+        );
 
-        let sprite = get_sprite_for_enemy("Alpha Wolf", 2);
-        assert_eq!(sprite.base_art, SPRITE_QUADRUPED.base_art);
+        assert_eq!(
+            get_archetype_for_enemy("Alpha Wolf", 2),
+            SpriteArchetype::Quadruped
+        );
 
-        let sprite = get_sprite_for_enemy("Corrupted Treant", 2);
-        assert_eq!(sprite.base_art, SPRITE_TITAN.base_art);
+        assert_eq!(
+            get_archetype_for_enemy("Corrupted Treant", 2),
+            SpriteArchetype::Titan
+        );
     }
 
     #[test]
@@ -664,8 +604,7 @@ mod tests {
     }
 
     #[test]
-    fn test_pixel_sprites_have_even_or_odd_rows() {
-        // All pixel sprites should have at least 2 rows and consistent structure.
+    fn test_pixel_sprites_are_valid() {
         let archetypes = [
             SpriteArchetype::Insect,
             SpriteArchetype::Quadruped,
@@ -678,6 +617,18 @@ mod tests {
             SpriteArchetype::Undead,
             SpriteArchetype::Aquatic,
             SpriteArchetype::Plant,
+            SpriteArchetype::Fractured,
+            SpriteArchetype::Molten,
+            SpriteArchetype::Crystalline,
+            SpriteArchetype::Mirrored,
+            SpriteArchetype::Abyssal,
+            SpriteArchetype::Devouring,
+            SpriteArchetype::Regal,
+            SpriteArchetype::Automaton,
+            SpriteArchetype::Spectral,
+            SpriteArchetype::Resonant,
+            SpriteArchetype::Primordial,
+            SpriteArchetype::Fossilized,
         ];
 
         for archetype in &archetypes {
@@ -724,28 +675,6 @@ mod tests {
         assert_eq!((r, g, b), (0, 0, 0));
     }
 
-    #[test]
-    fn test_get_archetype_for_enemy_consistency() {
-        // get_archetype_for_enemy should produce same archetype as get_sprite_for_enemy
-        let test_cases = [
-            ("Meadow Beetle", 1u32),
-            ("Shadow Spider", 2),
-            ("Grizzled Orc", 0),
-            ("Alpha Wolf", 2),
-            ("Frost Wyrm", 3),
-        ];
-        for (name, zone) in &test_cases {
-            let archetype = get_archetype_for_enemy(name, *zone);
-            let sprite = get_sprite_for_enemy(name, *zone);
-            assert_eq!(
-                archetype.sprite().base_art,
-                sprite.base_art,
-                "Archetype mismatch for '{}'",
-                name
-            );
-        }
-    }
-
     // ── Fracture Zone Sprite Tests ──────────────────────────────────────
 
     #[test]
@@ -753,7 +682,7 @@ mod tests {
         // All zones 12-30 should return non-fallback palettes
         for zone_id in 12..=30 {
             let palette = zone_palette(zone_id);
-            // Verify not the generic Red/Yellow fallback (which was the old _ => default)
+            // Verify not the generic Red/Yellow fallback
             assert!(
                 !(matches!(palette.primary, Color::Red)
                     && matches!(palette.secondary, Color::Yellow)),
@@ -871,7 +800,7 @@ mod tests {
         for (zone_id, suffixes) in zone_suffixes {
             for suffix in *suffixes {
                 assert!(
-                    suffix_is_known_for_zone(*zone_id, suffix),
+                    archetype_for_suffix(*zone_id, suffix).is_some(),
                     "Zone {} should recognize suffix '{}'",
                     zone_id,
                     suffix
@@ -885,104 +814,61 @@ mod tests {
         // Spot-check key mappings
         assert_eq!(
             archetype_for_suffix(12, "Stalker"),
-            SpriteArchetype::Fractured
+            Some(SpriteArchetype::Fractured)
         );
-        assert_eq!(archetype_for_suffix(12, "Hound"), SpriteArchetype::Molten);
+        assert_eq!(
+            archetype_for_suffix(12, "Hound"),
+            Some(SpriteArchetype::Molten)
+        );
         assert_eq!(
             archetype_for_suffix(15, "Watcher"),
-            SpriteArchetype::Crystalline
+            Some(SpriteArchetype::Crystalline)
         );
-        assert_eq!(archetype_for_suffix(17, "King"), SpriteArchetype::Regal);
+        assert_eq!(
+            archetype_for_suffix(17, "King"),
+            Some(SpriteArchetype::Regal)
+        );
         assert_eq!(
             archetype_for_suffix(19, "Devourer"),
-            SpriteArchetype::Devouring
+            Some(SpriteArchetype::Devouring)
         );
         assert_eq!(
             archetype_for_suffix(20, "Hunger"),
-            SpriteArchetype::Devouring
+            Some(SpriteArchetype::Devouring)
         );
-        assert_eq!(archetype_for_suffix(21, "Sentinel"), SpriteArchetype::Regal);
+        assert_eq!(
+            archetype_for_suffix(21, "Sentinel"),
+            Some(SpriteArchetype::Regal)
+        );
         assert_eq!(
             archetype_for_suffix(22, "Censor"),
-            SpriteArchetype::Automaton
+            Some(SpriteArchetype::Automaton)
         );
         assert_eq!(
             archetype_for_suffix(24, "Phantom"),
-            SpriteArchetype::Spectral
+            Some(SpriteArchetype::Spectral)
         );
         assert_eq!(
             archetype_for_suffix(25, "Dissonant"),
-            SpriteArchetype::Resonant
+            Some(SpriteArchetype::Resonant)
         );
         assert_eq!(
             archetype_for_suffix(27, "Root"),
-            SpriteArchetype::Primordial
+            Some(SpriteArchetype::Primordial)
         );
         assert_eq!(
             archetype_for_suffix(28, "Once-Slain"),
-            SpriteArchetype::Fossilized
+            Some(SpriteArchetype::Fossilized)
         );
         assert_eq!(
             archetype_for_suffix(30, "Final"),
-            SpriteArchetype::Primordial
+            Some(SpriteArchetype::Primordial)
         );
-    }
-
-    #[test]
-    fn test_fracture_sprite_coverage() {
-        // Every fracture zone should return valid sprites for sample enemies
-        for zone_id in 12..=30 {
-            let sprite = get_sprite_for_enemy("SomeUnknown Enemy", zone_id);
-            assert_eq!(
-                sprite.height, 10,
-                "Zone {} default sprite should be 10 lines",
-                zone_id
-            );
-        }
-    }
-
-    #[test]
-    fn test_new_archetypes_have_sprites() {
-        let new_archetypes = [
-            SpriteArchetype::Fractured,
-            SpriteArchetype::Molten,
-            SpriteArchetype::Crystalline,
-            SpriteArchetype::Mirrored,
-            SpriteArchetype::Abyssal,
-            SpriteArchetype::Devouring,
-            SpriteArchetype::Regal,
-            SpriteArchetype::Automaton,
-            SpriteArchetype::Spectral,
-            SpriteArchetype::Resonant,
-            SpriteArchetype::Primordial,
-            SpriteArchetype::Fossilized,
-        ];
-
-        for archetype in &new_archetypes {
-            let sprite = archetype.sprite();
-            assert_eq!(
-                sprite.height, 10,
-                "{:?} ASCII sprite should be 10 lines",
-                archetype
-            );
-            assert!(
-                !sprite.base_art.is_empty(),
-                "{:?} should have non-empty art",
-                archetype
-            );
-
-            let pixel = archetype.pixel_sprite();
-            assert!(
-                pixel.rows.len() >= 2,
-                "{:?} pixel sprite should have rows",
-                archetype
-            );
-        }
     }
 
     #[test]
     fn test_fracture_zones_never_fallback_to_quadruped() {
-        // Zone defaults should NOT be the old generic Quadruped fallback
+        // Zone defaults should NOT be the generic Quadruped fallback
         for zone_id in 12..=30 {
             assert_ne!(
                 zone_default_archetype(zone_id),
@@ -1007,7 +893,7 @@ mod tests {
 
     #[test]
     fn test_fracture_visual_variety_per_zone() {
-        // Each zone should have at least 3 distinct archetypes among its suffixes
+        // Each zone should have at least 2 distinct archetypes among its suffixes
         let zone_suffixes: &[(u32, &[&str])] = &[
             (12, &["Stalker", "Hound", "Ram", "Brute", "Crawler"]),
             (15, &["Hound", "Jackal", "Widow", "Watcher", "Echo"]),
@@ -1023,7 +909,7 @@ mod tests {
         for (zone_id, suffixes) in zone_suffixes {
             let mut archetypes: Vec<SpriteArchetype> = suffixes
                 .iter()
-                .map(|s| archetype_for_suffix(*zone_id, s))
+                .filter_map(|s| archetype_for_suffix(*zone_id, s))
                 .collect();
             archetypes.sort_by_key(|a| format!("{:?}", a));
             archetypes.dedup();

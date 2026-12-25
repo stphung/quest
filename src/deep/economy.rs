@@ -1,5 +1,4 @@
-// Allow dead_code: economy functions are wired into the game loop incrementally.
-#![allow(dead_code)]
+#![allow(dead_code)] // Some of this is used only by the Deep simulator and the tests
 //! Warband Marks economy, guild rank costs, mission costs, and reward calculations.
 //!
 //! This module provides:
@@ -7,7 +6,7 @@
 //! - Mark spending costs (missions, recruitment, infrastructure, guild upgrades)
 //! - Guild rank upgrade eligibility checks
 //! - Income modifiers (Supply Cache, Familiarity bonuses, outcome multipliers)
-//! - Reward calculations for XP, Stormglass, and prestige rank fragments
+//! - XP values per mission
 
 use crate::deep::layers::FamiliarityLevel;
 use crate::deep::types::{DeepPersistent, DeepSession, GuildRank, MissionOutcome, MissionType};
@@ -17,7 +16,7 @@ use crate::deep::types::{DeepPersistent, DeepSession, GuildRank, MissionOutcome,
 /// Base Warband Marks earned from a mission on a given 1-based layer, before
 /// any modifiers (Supply Cache, familiarity, outcome scaling).
 ///
-/// Values from the balance design §3 table. Void layers (26+) scale linearly.
+/// Void layers (26+) scale linearly.
 pub fn base_marks_earned(mission_type: MissionType, layer: u32) -> u32 {
     let layer = layer.max(1);
 
@@ -33,7 +32,6 @@ pub fn base_marks_earned(mission_type: MissionType, layer: u32) -> u32 {
         return base_26 + per_layer * extra;
     }
 
-    // Lookup table for layers 1–25 from the balance design document.
     let (supply, recon, expedition, breakthrough) = match layer {
         1 => (35, 50, 130, 70),
         2 => (40, 55, 140, 75),
@@ -116,7 +114,7 @@ pub fn compute_mark_reward(params: &MarkRewardParams) -> u32 {
             base
         };
 
-    // Mastered familiarity grants +25% on any mission type.
+    // Familiar grants +10% and Mastered +25%, on any mission type.
     let fam = FamiliarityLevel::from_familiarity(params.familiarity);
     let after_fam = after_cache * fam.mark_yield_multiplier();
 
@@ -136,8 +134,6 @@ pub fn compute_mark_reward(params: &MarkRewardParams) -> u32 {
 /// One free daily Supply Run is handled by the caller (e.g., `DeepSession`
 /// tracks whether the daily free run has been used). This function always
 /// returns the paid cost; callers skip the deduction when the free run applies.
-///
-/// From balance design §3 spending sinks.
 pub fn mission_launch_cost(mission_type: MissionType, layer: u32) -> u32 {
     let layer = layer.max(1);
     match mission_type {
@@ -188,17 +184,6 @@ impl RecruitQuality {
             RecruitQuality::Elite => (8, 8, 8),
         }
     }
-
-    /// Additional bonus to the archetype's primary stats for rare/elite quality.
-    /// Primary-stat bonus is added on top of `stat_bonus`.
-    pub fn primary_stat_bonus(self) -> u32 {
-        match self {
-            RecruitQuality::Common => 0,
-            RecruitQuality::Uncommon => 2,
-            RecruitQuality::Rare => 4,
-            RecruitQuality::Elite => 8,
-        }
-    }
 }
 
 /// Probability distribution of recruit qualities at each guild rank.
@@ -234,7 +219,6 @@ pub fn recruit_quality_distribution(rank: GuildRank) -> &'static [(RecruitQualit
 /// Warband Marks cost to upgrade from the given guild rank to the next.
 ///
 /// Returns `None` if already at max rank.
-/// Costs from balance design §7.
 pub fn guild_upgrade_cost(current_rank: GuildRank) -> Option<u32> {
     match current_rank.0 {
         1 => Some(200),
@@ -298,9 +282,9 @@ pub fn try_upgrade_guild_rank(
 
 // ── XP Rewards ───────────────────────────────────────────────────────────────
 
-/// Character XP awarded when a mission completes (feeds into the main XP pool).
+/// Character XP for a completed mission, before outcome scaling.
 ///
-/// From balance design §9. These are base values before outcome scaling.
+/// The game does not award it: missions give the hero no XP.
 pub fn base_xp_reward(mission_type: MissionType, layer: u32) -> u32 {
     let layer = layer.max(1);
     match mission_type {
@@ -323,7 +307,8 @@ pub fn xp_reward(mission_type: MissionType, layer: u32, outcome: MissionOutcome)
 
 /// XP gained by each squad member from completing a mission.
 ///
-/// From balance design §4.
+/// The game does not award it: mercenaries level by missions completed
+/// (`Mercenary::missions_to_next_level`).
 pub fn merc_xp_per_mission(mission_type: MissionType, layer: u32) -> u32 {
     let layer = layer.max(1);
     match mission_type {
@@ -337,7 +322,7 @@ pub fn merc_xp_per_mission(mission_type: MissionType, layer: u32) -> u32 {
 
 /// XP required for a merc to advance from `level` to `level + 1`.
 ///
-/// Formula: `200 * level^1.3` from balance design §4.
+/// Formula: `200 * level^1.3`. Unused by the game, like [`merc_xp_per_mission`].
 pub fn merc_xp_to_next_level(level: u32) -> u32 {
     if level == 0 {
         return 200;
@@ -815,14 +800,6 @@ mod tests {
         assert_eq!(RecruitQuality::Uncommon.stat_bonus(), (2, 2, 2));
         assert_eq!(RecruitQuality::Rare.stat_bonus(), (4, 4, 4));
         assert_eq!(RecruitQuality::Elite.stat_bonus(), (8, 8, 8));
-    }
-
-    #[test]
-    fn test_recruit_quality_primary_stat_bonus_all_variants() {
-        assert_eq!(RecruitQuality::Common.primary_stat_bonus(), 0);
-        assert_eq!(RecruitQuality::Uncommon.primary_stat_bonus(), 2);
-        assert_eq!(RecruitQuality::Rare.primary_stat_bonus(), 4);
-        assert_eq!(RecruitQuality::Elite.primary_stat_bonus(), 8);
     }
 
     // ── recruit_quality_distribution ──────────────────────────────────────────

@@ -151,7 +151,6 @@ fn render_grid(frame: &mut Frame, area: Rect, game: &RuneGame) {
     }
 }
 
-/// Render the status bar below the grid (status + controls).
 /// Standard controls for Rune game.
 const RUNE_CONTROLS: &[(&str, &str)] = &[
     ("[←→]", "Move"),
@@ -161,6 +160,7 @@ const RUNE_CONTROLS: &[(&str, &str)] = &[
     ("[Esc]", "Quit"),
 ];
 
+/// Render the status bar below the grid (status + controls).
 fn render_status_bar_content(frame: &mut Frame, area: Rect, game: &RuneGame) {
     // Handle rejection message specially (shows error inline)
     if let Some(ref msg) = game.reject_message {

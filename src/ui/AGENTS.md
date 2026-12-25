@@ -37,9 +37,8 @@ src/ui/
 │
 ├── combat_scene.rs             # Combat view orchestration
 ├── combat_3d.rs                # The enemy's pixel-art picture in front of the zone background
-├── combat_effects.rs           # Attack and hit effects; `tick_events.rs` creates them, but nothing draws them. Damage numbers come from `combat::types::DamageFlash`
 ├── enemy_sprites.rs            # Enemy archetypes, the choice of sprite per enemy and zone, color palettes
-├── enemy_sprite_data.rs        # Pixel sprites, archetype mapping tables, zone suffix lookups (the older ASCII sprites, `SPRITE_*`, are unused)
+├── enemy_sprite_data.rs        # Pixel sprites, and the tables that choose an archetype from an enemy's name and zone
 ├── fracture_sprites_1.rs       # Pixel sprites for fracture zone enemies (zones 12-20)
 ├── fracture_sprites_2.rs       # Pixel sprites for fracture zone enemies (zones 21-30)
 ├── dungeon_map.rs              # Top-down dungeon minimap with fog of war
@@ -91,7 +90,6 @@ src/ui/
 ├── vessel_transition_fx.rs     # 5-beat launch transition animation (Act 2 kill-switch gated)
 ├── voyage_scene.rs             # Act 2 "Crossing" main screen (chart/junction/trim/souls/watch/farewell/rumors views, and the harbor's manifest/keepsake/record/reckoning/dock); imports vessel_scene::VESSEL_VIOLET
 ├── scene_fx.rs                 # Shared utilities for layered ASCII scene rendering (wide char support, SceneCell::new(), put_text_centered(), display_width())
-├── overlay_layout.rs           # Centered overlay layout helper; no scene uses it yet
 ├── zone_bg.rs                  # Stylized zone background scenes (6-layer compositing; zones 1-30 have their own, Loom zones 31-50 share the fallback)
 │
 ├── character_select.rs         # Selection state of the start screen, the cloud restore prompt, and the wait for a cloud download or upload; the hero list itself is drawn in `main_helpers/update.rs`

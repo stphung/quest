@@ -13,7 +13,6 @@ pub enum FractureRegion {
     OriginWound,
 }
 
-#[allow(dead_code)]
 impl FractureRegion {
     /// First zone ID in this region.
     pub fn start_zone_id(&self) -> u32 {
@@ -101,18 +100,6 @@ impl FractureRegion {
             Self::HollowThrone => "The Hollow Throne yields an ancient core.",
             Self::WailingReach => "The Wailing Reach resonates with a core beyond hearing.",
             Self::OriginWound => "Its final core beats at the origin.",
-        }
-    }
-
-    /// Mechanical text for the unlock modal.
-    pub fn unlock_mechanical(&self) -> &'static str {
-        match self {
-            Self::RedFault => "Zones 12-14 are now reachable beyond the current frontier.",
-            Self::MirrorScar => "Zones 15-17 are now reachable beyond the current frontier.",
-            Self::BlackMouth => "Zones 18-20 are now reachable beyond the current frontier.",
-            Self::HollowThrone => "Zones 21-23 are now reachable beyond the current frontier.",
-            Self::WailingReach => "Zones 24-26 are now reachable beyond the current frontier.",
-            Self::OriginWound => "Zones 27-30 are now reachable beyond the current frontier.",
         }
     }
 
@@ -321,34 +308,6 @@ mod tests {
     }
 
     #[test]
-    fn test_unlock_mechanical_all_variants() {
-        assert_eq!(
-            FractureRegion::RedFault.unlock_mechanical(),
-            "Zones 12-14 are now reachable beyond the current frontier."
-        );
-        assert_eq!(
-            FractureRegion::MirrorScar.unlock_mechanical(),
-            "Zones 15-17 are now reachable beyond the current frontier."
-        );
-        assert_eq!(
-            FractureRegion::BlackMouth.unlock_mechanical(),
-            "Zones 18-20 are now reachable beyond the current frontier."
-        );
-        assert_eq!(
-            FractureRegion::HollowThrone.unlock_mechanical(),
-            "Zones 21-23 are now reachable beyond the current frontier."
-        );
-        assert_eq!(
-            FractureRegion::WailingReach.unlock_mechanical(),
-            "Zones 24-26 are now reachable beyond the current frontier."
-        );
-        assert_eq!(
-            FractureRegion::OriginWound.unlock_mechanical(),
-            "Zones 27-30 are now reachable beyond the current frontier."
-        );
-    }
-
-    #[test]
     fn test_ascension_narrative_all_variants() {
         assert_eq!(
             FractureRegion::RedFault.ascension_narrative(),
@@ -448,7 +407,6 @@ mod tests {
             assert!(!region.unlock_headline().is_empty());
             assert!(!region.unlock_atmospheric().is_empty());
             assert!(!region.power_core_narrative().is_empty());
-            assert!(!region.unlock_mechanical().is_empty());
             assert!(!region.ascension_narrative().is_empty());
             assert!(!region.unlock_log_line().is_empty());
             assert!(!region.unlock_ticker_text().is_empty());

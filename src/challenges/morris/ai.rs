@@ -1,7 +1,7 @@
 //! Nine Men's Morris AI: minimax with alpha-beta pruning and make/unmake optimization.
 
 use super::logic::{apply_move, get_legal_moves};
-use super::{MorrisDifficulty, MorrisGame, MorrisMove, MorrisPhase, MorrisResult, Player, MILLS};
+use super::{MorrisGame, MorrisMove, MorrisPhase, MorrisResult, Player, MILLS};
 use rand::{Rng, RngExt};
 
 /// Undo information for reversing a move during search.
@@ -396,6 +396,7 @@ fn count_mobility(game: &MorrisGame, player: Player) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    use super::super::MorrisDifficulty;
     use super::*;
     use rand::SeedableRng;
     use rand_chacha::ChaCha8Rng;

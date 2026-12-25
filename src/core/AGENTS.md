@@ -23,7 +23,6 @@ src/core/
 ├── power_rating.rs  # Character power rating (sqrt of DPS x eHP), and fight_strength() for auto-equip
 ├── tick_context.rs  # TickContext struct — bundles all mutable references (state, haven, deep, loom, etc.) for game_tick_with_context()
 ├── game_state_serde.rs # FlatGameState intermediate for backward-compatible JSON serialization during sub-struct migration; the sole Serialize/Deserialize impl for GameState, used by bug reports (`utils/bug_report.rs`) and tests. Saves don't use it: that path is `character/manager.rs` + `character/persistence.rs`
-├── discovery_facade.rs # DiscoveryInput/DiscoveryResult structs and roll_discoveries_facade() for decoupled discovery rolls; only tests use it
 ├── paths.rs             # Save directory resolution: QUEST_DIR if it is set, otherwise ~/.quest/
 └── save_file.rs         # write_save_file(): how every save file is written, through a temporary file (.quest-save-*) that then replaces the old one
 ```
@@ -132,7 +131,7 @@ pub struct OfflineReport {
 
 ### `TickEvent` (`tick_types.rs`)
 
-Enum with 50 variants describing everything that can happen in a single tick. The presentation layer (`apply_tick_events()` in `src/tick_events.rs`) maps these to ticker entries, floating damage numbers, and visual effects; `main.rs` reads them to find milestones for the save history. No screen draws the visual effects. Game logic never touches UI types.
+Enum with 50 variants describing everything that can happen in a single tick. The presentation layer (`apply_tick_events()` in `src/tick_events.rs`) maps these to ticker entries and floating damage numbers; `main.rs` reads them to find milestones for the save history. Game logic never touches UI types.
 
 **Categories:**
 - **Combat**: `PlayerAttack`, `PlayerAttackBlocked`, `EnemyAttack`, `EnemyDefeated`, `PlayerDied`, `PlayerDiedInDungeon`, `DamageReflected`, `RegenComplete`, `BossEnrage`, `CombatRetreat`
@@ -414,14 +413,14 @@ Re-exports the above (plus offline.rs) for backward compatibility; carries no di
 ### Other modules depend on core
 - **main.rs**: Calls `game_tick_with_context()`, processes `TickResult`, saves, and opens the overlays a tick asks for
 - **main_helpers/chrono_surge.rs** and **bin/simulator/**: Call `game_tick_with_context()` as well
-- **tick_events.rs**: `apply_tick_events()` turns `TickEvent`s into ticker entries, floating damage numbers, and visual effects
+- **tick_events.rs**: `apply_tick_events()` turns `TickEvent`s into ticker entries and floating damage numbers
 - **main_helpers/offline.rs**: `apply_offline_xp()` calls `process_offline_progression()`
 - **character/manager.rs**, **character/persistence.rs**: Create, save, and load `GameState`
 - **UI modules**: Read `GameState` fields for display (read-only)
 
 ## Design Decisions
 
-- **tick.rs has zero `ui::` imports**: All UI updates happen in `src/tick_events.rs` and `main.rs`, by mapping `TickEvent` variants to ticker entries, damage numbers, and visual effects.
+- **tick.rs has zero `ui::` imports**: All UI updates happen in `src/tick_events.rs` and `main.rs`, by mapping `TickEvent` variants to ticker entries and damage numbers.
 - **tick.rs DOES call `add_recent_drop()`**: For fishing catches and item drops. This is state mutation, not UI.
 - **Some messages are pre-formatted**: Those TickEvent variants carry a message string with unicode escapes. The presentation layer uses it directly rather than formatting again.
 - **`achievements_changed` / `haven_changed` / `deep_changed` flags**: Signal that IO is needed. The presentation layer (main.rs) owns the actual file writes.

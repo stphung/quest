@@ -39,7 +39,8 @@ pub struct GameLayout {
 /// * `title` - Title for the outer border (e.g., " Gomoku ")
 /// * `border_color` - Color for the outer border
 /// * `content_min_height` - Minimum height for the content area
-/// * `info_panel_width` - Width of the info panel (typically 22-24)
+/// * `info_panel_width` - Width of the info panel where it is shown; it is hidden
+///   when the width tier is below L
 ///
 /// # Returns
 /// A `GameLayout` struct containing the areas for content, status bar, and info panel.
@@ -89,6 +90,27 @@ pub fn create_game_layout(
         status_bar: v_chunks[1],
         info_panel: h_chunks[1],
     }
+}
+
+/// Render the "Press Space to Start" prompt centered on the play field.
+pub fn render_start_prompt(frame: &mut Frame, area: Rect) {
+    if area.height < 5 || area.width < 20 {
+        return;
+    }
+
+    let prompt = "[ Press Space to Start ]";
+    let x = area.x + area.width.saturating_sub(prompt.len() as u16) / 2;
+    let y = area.y + area.height / 2;
+
+    frame.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            prompt,
+            Style::default()
+                .fg(Color::White)
+                .add_modifier(Modifier::BOLD),
+        ))),
+        Rect::new(x, y, prompt.len() as u16, 1),
+    );
 }
 
 /// Render a standardized status bar (2 lines: status message + controls).

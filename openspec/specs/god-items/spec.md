@@ -131,14 +131,14 @@ On prestige the system SHALL treat a God Item like any other equipped item: it i
 - **WHEN** a hero wearing Sleipnir prestiges and keeps the Boots with the Vault
 - **THEN** the hero starts the new run at level 1 with Sleipnir equipped
 
-### Requirement: Enhance a God Item's attributes but not its passives
+### Requirement: Enhance a God Item's stats but not its passives
 
-The Soulforge level of a slot SHALL scale the attributes of the God Item in it, like those of any other item (see `enhancement`). It SHALL NOT change the God Item's combat passive or its non-combat bonuses.
+The Soulforge level of a slot SHALL scale the attributes and the XP Gain affix of the God Item in it, like those of any other item (see `enhancement`). It SHALL NOT change the God Item's combat passive or its non-combat bonuses.
 
 #### Scenario: Megingjord in a +10 slot
 
 - **WHEN** Megingjord is equipped in a Ring slot at +10 (2.50x)
-- **THEN** it gives +100 Strength and +50 Constitution, and Giant's Might stays at 150%
+- **THEN** it gives +100 Strength, +50 Constitution, and +100% XP Gain (40% × 2.50), and Giant's Might stays at 150%
 
 ### Requirement: God Items Top the Power Scale
 

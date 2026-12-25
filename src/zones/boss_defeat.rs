@@ -23,7 +23,7 @@ pub enum BossDefeatResult {
         old_zone_id: u32,
         required_prestige: u32,
     },
-    /// Completed the final zone (Zone 10)
+    /// Completed Zone 10, which opens the Expanse (Zone 11)
     StormsEnd,
     /// Boss requires a legendary weapon to defeat (Zone 10)
     WeaponRequired { weapon_name: &'static str },
@@ -39,11 +39,8 @@ pub enum BossDefeatResult {
 }
 
 impl ZoneProgression {
-    /// Handles boss defeat for the current subzone and auto-advances.
-    /// Returns a description of what happened (for UI feedback).
-    ///
-    /// Uses achievements to check for Stormbreaker. The caller unlocks what the
-    /// result earns, Storm's End included, because it knows the hero's name.
+    /// An older [`Self::on_boss_defeated_with_cap`] without zone caps, the frontier
+    /// backoff, or the Ascension gates. Only tests use it.
     #[allow(dead_code)]
     pub fn on_boss_defeated(
         &mut self,
@@ -121,11 +118,14 @@ impl ZoneProgression {
         }
     }
 
-    /// Handles boss defeat with fracture zone cap awareness.
+    /// Handles boss defeat for the current subzone and auto-advances.
+    /// Returns a description of what happened (for UI feedback).
     ///
-    /// `fracture_zone_cap` is the highest zone the player can access (from DeepPersistent).
-    /// When the cap is 11, this behaves identically to `on_boss_defeated()`.
-    /// When higher, fracture zones advance forward until the cap zone, which cycles.
+    /// `fracture_zone_cap` and `loom_zone_cap` are the highest zones the Deep and
+    /// the Loom have opened. The hero walks on up to the cap zone, which cycles.
+    ///
+    /// Uses achievements to check for Stormbreaker. The caller unlocks what the
+    /// result earns, Storm's End included, because it knows the hero's name.
     pub fn on_boss_defeated_with_cap(
         &mut self,
         prestige_rank: u32,

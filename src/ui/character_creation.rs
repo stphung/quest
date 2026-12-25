@@ -7,14 +7,12 @@ use ratatui::{
     Frame,
 };
 
-#[allow(dead_code)]
 pub struct CharacterCreationScreen {
     pub name_input: String,
     pub cursor_position: usize,
     pub validation_error: Option<String>,
 }
 
-#[allow(dead_code)]
 impl CharacterCreationScreen {
     pub fn new() -> Self {
         Self {

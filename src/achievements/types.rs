@@ -22,7 +22,7 @@ pub enum AchievementCategory {
 }
 
 /// The game's acts, as the achievement browser sections them: each act
-/// owns an ordered slice of categories (Option A, 2026-07-14).
+/// owns an ordered slice of categories.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Act {
     ActI,
@@ -63,9 +63,7 @@ impl Act {
 
 impl AchievementCategory {
     /// All categories in display order (Act I's, then Act II's).
-    /// (Used by the lib and tests; the bin crate navigates per-act via
-    /// `Act::categories()`, so its copy sees these as dead code.)
-    #[allow(dead_code)]
+    #[allow(dead_code)] // Only tests use it: the browser goes by `Act::categories()`
     pub const ALL: [AchievementCategory; 12] = [
         AchievementCategory::Combat,
         AchievementCategory::Level,
@@ -100,7 +98,7 @@ impl AchievementCategory {
     }
 
     /// The act this category belongs to.
-    #[allow(dead_code)]
+    #[allow(dead_code)] // Only tests use it
     pub fn act(&self) -> Act {
         match self {
             AchievementCategory::Voyage | AchievementCategory::Ferry | AchievementCategory::Era => {
@@ -395,17 +393,16 @@ pub enum AchievementId {
     FerrymanIII,     // 50,000 souls delivered (lifetime)
     TheLastCrossing, // Complete the ferry era (the old world empties)
     TheCovenantKept, // Complete the era with no crew soul ever lost
-    // The Vessel (Act 2) — collection achievements. All verified achievable
-    // against the voyage engine's real mechanics (see the change's design
-    // doc: refits are 3 one-of-two doors, CREW=7 < 8 souls, per-crossing
-    // state resets — the impossible variants were deliberately not shipped).
+    // The Vessel (Act 2) — collection achievements. "All six refits" and "all
+    // eight souls" are missing on purpose: refits are 3 one-of-two doors, the
+    // crew seats 7 of the 8 souls, and both start again with each crossing.
     EveryStarAHarbor, // Dock at all 38 waypoints (lifetime union across crossings)
     CompanyOnTheRoad, // Hail all 5 pilgrim ships (lifetime union across crossings)
     EarToTheWater,    // Know all 8 rumors at once within a single crossing
     ThreeDoorsOpened, // Take a refit at all three shipyard doors in one crossing
     TheFullTable,     // Make landfall with all seven crew berths filled
     HeavyLading,      // Deliver 2,500+ souls in a single crossing
-    TheSwiftPassage,  // Complete a crossing in under 8 sea-days
+    TheSwiftPassage,  // Complete a crossing in 8 sea-days or fewer
     // Power Cores — unlocked at fracture zone unlock layers
     PowerCoreI,   // Deep Layer 3 — Red Fault core
     PowerCoreII,  // Deep Layer 7 — Mirror Scar core
@@ -425,8 +422,7 @@ impl AchievementId {
     /// Once `std::mem::variant_count` stabilises (tracking issue #73662) this
     /// constant can be replaced with a `const_assert!` that computes the count
     /// automatically.
-    // Used by `achievements::data` tests to verify ALL_ACHIEVEMENTS coverage.
-    #[allow(dead_code)]
+    #[allow(dead_code)] // Only tests use it
     pub const VARIANT_COUNT: usize = 254;
 }
 
@@ -543,26 +539,9 @@ impl UiBorderStyle {
             9 => Self::HeavyQuadDashed,
             32 => Self::HeavyCorner,
             33 => Self::MicroDash,
-            // Removed style fallback.
-            34 => Self::Classic,
             35 => Self::HeaderRail,
-            // Backward-compat fallback for removed styles.
-            10 => Self::Classic,
-            11 => Self::Classic,
-            12 => Self::Classic,
-            13 => Self::Classic,
-            14 => Self::Classic,
+            // Removed styles. The others (10-14, 22-31, 34) are Classic now.
             15 => Self::Double,
-            22 => Self::Classic,
-            23 => Self::Classic,
-            24 => Self::Classic,
-            25 => Self::Classic,
-            26 => Self::Classic,
-            27 => Self::Classic,
-            28 => Self::Classic,
-            29 => Self::Classic,
-            30 => Self::Classic,
-            31 => Self::Classic,
             _ => Self::Classic,
         }
     }

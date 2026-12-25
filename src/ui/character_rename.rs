@@ -9,14 +9,12 @@ use ratatui::{
     Frame,
 };
 
-#[allow(dead_code)]
 pub struct CharacterRenameScreen {
     pub new_name_input: String,
     pub cursor_position: usize,
     pub validation_error: Option<String>,
 }
 
-#[allow(dead_code)]
 impl CharacterRenameScreen {
     pub fn new() -> Self {
         Self {

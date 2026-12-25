@@ -7,7 +7,7 @@ description: Multi-agent performance audit — finds and fixes hot-path bottlene
 
 # Performance Audit
 
-Multi-agent audit of runtime performance. Finds bottlenecks, auto-fixes safe patterns, and leaves behind profiling infrastructure.
+Multi-agent audit of runtime performance. Finds bottlenecks, auto-fixes safe patterns, and adds benchmarks.
 
 ## When to Use
 
@@ -83,24 +83,13 @@ Spawn fix agents based on audit findings.
 
 ### 3a. Criterion Benchmarks
 
-If `benches/game_tick.rs` doesn't exist yet, create it:
-
-1. Add `criterion` to `[dev-dependencies]` in `Cargo.toml`
-2. Add `[[bench]]` section to `Cargo.toml`
-3. Create `benches/game_tick.rs` with:
-   - `bench_game_tick` — end-to-end `game_tick()` at 3 game states (Early L1/P0, Mid L50/P10, Endgame L100/P50)
-   - Sub-function benchmarks for each confirmed bottleneck from Phase 1
-   - All benchmarks use seeded `ChaCha8Rng` for deterministic state
-4. Run `cargo bench` to establish baseline
+`benches/game_tick.rs` times the whole tick at three game states, and some of its parts. Add a
+benchmark there for each other confirmed bottleneck from Phase 1, with a seeded `ChaCha8Rng`, and run `cargo bench` to
+get a baseline.
 
 ### 3b. Simulator Profiling
 
-Add `--profile` flag to `src/bin/simulator.rs`:
-
-1. Add `profile: bool` to `SimConfig`
-2. When active, wrap `game_tick()` in `Instant::now()` timing
-3. Print per-tick timing breakdown at end of simulation
-4. Zero overhead when `--profile` is not passed
+`cargo run --release --bin simulator -- --profile` prints how long the ticks took.
 
 ## Phase 4: Verify
 

@@ -2,8 +2,7 @@
 
 use super::types::*;
 use crate::challenges::menu::{ChallengeReward, DifficultyInfo};
-use crate::challenges::{ActiveMinigame, GameResultInfo, MinigameWinInfo};
-use crate::core::game_state::GameState;
+use crate::challenges::ActiveMinigame;
 use std::collections::VecDeque;
 
 /// Physics tick interval in milliseconds (~60 FPS).
@@ -36,7 +35,12 @@ pub fn process_input(game: &mut JezzballGame, input: JezzballInput) {
         return;
     }
 
-    if game.waiting_to_start && !game.forfeit_pending && input != JezzballInput::Forfeit {
+    if game.forfeit_pending && input != JezzballInput::Forfeit {
+        crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
+        return;
+    }
+
+    if game.waiting_to_start && input != JezzballInput::Forfeit {
         if matches!(input, JezzballInput::Select) {
             game.waiting_to_start = false;
         }
@@ -45,44 +49,32 @@ pub fn process_input(game: &mut JezzballGame, input: JezzballInput) {
 
     match input {
         JezzballInput::Up => {
-            if game.forfeit_pending {
-                crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-            } else if game.active_wall.is_none() {
+            if game.active_wall.is_none() {
                 move_cursor(game, 0, -1);
             }
         }
         JezzballInput::Down => {
-            if game.forfeit_pending {
-                crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-            } else if game.active_wall.is_none() {
+            if game.active_wall.is_none() {
                 move_cursor(game, 0, 1);
             }
         }
         JezzballInput::Left => {
-            if game.forfeit_pending {
-                crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-            } else if game.active_wall.is_none() {
+            if game.active_wall.is_none() {
                 move_cursor(game, -1, 0);
             }
         }
         JezzballInput::Right => {
-            if game.forfeit_pending {
-                crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-            } else if game.active_wall.is_none() {
+            if game.active_wall.is_none() {
                 move_cursor(game, 1, 0);
             }
         }
         JezzballInput::ToggleOrientation => {
-            if game.forfeit_pending {
-                crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-            } else if game.active_wall.is_none() {
+            if game.active_wall.is_none() {
                 game.orientation = game.orientation.toggle();
             }
         }
         JezzballInput::Select => {
-            if game.forfeit_pending {
-                crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-            } else if game.active_wall.is_none() {
+            if game.active_wall.is_none() {
                 begin_wall(game);
             }
         }
@@ -93,9 +85,7 @@ pub fn process_input(game: &mut JezzballGame, input: JezzballInput) {
                 JezzballResult::Loss,
             );
         }
-        JezzballInput::Other => {
-            crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-        }
+        JezzballInput::Other => {}
     }
 }
 
@@ -120,9 +110,7 @@ pub fn tick_jezzball(game: &mut JezzballGame, dt_ms: u64) -> bool {
         game.accumulated_time_ms -= PHYSICS_TICK_MS;
         changed = true;
 
-        if step_physics(game, PHYSICS_TICK_MS) {
-            changed = true;
-        }
+        step_physics(game, PHYSICS_TICK_MS);
 
         if game.game_result.is_some() {
             break;
@@ -132,19 +120,16 @@ pub fn tick_jezzball(game: &mut JezzballGame, dt_ms: u64) -> bool {
     changed
 }
 
-fn step_physics(game: &mut JezzballGame, tick_ms: u64) -> bool {
-    let mut changed = false;
-
+fn step_physics(game: &mut JezzballGame, tick_ms: u64) {
     let dt_sec = tick_ms as f64 / 1000.0;
 
     for i in 0..game.balls.len() {
         step_ball(game, i, dt_sec);
-        changed = true;
     }
 
     if ball_hits_active_wall(game) {
         handle_collision(game);
-        return true;
+        return;
     }
 
     if game.active_wall.is_some() {
@@ -153,23 +138,20 @@ fn step_physics(game: &mut JezzballGame, tick_ms: u64) -> bool {
         while game.wall_accumulated_ms >= game.wall_step_ms {
             game.wall_accumulated_ms -= game.wall_step_ms;
             let completed = expand_active_wall(game);
-            changed = true;
 
             if ball_hits_active_wall(game) {
                 handle_collision(game);
-                return true;
+                return;
             }
 
             if completed {
                 finalize_active_wall(game);
-                changed = true;
                 break;
             }
         }
     }
 
     game.tick_count += 1;
-    changed
 }
 
 fn move_cursor(game: &mut JezzballGame, dx: i16, dy: i16) {
@@ -288,7 +270,8 @@ fn ball_hits_active_wall(game: &JezzballGame) -> bool {
     false
 }
 
-fn wall_contains_cell(wall: ActiveWall, pos: Position) -> bool {
+/// Whether a growing wall covers a cell.
+pub fn wall_contains_cell(wall: ActiveWall, pos: Position) -> bool {
     match wall.orientation {
         WallOrientation::Horizontal => {
             pos.y == wall.pivot.y
@@ -518,6 +501,7 @@ impl_apply_game_result! {
 mod tests {
     use super::*;
     use crate::core::constants::MAX_FISHING_RANK;
+    use crate::core::game_state::GameState;
 
     fn seeded_rng(seed: u64) -> rand_chacha::ChaCha8Rng {
         rand::SeedableRng::seed_from_u64(seed)

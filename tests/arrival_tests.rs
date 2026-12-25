@@ -1,4 +1,4 @@
-//! Integration tests for The Arrival (spec 7): the staged finale, the
+//! Integration tests for The Arrival: the staged finale, the
 //! manifest's memory, and the Act 3 gate.
 
 use quest::core::clock::{SignedDuration, UtcTime};
@@ -55,7 +55,7 @@ fn the_finale_reads_the_whole_crossing() {
         assert_eq!(play.paragraphs[i], *beat, "beat {i} is W37's");
     }
 
-    // The final chapter's close beat leads the ceremony (release polish).
+    // The final chapter's close beat leads the ceremony.
     assert_eq!(
         play.paragraphs[w37.beats.len()],
         quest::vessel::scenes::chapter_close_beat(quest::vessel::route::Chapter::RootsOfLight),
@@ -110,7 +110,7 @@ fn the_finale_reads_the_whole_crossing() {
 fn the_carved_names_read_at_the_rail() {
     let mut v = cross();
     // A soul was lost on this crossing (staged directly: the engine's only
-    // real path is the Thorns ledger, covenant-tested in souls_tests).
+    // real path is the Thorns ledger, tested in souls_tests).
     let lost = v
         .souls
         .iter()

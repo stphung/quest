@@ -5,7 +5,8 @@
 
 use super::game_common::{
     create_game_layout, render_forfeit_status_bar, render_game_over_overlay,
-    render_info_panel_frame, render_minigame_too_small, render_status_bar, GameResultType,
+    render_info_panel_frame, render_minigame_too_small, render_start_prompt, render_status_bar,
+    GameResultType,
 };
 use super::scene_fx::{hash2d, lerp_channel, lerp_rgb, render_buffer, SceneCell};
 use crate::challenges::flappy::types::{
@@ -719,29 +720,6 @@ fn render_info_panel(frame: &mut Frame, area: Rect, game: &FlappyBirdGame) {
 
     let text = Paragraph::new(lines);
     frame.render_widget(text, inner);
-}
-
-/// Render the "Press Space to Start" prompt centered on the play field.
-fn render_start_prompt(frame: &mut Frame, area: Rect) {
-    if area.height < 5 || area.width < 20 {
-        return;
-    }
-
-    let center_y = area.y + area.height / 2;
-    let prompt = "[ Press Space to Start ]";
-    let x = area.x + area.width.saturating_sub(prompt.len() as u16) / 2;
-
-    let line = Paragraph::new(Line::from(vec![Span::styled(
-        prompt,
-        Style::default()
-            .fg(Color::White)
-            .add_modifier(Modifier::BOLD),
-    )]));
-
-    let prompt_area = Rect::new(x, center_y, prompt.len() as u16, 1);
-    if prompt_area.y < area.y + area.height {
-        frame.render_widget(line, prompt_area);
-    }
 }
 
 /// Render the game over overlay.

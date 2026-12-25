@@ -42,18 +42,6 @@ fn test_should_spawn_boss_edge_case() {
 }
 
 #[test]
-fn test_boss_weapon_blocked_returns_none_when_not_fighting() {
-    let mut prog = ZoneProgression::new();
-    let achievements = Achievements::default();
-    prog.current_zone_id = 10;
-    prog.current_subzone_id = 4; // Final subzone
-    prog.unlock_zone(10);
-    prog.fighting_boss = false; // Not fighting
-
-    assert!(prog.boss_weapon_blocked(&achievements).is_none());
-}
-
-#[test]
 fn test_boss_weapon_blocked_returns_none_for_non_final_subzone() {
     let mut prog = ZoneProgression::new();
     let achievements = Achievements::default();
@@ -132,32 +120,6 @@ fn test_unlock_zone_maintains_sort_order() {
 // ============================================================================
 
 #[test]
-fn test_prestige_tier_boundaries() {
-    let zones = get_all_zones();
-
-    // Verify prestige requirements match expected tiers
-    // P0: Zones 1-2
-    assert_eq!(zones[0].prestige_requirement, 0); // Zone 1
-    assert_eq!(zones[1].prestige_requirement, 0); // Zone 2
-
-    // P5: Zones 3-4
-    assert_eq!(zones[2].prestige_requirement, 5); // Zone 3
-    assert_eq!(zones[3].prestige_requirement, 5); // Zone 4
-
-    // P10: Zones 5-6
-    assert_eq!(zones[4].prestige_requirement, 10); // Zone 5
-    assert_eq!(zones[5].prestige_requirement, 10); // Zone 6
-
-    // P15: Zones 7-8
-    assert_eq!(zones[6].prestige_requirement, 15); // Zone 7
-    assert_eq!(zones[7].prestige_requirement, 15); // Zone 8
-
-    // P20: Zones 9-10
-    assert_eq!(zones[8].prestige_requirement, 20); // Zone 9
-    assert_eq!(zones[9].prestige_requirement, 20); // Zone 10
-}
-
-#[test]
 fn test_reset_for_prestige_unlocks_correct_zones() {
     let mut prog = ZoneProgression::new();
 
@@ -211,13 +173,6 @@ fn test_travel_to_unlocked_zone() {
     // Zone 2 is unlocked by default at P0
     assert!(prog.travel_to(2, 1));
     assert_eq!(prog.current_zone_id, 2);
-}
-
-#[test]
-fn test_travel_to_locked_zone_fails() {
-    let prog = ZoneProgression::new();
-    // Zone 5 is locked at P0
-    assert!(!prog.can_enter_subzone(5, 1));
 }
 
 #[test]

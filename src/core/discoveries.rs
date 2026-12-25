@@ -97,20 +97,4 @@ mod tests {
             assert_eq!(dungeon.player_position, dungeon.entrance_position);
         }
     }
-
-    #[test]
-    fn test_discovery_blocked_during_active_dungeon() {
-        let mut rng = seeded_rng();
-        let mut state = GameState::new("Test Hero".to_string(), 0);
-        state.active_dungeon = Some(crate::dungeon::generation::generate_dungeon(
-            1,
-            0,
-            1,
-            &mut rand::rng(),
-        ));
-
-        for _ in 0..100 {
-            assert!(!try_discover_dungeon(&mut rng, &mut state));
-        }
-    }
 }

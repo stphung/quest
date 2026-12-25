@@ -4,13 +4,11 @@
 //! commit containing the full save state. Players can browse, restore, and
 //! fork save branches through the Time Vault overlay.
 
-#[allow(dead_code)]
 pub mod cloud;
 pub mod git;
 pub mod types;
 
 pub use git::validate_branch_name;
-#[allow(unused_imports)]
 pub use git::HistoryError;
 pub use git::HistoryRepo;
 pub use types::*;

@@ -103,7 +103,6 @@ pub fn process_select_input(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::items::Equipment;
 
     fn create_test_characters() -> Vec<CharacterInfo> {
         vec![

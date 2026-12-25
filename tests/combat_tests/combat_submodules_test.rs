@@ -1,6 +1,6 @@
 #![allow(clippy::field_reassign_with_default)]
 //! Comprehensive tests for combat submodules to improve coverage:
-//! - combat/events.rs (CombatBonuses, CombatBonuses, CombatEvent)
+//! - combat/events.rs (CombatBonuses, CombatEvent)
 //! - combat/attacks.rs (effective_enemy_attack_interval)
 //! - combat/regen.rs (process_regen via update_combat)
 //! - combat/orchestration.rs (update_combat early returns and attack phases)

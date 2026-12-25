@@ -1,11 +1,6 @@
 //! Behavior-locking tests for game_tick() subsystems: fishing, dungeon, challenge discovery, achievements.
 //!
-//! These tests capture the current behavior of game_tick() in main.rs (lines 993-1548)
-//! for the fishing, dungeon, challenge discovery, and achievement notification subsystems.
-//! They exercise the subsystem APIs directly to lock down behavior before extraction.
-//!
-//! After the extraction into src/core/tick.rs, these tests will be updated to call
-//! the new game_tick() function directly.
+//! They call the subsystem APIs directly, not game_tick() itself.
 
 use quest::achievements::{get_achievement_def, AchievementId, Achievements};
 use quest::challenges::menu::{try_discover_challenge, try_discover_challenge_with_haven};
@@ -63,12 +58,11 @@ fn make_fishing_session(
 
 // =============================================================================
 // FISHING TICK FLOW
-// Behavior from main.rs lines 1117-1208
 // =============================================================================
 
 #[test]
 fn test_fishing_tick_skips_combat_when_active() {
-    // In game_tick(), fishing returns early (line 1207) — combat is never processed.
+    // In game_tick(), fishing returns early — combat is never processed.
     // We verify that an active fishing session prevents enemy spawning.
     let mut state = create_test_state();
     state.active_fishing = Some(make_fishing_session(FishingPhase::Waiting, 10, 5));
@@ -92,7 +86,7 @@ fn test_fishing_tick_skips_combat_when_active() {
 #[test]
 fn test_fishing_tick_catches_fish_awards_xp_and_tracks_count() {
     // Behavior: tick_fishing_with_haven_result catches fish, awards XP (with prestige multiplier),
-    // increments total_fish_caught and fish_toward_next_rank (lines 1124-1188)
+    // increments total_fish_caught and fish_toward_next_rank
     let mut state = create_test_state();
     state.active_fishing = Some(make_fishing_session(FishingPhase::Reeling, 1, 5));
     let initial_xp = state.character_xp;
@@ -147,7 +141,7 @@ fn test_fishing_tick_session_ends_when_all_fish_caught() {
 
 #[test]
 fn test_fishing_prestige_multiplier_increases_xp() {
-    // Behavior: XP is multiplied by prestige tier multiplier (fishing/logic.rs line 141)
+    // Behavior: XP is multiplied by prestige tier multiplier (fishing/logic.rs)
     let mut rng1 = create_seeded_rng(99999);
     let mut state1 = create_test_state();
     state1.prestige_rank = 0;
@@ -174,7 +168,7 @@ fn test_fishing_prestige_multiplier_increases_xp() {
 
 #[test]
 fn test_fishing_rank_up_check_triggers_at_threshold() {
-    // Behavior: check_rank_up_with_max is called after each catch (line 1192-1198)
+    // Behavior: check_rank_up_with_max is called after each catch
     let mut state = create_test_state();
     state.fishing.rank = 1;
     state.fishing.fish_toward_next_rank = 99; // 1 away from rank up (rank 1 needs 100)
@@ -193,7 +187,7 @@ fn test_fishing_rank_up_check_triggers_at_threshold() {
 
 #[test]
 fn test_fishing_rank_up_respects_haven_max_rank() {
-    // Behavior: max rank is boosted by Haven Fishing Dock (line 1191)
+    // Behavior: max rank is boosted by Haven Fishing Dock
     let base_max = get_max_fishing_rank(0);
     assert_eq!(base_max, 30, "Base max rank should be 30");
 
@@ -222,7 +216,7 @@ fn test_fishing_rank_up_respects_haven_max_rank() {
 
 #[test]
 fn test_fishing_haven_timer_reduction_affects_phase_duration() {
-    // Behavior: Haven Garden reduces fishing timers (lines 1119-1123)
+    // Behavior: Haven Garden reduces fishing timers
     let mut state = create_test_state();
     state.active_fishing = Some(make_fishing_session(FishingPhase::Casting, 1, 5));
 
@@ -249,7 +243,7 @@ fn test_fishing_haven_timer_reduction_affects_phase_duration() {
 
 #[test]
 fn test_fishing_haven_double_fish_chance() {
-    // Behavior: Haven Fishing Dock gives chance for double fish (line 1121)
+    // Behavior: Haven Fishing Dock gives chance for double fish
     let mut state = create_test_state();
     let mut doubles = 0;
     let trials = 500;
@@ -283,7 +277,7 @@ fn test_fishing_haven_double_fish_chance() {
 
 #[test]
 fn test_fishing_storm_leviathan_flag_set_on_catch() {
-    // Behavior: caught_storm_leviathan triggers achievement (line 1128-1135)
+    // Behavior: caught_storm_leviathan triggers achievement
     let mut rng = create_seeded_rng(42);
     let mut state = create_test_state();
     state.fishing.rank = 40; // Max rank needed for leviathan
@@ -325,7 +319,7 @@ fn test_fishing_storm_leviathan_flag_set_on_catch() {
 
 #[test]
 fn test_fishing_leviathan_encounter_tracking() {
-    // Behavior: leviathan_encounter field signals encounter number (line 1207)
+    // Behavior: leviathan_encounter field signals encounter number
     let mut rng = create_seeded_rng(42);
     let mut state = create_test_state();
     state.fishing.rank = 40;
@@ -364,7 +358,7 @@ fn test_fishing_leviathan_encounter_tracking() {
 
 #[test]
 fn test_fishing_legendary_catch_tracking() {
-    // Behavior: legendary fish catches are tracked (fishing/logic.rs line 152)
+    // Behavior: legendary fish catches are tracked (fishing/logic.rs)
     let mut rng = create_seeded_rng(42);
     let mut state = create_test_state();
     state.fishing.rank = 30; // High rank for better legendary odds
@@ -438,12 +432,11 @@ fn test_fishing_phase_state_machine_full_cycle() {
 
 // =============================================================================
 // DUNGEON TICK FLOW
-// Behavior from main.rs lines 1057-1114
 // =============================================================================
 
 #[test]
 fn test_dungeon_update_produces_entered_room_events() {
-    // Behavior: update_dungeon produces EnteredRoom events (line 1063)
+    // Behavior: update_dungeon produces EnteredRoom events
     let mut state = create_test_state();
     state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
 
@@ -468,7 +461,7 @@ fn test_dungeon_update_produces_entered_room_events() {
 
 #[test]
 fn test_dungeon_blocks_movement_during_combat() {
-    // Behavior: current_room_cleared must be true to move (dungeon/logic.rs line 56)
+    // Behavior: current_room_cleared must be true to move (dungeon/logic.rs)
     let mut state = create_test_state();
     state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
 
@@ -483,7 +476,7 @@ fn test_dungeon_blocks_movement_during_combat() {
 
 #[test]
 fn test_dungeon_no_events_when_no_active_dungeon() {
-    // Behavior: returns empty when no active dungeon (line 1058)
+    // Behavior: returns empty when no active dungeon
     let mut state = create_test_state();
     state.active_dungeon = None;
 
@@ -493,7 +486,7 @@ fn test_dungeon_no_events_when_no_active_dungeon() {
 
 #[test]
 fn test_dungeon_elite_defeated_gives_key() {
-    // Behavior: on_elite_defeated gives key and produces FoundKey event (line 1362-1374)
+    // Behavior: on_elite_defeated gives key and produces FoundKey event
     let mut dungeon = generate_dungeon(10, 0, 1, &mut rand::rng());
     assert!(!dungeon.has_key);
 
@@ -529,7 +522,7 @@ fn test_dungeon_elite_defeated_key_only_once() {
 
 #[test]
 fn test_dungeon_boss_defeated_clears_dungeon_and_reports() {
-    // Behavior: on_boss_defeated produces DungeonComplete and clears dungeon (lines 1376-1413)
+    // Behavior: on_boss_defeated produces DungeonComplete and clears dungeon
     let mut state = create_test_state();
     state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
 
@@ -551,7 +544,7 @@ fn test_dungeon_boss_defeated_clears_dungeon_and_reports() {
 
 #[test]
 fn test_dungeon_boss_defeated_triggers_achievement() {
-    // Behavior: boss defeat triggers global_achievements.on_dungeon_completed() (line 1403)
+    // Behavior: boss defeat triggers global_achievements.on_dungeon_completed()
     let mut achievements = Achievements::default();
     achievements.on_dungeon_completed(Some("TestHero"));
 
@@ -564,7 +557,7 @@ fn test_dungeon_boss_defeated_triggers_achievement() {
 
 #[test]
 fn test_dungeon_player_death_clears_dungeon_no_prestige_loss() {
-    // Behavior: PlayerDiedInDungeon clears dungeon, emits DungeonFailed (lines 1414-1421)
+    // Behavior: PlayerDiedInDungeon clears dungeon, emits DungeonFailed
     let mut state = create_test_state();
     state.prestige_rank = 5;
     state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
@@ -581,7 +574,7 @@ fn test_dungeon_player_death_clears_dungeon_no_prestige_loss() {
 #[test]
 fn test_dungeon_treasure_room_gives_item() {
     let mut rng = seeded_rng();
-    // Behavior: EnteredRoom with Treasure type triggers on_treasure_room_entered (line 1068-1078)
+    // Behavior: EnteredRoom with Treasure type triggers on_treasure_room_entered
     let mut state = create_test_state();
     state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
 
@@ -595,7 +588,7 @@ fn test_dungeon_treasure_room_gives_item() {
 
 #[test]
 fn test_dungeon_room_enemy_defeated_marks_cleared() {
-    // Behavior: on_room_enemy_defeated sets current_room_cleared (line 1288-1290)
+    // Behavior: on_room_enemy_defeated sets current_room_cleared
     let mut dungeon = generate_dungeon(10, 0, 1, &mut rand::rng());
     dungeon.current_room_cleared = false;
 
@@ -609,7 +602,7 @@ fn test_dungeon_room_enemy_defeated_marks_cleared() {
 
 #[test]
 fn test_dungeon_xp_tracked_during_combat() {
-    // Behavior: XP from kills is tracked in dungeon.xp_earned (line 1287)
+    // Behavior: XP from kills is tracked in dungeon.xp_earned
     let mut state = create_test_state();
     state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
 
@@ -622,7 +615,7 @@ fn test_dungeon_xp_tracked_during_combat() {
 
 #[test]
 fn test_dungeon_timer_accumulates_before_move() {
-    // Behavior: move_timer accumulates delta_time until ROOM_MOVE_INTERVAL (line 61-82)
+    // Behavior: move_timer accumulates delta_time until ROOM_MOVE_INTERVAL
     let mut state = create_test_state();
     state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
 
@@ -645,12 +638,11 @@ fn test_dungeon_timer_accumulates_before_move() {
 
 // =============================================================================
 // CHALLENGE DISCOVERY
-// Behavior from main.rs lines 1030-1048
 // =============================================================================
 
 #[test]
 fn test_challenge_discovery_requires_prestige_1() {
-    // Behavior: prestige_rank < 1 blocks discovery (challenges/menu.rs line 504)
+    // Behavior: prestige_rank < 1 blocks discovery (challenges/menu.rs)
     let mut rng = create_seeded_rng(42);
     let mut state = create_test_state();
     state.prestige_rank = 0;
@@ -666,7 +658,7 @@ fn test_challenge_discovery_requires_prestige_1() {
 
 #[test]
 fn test_challenge_discovery_blocked_during_dungeon() {
-    // Behavior: active_dungeon blocks discovery (challenges/menu.rs line 505)
+    // Behavior: active_dungeon blocks discovery (challenges/menu.rs)
     let mut rng = create_seeded_rng(42);
     let mut state = create_test_state();
     state.prestige_rank = 1;
@@ -682,7 +674,7 @@ fn test_challenge_discovery_blocked_during_dungeon() {
 
 #[test]
 fn test_challenge_discovery_blocked_during_fishing() {
-    // Behavior: active_fishing blocks discovery (challenges/menu.rs line 506)
+    // Behavior: active_fishing blocks discovery (challenges/menu.rs)
     let mut rng = create_seeded_rng(42);
     let mut state = create_test_state();
     state.prestige_rank = 1;
@@ -698,7 +690,7 @@ fn test_challenge_discovery_blocked_during_fishing() {
 
 #[test]
 fn test_challenge_discovery_blocked_during_active_minigame() {
-    // Behavior: active_minigame blocks discovery (challenges/menu.rs line 507)
+    // Behavior: active_minigame blocks discovery (challenges/menu.rs)
     let mut rng = create_seeded_rng(42);
     let mut state = create_test_state();
     state.prestige_rank = 1;
@@ -760,7 +752,7 @@ fn test_challenge_discovery_returns_valid_challenge_type() {
 
 #[test]
 fn test_challenge_discovery_haven_bonus_increases_rate() {
-    // Behavior: Haven ChallengeDiscoveryPercent boosts discovery (line 1033)
+    // Behavior: Haven ChallengeDiscoveryPercent boosts discovery
     // Use a very high haven bonus (1_000_000%) so the boosted rate (~14%) vastly
     // exceeds the base rate (~0.0014%). 200 trials is more than sufficient to
     // observe the difference reliably.
@@ -798,7 +790,7 @@ fn test_challenge_discovery_haven_bonus_increases_rate() {
 
 #[test]
 fn test_challenge_discovery_no_duplicates_in_menu() {
-    // Behavior: already-pending challenge types are excluded (challenges/menu.rs line 523)
+    // Behavior: already-pending challenge types are excluded (challenges/menu.rs)
     // Use a very high haven bonus to make discovery ~14% per call,
     // reducing iterations from 100k to 100 per discovery.
     let mut state = create_test_state();
@@ -835,12 +827,11 @@ fn test_challenge_discovery_no_duplicates_in_menu() {
 
 // =============================================================================
 // ACHIEVEMENT NOTIFICATIONS
-// Behavior from main.rs lines 1536-1545
 // =============================================================================
 
 #[test]
 fn test_achievement_unlock_produces_notification() {
-    // Behavior: newly unlocked achievements are logged via take_newly_unlocked() (line 1537)
+    // Behavior: newly unlocked achievements are logged via take_newly_unlocked()
     let mut achievements = Achievements::default();
 
     // Unlock an achievement
@@ -852,7 +843,7 @@ fn test_achievement_unlock_produces_notification() {
     assert_eq!(newly_unlocked.len(), 1);
     assert_eq!(newly_unlocked[0], AchievementId::SlayerI);
 
-    // Verify get_achievement_def works for log message (line 1538)
+    // Verify get_achievement_def works for log message
     let def = get_achievement_def(AchievementId::SlayerI);
     assert!(def.is_some());
     assert!(!def.unwrap().name.is_empty());
@@ -908,7 +899,7 @@ fn test_achievement_on_enemy_killed_tracks_milestones() {
 
 #[test]
 fn test_achievement_on_level_up_tracks_milestones() {
-    // Behavior: level ups trigger achievement checks (lines 1281-1283)
+    // Behavior: level ups trigger achievement checks
     let mut achievements = Achievements::default();
 
     achievements.on_level_up(10, Some("TestHero"));
@@ -923,7 +914,7 @@ fn test_achievement_on_level_up_tracks_milestones() {
 
 #[test]
 fn test_achievement_on_zone_cleared() {
-    // Behavior: zone completion triggers achievement (lines 1449-1454)
+    // Behavior: zone completion triggers achievement
     let mut achievements = Achievements::default();
 
     achievements.on_zone_fully_cleared(1, Some("TestHero"));
@@ -939,7 +930,7 @@ fn test_achievement_on_zone_cleared() {
 
 #[test]
 fn test_achievement_modal_queue_with_accumulation_window() {
-    // Behavior: achievements queue up in modal_queue with 500ms accumulation (line 251-254)
+    // Behavior: achievements queue up in modal_queue with 500ms accumulation
     let mut achievements = Achievements::default();
 
     achievements.unlock(AchievementId::SlayerI, Some("TestHero".to_string()));
@@ -962,7 +953,7 @@ fn test_achievement_modal_queue_with_accumulation_window() {
 
 #[test]
 fn test_achievement_on_storm_leviathan_caught() {
-    // Behavior: Storm Leviathan catch unlocks TheStormbreaker (line 1129)
+    // Behavior: Storm Leviathan catch unlocks TheStormbreaker
     let mut achievements = Achievements::default();
 
     achievements.on_storm_leviathan_caught(Some("TestHero"));
@@ -977,7 +968,7 @@ fn test_achievement_on_storm_leviathan_caught() {
 
 #[test]
 fn test_achievement_on_dungeon_completed_milestones() {
-    // Behavior: dungeon completions tracked for DungeonDelver milestones (line 1403)
+    // Behavior: dungeon completions tracked for DungeonDelver milestones
     let mut achievements = Achievements::default();
 
     // Complete 1 dungeon
@@ -1076,7 +1067,6 @@ fn test_deterministic_challenge_discovery_reproducible() {
 
 // =============================================================================
 // PLAY TIME TRACKING
-// Behavior from main.rs lines 1200-1205 and 1528-1534
 // =============================================================================
 
 #[test]
@@ -1101,12 +1091,11 @@ fn test_play_time_increments_every_10_ticks() {
 
 #[test]
 fn test_play_time_tracks_during_fishing() {
-    // Behavior: play time is tracked even during fishing (lines 1200-1205)
+    // Behavior: play time is tracked even during fishing
     let state = create_test_state();
     let initial_time = state.play_time_seconds;
 
     // The fishing early-return still increments play time
-    // (verified by reading main.rs lines 1200-1205)
     let mut tick_counter: u32 = 0;
     let mut play_time = initial_time;
     for _ in 0..10 {

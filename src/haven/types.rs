@@ -34,7 +34,7 @@ impl Haven {
         Self::default()
     }
 
-    /// Get the tier of a room (0 = unbuilt, 1-3)
+    /// Get the tier of a room (0 = unbuilt, 1-3, up to 4 for the Fishing Dock)
     pub fn room_tier(&self, room: HavenRoomId) -> u8 {
         *self.rooms.get(&room).unwrap_or(&0)
     }
@@ -109,7 +109,7 @@ mod tests {
         let haven = Haven::new();
         assert!(!haven.discovered);
         assert_eq!(haven.rooms_built(), 0);
-        assert_eq!(haven.total_rooms(), 14); // 13 original + StormForge
+        assert_eq!(haven.total_rooms(), 14);
         for room in HavenRoomId::ALL {
             assert_eq!(haven.room_tier(room), 0);
         }

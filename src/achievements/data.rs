@@ -2154,20 +2154,18 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     },
 ];
 
-/// Heavy Lading's single-crossing delivery threshold. Empirical envelope
-/// (RAMPDBG era sweeps, 2026-07-14): Cap Lv7 alone clears it
-/// (`BASE_CAPACITY` 180 × `CAP_GROWTH` 1.46⁷ ≈ 2,554), Lv6 + districts
-/// clears it, while a no-capacity line maxes at 810 (base + all six
-/// districts) and correctly never qualifies. Reachability inside the
+/// Heavy Lading's single-crossing delivery threshold. Cap Lv7 alone clears it
+/// (`BASE_CAPACITY` 180 × `CAP_GROWTH` 1.46⁷ ≈ 2,545), and so does Lv6 with the
+/// districts, while a player who never widens the hold stops at 1,390 (base +
+/// all six districts) and never qualifies. Reachability inside the
 /// balance envelope is pinned in `tests/ferryman_tests.rs`.
 pub const HEAVY_LADING_SOULS: u32 = 2_500;
 
 /// The Swift Passage's sea-day threshold (inclusive: `days <= 8`).
-/// Empirical envelope (era sweeps, 2026-07-14): drive-heavy lines floor at
+/// Measured with `tests/ferryman_tests.rs`: drive-heavy lines floor at
 /// exactly 8 sea-days once Drive compounds toward its 0.05 floor (port
 /// calls dominate the remainder); ward-lean plateaus at 10, a no-drive
-/// line sits near 40. Pinned alongside Heavy Lading in
-/// `tests/ferryman_tests.rs`.
+/// line sits near 40. Pinned there alongside Heavy Lading.
 pub const SWIFT_PASSAGE_DAYS: u64 = 8;
 
 /// Get the definition for a specific achievement (O(1) HashMap lookup).

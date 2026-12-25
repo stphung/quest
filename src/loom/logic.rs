@@ -1,25 +1,12 @@
-#![allow(dead_code)]
+#![allow(dead_code)] // `available_resource` is used only by tests
 use super::types::{
     LoomArchetype, LoomNode, LoomNodeRef, LoomState, NodeId, NodeNature, Resource, Shuttle,
 };
 
-/// Legacy archetype-to-node mapping (kept for save compatibility).
-pub fn archetype_nodes(archetype: LoomArchetype) -> (NodeId, NodeId) {
-    match archetype {
-        LoomArchetype::BurnBright => (NodeId::EmberSpindle, NodeId::VoidCondenser),
-        LoomArchetype::ReachWide => (NodeId::ReflectionLens, NodeId::MemoryArchive),
-        LoomArchetype::RunDeep => (NodeId::SilenceWell, NodeId::ResonanceForge),
-    }
-}
-
-/// Legacy: select_archetype is kept as a no-op for save compatibility.
-/// All 6 extractors now unlock on discovery via initialize_loom().
+/// Set the legacy archetype field. It has no effect; only the debug menu calls this.
 pub fn select_archetype(loom: &mut LoomState, archetype: LoomArchetype) {
     loom.persistent.archetype = Some(archetype);
 }
-
-/// No-op: archetype passives removed for rebalancing.
-fn apply_node_passive_on_unlock(_node_id: NodeId, _loom: &mut LoomState) {}
 
 /// Initialize the Loom on discovery: unlock only Ember Spindle.
 /// Other nodes unlock via the neighbor unlock system as the player progresses.
@@ -38,7 +25,7 @@ pub fn initialize_loom(loom: &mut LoomState) {
 /// Number of cycle-neighbors each node unlocks simultaneously.
 const NEIGHBOR_UNLOCK_COUNT: usize = 2;
 
-// ── Phase 3: Node Base Production ─────────────────────────────────────────────
+// ── Node Base Production ──────────────────────────────────────────────────────
 
 /// Returns the native resource produced by a node.
 pub fn node_native_resource(node_id: NodeId) -> Resource {
@@ -102,7 +89,7 @@ pub fn tick_base_production(
     produced
 }
 
-// ── Phase 3: Node Upgrading ───────────────────────────────────────────────────
+// ── Node Upgrading ────────────────────────────────────────────────────────────
 
 /// Returns the upgrade cost (in the node's native resource) for going from current level to next.
 /// Base cost: 100 * level^1.2, rounded.
@@ -180,7 +167,7 @@ pub fn tick_node_upgrades(loom: &mut LoomState, delta_seconds: f64) {
     }
 }
 
-// ── Phase 3: Neighbor Unlocking ───────────────────────────────────────────────
+// ── Neighbor Unlocking ────────────────────────────────────────────────────────
 
 /// Node adjacency in the 6-node cycle.
 /// Cycle: EmberSpindle → ReflectionLens → VoidCondenser → MemoryArchive → SilenceWell → ResonanceForge → (back to Ember)
@@ -239,9 +226,6 @@ pub fn tick_neighbor_unlocking(loom: &mut LoomState, delta_seconds: f64) -> Vec<
             if remaining == 0 {
                 break;
             }
-            // Each neighbor is checked immediately before its own mutation;
-            // neighbors of a node are distinct, so this matches the previous
-            // collect-then-mutate behavior exactly.
             if let Some(neighbor) = loom
                 .persistent
                 .nodes
@@ -259,23 +243,15 @@ pub fn tick_neighbor_unlocking(loom: &mut LoomState, delta_seconds: f64) -> Vec<
         }
     }
 
-    for node_id in &newly_unlocked {
-        apply_node_passive_on_unlock(*node_id, loom);
-    }
-
     newly_unlocked
 }
 
-// ── Phase 5: Buffer Stalling ──────────────────────────────────────────────────
-
-/// Determine whether a node should be stalled (buffer at capacity).
-pub fn check_node_stall(node: &LoomNode) -> bool {
-    node.buffer >= node.buffer_capacity
-}
+// ── Buffer Stalling ───────────────────────────────────────────────────────────
 
 /// Update the `stalled` flag on every unlocked node.
 ///
-/// A node stalls when its buffer is full (no pipes to drain it in direct-pull model).
+/// A stalled node keeps producing at its full rate: Shuttles pull from the rate,
+/// not from the buffer.
 /// Returns node IDs whose stall state changed (useful for event emission).
 pub fn tick_stall_detection(loom: &mut LoomState) -> Vec<NodeId> {
     let mut changed = Vec::new();
@@ -292,24 +268,7 @@ pub fn tick_stall_detection(loom: &mut LoomState) -> Vec<NodeId> {
     changed
 }
 
-// ── Phase 6: Direct-Pull Shuttle Tick ────────────────────────────────────────
-
-/// Max intake rate per input slot, by shuttle tier (units/hour).
-/// NOTE: Display-only — no longer used for simulation (intake cap removed).
-pub fn tier_intake_cap(tier: u8) -> f64 {
-    match tier {
-        1 => 20.0,
-        2 => 30.0,
-        3 => 40.0,
-        _ => 20.0,
-    }
-}
-
-/// Effective intake cap for a shuttle, applying the level multiplier.
-/// NOTE: Display-only — no longer used for simulation (intake cap removed).
-pub fn shuttle_effective_intake_cap(tier: u8, level: u32) -> f64 {
-    tier_intake_cap(tier) * node_level_multiplier(level)
-}
+// ── Direct-Pull Shuttle Tick ─────────────────────────────────────────────────
 
 /// Check whether a source node reference is valid for a given shuttle tier.
 /// Extractors are always valid. Shuttles are valid only if their tier is
@@ -334,7 +293,7 @@ pub fn valid_source_for_tier(source: LoomNodeRef, shuttle_tier: u8, shuttles: &[
 /// 2. Process shuttles by tier order (T1 first, then T2, then T3).
 /// 3. For each shuttle: calculate available pull for each input slot.
 ///    - For each source: `share = source_available / num_consumers_of_that_source`
-///    - No per-tier intake cap — throughput limited only by source rate and contention.
+///    - There is no intake cap: only source rate and contention limit throughput.
 /// 4. `output_rate = min(total_pull_a, total_pull_b) * recipe_amount`
 /// 5. Add output to shuttle buffer (capped at capacity).
 ///
@@ -379,7 +338,7 @@ pub fn tick_shuttle_pull(
                 continue;
             }
 
-            // Calculate available pull for input A (no intake cap — limited only by source rate and contention).
+            // Calculate available pull for input A.
             let pull_a: f64 = r
                 .sources_a
                 .iter()
@@ -390,7 +349,7 @@ pub fn tick_shuttle_pull(
                 })
                 .sum();
 
-            // Calculate available pull for input B (no intake cap — limited only by source rate and contention).
+            // Calculate available pull for input B.
             let pull_b: f64 = r
                 .sources_b
                 .iter()
@@ -445,62 +404,6 @@ fn node_effective_rate_from_node(node: &LoomNode) -> f64 {
     node.base_rate * node_level_multiplier(node.level)
 }
 
-/// Record a recipe discovery in the codex.
-/// If the recipe is already present (discovered or not), marks it discovered.
-/// If not present, creates a new discovered entry.
-fn record_codex_discovery(
-    codex: &mut Vec<crate::loom::types::CodexEntry>,
-    input_a: Resource,
-    input_b: Resource,
-    node_nature: crate::loom::types::NodeNature,
-    output: Resource,
-    output_amount: f64,
-) {
-    use crate::loom::types::CodexEntry;
-
-    // Check if already in codex.
-    let existing = codex.iter_mut().find(|e| {
-        e.node_nature == node_nature
-            && e.output == output
-            && e.inputs.len() == 2
-            && ((e.inputs[0] == input_a && e.inputs[1] == input_b)
-                || (e.inputs[0] == input_b && e.inputs[1] == input_a))
-    });
-
-    if let Some(entry) = existing {
-        entry.discovered = true;
-    } else {
-        codex.push(CodexEntry {
-            inputs: vec![input_a, input_b],
-            node_nature,
-            output,
-            output_amount,
-            discovered: true,
-        });
-    }
-}
-
-/// Returns the indices of codex entries that are undiscovered but adjacent
-/// (share at least one input resource with a discovered recipe).
-pub fn codex_hint_indices(codex: &[crate::loom::types::CodexEntry]) -> Vec<usize> {
-    use crate::loom::recipes;
-    let registry = recipes::all_recipes();
-    // Map discovered codex entries back to their position in the recipe registry.
-    let discovered_registry_indices: Vec<usize> = codex
-        .iter()
-        .filter(|e| e.discovered)
-        .filter_map(|e| {
-            let (a, b) = if e.inputs.len() >= 2 {
-                (e.inputs[0], e.inputs[1])
-            } else {
-                return None;
-            };
-            registry.iter().position(|r| r.matches(a, b, e.node_nature))
-        })
-        .collect();
-    recipes::adjacent_recipe_indices(&discovered_registry_indices)
-}
-
 /// Construction duration in seconds by tier: T1=2h, T2=4h, T3=6h.
 pub fn shuttle_construction_secs(tier: u8) -> f64 {
     match tier {
@@ -546,7 +449,7 @@ fn deduct_from_resource_buffer(
     false
 }
 
-/// Returns the available amount of a resource across all buffers (for UI display).
+/// Returns the available amount of a resource across all buffers.
 pub fn available_resource(loom: &LoomState, resource: Resource) -> f64 {
     let mut total = 0.0;
     for node in &loom.persistent.nodes {
@@ -626,7 +529,7 @@ pub fn eligible_sources_for_tier(
 /// - `ShuttleError::InvalidRecipe` — no recipe exists for the given inputs and nature.
 /// - `ShuttleError::TierLocked` — the recipe's tier requires more completed patterns.
 /// - `ShuttleError::AtCapacity` — the player already has the maximum number of shuttles.
-/// - `ShuttleError::InsufficientResources` — not enough `input_a` stockpile to pay the build cost.
+/// - `ShuttleError::InsufficientResources` — no single buffer of `input_a` holds the build cost.
 /// - `ShuttleError::InvalidSource` — a source node is invalid for the recipe's tier.
 ///
 /// # Returns
@@ -745,14 +648,11 @@ pub fn tick_shuttle_stall_detection(loom: &mut LoomState) {
     }
 }
 
-/// Calculate PR generated per day from a given WR production rate (units/hr).
-///
-/// Tiered brackets:
 /// Convert Weave Rate (WR/hr) to Prestige Ranks per hour.
 ///
 /// Formula: `PR/hr = WR × (1 + WR/100)`
 /// Starts ~1:1 at low rates, scales superlinearly as WR increases.
-/// At 50 WR/hr → 75 PR/hr, at 131 WR/hr → 302 PR/hr.
+/// At 50 WR/hr → 75 PR/hr, at 131 WR/hr → 303 PR/hr.
 pub fn wr_to_pr_per_hour(wr_per_hour: f64) -> u32 {
     if !wr_per_hour.is_finite() || wr_per_hour <= 0.0 {
         return 0;
@@ -867,7 +767,7 @@ mod tests {
         assert_eq!(loom.persistent.second_node_unlock_elapsed, None);
     }
 
-    // ── Phase 3: Node Base Production tests ───────────────────────────────────
+    // ── Node Base Production tests ────────────────────────────────────────────
 
     #[test]
     fn test_node_native_resource_mapping() {
@@ -1008,7 +908,7 @@ mod tests {
         );
     }
 
-    // ── Phase 3: Node Upgrading tests ─────────────────────────────────────────
+    // ── Node Upgrading tests ──────────────────────────────────────────────────
 
     #[test]
     fn test_upgrade_cost_level1() {
@@ -1080,7 +980,7 @@ mod tests {
         assert_eq!(cost, expected);
     }
 
-    // ── Phase 3: Neighbor Unlocking tests ─────────────────────────────────────
+    // ── Neighbor Unlocking tests ──────────────────────────────────────────────
 
     #[test]
     fn test_node_neighbors_are_symmetric() {
@@ -1179,7 +1079,7 @@ mod tests {
         );
     }
 
-    // ── Phase 6: Direct-Pull Shuttle tests ───────────────────────────────────
+    // ── Direct-Pull Shuttle tests ────────────────────────────────────────────
 
     #[test]
     fn test_tick_shuttle_pull_empty_no_panic() {
@@ -1265,7 +1165,7 @@ mod tests {
         );
     }
 
-    // ── Phase 5: Buffer Stalling tests ────────────────────────────────────────
+    // ── Buffer Stalling tests ─────────────────────────────────────────────────
 
     fn make_node(id: NodeId, buffer: f64, capacity: f64) -> LoomNode {
         let mut n = LoomNode::new(id);
@@ -1273,18 +1173,6 @@ mod tests {
         n.buffer = buffer;
         n.buffer_capacity = capacity;
         n
-    }
-
-    #[test]
-    fn test_check_node_stall_buffer_below_capacity_not_stalled() {
-        let node = make_node(NodeId::EmberSpindle, 10.0, 20.0); // half full
-        assert!(!check_node_stall(&node));
-    }
-
-    #[test]
-    fn test_check_node_stall_full_buffer_stalls() {
-        let node = make_node(NodeId::EmberSpindle, 20.0, 20.0); // full
-        assert!(check_node_stall(&node));
     }
 
     #[test]
@@ -1407,69 +1295,6 @@ mod tests {
             !changed.contains(&NodeId::EmberSpindle),
             "Already-stalled node with same stall state should not be in changed"
         );
-    }
-
-    // ── Codex Discovery ───────────────────────────────────────────────────────
-
-    #[test]
-    fn test_record_codex_discovery_adds_new_entry() {
-        let mut codex = Vec::new();
-        record_codex_discovery(
-            &mut codex,
-            Resource::Ember,
-            Resource::VoidEssence,
-            super::super::types::NodeNature::Heat,
-            Resource::ForgedLight,
-            1.0,
-        );
-        assert_eq!(codex.len(), 1);
-        assert!(codex[0].discovered);
-        assert_eq!(codex[0].output, Resource::ForgedLight);
-    }
-
-    #[test]
-    fn test_record_codex_discovery_marks_existing_entry() {
-        use super::super::types::{CodexEntry, NodeNature};
-        let mut codex = vec![CodexEntry {
-            inputs: vec![Resource::Ember, Resource::VoidEssence],
-            node_nature: NodeNature::Heat,
-            output: Resource::ForgedLight,
-            output_amount: 1.0,
-            discovered: false,
-        }];
-        record_codex_discovery(
-            &mut codex,
-            Resource::Ember,
-            Resource::VoidEssence,
-            NodeNature::Heat,
-            Resource::ForgedLight,
-            1.0,
-        );
-        assert_eq!(codex.len(), 1, "should not duplicate");
-        assert!(codex[0].discovered);
-    }
-
-    #[test]
-    fn test_record_codex_discovery_commutative_inputs() {
-        use super::super::types::{CodexEntry, NodeNature};
-        let mut codex = vec![CodexEntry {
-            inputs: vec![Resource::Ember, Resource::VoidEssence],
-            node_nature: NodeNature::Heat,
-            output: Resource::ForgedLight,
-            output_amount: 1.0,
-            discovered: false,
-        }];
-        // Reverse input order — should still match.
-        record_codex_discovery(
-            &mut codex,
-            Resource::VoidEssence,
-            Resource::Ember,
-            NodeNature::Heat,
-            Resource::ForgedLight,
-            1.0,
-        );
-        assert_eq!(codex.len(), 1, "commutative match should not duplicate");
-        assert!(codex[0].discovered);
     }
 
     // ── node_effective_rate ───────────────────────────────────────────────────
@@ -1675,38 +1500,6 @@ mod tests {
         );
     }
 
-    // ── codex_hint_indices ────────────────────────────────────────────────────
-
-    #[test]
-    fn test_codex_hint_indices_empty_codex_returns_empty() {
-        let codex: Vec<crate::loom::types::CodexEntry> = Vec::new();
-        let hints = codex_hint_indices(&codex);
-        // No discovered recipes → no adjacent undiscovered recipes to hint at.
-        assert!(
-            hints.is_empty(),
-            "empty codex should yield no hints, got {} hints",
-            hints.len()
-        );
-    }
-
-    #[test]
-    fn test_codex_hint_indices_after_first_discovery_reveals_adjacent() {
-        use crate::loom::types::{CodexEntry, NodeNature};
-        // Discover the primary ForgedLight recipe: Ember + VoidEssence + Heat.
-        let codex = vec![CodexEntry {
-            inputs: vec![Resource::Ember, Resource::VoidEssence],
-            node_nature: NodeNature::Heat,
-            output: Resource::ForgedLight,
-            output_amount: 1.0,
-            discovered: true,
-        }];
-        let hints = codex_hint_indices(&codex);
-        assert!(
-            !hints.is_empty(),
-            "discovering first recipe should hint at adjacent undiscovered recipes"
-        );
-    }
-
     // ── node_level_multiplier edge cases ──────────────────────────────────────
 
     #[test]
@@ -1719,29 +1512,6 @@ mod tests {
     fn test_node_level_multiplier_level_10() {
         // 1.0 + (10-1)*0.5 = 1.0 + 4.5 = 5.5
         assert!((node_level_multiplier(10) - 5.5).abs() < 0.001);
-    }
-
-    // ── archetype_nodes mapping ───────────────────────────────────────────────
-
-    #[test]
-    fn test_archetype_nodes_burn_bright() {
-        let (first, second) = archetype_nodes(LoomArchetype::BurnBright);
-        assert_eq!(first, NodeId::EmberSpindle);
-        assert_eq!(second, NodeId::VoidCondenser);
-    }
-
-    #[test]
-    fn test_archetype_nodes_reach_wide() {
-        let (first, second) = archetype_nodes(LoomArchetype::ReachWide);
-        assert_eq!(first, NodeId::ReflectionLens);
-        assert_eq!(second, NodeId::MemoryArchive);
-    }
-
-    #[test]
-    fn test_archetype_nodes_run_deep() {
-        let (first, second) = archetype_nodes(LoomArchetype::RunDeep);
-        assert_eq!(first, NodeId::SilenceWell);
-        assert_eq!(second, NodeId::ResonanceForge);
     }
 
     // ── upgrade_cost scaling ──────────────────────────────────────────────────
@@ -2099,13 +1869,6 @@ mod shuttle_tests {
         assert_eq!(unlocked_tiers(&loom), vec![1, 2]);
         loom.persistent.patterns[14].completed = true;
         assert_eq!(unlocked_tiers(&loom), vec![1, 2, 3]);
-    }
-
-    #[test]
-    fn test_shuttle_effective_intake_cap() {
-        assert!((shuttle_effective_intake_cap(1, 1) - 20.0).abs() < 0.001);
-        assert!((shuttle_effective_intake_cap(1, 3) - 40.0).abs() < 0.001);
-        assert!((shuttle_effective_intake_cap(3, 5) - 120.0).abs() < 0.001);
     }
 
     #[test]
@@ -2502,7 +2265,7 @@ mod shuttle_tests {
         );
     }
 
-    // ── shuttle_build_cost / tier_intake_cap / shuttle_construction_secs defaults ──
+    // ── shuttle_build_cost / shuttle_construction_secs defaults ───────────────
 
     #[test]
     fn test_shuttle_build_cost_all_tiers() {
@@ -2517,19 +2280,6 @@ mod shuttle_tests {
     }
 
     #[test]
-    fn test_tier_intake_cap_default_arm() {
-        assert_eq!(tier_intake_cap(0), 20.0);
-        assert_eq!(tier_intake_cap(99), 20.0);
-    }
-
-    #[test]
-    fn test_tier_intake_cap_all_named_tiers() {
-        assert_eq!(tier_intake_cap(1), 20.0);
-        assert_eq!(tier_intake_cap(2), 30.0);
-        assert_eq!(tier_intake_cap(3), 40.0);
-    }
-
-    #[test]
     fn test_shuttle_construction_secs_default_arm() {
         assert_eq!(shuttle_construction_secs(0), 7200.0);
         assert_eq!(shuttle_construction_secs(99), 7200.0);
@@ -2540,23 +2290,5 @@ mod shuttle_tests {
         assert_eq!(shuttle_construction_secs(1), 7200.0);
         assert_eq!(shuttle_construction_secs(2), 14400.0);
         assert_eq!(shuttle_construction_secs(3), 21600.0);
-    }
-
-    // ── codex_hint_indices: malformed entry ───────────────────────────────────
-
-    #[test]
-    fn test_codex_hint_indices_ignores_malformed_entry_with_too_few_inputs() {
-        use super::super::types::{CodexEntry, NodeNature};
-        // A discovered entry with fewer than 2 inputs is malformed (shouldn't happen
-        // in practice) — codex_hint_indices should skip it rather than panic.
-        let codex = vec![CodexEntry {
-            inputs: vec![Resource::Ember],
-            node_nature: NodeNature::Heat,
-            output: Resource::ForgedLight,
-            output_amount: 1.0,
-            discovered: true,
-        }];
-        let hints = codex_hint_indices(&codex);
-        assert!(hints.is_empty(), "malformed entry should yield no hints");
     }
 }

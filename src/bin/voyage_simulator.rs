@@ -1,5 +1,5 @@
-//! Headless Act 2 voyage simulator — the balance gate for route authoring
-//! (spec 2). Plays whole crossings with simple strategies against synthetic
+//! Headless Act 2 voyage simulator — the balance gate for route authoring.
+//! Plays whole crossings with simple strategies against synthetic
 //! wall-clock time and asserts the structural promises: every strategy
 //! reaches the Tree, day counts stay inside the pacing envelope, and no
 //! state ever lacks a selectable road.
@@ -26,7 +26,7 @@ enum Strategy {
     Priciest,
     Random,
     Mourn,
-    /// Spec 8 stress profile: nobody posted, 48h check-ins — the strain and
+    /// Stress profile: nobody posted, 48h check-ins — the strain and
     /// wear ledgers must fill, and the unstaffed hold pays in provisions.
     Neglect,
 }
@@ -111,7 +111,7 @@ fn simulate(strategy: Strategy, seed: u64, checkin_hours: i64) -> RunResult {
         );
         v.play_arrival_scene();
         // An attentive crew rotates the watch before the third night
-        // wears anyone (spec 8): hand tonight to a rested, sound soul.
+        // wears anyone: hand tonight to a rested, sound soul.
         if strategy.staffs() {
             if let Some((day, kind, Some(stander))) = v.night_forecast().into_iter().next() {
                 let tired = v
@@ -244,10 +244,10 @@ fn main() {
         let mut unlucky = Vec::new();
         for run in 0..runs {
             let result = simulate(strategy, seed + run, checkin_hours);
-            // Attended-crossing envelope: legs are 1-3 days, ~24 waypoints,
+            // Attended-crossing envelope: legs are 1-3 days, 26 waypoints,
             // plus hold/drift slack. Real calendars stretch with player
             // cadence; this bounds the authored road data itself.
-            // The economy gate (spec 4): a Cruise crossing leans on drift
+            // The economy gate: a Cruise crossing leans on drift
             // at most once; Mourn never. Weather and nights are luck, so a
             // few crossings may drift once more (MAX_UNLUCKY_PERCENT).
             // Priciest runs hard at Run trim on the dearest roads on
@@ -267,7 +267,7 @@ fn main() {
                     result.drifts
                 );
             }
-            // Spec 8: the attentive cheap crossing must feel the squeeze.
+            // The attentive cheap crossing must feel the squeeze.
             let squeezed = strategy != Strategy::Cheapest || result.min_provisions < 10.0;
             if usual_drifts.is_some_and(|usual| result.drifts > usual) || !squeezed {
                 unlucky.push(seed + run);
@@ -279,7 +279,7 @@ fn main() {
                 seed + run,
                 result.days
             );
-            // Spec 8: Run must cost the hull skin.
+            // Run must cost the hull skin.
             if strategy == Strategy::Priciest {
                 assert!(
                     result.wear >= 2,
@@ -313,9 +313,8 @@ fn main() {
                 }
             );
         }
-        // Neglect's covenant is simply that an unstaffed hold still reaches
-        // the Tree inside the envelope (asserted per-run above) — with hope
-        // retired, whether it drifts is route-dependent, not a fixed toll.
+        // Neglect only has to reach the Tree inside the envelope (asserted
+        // per run above); how often it drifts depends on the route.
         let allowed = (runs * MAX_UNLUCKY_PERCENT / 100).max(1);
         assert!(
             unlucky.len() as u64 <= allowed,

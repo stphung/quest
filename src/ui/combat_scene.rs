@@ -82,7 +82,7 @@ fn combat_title(achievements: &crate::achievements::Achievements) -> String {
     }
 }
 
-/// Draws the combat scene with 3D first-person view
+/// Draws the combat scene for the current size tier
 pub fn draw_combat_scene(
     frame: &mut Frame,
     area: Rect,
@@ -92,7 +92,7 @@ pub fn draw_combat_scene(
 ) {
     match ctx.tier {
         SizeTier::M => {
-            // Compact: no 3D sprite, just HP bars + status, with border
+            // Compact: HP bars + sprite + status, with border
             draw_combat_compact(frame, area, game_state, achievements);
         }
         SizeTier::S => {
@@ -101,21 +101,16 @@ pub fn draw_combat_scene(
             draw_combat_status(frame, area, game_state);
         }
         _ => {
-            // Full layout with 3D sprite (XL/L)
-            draw_combat_full(frame, area, game_state, achievements);
+            // Full layout (XL/L)
+            draw_combat_full(frame, area, game_state);
         }
     }
 }
 
-/// Full combat scene with 3D sprite (XL/L tier).
+/// Full combat scene (XL/L tier).
 /// No border or HP bars — those are handled by the unified right panel.
-/// Only renders: optional regen throbber + 3D sprite.
-fn draw_combat_full(
-    frame: &mut Frame,
-    area: Rect,
-    game_state: &GameState,
-    _achievements: &crate::achievements::Achievements,
-) {
+/// Only renders: optional regen throbber + sprite.
+fn draw_combat_full(frame: &mut Frame, area: Rect, game_state: &GameState) {
     let is_regen = game_state.combat_state.is_regenerating;
 
     if is_regen {
@@ -323,6 +318,15 @@ fn render_float_text(
     frame.render_widget(para, rect);
 }
 
+/// The player's damage per second as the screens show it, with the average gain
+/// from critical hits.
+pub(super) fn player_dps(game_state: &GameState) -> f64 {
+    let derived = game_state.cached_derived_stats;
+    let base_dps = derived.total_damage() as f64 / ATTACK_INTERVAL_SECONDS;
+    base_dps
+        * (1.0 + (derived.crit_chance_percent as f64 / 100.0) * (derived.crit_multiplier - 1.0))
+}
+
 /// Draws the combat status information with DPS
 pub(super) fn draw_combat_status(frame: &mut Frame, area: Rect, game_state: &GameState) {
     use super::throbber::{spinner_char, waiting_message};
@@ -330,11 +334,8 @@ pub(super) fn draw_combat_status(frame: &mut Frame, area: Rect, game_state: &Gam
 
     // Use cached derived stats (includes real enhancement levels)
     let derived = game_state.cached_derived_stats;
-    let base_dps = derived.total_damage() as f64 / ATTACK_INTERVAL_SECONDS;
-    let effective_dps = base_dps
-        * (1.0 + (derived.crit_chance_percent as f64 / 100.0) * (derived.crit_multiplier - 1.0));
     let dps_span = Span::styled(
-        format!(" | DPS: {:.0}", effective_dps),
+        format!(" | DPS: {:.0}", player_dps(game_state)),
         Style::default().fg(Color::DarkGray),
     );
 

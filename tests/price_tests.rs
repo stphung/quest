@@ -1,4 +1,4 @@
-//! Integration tests for The Price of Passage (spec 8): the strain ledger,
+//! Integration tests for The Price of Passage: the strain ledger,
 //! hull wear, and the yard's third door.
 
 use quest::core::clock::{SignedDuration, UtcTime};
@@ -306,16 +306,15 @@ fn the_hearth_lets_a_rest_stop_heal_fully() {
     assert_eq!(strain_after_a_rest_stop(true), 0);
 }
 
-// ── Compat and the covenant ─────────────────────────────────────────────────
+// ── Old saves ───────────────────────────────────────────────────────────────
 
 #[test]
 fn old_saves_load_sound_and_unworn() {
     let v = VoyageState::begin("compat".to_string(), 1, t0());
     let mut json: serde_json::Value = serde_json::to_value(&v).unwrap();
     let obj = json.as_object_mut().unwrap();
-    // Spec-8 fields absent from an older save default cleanly. Retired-hope
-    // fields (hope, long_silence, hard_rations, …) are handled the other way:
-    // serde ignores them if a legacy save still carries them.
+    // Fields absent from an older save default cleanly. Fields the
+    // game no longer has go the other way (see below).
     for key in [
         "hull_wear",
         "priced_squalls",
@@ -324,8 +323,8 @@ fn old_saves_load_sound_and_unworn() {
     ] {
         obj.remove(key);
     }
-    // A legacy save may still carry the now-retired hope fields; serde must
-    // load past them (unknown fields are ignored, not rejected).
+    // An older save may still carry the fields of the hope gauge the game once
+    // had; they are ignored, not rejected.
     obj.insert("hope".to_string(), serde_json::json!(7));
     obj.insert("long_silence".to_string(), serde_json::json!(false));
     obj.insert("hard_rations".to_string(), serde_json::json!(true));

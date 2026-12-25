@@ -21,6 +21,8 @@ use crate::loom::layout::LoomLayout;
 use crate::loom::logic::node_native_resource;
 use crate::loom::types::{LoomState, LoomUiState, Resource};
 
+use super::loom_scene::resource_emoji;
+
 /// Y-offset for node dot/edge connection point, below the text center.
 /// Text renders at cy (rate) and cy+4 (label); the dot sits one row below rate.
 const NODE_DOT_Y_OFFSET: f64 = -4.0;
@@ -229,7 +231,7 @@ pub fn render_graph_canvas(
                 if seg.show_label && seg.current_rate > 0.5 {
                     let label = format!(
                         "{} {:.0}/hr",
-                        resource_emoji(seg.resource),
+                        resource_emoji(&seg.resource),
                         seg.current_rate
                     );
                     let label_cols = display_width(&label);
@@ -345,25 +347,6 @@ struct NodeRenderInfo {
     req_lines: Vec<(String, Color)>,
 }
 
-/// Resource emoji for display.
-fn resource_emoji(resource: Resource) -> &'static str {
-    match resource {
-        Resource::Ember => "\u{1f525}",          // 🔥
-        Resource::Reflection => "\u{1f48e}",     // 💎
-        Resource::VoidEssence => "\u{1f300}",    // 🌀
-        Resource::Memory => "\u{1f4dc}",         // 📜
-        Resource::Silence => "\u{1f311}",        // 🌑
-        Resource::Resonance => "\u{1f514}",      // 🔔
-        Resource::ForgedLight => "\u{2728}",     // ✨
-        Resource::EchoGlass => "\u{1fa9e}",      // 🪞
-        Resource::StillbornSong => "\u{1f3b5}",  // 🎵
-        Resource::CondensedEmber => "\u{1f4a0}", // 💠
-        Resource::EmberEcho => "\u{1fae7}",      // 🫧
-        Resource::PurifiedVoid => "\u{1f49c}",   // 💜
-        Resource::WovenReality => "\u{1f310}",   // 🌐
-    }
-}
-
 /// Compute the terminal display width of a string (emoji = 2 columns).
 fn display_width(s: &str) -> usize {
     use unicode_width::UnicodeWidthStr;
@@ -417,7 +400,7 @@ fn build_node_render_info(
             let emoji = if ext.upgrading {
                 "\u{23f3}" // hourglass for upgrading
             } else {
-                resource_emoji(resource)
+                resource_emoji(&resource)
             };
             let label = format!("{} {} L{}", emoji, id.name(), ext.level);
             let label_display_width = display_width(&label);
@@ -470,7 +453,7 @@ fn build_node_render_info(
         LoomGraphNode::Shuttle(idx) => {
             if *idx < loom.persistent.shuttles.len() {
                 let s = &loom.persistent.shuttles[*idx];
-                let out_emoji = resource_emoji(s.output);
+                let out_emoji = resource_emoji(&s.output);
                 let out_name = short_resource_name(s.output);
                 let label = format!("{} {}", out_emoji, out_name);
                 let label_display_width = display_width(&label);
@@ -587,7 +570,7 @@ fn build_node_render_info(
                     .requirements
                     .iter()
                     .map(|req| {
-                        let emoji = resource_emoji(req.resource);
+                        let emoji = resource_emoji(&req.resource);
                         let current = rates.get(&req.resource).copied().unwrap_or(0.0);
                         let met =
                             req.completed || crate::loom::rate_is_met(current, req.required_rate);
@@ -917,7 +900,6 @@ fn node_ref_to_index<'a>(
     lg.node_indices.get(&gn)
 }
 
-/// Compute 3 particle positions along a polyline path based on phase (0.0..1.0).
 /// Dim a color to ~50% brightness for trail dots.
 fn dim_color(c: Color) -> Color {
     match c {
@@ -1060,7 +1042,7 @@ fn resource_color_render(resource: Resource) -> Color {
     }
 }
 
-/// Format seconds as human-friendly duration (e.g., "1h 18m", "42m", "5m").
+/// Format seconds as human-friendly duration (e.g., "1h 18m 05s", "42m 00s", "5s").
 pub fn format_duration(secs: f64) -> String {
     let total_secs = secs.round() as u64;
     if total_secs == 0 {
@@ -1078,7 +1060,7 @@ pub fn format_duration(secs: f64) -> String {
     }
 }
 
-/// Format pattern progress as "X% (Yh Zm left)" or "100% ✓".
+/// Format pattern progress as "X% (<duration> left)" or "100% ✓".
 pub fn format_pattern_status(pattern: &crate::loom::types::WovenPattern) -> String {
     let progress = compute_pattern_progress(pattern);
     let pct = (progress * 100.0).round() as u32;

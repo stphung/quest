@@ -107,10 +107,10 @@ pub enum Player {
 /// AI difficulty levels for Nine Men's Morris
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MorrisDifficulty {
-    Novice,     // 50% random moves, depth 1
-    Apprentice, // depth 1
-    Journeyman, // depth 2
-    Master,     // depth 3
+    Novice,
+    Apprentice,
+    Journeyman,
+    Master,
 }
 
 difficulty_enum_impl!(MorrisDifficulty);
@@ -208,8 +208,7 @@ pub struct MorrisGame {
     pub last_move: Option<MorrisMove>,
 }
 
-/// Cursor position mapping to board positions for navigation
-/// This maps each position to its logical neighbors for cursor movement
+/// Grid coordinates (x, y) of each board position, for cursor movement
 const CURSOR_MAP: [(i8, i8); 24] = [
     // Row 0 (top): positions 0, 1, 2
     (0, 0),

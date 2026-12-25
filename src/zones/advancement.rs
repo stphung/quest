@@ -1,7 +1,5 @@
 //! Zone and subzone advancement and travel logic.
 
-#![allow(dead_code)]
-
 use super::data::get_all_zones;
 use super::progression::ZoneProgression;
 
@@ -40,8 +38,8 @@ impl ZoneProgression {
         false
     }
 
-    /// Sets the current zone and subzone directly.
-    /// Used when traveling to previously unlocked areas.
+    /// Sets the current zone and subzone directly, if the player can enter them.
+    #[allow(dead_code)] // only tests need it
     pub fn travel_to(&mut self, zone_id: u32, subzone_id: u32) -> bool {
         if self.can_enter_subzone(zone_id, subzone_id) {
             self.current_zone_id = zone_id;
@@ -67,8 +65,8 @@ impl ZoneProgression {
         self.defeated_bosses.clear();
 
         // Recalculate unlocked zones based on new prestige rank.
-        // Exclude Loom zones (31+) — those are dual-gated by ascension and
-        // will be handled by sync_account_zone_unlocks() after prestige reset.
+        // Exclude Loom zones (31+) — those also need patterns and Ascension, so
+        // the caller runs sync_account_zone_unlocks() after this.
         let zones = get_all_zones();
         self.unlocked_zones = zones
             .iter()

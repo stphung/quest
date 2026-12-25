@@ -75,5 +75,4 @@ These commands need the OpenSpec CLI. `make setup` installs it with npm, and
 - `grep -rn "Known gap" openspec/specs` lists every gap, so don't keep a second list. A gap that
   could also be closed by removing the part is a question for
   [`docs/open-questions.md`](../docs/open-questions.md).
-- [Issue #881](https://github.com/stphung/quest/issues/881) collects the bugs found in December 2026.
 - Run `openspec validate --specs --strict` after editing one.

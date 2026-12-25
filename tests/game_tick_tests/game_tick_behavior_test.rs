@@ -1,11 +1,7 @@
-//! Behavior-locking tests for game_tick() orchestration logic.
+//! What each step of a tick does to the game state.
 //!
-//! These tests capture the current behavior of the game_tick() function
-//! in main.rs (lines 993-1548) by exercising each subsystem interaction.
-//!
-//! Since game_tick() is in the binary crate and untestable directly,
-//! these tests replicate its orchestration using public library APIs.
-//! They will be updated to call the new core::tick::game_tick() once extracted.
+//! These tests don't call game_tick_with_context(). They run the same steps
+//! through the public functions of each module.
 //!
 //! Subsystems covered:
 //! - Combat tick → XP, item drops, zone progression, achievement sync
@@ -61,15 +57,15 @@ fn simulate_combat_tick(
 ) -> Vec<CombatEvent> {
     let delta_time = TICK_INTERVAL_MS as f64 / 1000.0;
 
-    // Sync max HP (game_tick line 1051-1055)
+    // Sync max HP
     let derived =
         DerivedStats::calculate_derived_stats(&state.attributes, &state.equipment, &[0; 7]);
     state.combat_state.update_max_hp(derived.max_hp);
 
-    // Spawn enemy if needed (game_tick line 1526)
+    // Spawn enemy if needed
     spawn_enemy_if_needed(state, &mut rand::rng());
 
-    // Update combat (game_tick line 1219)
+    // Update combat
     update_combat(
         rng,
         state,
@@ -133,7 +129,7 @@ fn create_strong_character(name: &str) -> GameState {
 }
 
 // =============================================================================
-// 1. Combat Tick → XP Application (game_tick lines 1272-1283)
+// 1. Combat Tick → XP Application
 // =============================================================================
 
 #[test]
@@ -148,9 +144,9 @@ fn test_combat_kill_applies_xp_and_tracks_session_kills() {
     let xp_gained =
         run_until_enemy_dies(&mut state, &mut achievements).expect("Should kill an enemy");
 
-    // game_tick applies XP from EnemyDied (line 1279)
+    // game_tick applies XP from EnemyDied
     apply_tick_xp(&mut rng, &mut state, xp_gained as f64);
-    // game_tick increments session_kills (line 1284)
+    // game_tick increments session_kills
     state.session_kills += 1;
 
     assert!(
@@ -203,7 +199,7 @@ fn test_level_up_triggers_achievement_sync() {
     let level_before = state.character_level;
     apply_tick_xp(&mut rng, &mut state, xp_gained as f64);
 
-    // game_tick syncs achievements on level up (line 1281-1282)
+    // game_tick syncs achievements on level up
     if state.character_level > level_before {
         achievements.on_level_up(state.character_level, Some(&state.character_name));
     }
@@ -213,7 +209,7 @@ fn test_level_up_triggers_achievement_sync() {
 }
 
 // =============================================================================
-// 2. Combat Kill → Item Drop Pipeline (game_tick lines 1293-1318)
+// 2. Combat Kill → Item Drop Pipeline
 // =============================================================================
 
 #[test]
@@ -227,7 +223,7 @@ fn test_mob_kill_can_drop_item() {
     let mut got_drop = false;
     for _ in 0..100 {
         if let Some(item) = try_drop_from_mob(&state, zone_id, 0.0, 0.0, &mut rng) {
-            // game_tick calls auto_equip_if_better (line 1316)
+            // game_tick calls auto_equip_if_better
             let _equipped = auto_equip_if_better(item, &mut state);
             got_drop = true;
             break;
@@ -246,7 +242,7 @@ fn test_boss_kill_always_drops_item() {
     let is_final_zone = false;
     let mut rng = seeded_rng();
 
-    // Boss drops are guaranteed (game_tick line 1301-1302)
+    // Boss drops are guaranteed
     let item = try_drop_from_boss(zone_id, is_final_zone, &mut rng);
 
     assert!(
@@ -289,7 +285,7 @@ fn test_mob_drop_adds_to_recent_drops() {
             let stats = item.stat_summary();
             let equipped = auto_equip_if_better(item, &mut state);
 
-            // game_tick adds to recent_drops (line 1317)
+            // game_tick adds to recent_drops
             state.add_recent_drop(item_name, rarity, equipped, "🎁", slot, stats);
 
             assert_eq!(state.recent_drops.len(), 1, "Should have one recent drop");
@@ -301,7 +297,7 @@ fn test_mob_drop_adds_to_recent_drops() {
 }
 
 // =============================================================================
-// 3. Combat Kill → Discovery Pipeline (game_tick lines 1320-1346)
+// 3. Combat Kill → Discovery Pipeline
 // =============================================================================
 
 #[test]
@@ -343,7 +339,7 @@ fn test_dungeon_discovery_blocked_while_in_dungeon() {
     );
     state.active_dungeon = Some(dungeon);
 
-    // game_tick checks active_dungeon.is_none() before trying (line 1322)
+    // game_tick checks active_dungeon.is_none() before trying
     let discovered = try_discover_dungeon(&mut rng, &mut state);
     assert!(
         !discovered,
@@ -359,14 +355,14 @@ fn test_fishing_discovery_requires_no_dungeon_or_fishing() {
     // Set prestige rank high enough for fishing discovery (requires P1+)
     state.prestige_rank = 1;
 
-    // game_tick checks: not in dungeon AND not fishing (line 1333-1334)
+    // game_tick checks: not in dungeon AND not fishing
     // Discovery is probabilistic, so just verify the call succeeds
     let _result = try_discover_fishing(&mut state, &mut rng);
     // The function handles the probability internally
 }
 
 // =============================================================================
-// 4. Subzone Boss Defeat → Zone Progression (game_tick lines 1430-1514)
+// 4. Subzone Boss Defeat → Zone Progression
 // =============================================================================
 
 #[test]
@@ -384,10 +380,10 @@ fn test_subzone_boss_defeat_advances_subzone() {
     assert!(result.is_some(), "Should defeat a boss eventually");
     let (xp_gained, defeat_result) = result.unwrap();
 
-    // Apply XP (game_tick line 1434)
+    // Apply XP
     apply_tick_xp(&mut rng, &mut state, xp_gained as f64);
 
-    // game_tick line 1440: increment session kills on boss defeat
+    // game_tick increments session kills on boss defeat
     state.session_kills += 1;
 
     // Should advance to subzone 2
@@ -419,7 +415,7 @@ fn test_zone_complete_triggers_achievement() {
 
     let (_xp, defeat_result) = result.unwrap();
 
-    // game_tick syncs zone clear achievement (lines 1442-1468)
+    // game_tick syncs zone clear achievement
     if let BossDefeatResult::ZoneComplete { .. } = &defeat_result {
         achievements.on_zone_fully_cleared(1, Some(&state.character_name));
     }
@@ -432,7 +428,7 @@ fn test_zone_complete_triggers_achievement() {
 }
 
 // =============================================================================
-// 5. Fishing Tick Processing (game_tick lines 1117-1208)
+// 5. Fishing Tick Processing
 // =============================================================================
 
 #[test]
@@ -475,12 +471,12 @@ fn test_fishing_tick_skips_combat() {
     };
     state.active_fishing = Some(session);
 
-    // When fishing is active, game_tick returns early at line 1207
+    // When fishing is active, game_tick returns early
     // Combat should NOT be processed
     let result =
         tick_fishing_with_haven_result(&mut state, &mut rng, &default_fishing_bonuses(), 0.0);
 
-    // After fishing tick returns, game_tick skips combat (line 1207: return)
+    // After fishing tick returns, game_tick skips combat
     // Verify that combat would not have run
     assert!(
         state.active_fishing.is_some(),
@@ -529,7 +525,7 @@ fn test_fishing_complete_session_updates_state() {
 }
 
 // =============================================================================
-// 6. Dungeon Tick Processing (game_tick lines 1057-1114)
+// 6. Dungeon Tick Processing
 // =============================================================================
 
 #[test]
@@ -572,7 +568,7 @@ fn test_dungeon_treasure_room_gives_item() {
     );
     state.active_dungeon = Some(dungeon);
 
-    // Navigate to a treasure room (simulate game_tick treasure handling, line 1068-1078)
+    // Navigate to a treasure room (simulate game_tick treasure handling)
     // Find a treasure room position
     let dungeon = state.active_dungeon.as_ref().unwrap();
     let grid_size = dungeon.size.grid_size();
@@ -597,7 +593,7 @@ fn test_dungeon_treasure_room_gives_item() {
         dungeon.player_position = pos;
         dungeon.current_room_cleared = false;
 
-        // on_treasure_room_entered generates an item and auto-equips (game_tick line 1069)
+        // on_treasure_room_entered generates an item and auto-equips
         if let Some((item, _)) = on_treasure_room_entered(&mut rng, &mut state, 0.0) {
             assert!(
                 !item.display_name.is_empty(),
@@ -620,7 +616,7 @@ fn test_dungeon_elite_gives_key() {
     );
     state.active_dungeon = Some(dungeon);
 
-    // game_tick calls on_elite_defeated when elite dies (line 1364)
+    // game_tick calls on_elite_defeated when elite dies
     let dungeon = state.active_dungeon.as_mut().unwrap();
     let events = on_elite_defeated(dungeon);
 
@@ -649,7 +645,7 @@ fn test_dungeon_boss_defeat_clears_dungeon() {
     // Give the key
     state.active_dungeon.as_mut().unwrap().has_key = true;
 
-    // game_tick calls on_boss_defeated which clears the dungeon (line 1412)
+    // game_tick calls on_boss_defeated which clears the dungeon
     let _events = on_boss_defeated(&mut state);
 
     assert!(
@@ -659,7 +655,7 @@ fn test_dungeon_boss_defeat_clears_dungeon() {
 }
 
 // =============================================================================
-// 7. Challenge Discovery (game_tick lines 1030-1048)
+// 7. Challenge Discovery
 // =============================================================================
 
 #[test]
@@ -711,7 +707,7 @@ fn test_challenge_discovery_possible_at_prestige_1() {
 }
 
 // =============================================================================
-// 9. Enemy Spawning (game_tick line 1526)
+// 9. Enemy Spawning
 // =============================================================================
 
 #[test]
@@ -720,7 +716,7 @@ fn test_enemy_spawns_when_none_exists() {
 
     assert!(state.combat_state.current_enemy.is_none());
 
-    // game_tick calls spawn_enemy_if_needed (line 1526)
+    // game_tick calls spawn_enemy_if_needed
     spawn_enemy_if_needed(&mut state, &mut rand::rng());
 
     assert!(
@@ -779,7 +775,7 @@ fn test_enemy_does_not_spawn_in_non_combat_dungeon_room() {
 }
 
 // =============================================================================
-// 10. Play Time Tracking (game_tick lines 1528-1534)
+// 10. Play Time Tracking
 // =============================================================================
 
 #[test]
@@ -788,7 +784,7 @@ fn test_play_time_increments_every_10_ticks() {
     let initial_time = state.play_time_seconds;
     let mut tick_counter: u32 = 0;
 
-    // game_tick increments tick_counter and converts to seconds (lines 1530-1534)
+    // game_tick increments tick_counter and converts to seconds
     for _ in 0..10 {
         tick_counter += 1;
         if tick_counter >= 10 {
@@ -827,25 +823,7 @@ fn test_play_time_does_not_increment_before_10_ticks() {
 }
 
 // =============================================================================
-// 11. Visual Effect Updates (game_tick lines 1519-1523)
-// =============================================================================
-
-#[test]
-fn test_visual_effects_tick_down() {
-    let state = GameState::new("VFX Test".to_string(), 0);
-
-    // Add a visual effect with known duration
-    // game_tick updates and removes expired effects (lines 1519-1523)
-    // We can't directly construct VisualEffect from tests since ui module is private,
-    // but we verify the retain_mut pattern works on the vector
-    assert!(
-        state.combat_state.visual_effects.is_empty(),
-        "Should start with no visual effects"
-    );
-}
-
-// =============================================================================
-// 12. Haven Bonus Integration (game_tick lines 1210-1218)
+// 12. Haven Bonus Integration
 // =============================================================================
 
 #[test]
@@ -893,7 +871,7 @@ fn test_haven_combat_bonuses_passed_to_update_combat() {
 }
 
 // =============================================================================
-// 13. Combat Event → Zone Kill Tracking (game_tick line 1284)
+// 13. Combat Event → Zone Kill Tracking
 // =============================================================================
 
 #[test]
@@ -916,7 +894,7 @@ fn test_mob_kill_increments_zone_kill_counter() {
 }
 
 // =============================================================================
-// 14. Dungeon Room Combat Tracking (game_tick lines 1287-1289)
+// 14. Dungeon Room Combat Tracking
 // =============================================================================
 
 #[test]
@@ -935,7 +913,7 @@ fn test_dungeon_combat_room_cleared_after_kill() {
     // Find a combat room and simulate clearing it
     let dungeon = state.active_dungeon.as_mut().unwrap();
 
-    // game_tick calls on_room_enemy_defeated after dungeon kill (line 1289)
+    // game_tick calls on_room_enemy_defeated after dungeon kill
     on_room_enemy_defeated(dungeon);
 
     assert!(
@@ -960,19 +938,19 @@ fn test_full_combat_kill_orchestration() {
     let xp_gained =
         run_until_enemy_dies(&mut state, &mut achievements).expect("Should kill an enemy");
 
-    // Apply XP (game_tick line 1279)
+    // Apply XP
     let level_before = state.character_level;
     apply_tick_xp(&mut rng, &mut state, xp_gained as f64);
 
-    // Check level up → achievement (game_tick lines 1281-1283)
+    // Check level up → achievement
     if state.character_level > level_before {
         achievements.on_level_up(state.character_level, Some(&state.character_name));
     }
 
-    // Increment session kills (game_tick line 1284)
+    // Increment session kills
     state.session_kills += 1;
 
-    // Try item drop (game_tick lines 1296-1308)
+    // Try item drop
     let zone_id = state.zone_progression.current_zone_id as usize;
     if let Some(item) = try_drop_from_mob(&state, zone_id, 0.0, 0.0, &mut rng) {
         let item_name = item.display_name.clone();
@@ -992,7 +970,7 @@ fn test_full_combat_kill_orchestration() {
 }
 
 // =============================================================================
-// 16. Max HP Sync Every Tick (game_tick lines 1051-1055)
+// 16. Max HP Sync
 // =============================================================================
 
 #[test]
@@ -1004,7 +982,7 @@ fn test_max_hp_synced_every_tick() {
 
     let old_max_hp = state.combat_state.player_max_hp;
 
-    // game_tick recalculates derived stats every tick (line 1051-1055)
+    // game_tick recalculates derived stats when they are marked as stale
     let derived =
         DerivedStats::calculate_derived_stats(&state.attributes, &state.equipment, &[0; 7]);
     state.combat_state.update_max_hp(derived.max_hp);
@@ -1016,7 +994,7 @@ fn test_max_hp_synced_every_tick() {
 }
 
 // =============================================================================
-// 17. Fishing Haven Bonuses (game_tick lines 1119-1123)
+// 17. Fishing Haven Bonuses
 // =============================================================================
 
 #[test]
@@ -1034,7 +1012,7 @@ fn test_fishing_with_haven_bonuses() {
     };
     state.active_fishing = Some(session);
 
-    // game_tick builds haven fishing bonuses (lines 1119-1123)
+    // game_tick builds haven fishing bonuses
     let haven_fishing = HavenFishingBonuses {
         timer_reduction_percent: 20.0,
         double_fish_chance_percent: 10.0,

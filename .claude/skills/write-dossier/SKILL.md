@@ -81,7 +81,7 @@ comparable set, not N one-off documents.
 
 1. **Title** — `# <Act/System Name> — Design Dossier` (or `# Dossier: <Name>` for a cross-cutting one like `world-and-narrative.md`).
 2. **Header line** — `> Last refreshed: <date> @ <short-sha> | Sources: <list of src/ paths, spec paths, archived-change paths, test/simulator commands>`.
-3. **Status blockquote** — one paragraph: what this dossier covers, which specs/archives/decisions it complements (not replaces), links to sibling dossiers (an Act dossier links the other Act's dossier and the cross-act dossier), and — for living dossiers only — a pointer to the bottom `Refresh History` section so readers know the sections above are current-state-only.
+3. **Status blockquote** — one paragraph: what this dossier covers, which specs/archives/decisions it complements (not replaces), links to sibling dossiers (an Act dossier links the cross-act dossier, `world-and-narrative.md`), and — for living dossiers only — a pointer to the bottom `Refresh History` section so readers know the sections above are current-state-only.
 4. `## The Player's Experience` — narrative prose. Walk a fresh player through the system/Act as they'd actually encounter it, in order. This is the only section allowed to read like fiction-adjacent prose rather than a reference; still name every mechanic precisely enough that a developer recognizes it.
 5. `## Design Intent` — bullet list reconstructing *why*, not *what*. Pull from `docs/decisions.md` entries, archived `changes/archive/<name>/design.md` or `proposal.md` docs, and module `AGENTS.md` design-rationale asides. Cite the specific decision-log heading or archived doc section for each bullet, not just "the design doc."
 6. `## Mechanics & Constants` — the conceptual core, not a constants dump. One `###` subsection per subsystem (not one wall of prose — see Anti-Patterns), each opening with a short concept summary and then a bullet list of the specific behaviors that summary implies. Lead with what a subsystem *is* and how it *relates* to the rest of the design; reach for a number only per "When a number belongs in the prose" below, and skip the code citations entirely — no `file.rs:line`, no function or field names — this is prose, not a code review; the header/closing Sources lists are where a verifier looks. This is the section `doc-audit`/`meta-audit` hold to a factual standard, so whatever claims and numbers *do* appear must stay accurate under future refreshes — accuracy of what's said, not volume of what's cited or how it's cited.
@@ -120,9 +120,7 @@ comparable set, not N one-off documents.
 6. Anticipation instruments
 7. Stakes and texture
 
-These originated in `docs/dossiers/world-and-narrative.md`'s "Design
-guardrails" section (Act 1's own benchmarks) and are reused verbatim so
-dossiers can be read side by side. A low score can be deliberate: say so where
+Every dossier uses them verbatim, so that dossiers can be read side by side. A low score can be deliberate: say so where
 it is, rather than treating every low score as a gap to fix.
 
 ## Writing a New Dossier
@@ -221,7 +219,7 @@ Update the dossier's own Status blockquote to link sibling dossiers, and
 check whether `world-and-narrative.md` (or the equivalent cross-cutting
 index for non-Act dossiers) needs a pointer added. Don't edit
 `docs/dossiers/README.md` unless the dossier introduces a genuinely new
-*kind* of dossier the README's table doesn't describe — it's deliberately
+*kind* of dossier the README doesn't describe — it's deliberately
 generic and doesn't enumerate files by name.
 
 ## Refreshing an Existing Dossier

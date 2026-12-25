@@ -1,4 +1,4 @@
-//! Integration tests for Letters From Home & the Going-Dark (spec 6).
+//! Integration tests for Letters From Home & the Going-Dark.
 
 use quest::core::clock::{SignedDuration, UtcTime};
 use quest::vessel::junction::current_junction_cards;

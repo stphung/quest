@@ -52,7 +52,6 @@ fn session_with_marks(marks: u32) -> DeepSession {
 
 #[test]
 fn base_marks_layer_1_matches_balance_table() {
-    // Balance design §3 table row 1.
     assert_eq!(base_marks_earned(MissionType::SupplyRun, 1), 35);
     assert_eq!(base_marks_earned(MissionType::Recon, 1), 50);
     assert_eq!(base_marks_earned(MissionType::Expedition, 1), 130);
@@ -316,7 +315,6 @@ fn guild_rank_layer_requirements_match_design() {
 
 #[test]
 fn guild_rank_upgrade_costs_match_design() {
-    // From balance design §7.
     assert_eq!(guild_upgrade_cost(GuildRank(1)), Some(200));
     assert_eq!(guild_upgrade_cost(GuildRank(2)), Some(500));
     assert_eq!(guild_upgrade_cost(GuildRank(3)), Some(1200));
@@ -509,7 +507,6 @@ fn familiarity_level_thresholds_are_correct() {
 
 #[test]
 fn familiarity_gain_per_mission_type_matches_design() {
-    // From balance design §5 (buffed values).
     assert_eq!(familiarity_gain(MissionType::SupplyRun), 2);
     assert_eq!(familiarity_gain(MissionType::Recon), 5);
     assert_eq!(familiarity_gain(MissionType::Expedition), 15);

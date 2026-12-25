@@ -1,11 +1,11 @@
-//! The Souls — Act 2's authored roster (sub-project 3).
+//! The Souls — Act 2's authored roster.
 //!
 //! Eight people against seven crew seats. Each soul is a bundle of hooks into
 //! systems that already exist: one **affinity** axis (strengthens the
-//! matching station and is what nights read — spec 5), **counsel** lines on
-//! junction cards, and an **arc** paid for in rest days. The load-bearing
-//! triangle is stations <-> arcs <-> wind; everything else on a soul is
-//! voice.
+//! matching station and is what nights read), **counsel** lines on
+//! junction cards, and an **arc** paid for in rest days. Posts and arcs pull
+//! against each other, because a soul on a post doesn't rest; everything else
+//! on a soul is voice.
 //!
 //! See `openspec/specs/vessel-act2/spec.md`.
 
@@ -18,7 +18,7 @@ pub const CREW: usize = 7;
 pub const ARC_BEAT_REST_DAYS: u64 = 2;
 
 /// The three standing posts — one per system the ship runs on:
-/// time (Helm), provisions (Tender), nights (Watch, spec 5).
+/// time (Helm), provisions (Tender), nights (Watch).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Station {
     Helm,
@@ -27,7 +27,7 @@ pub enum Station {
 }
 
 impl Station {
-    #[allow(dead_code)] // Exercised by tests; the Souls panel cycles posts inline.
+    #[allow(dead_code)] // Only tests use it: the Souls panel cycles posts itself
     pub const ALL: [Station; 3] = [Station::Helm, Station::Tender, Station::Watch];
 
     pub fn display_name(&self) -> &'static str {
@@ -90,7 +90,7 @@ pub struct ArcBeat {
     pub trigger: ArcTrigger,
     /// Log-entry title, e.g. "Sefa sings for the drowned".
     pub title: &'static str,
-    /// The beat's text, in the soul's voice (spec 4 scenes may extend it).
+    /// The beat's text, in the soul's voice.
     pub text: &'static str,
     pub payout: ArcPayout,
 }
@@ -104,10 +104,10 @@ pub struct SoulDef {
     pub voice: &'static str,
     pub origin: &'static str,
     /// One paragraph at the rail, in their voice, read at the finale
-    /// if they are aboard when the Vessel reaches the Tree (spec 7).
+    /// if they are aboard when the Vessel reaches the Tree.
     pub rail_line: &'static str,
     /// One aptitude axis: strengthens the matching station AND is what
-    /// nights read (spec 5). `None` means their value is counsel and arc.
+    /// nights read. `None` means their value is counsel and arc.
     pub affinity: Option<Station>,
     /// Recruit sites, one per branch arm (empty = boards at launch).
     pub sites: &'static [WaypointId],

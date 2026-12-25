@@ -5,7 +5,7 @@
 # `/opsx:*` skills' bare `openspec ...` commands behave predictably.
 OPENSPEC_VERSION := 1.5.0
 
-.PHONY: check check-full fmt lint test build audit all clean install setup openspec-setup coverage coverage-html coverage-check
+.PHONY: check check-full fmt lint test build audit all clean install setup openspec-setup coverage coverage-html coverage-check run
 
 # Run the PR checks locally, skipping any whose tool isn't installed
 check:
@@ -78,7 +78,7 @@ clean:
 # Set up development environment (git hooks, OpenSpec CLI, etc.)
 setup: openspec-setup
 	@git config core.hooksPath scripts/hooks
-	@echo "Git hooks configured. Pre-commit will now run fmt and clippy checks."
+	@echo "Git hooks configured. Pre-commit will now run every check in scripts/ci-checks.sh."
 
 # Install the OpenSpec CLI the /opsx:* skills (.claude/skills/openspec-*)
 # and openspec/README.md's workflow depend on. Non-fatal if npm is missing
@@ -95,5 +95,4 @@ openspec-setup:
 		echo "Warning: npm not found; skipping OpenSpec CLI install. /opsx:* skills need 'npm install -g @fission-ai/openspec@$(OPENSPEC_VERSION)' run manually."; \
 	fi
 
-# Default target
 all: check

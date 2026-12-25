@@ -84,7 +84,6 @@ impl DeepIndicatorStatus {
 }
 
 /// Draws the stats panel
-#[allow(clippy::too_many_arguments)]
 pub fn draw_stats_panel(
     frame: &mut Frame,
     area: Rect,
@@ -776,8 +775,7 @@ fn zone_description_tint(zone_id: u32) -> Color {
     Color::Rgb(r, g, b)
 }
 
-/// Returns the icon of the highest unlocked level achievement, if any.
-/// Get the icon of the achievement that grants the selected title.
+/// Returns the icon of the achievement that grants the selected title.
 fn title_badge(achievements: &crate::achievements::Achievements) -> Option<&'static str> {
     let id = achievements.selected_title?;
     if !achievements.is_unlocked(id) {

@@ -1,10 +1,10 @@
-//! Arrival Scenes — Act 2's authored content (sub-project 4).
+//! Arrival Scenes — Act 2's authored content.
 //!
 //! A scene is beats of text plus a payout, recolored deterministically by
 //! state (who is aboard, which road brought you, the trim, what you know).
 //! Scenes are payoff, never tests: no option menus, no dice. The only
-//! interactive moments are doors the design sanctions — asks (spec 3) and
-//! refits (engine logic in `voyage.rs`, not scene data).
+//! interactive moments are asks and refits (engine logic in `voyage.rs`, not
+//! scene data).
 //!
 //! See `openspec/specs/vessel-act2/spec.md`.
 
@@ -29,7 +29,7 @@ pub enum ColorKey {
 pub struct ScenePayout {
     pub provisions: u16,
     pub rumor: Option<RumorId>,
-    /// Keepsakes have no mechanics: mementos for the manifest (spec 7).
+    /// Keepsakes have no mechanics: mementos for the manifest.
     pub keepsake: Option<&'static str>,
 }
 
@@ -633,7 +633,7 @@ pub fn chapter_close_beat(chapter: super::route::Chapter) -> &'static str {
     }
 }
 
-// ── The finale's closing beats (spec 7) ─────────────────────────────────────
+// ── The finale's closing beats ──────────────────────────────────────────────
 // Appended to W37's authored beats by `take_finale_playback`: the rail
 // lines come from the souls aboard, then (if names were carved) the
 // memorial, then these two — the harbor, and the lamp.
@@ -751,8 +751,7 @@ fn listed(items: &[String]) -> String {
     }
 }
 
-// ── The era's epilogue (the Last Crossing, spec: "The Last Crossing Ends
-// The Era") ─────────────────────────────────────────────────────────────
+// ── The era's epilogue (the Last Crossing) ──────────────────────────────────
 // Built by `ColonyState::take_era_end_playback` once the old world is
 // empty: fixed beats around one conditioned account, closing on the door
 // in the root-wall — ajar now, and not gone through. The tone is the

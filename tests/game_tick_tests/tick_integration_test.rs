@@ -1,5 +1,5 @@
 #![allow(deprecated)]
-//! Integration tests for the extracted game_tick() function in core::tick.
+//! Integration tests for the game_tick() function in core::tick.
 //!
 //! These tests call game_tick() directly and verify it produces the correct
 //! TickEvent variants for each game scenario: combat, fishing, dungeons,

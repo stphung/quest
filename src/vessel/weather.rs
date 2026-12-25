@@ -1,4 +1,4 @@
-//! Void weather — currents, silence-banks, and squalls (sub-project 5).
+//! Void weather — currents, silence-banks, and squalls.
 //!
 //! Weather is a **pure function of `(voyage_seed, game-hour)`**: no state is
 //! stored or serialized, so offline resolution and live play see identical
@@ -11,7 +11,7 @@
 
 use super::route::{self, Chapter, RoadId};
 
-/// The three kinds of void weather (v1: exactly three).
+/// The three kinds of void weather.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WeatherKind {
     /// `≋` A running current with a bearing. Opportunity, not tax: Run

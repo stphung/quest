@@ -10,7 +10,7 @@ paragraph that starts with "Known gap". To list them all:
 grep -rn "Known gap" openspec/specs
 ```
 
-Last checked against the code on 2026-12-24.
+Last checked against the code on 2026-12-25.
 
 ## Questions about the game
 
@@ -36,8 +36,7 @@ Last checked against the code on 2026-12-24.
   Layers above it, except that its first Layer starts out mapped.
 - **Is the start too slow?** A new guild has one mission slot until it breaks through Layer 3.
 - **How far should mercenaries grow?** They gain a level on their 5th mission and on every second
-  one after it, without an end. The help page describes a much slower climb that stops at level
-  20.
+  one after it, without an end.
 - **Should a Layer be lost for building?** A Layer can only get buildings until the guild has
   cleared two more. What is missing then can never be built.
 
@@ -55,21 +54,18 @@ These parts are written, but nothing in the game uses them:
 
 - What a Deep building costs is shown only when launching its construction mission, not next
   to what it does.
-- Arcanists join the recruit pool at guild rank 2 and Saboteurs at rank 3. The game never
-  says so.
 
 ## Gaps in the tests
 
 - The balance check notices a slower or harder game, not an easier one.
 - No combat test uses an Ascension multiplier above 1.
 - Some level-up tests would pass even if the XP were never applied.
-- No test covers the later Loom Zone limits: Ascension VIII to X, and prestige ranks 15,000,
-  30,000 and 50,000.
+- No test covers the prestige ranks that the later Loom Zones need: 15,000, 30,000 and 50,000.
 - Many screens have no snapshot: Ascension, achievements, titles, the challenge menu,
-  character select, the prestige and discovery dialogs, and in the Deep the roster,
-  recruits, mission launch, results and help.
+  character select, the prestige and discovery dialogs, and in the Deep the recruits,
+  mission launch, results and help.
 - Minigame snapshots show only a fresh game, never a win, a loss or giving up.
 - A few achievement tests compare against the real clock and can fail if the computer stalls
   for half a second.
-- The save files that tests load come from one version of the game only.
+- The save files that tests load come from one version of the game only, except for those of Act 2.
 - Nothing runs the benchmarks automatically.

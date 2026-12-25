@@ -417,8 +417,6 @@ impl DifficultyInfo for GoDifficulty {
     }
 }
 
-// CHALLENGE_DISCOVERY_CHANCE is imported from core::constants
-
 /// Entry in the challenge distribution table
 struct ChallengeWeight {
     challenge_type: ChallengeType,
@@ -431,43 +429,43 @@ struct ChallengeWeight {
 const CHALLENGE_TABLE: &[ChallengeWeight] = &[
     ChallengeWeight {
         challenge_type: ChallengeType::Rune,
-        weight: 30, // ~19% - fastest (~2 min)
+        weight: 30,
     },
     ChallengeWeight {
         challenge_type: ChallengeType::Minesweeper,
-        weight: 28, // ~18% - fast puzzle
+        weight: 28,
     },
     ChallengeWeight {
         challenge_type: ChallengeType::Snake,
-        weight: 22, // ~14% - quick action
+        weight: 22,
     },
     ChallengeWeight {
         challenge_type: ChallengeType::FlappyBird,
-        weight: 20, // ~13% - moderate action
+        weight: 20,
     },
     ChallengeWeight {
         challenge_type: ChallengeType::RunicShift,
-        weight: 20, // ~13% - moderate action-puzzle
+        weight: 20,
     },
     ChallengeWeight {
         challenge_type: ChallengeType::Jezzball,
-        weight: 18, // ~11% - moderate action
+        weight: 18,
     },
     ChallengeWeight {
         challenge_type: ChallengeType::Gomoku,
-        weight: 15, // ~9% - medium-length strategy
+        weight: 15,
     },
     ChallengeWeight {
         challenge_type: ChallengeType::Morris,
-        weight: 12, // ~8% - longer strategy
+        weight: 12,
     },
     ChallengeWeight {
         challenge_type: ChallengeType::Chess,
-        weight: 8, // ~5% - long commitment
+        weight: 8,
     },
     ChallengeWeight {
         challenge_type: ChallengeType::Go,
-        weight: 7, // ~4% - longest game
+        weight: 7,
     },
     ChallengeWeight {
         challenge_type: ChallengeType::Sudoku,
@@ -475,7 +473,7 @@ const CHALLENGE_TABLE: &[ChallengeWeight] = &[
     },
     ChallengeWeight {
         challenge_type: ChallengeType::ShardFusion,
-        weight: 20, // ~10% - moderate puzzle
+        weight: 20,
     },
     ChallengeWeight {
         challenge_type: ChallengeType::RunicLights,
@@ -709,7 +707,7 @@ pub fn try_discover_challenge_with_haven<R: Rng>(
     None
 }
 
-/// Legacy function without Haven bonus (for backwards compatibility)
+/// Challenge discovery without a Haven bonus (used in integration tests)
 #[allow(dead_code)]
 pub fn try_discover_challenge<R: Rng>(state: &mut GameState, rng: &mut R) -> Option<ChallengeType> {
     try_discover_challenge_with_haven(state, rng, 0.0)
@@ -721,7 +719,7 @@ pub fn create_challenge(ct: &ChallengeType) -> PendingChallenge {
         ChallengeType::Chess => PendingChallenge {
             challenge_type: ChallengeType::Chess,
             title: "Chess: The Hooded Challenger".to_string(),
-            icon: "♟",
+            icon: ct.icon(),
             description: "In the corner of a dimly lit tavern, a hooded figure sits \
                 motionless before a chess board. The pieces seem to shimmer with an \
                 otherworldly glow. As you approach, they speak without looking up: \
@@ -732,7 +730,7 @@ pub fn create_challenge(ct: &ChallengeType) -> PendingChallenge {
         ChallengeType::Morris => PendingChallenge {
             challenge_type: ChallengeType::Morris,
             title: "Morris: The Millkeeper's Game".to_string(),
-            icon: "\u{25CB}",
+            icon: ct.icon(),
             description: "An ancient sage materializes from the morning mist, carrying a \
                 weathered board etched with concentric squares. \"The game of mills,\" \
                 they whisper, placing nine polished stones before you. \"Form three in \
@@ -743,7 +741,7 @@ pub fn create_challenge(ct: &ChallengeType) -> PendingChallenge {
         ChallengeType::Gomoku => PendingChallenge {
             challenge_type: ChallengeType::Gomoku,
             title: "Gomoku: Five Stones".to_string(),
-            icon: "◎",
+            icon: ct.icon(),
             description: "A wandering strategist blocks your path, unfurling a grid-lined \
                 cloth upon a flat stone. \"They call this the hand-talk game,\" she says, \
                 placing black and white stones in her palms. \"First to align five stones \
@@ -754,7 +752,7 @@ pub fn create_challenge(ct: &ChallengeType) -> PendingChallenge {
         ChallengeType::Minesweeper => PendingChallenge {
             challenge_type: ChallengeType::Minesweeper,
             title: "Minesweeper: Trap Detection".to_string(),
-            icon: "\u{26A0}",
+            icon: ct.icon(),
             description: "A weathered scout beckons you toward a ruined corridor. \
                 'The floor's rigged with pressure plates,' she warns, pulling out a \
                 worn map. 'One wrong step and...' She makes an explosive gesture. \
@@ -765,7 +763,7 @@ pub fn create_challenge(ct: &ChallengeType) -> PendingChallenge {
         ChallengeType::Rune => PendingChallenge {
             challenge_type: ChallengeType::Rune,
             title: "Rune Deciphering: Ancient Tablet".to_string(),
-            icon: "ᚱ",
+            icon: ct.icon(),
             description: "You stumble upon a stone tablet covered in glowing runes. \
                 A spectral voice echoes: 'Decipher the hidden sequence, mortal. \
                 Each attempt reveals clues\u{2014}exact matches, misplaced symbols, or \
@@ -775,7 +773,7 @@ pub fn create_challenge(ct: &ChallengeType) -> PendingChallenge {
         ChallengeType::FlappyBird => PendingChallenge {
             challenge_type: ChallengeType::FlappyBird,
             title: "Skyward Gauntlet".to_string(),
-            icon: ">",
+            icon: ct.icon(),
             description: "A tiny clockwork bird sits on a moss-covered ledge, its brass wings \
                 twitching. As you approach, it springs to life, darting between a series of \
                 crumbling stone pillars. A runic inscription glows beneath it: \"Guide the \
@@ -786,7 +784,7 @@ pub fn create_challenge(ct: &ChallengeType) -> PendingChallenge {
         ChallengeType::RunicShift => PendingChallenge {
             challenge_type: ChallengeType::RunicShift,
             title: "Sigil Surge".to_string(),
-            icon: "⇄",
+            icon: ct.icon(),
             description: "A six-column rune well crackles to life before you. Colored sigils rise \
                 from below in relentless waves. Swap adjacent rune pairs to form matches, trigger \
                 cascading chains, and keep the top from overflowing."
@@ -795,7 +793,7 @@ pub fn create_challenge(ct: &ChallengeType) -> PendingChallenge {
         ChallengeType::Jezzball => PendingChallenge {
             challenge_type: ChallengeType::Jezzball,
             title: "Containment Breach".to_string(),
-            icon: "▣",
+            icon: ct.icon(),
             description:
                 "A lattice of arcane force-lines flashes around you. Volatile orbs ricochet \
                 wildly within the chamber, and a nearby control rune pulses in your palm. \
@@ -806,7 +804,7 @@ pub fn create_challenge(ct: &ChallengeType) -> PendingChallenge {
         ChallengeType::Go => PendingChallenge {
             challenge_type: ChallengeType::Go,
             title: "Go: Territory Control".to_string(),
-            icon: "◉",
+            icon: ct.icon(),
             description: "An ancient master beckons from beneath a gnarled tree, a wooden \
                 board resting on a flat stone before them. Nine lines cross nine lines, \
                 forming a grid of intersections. 'Black and white stones,' they say, \
@@ -817,7 +815,7 @@ pub fn create_challenge(ct: &ChallengeType) -> PendingChallenge {
         ChallengeType::Snake => PendingChallenge {
             challenge_type: ChallengeType::Snake,
             title: "Serpent's Path".to_string(),
-            icon: "~",
+            icon: ct.icon(),
             description: "A serpentine trail of glowing runes slithers across the dungeon floor. \
                 As you step closer, they coil into a grid of ancient symbols. A spectral voice \
                 hisses: \"Guide the serpent through the maze. Feed it, grow it, but beware your \
@@ -827,13 +825,13 @@ pub fn create_challenge(ct: &ChallengeType) -> PendingChallenge {
         ChallengeType::Sudoku => PendingChallenge {
             challenge_type: ChallengeType::Sudoku,
             title: "Sigil Matrix: Arcane Grid".to_string(),
-            icon: "\u{2B21}",
+            icon: ct.icon(),
             description: "A grid of ancient sigils pulses with arcane energy. Each row, column, and section demands a unique symbol \u{2014} one wrong placement and the matrix destabilizes.".to_string(),
         },
         ChallengeType::ShardFusion => PendingChallenge {
             challenge_type: ChallengeType::ShardFusion,
             title: "Shard Fusion".to_string(),
-            icon: "\u{25C6}",
+            icon: ct.icon(),
             description: "A glowing grid of crystal shards materializes before you. Each tile \
                 pulses with arcane energy, and the air hums with potential. A spectral voice \
                 intones: \"Merge the shards, seeker. Slide them together. Combine like with like, \
@@ -843,7 +841,7 @@ pub fn create_challenge(ct: &ChallengeType) -> PendingChallenge {
         ChallengeType::RunicLights => PendingChallenge {
             challenge_type: ChallengeType::RunicLights,
             title: "Runic Lights".to_string(),
-            icon: "\u{25C7}",
+            icon: ct.icon(),
             description: "A grid of glowing runes pulses on the dungeon wall. Each rune is bound \
                 to its neighbors by threads of arcane light. Touching one rune shifts the light of \
                 all connected runes. Extinguish every rune to break the ward."
@@ -852,7 +850,7 @@ pub fn create_challenge(ct: &ChallengeType) -> PendingChallenge {
         ChallengeType::VaultWarden => PendingChallenge {
             challenge_type: ChallengeType::VaultWarden,
             title: "Vault Warden".to_string(),
-            icon: "\u{1F512}",
+            icon: ct.icon(),
             description: "A sealed chamber with stone pedestals — push each relic onto its \
                 pedestal to complete the lock. But beware: relics can only be pushed, never \
                 pulled. Plan your moves carefully."
@@ -878,61 +876,23 @@ mod tests {
 
     #[test]
     fn test_challenge_type_icon_returns_non_empty() {
-        assert!(!ChallengeType::Chess.icon().is_empty());
-        assert!(!ChallengeType::FlappyBird.icon().is_empty());
-        assert!(!ChallengeType::RunicShift.icon().is_empty());
-        assert!(!ChallengeType::Jezzball.icon().is_empty());
-        assert!(!ChallengeType::Morris.icon().is_empty());
-        assert!(!ChallengeType::Gomoku.icon().is_empty());
-        assert!(!ChallengeType::Minesweeper.icon().is_empty());
-        assert!(!ChallengeType::Rune.icon().is_empty());
-        assert!(!ChallengeType::Go.icon().is_empty());
-        assert!(!ChallengeType::Snake.icon().is_empty());
-        assert!(!ChallengeType::Sudoku.icon().is_empty());
-        assert!(!ChallengeType::ShardFusion.icon().is_empty());
-        assert!(!ChallengeType::RunicLights.icon().is_empty());
+        for ct in discoverable_challenge_types() {
+            assert!(!ct.icon().is_empty(), "{ct:?}");
+        }
     }
 
     #[test]
     fn test_challenge_type_discovery_flavor_returns_non_empty() {
-        assert!(!ChallengeType::Chess.discovery_flavor().is_empty());
-        assert!(!ChallengeType::FlappyBird.discovery_flavor().is_empty());
-        assert!(!ChallengeType::RunicShift.discovery_flavor().is_empty());
-        assert!(!ChallengeType::Jezzball.discovery_flavor().is_empty());
-        assert!(!ChallengeType::Morris.discovery_flavor().is_empty());
-        assert!(!ChallengeType::Gomoku.discovery_flavor().is_empty());
-        assert!(!ChallengeType::Minesweeper.discovery_flavor().is_empty());
-        assert!(!ChallengeType::Rune.discovery_flavor().is_empty());
-        assert!(!ChallengeType::Go.discovery_flavor().is_empty());
-        assert!(!ChallengeType::Snake.discovery_flavor().is_empty());
-        assert!(!ChallengeType::Sudoku.discovery_flavor().is_empty());
-        assert!(!ChallengeType::ShardFusion.discovery_flavor().is_empty());
-        assert!(!ChallengeType::RunicLights.discovery_flavor().is_empty());
+        for ct in discoverable_challenge_types() {
+            assert!(!ct.discovery_flavor().is_empty(), "{ct:?}");
+        }
     }
 
     #[test]
     fn test_challenge_type_icons_are_unique() {
-        let icons = [
-            ChallengeType::Chess.icon(),
-            ChallengeType::FlappyBird.icon(),
-            ChallengeType::RunicShift.icon(),
-            ChallengeType::Jezzball.icon(),
-            ChallengeType::Morris.icon(),
-            ChallengeType::Gomoku.icon(),
-            ChallengeType::Minesweeper.icon(),
-            ChallengeType::Rune.icon(),
-            ChallengeType::Go.icon(),
-            ChallengeType::Snake.icon(),
-            ChallengeType::Sudoku.icon(),
-            ChallengeType::ShardFusion.icon(),
-            ChallengeType::RunicLights.icon(),
-        ];
-        // Check all pairs are different
-        for i in 0..icons.len() {
-            for j in (i + 1)..icons.len() {
-                assert_ne!(icons[i], icons[j], "Icons should be unique");
-            }
-        }
+        let icons: std::collections::HashSet<_> =
+            discoverable_challenge_types().map(|ct| ct.icon()).collect();
+        assert_eq!(icons.len(), discoverable_challenge_types().count());
     }
 
     // ============ ChallengeMenu Tests ============

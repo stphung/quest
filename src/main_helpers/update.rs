@@ -1,4 +1,5 @@
-//! Update check helpers.
+//! The start screen: the hero list, its cloud sync, update checks, and loading
+//! a hero for play.
 
 use crate::achievements;
 use crate::character::input::{process_select_input, SelectInput, SelectResult};
@@ -1400,11 +1401,6 @@ fn poll_cloud(
             if cloud_config.is_none() => {}
         CloudOpResult::Pushed => *cloud_status = status_after_upload(quest_dir),
         CloudOpResult::Fetched | CloudOpResult::LocalKept { .. } => downloaded = true,
-        CloudOpResult::Unlinked => {
-            *cloud_config = None;
-            *cloud_username = None;
-            *cloud_status = CloudStatus::Offline;
-        }
         CloudOpResult::TokenUpdated(new_config) => {
             *cloud_username = Some(new_config.username.clone());
             *cloud_status = CloudStatus::Linked;

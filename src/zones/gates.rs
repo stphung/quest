@@ -1,7 +1,5 @@
 //! Zone access gate queries (weapon gates, subzone access, zone unlock checks).
 
-#![allow(dead_code)]
-
 use super::data::Zone;
 use super::progression::ZoneProgression;
 use crate::achievements::{AchievementId, Achievements};
@@ -20,7 +18,6 @@ impl ZoneProgression {
 
         // Only the zone's final boss requires the weapon
         let is_zone_boss = self.current_subzone_id == zone.subzones.len() as u32;
-        // Check achievement instead of has_stormbreaker flag
         let has_stormbreaker = achievements.is_unlocked(AchievementId::TheStormbreaker);
         let needs_weapon = zone.requires_weapon && is_zone_boss && !has_stormbreaker;
 
@@ -63,6 +60,7 @@ impl ZoneProgression {
     }
 
     /// Checks if the player can enter a specific subzone.
+    #[allow(dead_code)] // only tests need it
     pub fn can_enter_subzone(&self, zone_id: u32, subzone_id: u32) -> bool {
         // Zone must be unlocked
         if !self.is_zone_unlocked(zone_id) {

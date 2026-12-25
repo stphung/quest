@@ -1,4 +1,4 @@
-//! The Crossing — Act 2's main screen (spec 2).
+//! The Crossing — Act 2's main screen.
 //!
 //! Left: the living chart (route graph on a virtual canvas, viewport
 //! following the Vessel, the Tree on the horizon). Right: the Vessel panel
@@ -30,7 +30,7 @@ const VIOLET_DIM: Color = Color::Rgb(120, 90, 160);
 const SEA_DIM: Color = Color::Rgb(70, 80, 110);
 const GOLD: Color = Color::Rgb(255, 215, 0);
 /// A port whose lights have gone out — the old world dimming behind the
-/// Vessel as the era wears on (spec 9). Colder and darker than anything the
+/// Vessel as the era wears on. Colder and darker than anything the
 /// living chart uses, so a snuffed harbor reads at a glance.
 const DARK_PORT: Color = Color::Rgb(56, 58, 78);
 /// A road running into the dark: fainter still than the unknown sea.
@@ -240,7 +240,6 @@ fn render_page(
 
 /// Draw a window over the middle of the screen. It grows with its text, up to
 /// the whole screen. A title too long for the border is the first text inside.
-#[allow(clippy::too_many_arguments)]
 fn render_window(
     frame: &mut Frame,
     area: Rect,
@@ -281,7 +280,7 @@ fn render_window(
     );
 }
 
-// ── Scene playback (spec 4: beats, one page at a time) ─────────────────────
+// ── Scene playback (beats, one page at a time) ─────────────────────────────
 
 fn render_scene_play(frame: &mut Frame, area: Rect, play: &crate::vessel::ScenePlay) {
     let total = play.playback.paragraphs.len();
@@ -369,7 +368,7 @@ fn render_refit_modal(
         "Permanent. The doors close behind the choice.",
         Style::default().fg(Color::DarkGray),
     ))];
-    // The third door (spec 8): a scarred hull can be mended instead —
+    // The third door: a scarred hull can be mended instead —
     // and that yard's refits go unbuilt forever.
     if wear > 0 {
         lines.push(Line::from(vec![
@@ -394,7 +393,7 @@ fn render_refit_modal(
     render_window(frame, area, title, 66, 12, lines, keys);
 }
 
-// ── Intro (placeholder for the 5-beat transition, spec 4) ──────────────────
+// ── Intro ───────────────────────────────────────────────────────────────────
 
 fn render_intro(frame: &mut Frame, area: Rect) {
     let block = Block::default()
@@ -477,7 +476,7 @@ fn render_chart_panel(
     voyage: &VoyageState,
     colony: Option<&crate::vessel::colony::ColonyState>,
 ) {
-    // Ports the old world has already lost (spec 9): the dark rolls outward
+    // Ports the old world has already lost: the dark rolls outward
     // from home as the era wears on. The set only ever grows, one crossing
     // to the next — so the chart empties beneath the ferry.
     let dimmed: std::collections::HashSet<WaypointId> = colony
@@ -583,8 +582,7 @@ pub const CANVAS_W: i32 = 120;
 pub const CANVAS_H: i32 = 90;
 
 /// Pure chart rendering: the viewport around the Vessel as styled lines.
-/// Exposed for snapshot tests.
-pub fn chart_lines(
+fn chart_lines(
     voyage: &VoyageState,
     width: u16,
     height: u16,
@@ -708,7 +706,7 @@ pub fn chart_lines_centered(
         );
     }
 
-    // The void's weather, on road midpoints (spec 5): currents cyan,
+    // The void's weather, on road midpoints: currents cyan,
     // silence a cold gray, squalls a stormy blue.
     for wx in voyage.weather_visible().into_iter().filter(|_| !arrived) {
         let r = route::road(wx.road);
@@ -874,7 +872,7 @@ fn render_vessel_panel(
     lines.extend(gauge_lines(voyage, inner.width, colony));
     lines.push(Line::from(""));
     lines.extend(phase_lines(voyage));
-    // The sky over this leg, and the night ahead (spec 5).
+    // The sky over this leg, and the night ahead.
     for wx in voyage.weather_on_leg() {
         lines.push(Line::from(Span::styled(
             format!(
@@ -1009,7 +1007,7 @@ fn gauge_lines(
             )));
         }
     }
-    // The hull (spec 8): scars eat into the hold.
+    // The hull: scars eat into the hold.
     if voyage.hull_wear > 0 {
         lines.push(Line::from(Span::styled(
             format!(
@@ -1798,7 +1796,7 @@ fn weather_hint(wx: &crate::vessel::weather::WeatherObj, voyage: &VoyageState) -
     }
 }
 
-// ── Scene modal (placeholder arrival text until spec 4) ─────────────────────
+// ── Message window ──────────────────────────────────────────────────────────
 
 fn render_scene_modal(frame: &mut Frame, area: Rect, modal: &SceneModal) {
     let paragraphs = modal.body.split('\n').map(str::to_string);
@@ -1813,7 +1811,7 @@ fn render_scene_modal(frame: &mut Frame, area: Rect, modal: &SceneModal) {
     render_window(frame, area, title, 64, 9, lines, keys);
 }
 
-// ── The harbor (spec 7: the Arrived state's home) ───────────────────────────
+// ── The harbor (the Arrived state's home) ───────────────────────────────────
 
 /// What the harbor says, in every layout. The colony has already settled this
 /// crossing, so whoever still waits there is not aboard.
@@ -2200,7 +2198,7 @@ fn render_record(
     render_page(frame, inner, lines, keys, shown, Alignment::Left);
 }
 
-// ── The Reckoning (spec 9: the numbers pane) ────────────────────────────────
+// ── The Reckoning (the numbers pane) ────────────────────────────────────────
 
 /// One yard's header line: `  [K] Name Lv N — role`, name violet, role gray.
 fn yard_header(lines: &mut Vec<Line<'static>>, key: &str, level: u32, role: &str) {

@@ -215,12 +215,12 @@ pub fn delete_hero_files(quest_dir: &Path, character_id: &str) {
 /// Load the voyage for `character_id`, if one is underway. A missing file,
 /// unreadable JSON, or another character's voyage all return `None`. The game
 /// goes through `recovery::open_crossing`, which tells them apart.
-#[allow(dead_code)] // For tests and tools.
+#[allow(dead_code)] // Only tests use it
 pub fn load_voyage(character_id: &str) -> Option<VoyageState> {
     load_voyage_in(&crate::core::paths::get_quest_dir().ok()?, character_id)
 }
 
-#[allow(dead_code)] // For tests and tools.
+#[allow(dead_code)] // Only tests use it
 pub fn load_voyage_in(quest_dir: &Path, character_id: &str) -> Option<VoyageState> {
     load(quest_dir, character_id)
 }
@@ -244,12 +244,7 @@ pub fn save_voyage_to_path(voyage: &VoyageState, path: &Path) -> io::Result<()> 
 }
 
 /// Load the colony for `character_id`. Returns `None` like [`load_voyage`].
-#[allow(dead_code)] // For tests and tools.
-pub fn load_colony(character_id: &str) -> Option<ColonyState> {
-    load_colony_in(&crate::core::paths::get_quest_dir().ok()?, character_id)
-}
-
-#[allow(dead_code)] // For tests and tools.
+#[allow(dead_code)] // Only tests use it
 pub fn load_colony_in(quest_dir: &Path, character_id: &str) -> Option<ColonyState> {
     load(quest_dir, character_id)
 }
@@ -331,13 +326,14 @@ mod tests {
     #[test]
     fn two_heroes_keep_their_own_crossings_and_colonies() {
         let _dir = crate::core::paths::test_support::QuestDirGuard::new();
+        let dir = crate::core::paths::get_quest_dir().unwrap();
         for (id, n) in [("hero-a", 1), ("hero-b", 2)] {
             save_voyage(&voyage(id, n)).unwrap();
             save_colony(&colony(id, n)).unwrap();
         }
         for (id, n) in [("hero-a", 1), ("hero-b", 2)] {
             assert_eq!(load_voyage(id).expect(id).voyage_seed, n);
-            assert_eq!(load_colony(id).expect(id).souls_delivered, n);
+            assert_eq!(load_colony_in(&dir, id).expect(id).souls_delivered, n);
         }
     }
 

@@ -1264,7 +1264,6 @@ fn draw_water_scene(frame: &mut Frame, area: Rect, session: &FishingSession) {
 }
 
 /// Bobber character and splash/bubble effects overlaid on the full-scene Canvas.
-#[allow(clippy::too_many_arguments)]
 fn overlay_bobber_effects(
     frame: &mut Frame,
     area: Rect,

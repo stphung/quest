@@ -8,12 +8,12 @@ Fishing is a parallel idle-progression track in which the hero discovers fishing
 
 ### Requirement: Fishing Spot Discovery
 
-The system SHALL roll for the discovery of a new fishing spot each time the hero defeats an ordinary enemy in the open world, with a 5 percent chance per kill. Defeating a subzone boss or a zone boss SHALL NOT roll for a spot. A discovery SHALL be suppressed when a fishing session is already active, when the hero is inside a dungeon, or when a dungeon was discovered on the same kill. On discovery the system SHALL immediately begin a new fishing session at a randomly chosen spot and announce the spot by name (the ticker says only that a spot was found today). Each of the 8 spots SHALL be equally likely, and they differ only in name. There SHALL be no prestige-rank requirement to discover fishing.
+The system SHALL roll for the discovery of a new fishing spot each time the hero defeats an ordinary enemy in the open world, with a 5 percent chance per kill. Defeating a subzone boss or a zone boss SHALL NOT roll for a spot. A discovery SHALL be suppressed when a fishing session is already active, when the hero is inside a dungeon, or when a dungeon was discovered on the same kill. On discovery the system SHALL immediately begin a new fishing session at a randomly chosen spot, and the ticker SHALL say that a spot was found. Each of the 8 spots SHALL be equally likely. They differ only in name, and no screen shows the name. There SHALL be no prestige-rank requirement to discover fishing.
 
 #### Scenario: Spot found after a kill
 
 - **WHEN** the hero defeats an ordinary enemy while not fishing and not in a dungeon, and the 5 percent discovery roll succeeds
-- **THEN** a new fishing session begins at a randomly selected spot and a discovery message naming that spot is reported
+- **THEN** a new fishing session begins at a randomly selected spot, and the ticker says that a fishing spot was found
 
 #### Scenario: No discovery while already fishing
 
@@ -32,7 +32,7 @@ The system SHALL roll for the discovery of a new fishing spot each time the hero
 
 ### Requirement: Fishing Session Structure
 
-The system SHALL create each fishing session at one of 8 named spots with a randomly chosen quota of 3 to 8 fish (inclusive) to catch, each number equally likely. A session SHALL cycle each fish through three phases in order — Casting, then Waiting for a bite, then Reeling in — with each phase running a randomly rolled duration: Casting 5 to 15 ticks (0.5 to 1.5 seconds), Waiting 10 to 80 ticks (1.0 to 8.0 seconds), and Reeling 5 to 30 ticks (0.5 to 3.0 seconds). Every duration in a range SHALL be equally likely, so before any bonus a fish takes 2 to 12.5 seconds, and 7.25 seconds on average. A fish SHALL be caught at the end of the Reeling phase, after which the session SHALL either start a new Casting phase for the next fish or, once the quota is met, end with the spot reported as depleted. The quota SHALL be checked once per reel, so a reel that lands two fish can end the session one fish over it.
+The system SHALL create each fishing session at one of 8 named spots with a randomly chosen quota of 3 to 8 fish (inclusive) to catch, each number equally likely. A session SHALL cycle each fish through three phases in order — Casting, then Waiting for a bite, then Reeling in — with each phase running a randomly rolled duration: Casting 5 to 15 ticks (0.5 to 1.5 seconds), Waiting 10 to 80 ticks (1.0 to 8.0 seconds), and Reeling 5 to 30 ticks (0.5 to 3.0 seconds). Every duration in a range SHALL be equally likely, so before any bonus a fish takes 2 to 12.5 seconds, and 7.25 seconds on average. A fish SHALL be caught at the end of the Reeling phase, after which the session SHALL either start a new Casting phase for the next fish or, once the quota is met, end. The quota SHALL be checked once per reel, so a reel that lands two fish can end the session one fish over it.
 
 #### Scenario: Phase progression for one fish
 
@@ -42,7 +42,7 @@ The system SHALL create each fishing session at one of 8 named spots with a rand
 #### Scenario: Session ends when quota is met
 
 - **WHEN** a catch brings the number of fish caught up to the session's quota of 3 to 8 fish
-- **THEN** the session ends, the spot is reported as depleted, and no further catches occur at that spot
+- **THEN** the session ends and no further catches occur at that spot
 
 ### Requirement: Sessions run without player input
 
@@ -134,7 +134,7 @@ The system SHALL provide 40 fishing ranks grouped into 8 named tiers, advancing 
 | Mythic | 31–35 | 4,000; 6,000; 10,000; 16,000; 25,000 | 25,000 |
 | Transcendent | 36–40 | 40,000; 65,000; 100,000; 160,000 for ranks 36–39 | 86,000 |
 
-Reaching rank 30 therefore takes 23,000 fish in all, and reaching rank 40, the last one, takes 451,000. The effective maximum rank SHALL be 30 by default, raised to 40 only when the Haven Fishing Dock tier 4 bonus grants +10, and the rank SHALL never exceed this effective maximum. Every hero has a fishing rank and progress of their own, which prestige keeps (see `character-progression`). Some challenge wins also raise the rank (see `challenges`, which also says where the maximum does not hold today). A rank won this way SHALL leave the progress toward the next rank as it was.
+Reaching rank 30 therefore takes 23,000 fish in all, and reaching rank 40, the last one, takes 451,000. The effective maximum rank SHALL be 30 by default, raised to 40 only when the Haven Fishing Dock tier 4 bonus grants +10, and the rank SHALL never exceed this effective maximum. Every hero has a fishing rank and progress of their own, which prestige keeps (see `character-progression`). Some challenge wins also raise the rank (see `challenges`). A rank won this way SHALL leave the progress toward the next rank as it was.
 
 #### Scenario: Rank up with carryover
 
