@@ -738,7 +738,7 @@ fn main() -> io::Result<()> {
                                     // committed.
                                     col.dock(UtcTime::now());
                                 }
-                                v.open_finale(playback);
+                                v.open_finale(playback, col.era_over());
                                 if !debug_mode {
                                     let _ = vessel::persistence::save_voyage(v);
                                     let _ = vessel::persistence::save_colony(col);
@@ -784,9 +784,10 @@ fn main() -> io::Result<()> {
                                 debug_mode,
                             );
                             // Ports the ship made on her own while the
-                            // ferryman was away (auto-sail): read them one
-                            // at a time, oldest first, whenever the screen
-                            // is otherwise clear.
+                            // ferryman was away (auto-sail): read the new
+                            // ones one at a time, oldest first, then one page
+                            // about the known ones, whenever the screen is
+                            // otherwise clear.
                             if v.pages.is_empty() {
                                 if let Some(playback) = v.take_next_unread_scene() {
                                     v.pages.scene = Some(vessel::ScenePlay { playback, index: 0 });

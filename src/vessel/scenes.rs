@@ -8,9 +8,9 @@
 //!
 //! See `openspec/specs/vessel-act2/spec.md`.
 
-use super::route::{Chapter, RoadId, RumorId, WaypointId};
+use super::route::{self, Chapter, RoadId, RumorId, WaypointId};
 use super::souls::SoulId;
-use super::voyage::Trim;
+use super::voyage::{PortsPassed, Trim};
 
 /// A deterministic, state-derived condition for a color line. Pure —
 /// the same save always reads the same.
@@ -638,6 +638,13 @@ pub fn chapter_close_beat(chapter: super::route::Chapter) -> &'static str {
 // lines come from the souls aboard, then (if names were carved) the
 // memorial, then these two — the harbor, and the lamp.
 
+/// The landfall of every ferry run, in place of the full finale.
+pub const FERRY_LANDFALL: &str =
+    "The Tree, whole and green, as patient as the first time. Lines are \
+     thrown, and some of the hands that catch them came over on this deck. \
+     Lit windows in the root-walls, smoke from galley fires, a bell. For \
+     the people coming up from the hold, the arrival has just begun.";
+
 /// The carved-names beat, present only on crossings that carried a loss.
 pub fn finale_carved_beat(names: &[&str]) -> String {
     format!(
@@ -661,6 +668,75 @@ pub const FINALE_LAMP: &str =
      the root-wall. It is closed. Beside it, a lamp is lit. Nobody says \
      anything about the door. The harbor has rooms; the rooms have doors; \
      one of them, later, is yours.";
+
+// ── Known ports, passed by a ferry run ──────────────────────────────────────
+
+pub const PORTS_PASSED_TITLE: &str = "Known Waters";
+
+/// One page for all the known ports a ferry run called at by herself. It has
+/// to fit a 40x16 terminal, so a long list is cut to its first and last port;
+/// the log has every one.
+pub fn ports_passed_beat(passed: &PortsPassed) -> String {
+    let names: Vec<String> = passed
+        .ports
+        .iter()
+        .map(|port| {
+            let name = route::waypoint(*port).name;
+            name.strip_prefix("The ")
+                .map_or(name.to_string(), |rest| format!("the {rest}"))
+        })
+        .collect();
+    let calls = match names.as_slice() {
+        [first, .., last] if names.len() > 3 => format!(
+            "She called at {} of them, from {first} to {last}, and the log \
+             has every one.",
+            names.len()
+        ),
+        _ => format!("She called at {}.", listed(&names)),
+    };
+    let mut told = vec![
+        "She has made these ports before, and wakes nobody for them.".to_string(),
+        calls,
+    ];
+
+    let provisions = |amount: f64| match amount.round() as u32 {
+        0 => None,
+        1 => Some("1 provision".to_string()),
+        n => Some(format!("{n} provisions")),
+    };
+    if let Some(gain) = provisions(passed.provisions) {
+        told.push(format!("The hold took on {gain}."));
+    }
+    let mut toll: Vec<String> = provisions(passed.toll).into_iter().collect();
+    match passed.scars {
+        0 => {}
+        1 => toll.push("a scar on the hull".to_string()),
+        n => toll.push(format!("{n} scars on the hull")),
+    }
+    if !toll.is_empty() {
+        told.push(format!("The road took its toll: {}.", listed(&toll)));
+    }
+    match passed.rumors {
+        0 => {}
+        1 => told.push("The crew heard a rumor.".to_string()),
+        n => told.push(format!("The crew heard {n} rumors.")),
+    }
+    match passed.keepsakes.len() {
+        0 => {}
+        1 | 2 => told.push(format!("Kept: {}.", listed(&passed.keepsakes))),
+        n => told.push(format!("{n} keepsakes came aboard.")),
+    }
+    told.join(" ")
+}
+
+/// "a", "a and b", "a, b and c".
+fn listed(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [only] => only.clone(),
+        [most @ .., last] => format!("{} and {last}", most.join(", ")),
+    }
+}
 
 // ── The era's epilogue (the Last Crossing, spec: "The Last Crossing Ends
 // The Era") ─────────────────────────────────────────────────────────────

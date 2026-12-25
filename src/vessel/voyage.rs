@@ -46,6 +46,9 @@ pub const RUMOR_PRICE: f64 = 6.0;
 /// the pier itself — always wait for the ferryman; plain ports do not,
 /// or a compressed era would spend itself waiting instead of sailing.
 pub const PORT_CALL_GAME_MINUTES: u64 = 6 * 60;
+/// A tick that has at least this much to catch up on (about 2.3 real hours)
+/// means that nobody was watching, for example because the computer slept.
+const AWAY_GAME_MINUTES: u64 = 6 * 60;
 
 /// Scars on the hull: cap, and what each one eats.
 pub const HULL_WEAR_MAX: u8 = 6;
@@ -329,6 +332,19 @@ pub enum RumorOffer {
     TooDear,
 }
 
+/// The ports a ferry run called at by herself although the hero knows them,
+/// and what they gave and took in sum. All of them are told on one page.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PortsPassed {
+    pub ports: Vec<WaypointId>,
+    /// What really went into the hold, and what threats really took.
+    pub provisions: f64,
+    pub toll: f64,
+    pub scars: u8,
+    pub rumors: usize,
+    pub keepsakes: Vec<String>,
+}
+
 /// How a road's named threat ends for the ship. Settled when she arrives,
 /// told and paid when the port's scene plays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -484,9 +500,19 @@ pub struct VoyageState {
     pub drive_time_mult: f64,
     /// Port scenes the ship sailed through while the ferryman was away
     /// (auto-sail): played by the engine, waiting to be *read*. Drained
-    /// oldest-first by the UI when the player returns.
+    /// oldest-first by the UI when the player returns. A port the hero knows
+    /// from an earlier crossing goes to `passed` instead.
     #[serde(default)]
     pub unread_scenes: Vec<ScenePlayback>,
+    /// Known ports she passed by herself and the player has not read about.
+    /// `None` only in saves from before this was kept; the first tick then
+    /// sorts their `unread_scenes`.
+    #[serde(default)]
+    pub passed: Option<PortsPassed>,
+    /// The player has just come back, so `passed` is due. Set by loading a
+    /// save and by a long gap between two ticks.
+    #[serde(skip, default = "default_true")]
+    returned: bool,
     /// The pages the player has not finished reading. They are saved with
     /// the crossing, so closing the program does not lose them.
     #[serde(default)]
@@ -597,6 +623,8 @@ impl VoyageState {
             passengers: 0,
             drive_time_mult: 1.0,
             unread_scenes: Vec::new(),
+            passed: Some(PortsPassed::default()),
+            returned: false,
             pages: super::Pages::default(),
             threat_outcome: None,
             grueling_days: 0.0,
@@ -839,7 +867,13 @@ impl VoyageState {
     /// `tick(t1); tick(t2)` exactly, which is the offline covenant's
     /// load-bearing property.
     pub fn tick(&mut self, now: UtcTime) {
+        if self.passed.is_none() {
+            self.passed = Some(self.sort_old_unread_scenes());
+        }
         let target = elapsed_game_minutes(self.launched_at, now);
+        if target.saturating_sub(self.processed_minutes) >= AWAY_GAME_MINUTES {
+            self.returned = true;
+        }
         while self.processed_minutes < target {
             self.step_minute();
             self.processed_minutes += 1;
@@ -1016,9 +1050,7 @@ impl VoyageState {
                         // until the player goes ashore.
                         && !matches!(self.waiting_threat(), Some(ThreatOutcome::ThornsTake(_)))
                     {
-                        if let Some(playback) = self.play_arrival_scene() {
-                            self.unread_scenes.push(playback);
-                        }
+                        self.play_scene_unattended();
                         // The scene may have filled the hold, so the price
                         // is checked only now. The cheapest road is open
                         // whatever the hold has.
@@ -1035,6 +1067,81 @@ impl VoyageState {
             }
             VoyagePhase::Arrived { .. } => {}
         }
+    }
+
+    /// Play the scene of the port she is about to leave by herself, unless
+    /// the player has. It is kept to be read if the port is new to the hero;
+    /// a known port only adds to the sums in `passed`.
+    fn play_scene_unattended(&mut self) {
+        let known = self
+            .current_waypoint()
+            .filter(|port| self.charted.contains(port));
+        let Some(port) = known else {
+            let playback = self.play_arrival_scene();
+            self.unread_scenes.extend(playback);
+            return;
+        };
+        let provisions = self.provisions;
+        let wear = self.hull_wear;
+        let rumors = self.rumors.len();
+        let keepsakes = self.keepsakes.len();
+        // The scene takes the toll and then fills the hold. A copy that only
+        // meets the threat shows how much of the difference is toll.
+        let toll = self.waiting_threat().map_or(0.0, |threat| {
+            let mut copy = self.clone();
+            copy.apply_threat(threat);
+            provisions - copy.provisions
+        });
+        if self.play_arrival_scene().is_none() || port == ROUTE_START {
+            return; // The pier is where she starts, and it gives nothing.
+        }
+        let passed = self.passed.get_or_insert_default();
+        passed.ports.push(port);
+        passed.provisions += self.provisions - (provisions - toll);
+        passed.toll += toll;
+        passed.scars += self.hull_wear.saturating_sub(wear);
+        passed.rumors += self.rumors.len() - rumors;
+        passed
+            .keepsakes
+            .extend_from_slice(&self.keepsakes[keepsakes..]);
+    }
+
+    /// An older save can hold a whole run of unread scenes. Those of known
+    /// ports that gave just what they always give are summed up; new ports and
+    /// scenes with a threat or a loss keep their pages.
+    fn sort_old_unread_scenes(&mut self) -> PortsPassed {
+        let mut passed = PortsPassed::default();
+        let charted = &self.charted;
+        self.unread_scenes.retain(|scene| {
+            let Some(port) = charted
+                .iter()
+                .copied()
+                .find(|port| route::waypoint(*port).name == scene.title)
+            else {
+                return true;
+            };
+            let payout = scenes::scene_def(port).payout;
+            let provisions =
+                (payout.provisions > 0).then(|| format!("the hold gains {}", payout.provisions));
+            let keepsake = payout.keepsake.map(|k| format!("kept: {k}"));
+            let usual: Vec<String> = provisions.into_iter().chain(keepsake).collect();
+            if scene.payout_note != usual.join(" \u{00b7} ") {
+                return true;
+            }
+            if port != ROUTE_START {
+                passed.ports.push(port);
+                passed.provisions += f64::from(payout.provisions);
+                passed.keepsakes.extend(payout.keepsake.map(String::from));
+            }
+            false
+        });
+        passed
+    }
+
+    /// Take the page about the known ports she passed, if there are any.
+    fn take_passed_beat(&mut self) -> Option<String> {
+        let passed = self.passed.replace(PortsPassed::default())?;
+        (!passed.ports.is_empty()).then(|| scenes::ports_passed_beat(&passed))
     }
 
     fn arrive_at(&mut self, waypoint: WaypointId, arrived_by: Option<RoadId>) {
@@ -1509,6 +1616,10 @@ impl VoyageState {
     /// names if any were lost, the Sister Verity in the harbor, and the
     /// closed door with the lamp. A pure function of the save — the same
     /// crossing always reads the same finale.
+    ///
+    /// A ferry run has a short one: the known ports she passed since the
+    /// player last looked, the landfall, and the carved names only if she lost
+    /// a soul on this crossing.
     pub fn take_finale_playback(&mut self) -> Option<ScenePlayback> {
         if !self.arrived() || self.finale_shown {
             return None;
@@ -1517,6 +1628,19 @@ impl VoyageState {
         let def = scenes::scene_def(ROUTE_SINK);
         let title = route::waypoint(ROUTE_SINK).name.to_string();
         self.push_log(title.clone());
+
+        if self.crossing_number > 1 {
+            let mut paragraphs: Vec<String> = self.take_passed_beat().into_iter().collect();
+            paragraphs.push(scenes::FERRY_LANDFALL.to_string());
+            if self.souls.iter().any(|s| s.status == SoulStatus::Lost) {
+                paragraphs.push(scenes::finale_carved_beat(&self.carved_names()));
+            }
+            return Some(ScenePlayback {
+                title,
+                paragraphs,
+                payout_note: "the crossing is over".to_string(),
+            });
+        }
 
         let mut paragraphs: Vec<String> = def.beats.iter().map(|b| b.to_string()).collect();
         // The final chapter's close beat leads the ceremony.
@@ -1661,18 +1785,32 @@ impl VoyageState {
 
     /// The oldest port scene the ship sailed through unattended (auto-sail),
     /// if any — drained one at a time so the ferryman reads the ports in
-    /// the order she made them.
+    /// the order she made them. After them comes one page for all the known
+    /// ports, when the player has been away. A player who stays aboard reads
+    /// it with the finale instead of a page at every port.
     pub fn take_next_unread_scene(&mut self) -> Option<ScenePlayback> {
-        if self.unread_scenes.is_empty() {
-            None
-        } else {
-            Some(self.unread_scenes.remove(0))
+        if !self.unread_scenes.is_empty() {
+            return Some(self.unread_scenes.remove(0));
         }
+        if !std::mem::take(&mut self.returned) {
+            return None;
+        }
+        self.take_passed_beat().map(|beat| ScenePlayback {
+            title: scenes::PORTS_PASSED_TITLE.to_string(),
+            paragraphs: vec![beat],
+            payout_note: String::new(),
+        })
     }
 
     /// Open the finale over whatever is on screen. A port scene that
-    /// was still open goes back to the front of the unread ones.
-    pub fn open_finale(&mut self, playback: ScenePlayback) {
+    /// was still open goes back to the front of the unread ones. The Last
+    /// Crossing's finale ends at the lamp by the closed door, because the
+    /// epilogue comes back to that door.
+    pub fn open_finale(&mut self, mut playback: ScenePlayback, era_over: bool) {
+        let lamp = scenes::FINALE_LAMP;
+        if era_over && playback.paragraphs.last().is_some_and(|p| p != lamp) {
+            playback.paragraphs.push(lamp.to_string());
+        }
         let interrupted = self
             .pages
             .scene
