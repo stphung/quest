@@ -113,8 +113,11 @@ pub enum CombatEvent {
         result: BossDefeatResult,
     },
     /// Player was overwhelmed and auto-retreated to a safe zone.
+    /// `died` tells a death from a stalemate that the player survives; the
+    /// death has no `PlayerDied` of its own.
     CombatRetreat {
         zone_name: String,
+        died: bool,
     },
     /// Player was overwhelmed inside a dungeon and abandoned it
     /// (safe exit, no prestige loss). Followed by a CombatRetreat.
