@@ -2482,7 +2482,7 @@ mod tests {
             make_merc(101, MercArchetype::Scout, 20),
         ];
         session.recruit_pool.recruit_costs = vec![20, 35];
-        session.roster = std::collections::HashMap::new(); // no deployable mercs
+        session.roster = std::collections::BTreeMap::new(); // no deployable mercs
 
         let changed = maybe_refresh_recruit_pool(&mut session, &mut persistent, now, &mut rng);
         assert!(
@@ -2640,7 +2640,7 @@ mod tests {
     #[test]
     fn test_ensure_emergency_recruit_noop_when_pool_lengths_mismatched() {
         let mut session = DeepSession::new();
-        session.roster = std::collections::HashMap::new();
+        session.roster = std::collections::BTreeMap::new();
         session.recruit_pool.candidates = vec![
             make_merc(100, MercArchetype::Vanguard, 20),
             make_merc(101, MercArchetype::Scout, 20),
@@ -2657,7 +2657,7 @@ mod tests {
     fn test_ensure_emergency_recruit_noop_when_a_candidate_is_already_affordable() {
         let mut session = DeepSession::new();
         session.warband_marks = 15;
-        session.roster = std::collections::HashMap::new();
+        session.roster = std::collections::BTreeMap::new();
         session.recruit_pool.candidates = vec![
             make_merc(100, MercArchetype::Vanguard, 20),
             make_merc(101, MercArchetype::Scout, 20),

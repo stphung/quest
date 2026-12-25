@@ -2,7 +2,7 @@
 
 use crate::challenges::menu::ChallengeType;
 use crate::stormglass::sigils::Sigil;
-use std::time::{SystemTime, UNIX_EPOCH};
+use crate::ui::clock::now_millis;
 
 // ── Earning rates by rarity ────────────────────────────────────────────
 pub const SALVAGE_COMMON: u64 = 1;
@@ -92,13 +92,6 @@ pub struct ExchangeUiState {
 }
 
 impl ExchangeUiState {
-    fn current_millis() -> u128 {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis()
-    }
-
     pub fn new() -> Self {
         Self {
             open: false,
@@ -125,7 +118,7 @@ impl ExchangeUiState {
         self.selected_item = 0;
         self.phase = ExchangePhase::Menu;
         self.previous_phase = None;
-        self.phase_entered_at_ms = Some(Self::current_millis());
+        self.phase_entered_at_ms = Some(now_millis());
         self.trial_options.clear();
         self.trial_selected = 0;
         self.invoke_animation_start_ms = None;
@@ -162,7 +155,7 @@ impl ExchangeUiState {
         if self.phase != phase {
             self.previous_phase = Some(self.phase);
             self.phase = phase;
-            self.phase_entered_at_ms = Some(Self::current_millis());
+            self.phase_entered_at_ms = Some(now_millis());
         }
     }
 
@@ -174,7 +167,7 @@ impl ExchangeUiState {
     /// Milliseconds elapsed since entering the current phase.
     pub fn phase_elapsed_ms(&self) -> Option<u128> {
         self.phase_entered_at_ms
-            .map(|start| Self::current_millis().saturating_sub(start))
+            .map(|start| now_millis().saturating_sub(start))
     }
 }
 
@@ -217,10 +210,7 @@ impl ChronoSurgeState {
             items_equipped: 0,
             missions_completed: 0,
             overcharged,
-            created_at_ms: std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_millis(),
+            created_at_ms: now_millis(),
         }
     }
 

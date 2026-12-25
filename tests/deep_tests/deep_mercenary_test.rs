@@ -836,7 +836,7 @@ fn test_generate_starter_roster_names_vary_across_seeds() {
 
 #[test]
 fn test_roster_has_capacity_empty_roster_always_true() {
-    let roster: std::collections::HashMap<u64, Mercenary> = std::collections::HashMap::new();
+    let roster: std::collections::BTreeMap<u64, Mercenary> = std::collections::BTreeMap::new();
     for rank in 1u8..=5 {
         assert!(
             roster_has_capacity(&roster, GuildRank(rank)),
@@ -852,7 +852,7 @@ fn test_roster_has_capacity_at_all_rank_maximums() {
     let maxima = [(1u8, 5usize), (2, 7), (3, 9), (4, 12), (5, 15)];
     let mut rng = seeded_rng(500);
     for (rank, max) in maxima {
-        let roster: std::collections::HashMap<u64, Mercenary> = (0..max as u64)
+        let roster: std::collections::BTreeMap<u64, Mercenary> = (0..max as u64)
             .map(|id| {
                 let m =
                     generate_mercenary(id, MercArchetype::Vanguard, MercQuality::Common, &mut rng);
@@ -866,7 +866,7 @@ fn test_roster_has_capacity_at_all_rank_maximums() {
             max
         );
         // Build a smaller roster with one fewer merc
-        let one_below: std::collections::HashMap<u64, Mercenary> = roster
+        let one_below: std::collections::BTreeMap<u64, Mercenary> = roster
             .iter()
             .take(max - 1)
             .map(|(&k, v)| (k, v.clone()))
@@ -883,7 +883,7 @@ fn test_roster_has_capacity_at_all_rank_maximums() {
 #[test]
 fn test_roster_has_capacity_rank1_full_has_capacity_at_rank2() {
     let mut rng = seeded_rng(501);
-    let roster: std::collections::HashMap<u64, Mercenary> = (0..5)
+    let roster: std::collections::BTreeMap<u64, Mercenary> = (0..5)
         .map(|id| {
             let m = generate_mercenary(id, MercArchetype::Vanguard, MercQuality::Common, &mut rng);
             (m.id, m)
@@ -905,7 +905,7 @@ fn test_roster_has_capacity_rank1_full_has_capacity_at_rank2() {
 
 #[test]
 fn test_available_mercs_empty_roster() {
-    let roster: std::collections::HashMap<u64, Mercenary> = std::collections::HashMap::new();
+    let roster: std::collections::BTreeMap<u64, Mercenary> = std::collections::BTreeMap::new();
     assert!(available_mercs(&roster).is_empty());
 }
 
@@ -922,7 +922,7 @@ fn test_available_mercs_filters_all_status_variants() {
     };
     m3.status = MercStatus::Lost;
     // m4 remains Available.
-    let roster: std::collections::HashMap<u64, Mercenary> =
+    let roster: std::collections::BTreeMap<u64, Mercenary> =
         vec![(1, m1), (2, m2), (3, m3), (4, m4)]
             .into_iter()
             .collect();
@@ -934,7 +934,7 @@ fn test_available_mercs_filters_all_status_variants() {
 #[test]
 fn test_available_mercs_all_available() {
     let mut rng = seeded_rng(601);
-    let roster: std::collections::HashMap<u64, Mercenary> = (1..=5)
+    let roster: std::collections::BTreeMap<u64, Mercenary> = (1..=5)
         .map(|id| {
             let m = generate_mercenary(id, MercArchetype::Vanguard, MercQuality::Common, &mut rng);
             (m.id, m)
@@ -954,7 +954,7 @@ fn test_available_mercs_all_on_mission_returns_empty() {
     let mut m2 = generate_mercenary(2, MercArchetype::Scout, MercQuality::Common, &mut rng);
     m1.status = MercStatus::OnMission(10);
     m2.status = MercStatus::OnMission(11);
-    let roster: std::collections::HashMap<u64, Mercenary> =
+    let roster: std::collections::BTreeMap<u64, Mercenary> =
         vec![(1, m1), (2, m2)].into_iter().collect();
     assert!(available_mercs(&roster).is_empty());
 }
@@ -1061,7 +1061,7 @@ fn test_check_injury_recovery_heals_when_time_elapsed() {
     merc.status = MercStatus::Injured {
         recover_at: now - chrono::Duration::seconds(1),
     };
-    let mut roster: std::collections::HashMap<u64, Mercenary> =
+    let mut roster: std::collections::BTreeMap<u64, Mercenary> =
         vec![(1, merc)].into_iter().collect();
     let recovered = check_injury_recovery(&mut roster, now);
     assert_eq!(recovered, 1, "Merc past recover_at should heal");
@@ -1077,7 +1077,7 @@ fn test_check_injury_recovery_heals_at_exact_recovery_time() {
     let now = Utc::now();
     let mut merc = generate_mercenary(1, MercArchetype::Scout, MercQuality::Common, &mut rng);
     merc.status = MercStatus::Injured { recover_at: now };
-    let mut roster: std::collections::HashMap<u64, Mercenary> =
+    let mut roster: std::collections::BTreeMap<u64, Mercenary> =
         vec![(1, merc)].into_iter().collect();
     let recovered = check_injury_recovery(&mut roster, now);
     assert_eq!(recovered, 1, "Merc should heal exactly at recover_at");
@@ -1091,7 +1091,7 @@ fn test_check_injury_recovery_leaves_pending_injuries() {
     let recover_at = now + chrono::Duration::hours(3);
     let mut merc = generate_mercenary(1, MercArchetype::Medic, MercQuality::Common, &mut rng);
     merc.status = MercStatus::Injured { recover_at };
-    let mut roster: std::collections::HashMap<u64, Mercenary> =
+    let mut roster: std::collections::BTreeMap<u64, Mercenary> =
         vec![(1, merc)].into_iter().collect();
     let recovered = check_injury_recovery(&mut roster, now);
     assert_eq!(recovered, 0, "Merc with time remaining should stay injured");
@@ -1118,7 +1118,7 @@ fn test_check_injury_recovery_heals_multiple_and_no_missions_needed() {
     m3.status = MercStatus::Injured {
         recover_at: now + chrono::Duration::hours(8),
     };
-    let mut roster: std::collections::HashMap<u64, Mercenary> =
+    let mut roster: std::collections::BTreeMap<u64, Mercenary> =
         vec![(1, m1), (2, m2), (3, m3)].into_iter().collect();
     let recovered = check_injury_recovery(&mut roster, now);
     assert_eq!(recovered, 2, "Both elapsed injuries should heal");
@@ -1134,7 +1134,7 @@ fn test_check_injury_recovery_noop_on_available_and_lost() {
     let m1 = generate_mercenary(1, MercArchetype::Vanguard, MercQuality::Common, &mut rng);
     let mut m2 = generate_mercenary(2, MercArchetype::Saboteur, MercQuality::Common, &mut rng);
     m2.status = MercStatus::Lost;
-    let mut roster: std::collections::HashMap<u64, Mercenary> =
+    let mut roster: std::collections::BTreeMap<u64, Mercenary> =
         vec![(1, m1), (2, m2)].into_iter().collect();
     let recovered = check_injury_recovery(&mut roster, now);
     assert_eq!(recovered, 0);
@@ -1167,7 +1167,7 @@ fn test_purge_lost_mercs_removes_only_lost() {
     let mut m3 = generate_mercenary(3, MercArchetype::Medic, MercQuality::Common, &mut rng);
     mark_merc_lost(&mut m1);
     mark_merc_lost(&mut m3);
-    let mut roster: std::collections::HashMap<u64, Mercenary> =
+    let mut roster: std::collections::BTreeMap<u64, Mercenary> =
         vec![(1, m1), (2, m2), (3, m3)].into_iter().collect();
     let purged = purge_lost_mercs(&mut roster);
     assert_eq!(purged, 2, "Two mercs were marked lost");
@@ -1181,7 +1181,7 @@ fn test_purge_lost_mercs_returns_count() {
     let mercs: Vec<_> = (1..=5)
         .map(|id| generate_mercenary(id, MercArchetype::Vanguard, MercQuality::Common, &mut rng))
         .collect();
-    let mut roster: std::collections::HashMap<u64, Mercenary> =
+    let mut roster: std::collections::BTreeMap<u64, Mercenary> =
         mercs.into_iter().map(|m| (m.id, m)).collect();
     // Mark mercs with ids 1, 3, 5 as lost
     mark_merc_lost(roster.get_mut(&1).unwrap());
@@ -1194,7 +1194,7 @@ fn test_purge_lost_mercs_returns_count() {
 
 #[test]
 fn test_purge_lost_mercs_on_empty_roster() {
-    let mut roster: std::collections::HashMap<u64, Mercenary> = std::collections::HashMap::new();
+    let mut roster: std::collections::BTreeMap<u64, Mercenary> = std::collections::BTreeMap::new();
     let purged = purge_lost_mercs(&mut roster);
     assert_eq!(purged, 0);
 }
@@ -1202,7 +1202,7 @@ fn test_purge_lost_mercs_on_empty_roster() {
 #[test]
 fn test_purge_lost_mercs_noop_when_none_lost() {
     let mut rng = seeded_rng(903);
-    let mut roster: std::collections::HashMap<u64, Mercenary> = (1..=3)
+    let mut roster: std::collections::BTreeMap<u64, Mercenary> = (1..=3)
         .map(|id| {
             let m = generate_mercenary(id, MercArchetype::Scout, MercQuality::Common, &mut rng);
             (m.id, m)

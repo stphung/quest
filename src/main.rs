@@ -43,6 +43,7 @@ use main_helpers::input_routing::{
     dispatch_chrono_surge, dispatch_time_vault_action, route_game_input, InputAction,
     TimeVaultAction,
 };
+use main_helpers::messages::open_next_message;
 use main_helpers::offline::apply_offline_xp;
 use main_helpers::overlay::draw_game_overlays;
 use main_helpers::persistence::{
@@ -1493,7 +1494,12 @@ fn main() -> io::Result<()> {
                                 )
                             {
                                 if let Some(report) = apply_offline_xp(&mut state, &haven) {
-                                    overlay = GameOverlay::OfflineWelcome { report };
+                                    let welcome = GameOverlay::OfflineWelcome { report };
+                                    if is_realtime_minigame(&state) {
+                                        pending_overlays.push_back(welcome);
+                                    } else {
+                                        overlay = welcome;
+                                    }
                                 }
                                 // Reset tick timers to prevent stale Instant from
                                 // causing a burst of catch-up ticks or immediate autosave
@@ -1680,36 +1686,17 @@ fn main() -> io::Result<()> {
                                     });
                                 }
 
-                                // Show the next pending overlay when the screen
-                                // is clear (no active overlay, no open UI panel).
-                                if matches!(overlay, GameOverlay::None)
-                                    && !pending_overlays.is_empty()
-                                    && !deep_ui.open
-                                    && !haven_ui.showing
-                                    && !soulforge_ui.open
-                                    && !exchange_ui.open
-                                    && !loom_ui.open
-                                {
-                                    let mut next = pending_overlays.pop_front().unwrap();
-                                    // Coalesce consecutive achievement modals into one.
-                                    if let GameOverlay::AchievementUnlocked {
-                                        ref mut achievements,
-                                    } = next
-                                    {
-                                        while let Some(GameOverlay::AchievementUnlocked {
-                                            ..
-                                        }) = pending_overlays.front()
-                                        {
-                                            if let Some(GameOverlay::AchievementUnlocked {
-                                                achievements: more,
-                                            }) = pending_overlays.pop_front()
-                                            {
-                                                achievements.extend(more);
-                                            }
-                                        }
-                                    }
-                                    overlay = next;
-                                }
+                                let screen_open = deep_ui.open
+                                    || haven_ui.showing
+                                    || soulforge_ui.open
+                                    || exchange_ui.open
+                                    || loom_ui.open;
+                                open_next_message(
+                                    &mut overlay,
+                                    &mut pending_overlays,
+                                    screen_open,
+                                    &state,
+                                );
                             }
                             last_tick = Instant::now();
 
