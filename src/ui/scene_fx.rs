@@ -297,6 +297,27 @@ where
     })
 }
 
+/// Paint every cell's background, blending from `top` in the first row to
+/// `bottom` in the last.
+pub fn paint_vertical_gradient(
+    buffer: &mut [Vec<SceneCell>],
+    top: (u8, u8, u8),
+    bottom: (u8, u8, u8),
+) {
+    let height = buffer.len();
+    for (row, row_cells) in buffer.iter_mut().enumerate() {
+        let t = if height <= 1 {
+            0.0
+        } else {
+            row as f64 / (height - 1) as f64
+        };
+        let (r, g, b) = lerp_rgb(top, bottom, t);
+        for cell in row_cells.iter_mut() {
+            cell.bg = Color::Rgb(r, g, b);
+        }
+    }
+}
+
 /// Clamps an i16 to the u8 range [0, 255].
 pub fn clamp_u8(value: i16) -> u8 {
     value.clamp(0, 255) as u8

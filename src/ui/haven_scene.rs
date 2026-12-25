@@ -1,7 +1,8 @@
 //! Haven skill tree UI rendering.
 
 use super::scene_fx::{
-    current_millis, hash2d, lerp_rgb, put_cell, put_text, render_buffer, SceneCell,
+    current_millis, hash2d, lerp_rgb, paint_vertical_gradient, put_cell, put_text, render_buffer,
+    SceneCell,
 };
 use crate::core::game_state::GameState;
 use crate::haven::{can_afford, tier_cost, Haven, HavenBonusType, HavenRoomId};
@@ -44,18 +45,7 @@ fn paint_hearth_backdrop(buffer: &mut [Vec<SceneCell>], millis: u128) {
     // 1. Background gradient: near-black at top, weathered stone at bottom
     let top_rgb = (6u8, 8u8, 12u8);
     let bottom_rgb = (34u8, 40u8, 48u8);
-    for (row, row_cells) in buffer.iter_mut().enumerate() {
-        let t = if height <= 1 {
-            0.0
-        } else {
-            row as f64 / (height - 1) as f64
-        };
-        let rgb = lerp_rgb(top_rgb, bottom_rgb, t);
-        let bg = Color::Rgb(rgb.0, rgb.1, rgb.2);
-        for cell in row_cells.iter_mut() {
-            cell.bg = bg;
-        }
-    }
+    paint_vertical_gradient(buffer, top_rgb, bottom_rgb);
 
     // 2. Slow-drifting dust motes
     let mote_chars: &[char] = &['\u{00b7}', '\u{2022}']; // · •
