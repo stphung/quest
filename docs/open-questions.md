@@ -41,15 +41,6 @@ Last checked against the code on 2026-12-24.
 - **Should a Layer be lost for building?** A Layer can only get buildings until the guild has
   cleared two more. What is missing then can never be built.
 
-## Questions about Act 2, which is switched off
-
-- **Should the ship keep its refits after a jump?** A jump forgets them today, along with the carved
-  names of lost souls and the names on the chart. The first design said the ship stays the same, but
-  the achievements were planned as if refits start over.
-- **How long should the ferry era last?** The balance test aims at about three months, but its player
-  stops buying halfway. One who keeps buying is done in 2.4 months, so correcting the test would make
-  it fail.
-
 ## Finish or remove?
 
 These parts are written, but nothing in the game uses them:

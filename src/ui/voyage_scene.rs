@@ -9,8 +9,7 @@
 use crate::vessel::junction::{current_junction_cards, RoadCard};
 use crate::vessel::route::{self, Feature, WaypointId};
 use crate::vessel::voyage::{
-    SceneState, Trim, VoyagePhase, VoyageState, DRIFT_RECOVERY_HOURS, MAX_PARTIAL_CHARGE_HULL_WEAR,
-    MAX_PARTIAL_CHARGE_PROVISIONS_DEFICIT, MINUTES_PER_DAY, PROVISIONS_CAP, RUMOR_PRICE,
+    SceneState, Trim, VoyagePhase, VoyageState, DRIFT_RECOVERY_HOURS, MINUTES_PER_DAY, RUMOR_PRICE,
 };
 use crate::vessel::{SceneModal, VoyageUiState, VoyageView};
 use ratatui::{
@@ -58,7 +57,9 @@ pub fn render_voyage(
         VoyageView::Keepsake { x, y } => render_keepsake_chart(frame, area, voyage, x, y),
         VoyageView::Record { scroll } => render_record(frame, area, voyage, colony, scroll),
         VoyageView::Reckoning => render_reckoning(frame, area, colony),
-        VoyageView::Dock { confirm_pending } => render_dock(frame, area, colony, confirm_pending),
+        VoyageView::Dock { confirm_pending } => {
+            render_dock(frame, area, voyage, colony, confirm_pending)
+        }
         _ => match ctx.tier {
             SizeTier::XL | SizeTier::L => render_full(frame, area, voyage, ui, colony),
             // Small tiers have no side column: an open panel takes the
@@ -639,7 +640,8 @@ fn ship_position(voyage: &VoyageState) -> (u16, u16) {
 }
 
 /// Waypoints inside the visibility horizon: the current road's destination
-/// and card-visible stops; at a junction, every outgoing road's card.
+/// and card-visible stops; at a junction, every outgoing road's card. The
+/// Lantern Mast sees one road further. Ports of earlier crossings stay known.
 fn known_waypoints(voyage: &VoyageState) -> std::collections::HashSet<WaypointId> {
     let mut known = std::collections::HashSet::new();
     match voyage.phase {
@@ -662,6 +664,14 @@ fn known_waypoints(voyage: &VoyageState) -> std::collections::HashSet<WaypointId
         }
         VoyagePhase::Arrived { .. } => {}
     }
+    if voyage.has_refit(crate::vessel::refits::RefitId::LanternMast) {
+        let further: Vec<WaypointId> = known
+            .iter()
+            .flat_map(|port| route::roads_from(*port).map(|r| r.to))
+            .collect();
+        known.extend(further);
+    }
+    known.extend(voyage.charted.iter().copied());
     known
 }
 
@@ -2323,6 +2333,7 @@ fn render_reckoning(
 fn render_dock(
     frame: &mut Frame,
     area: Rect,
+    voyage: &VoyageState,
     colony: Option<&crate::vessel::colony::ColonyState>,
     confirm_pending: bool,
 ) {
@@ -2420,15 +2431,9 @@ fn render_dock(
             Style::default().fg(Color::DarkGray),
         )));
     } else {
-        use crate::vessel::colony::District;
-        let full_provisions = if c.has_district(District::Granary) {
-            PROVISIONS_CAP + 25.0
-        } else {
-            PROVISIONS_CAP
-        };
-        let deficit = MAX_PARTIAL_CHARGE_PROVISIONS_DEFICIT * (1.0 - charge);
-        let now_provisions = (full_provisions - deficit).max(0.0);
-        let now_wear = (f64::from(MAX_PARTIAL_CHARGE_HULL_WEAR) * (1.0 - charge)).round() as u8;
+        let full_provisions = voyage.jump_start(c, 1.0).provisions;
+        let now = voyage.jump_start(c, charge);
+        let (now_provisions, now_wear) = (now.provisions, now.hull_wear);
         let now_wear_word = if now_wear == 1 { "scar" } else { "scars" };
         lines.push(Line::from(Span::styled(
             "A jump before full charge is a shorter wait, at a cost:",

@@ -542,15 +542,71 @@ number of crossings, and Ward lowers the toll.
 
 ### Saving more souls takes longer, and that is fine
 
-Spending evenly saves about 89% of the world in about three months. Leaning on Ward saves about 93%
-in about seven (decided 2026-07-04, confirmed 2026-07-13 after the retune).
+Spending evenly saves about 87% of the world in about three months. Leaning on Ward saves about 93%
+in about five (decided 2026-07-04, measured again 2026-12-25).
 
 **Why**: "go slower, save more" is a clear choice, and a test holds both results in place. If real
-players find seven months too long, change what Ward costs (`WARD_COST_GROWTH`).
+players find five months too long, change what Ward costs (`WARD_COST_GROWTH`).
 
-**Keep in mind**: the simulated player behind these numbers stops buying halfway through the era. One
-who keeps buying is done in 2.4 months and saves 90%, or in 3.6 months and saves 94% when leaning on
-Ward (measured 2026-12-24).
+### The ferry era should last about three months
+
+A landfall pays one Salvage for every 60 people, half as much as before (2026-12-25).
+
+**Why**: the simulated player behind the old numbers stopped buying halfway through the era. One who
+keeps buying was done in 2.4 months, below the limit of 2.5. Most Salvage comes from the full holds
+near the end, so paying less for people slows down just that part. With 60, the result stays inside
+every limit for 30 different first voyages and for either choice of refits.
+
+**Turned down**: a smaller hold, because then seven Shipwright levels no longer carry the 2,500
+people that an achievement asks for. Also a lower limit in the test.
+
+### After a jump it is still the same ship
+
+Refits, the names carved in the hull, and the ports named on the chart stay for good. Shipyards make
+their offers on the maiden voyage only (2026-12-25).
+
+**Why**: a refit is a door that closes another one for good, so losing both after one crossing made
+the choice mean little. Ferry runs sail by themselves, and an offer that nobody is there to answer
+would stop them.
+
+**Turned down**: offering the refits again on every ferry run, and letting the ship choose.
+
+### The districts keep their promises
+
+The Hearth heals all strain at a rest stop, the Shipyard mends the scars of an early jump, and the
+Beacon raises the Drive by one level at each landfall (2026-12-25).
+
+**Why**: the game already promised all three. The smallest effect that makes a promise true was
+chosen, so the length of the era hardly changes. The Beacon helps those who bought little Drive: with
+even spending, the Drive is at its limit before the Beacon stands.
+
+**Turned down**: scars that stay on the ship until the Shipyard is built, which would punish early
+crossings, and a Beacon that goes beyond the Drive's limit, which would shorten the era.
+
+### More than half a road at the Grueling pace leaves a scar
+
+It is measured by distance, not time (2026-12-25).
+
+**Why**: looking only at the pace on arrival, or asking for the whole road, lets a player avoid the
+scar by slowing down just before the port.
+
+### The Lantern Mast shows names, nothing more
+
+It names the ports one road beyond those the chart already names (2026-12-25).
+
+**Why**: that is what its text says. It helps to choose a road, and changes no price.
+
+### Bad luck may cost one more drift
+
+The voyage check sails 40 crossings per crew instead of 5. Up to 5% of them may be adrift once more
+than usual (2026-12-25).
+
+**Why**: the old check allowed no exception, but looked at only five seeds, and it failed on others.
+In 2,000 crossings the crew that picks roads by chance was adrift twice in 1.5% of them, almost
+always behind the Thorn Run, whose card warns that it costs the hold. That is a fair price for a
+risky road. More seeds find a real change for the worse more often than five without exceptions.
+
+**Turned down**: more provisions near the end, which would take the squeeze out of the last chapter.
 
 ### The old world's decline marks the ferry era
 
