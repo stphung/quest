@@ -487,6 +487,12 @@ const CHALLENGE_TABLE: &[ChallengeWeight] = &[
     },
 ];
 
+/// Every challenge type that can be discovered. Invoke Challenge offers the same
+/// ones, so a new type only has to join `CHALLENGE_TABLE`.
+pub fn discoverable_challenge_types() -> impl Iterator<Item = &'static ChallengeType> {
+    CHALLENGE_TABLE.iter().map(|entry| &entry.challenge_type)
+}
+
 /// A single pending challenge in the menu
 #[derive(Debug, Clone)]
 pub struct PendingChallenge {

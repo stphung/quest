@@ -19,6 +19,7 @@ use super::milestones::{
     PRESTIGE_MILESTONES, SLAYER_MILESTONES,
 };
 use super::types::{AchievementId, Achievements};
+use crate::core::constants::EXPANSE_ZONE_ID;
 
 impl Achievements {
     // =========================================================================
@@ -113,15 +114,14 @@ impl Achievements {
     /// Called when a zone is fully cleared (all subzones completed).
     pub fn on_zone_fully_cleared(&mut self, zone_id: u32, character_name: Option<&str>) {
         self.zones_fully_cleared += 1;
-
-        // Zone 11 (The Expanse) — single achievement for entering
-        if zone_id == 11 {
+        if zone_id == EXPANSE_ZONE_ID {
             self.expanse_cycles_completed += 1;
-            self.unlock_with_name(AchievementId::BeyondInfinity, character_name);
-            return;
         }
+        self.unlock_zone_completion(zone_id, character_name);
+    }
 
-        // Individual zone completion achievements (zones 1-10, 12-20)
+    /// Unlocks the achievement for clearing a zone, without counting a clear.
+    fn unlock_zone_completion(&mut self, zone_id: u32, character_name: Option<&str>) {
         let achievement = match zone_id {
             1 => Some(AchievementId::Zone1Complete),
             2 => Some(AchievementId::Zone2Complete),
@@ -133,7 +133,8 @@ impl Achievements {
             8 => Some(AchievementId::Zone8Complete),
             9 => Some(AchievementId::Zone9Complete),
             10 => Some(AchievementId::Zone10Complete),
-            // Fracture zone completion achievements (zones 12-20)
+            EXPANSE_ZONE_ID => Some(AchievementId::BeyondInfinity),
+            // Fracture zones
             12 => Some(AchievementId::FractureZone12),
             13 => Some(AchievementId::FractureZone13),
             14 => Some(AchievementId::FractureZone14),
@@ -709,7 +710,11 @@ impl Achievements {
 
             // If all subzones are complete, unlock the zone achievement
             if completed_subzones == total_subzones {
-                self.on_zone_fully_cleared(zone.id, character_name);
+                self.unlock_zone_completion(zone.id, character_name);
+                if zone.id == EXPANSE_ZONE_ID {
+                    // Shows at least one cycle. Any more are counted as they happen.
+                    self.expanse_cycles_completed = self.expanse_cycles_completed.max(1);
+                }
             }
         }
     }

@@ -1641,7 +1641,7 @@ fn test_retreat_target_is_last_safe_zone() {
     );
     let mut retreat_zone_name = String::new();
     for e in &events {
-        if let CombatEvent::CombatRetreat { zone_name } = e {
+        if let CombatEvent::CombatRetreat { zone_name, .. } = e {
             retreat_zone_name = zone_name.clone();
         }
     }

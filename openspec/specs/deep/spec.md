@@ -341,7 +341,7 @@ The system SHALL run missions on real wall-clock time using UTC timestamps, so m
 
 ### Requirement: What pauses and speeds up missions
 
-The system SHALL process The Deep only while a hero is in play. Processing SHALL wait while the hero is fishing and while a Storm Leviathan window is open. Missions keep their end times, so everything that came due in the meantime is handled as soon as processing resumes. A Chrono Surge (see the `stormglass` capability) SHALL bring the end time of every running mission closer by the time the surge simulates. It SHALL NOT speed up injuries, mission offers, or the recruit pool. `stormglass` names what a skipped surge misses.
+The system SHALL process The Deep only while a hero is in play. Processing SHALL wait while the hero is fishing and while a Storm Leviathan window is open. Missions keep their end times, so everything that came due in the meantime is handled as soon as processing resumes. A Chrono Surge (see the `stormglass` capability) SHALL bring the end time of every running mission closer by the time the surge simulates. It SHALL NOT speed up injuries, mission offers, or the recruit pool.
 
 #### Scenario: Mission ends while the hero is fishing
 
@@ -551,8 +551,6 @@ The system SHALL make a Gateway Expedition available once the frontier reaches L
 ### Requirement: The Deep screen
 
 Once discovered, The Deep SHALL open with D from the main screen and close with Esc. Left and Right SHALL switch between five tabs: Layers (each Layer's familiarity, infrastructure, and mission durations), Active (running missions and recent outcomes), Deploy (mission offers and squad choice), Roster (mercenaries), and Recruit. On the Roster tab, P SHALL promote the selected mercenary after a confirmation, and G SHALL raise the guild rank at once. `?` SHALL open and close a help page for the current tab. The main screen SHALL mark the D entry in its key list while missions are running, and with a different mark while results are waiting. The Deep panel, which the main screen has room for on larger terminals only, SHALL show guild rank, Warband Marks, missions running against the limit, the time until the next one ends, how many mercenaries are available, on a mission, or injured, and the frontier Layer.
-
-Known gap: the help pages describe an older plan for The Deep. They say that a prestige takes the mercenaries and Marks, that a Breakthrough earns Prestige Rank, that archetypes other than the Medic have effects, that injuries can be light or severe, and that level 20 is the maximum. Their numbers for familiarity, Supply Caches, leveling, and quality are out of date as well.
 
 #### Scenario: Results came in while the game was closed
 

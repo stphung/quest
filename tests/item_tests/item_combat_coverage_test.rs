@@ -1026,8 +1026,7 @@ mod tick_tests {
             );
         }
 
-        // After 10 ticks (1 second) with no combat, no XP rate sample should be recorded
-        // (combat_seconds_this_tick is false when no XP is earned)
-        assert_eq!(state.xp_rate_samples.len(), 0);
+        // A second without a kill counts too, or the XP rate would be too high.
+        assert_eq!(state.xp_rate_samples, [0]);
     }
 }

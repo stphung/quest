@@ -656,3 +656,14 @@ forgets to charge for makes the check fail.
 
 **Turned down**: a separate program, computer players for the minigames, and rolling every Soulforge
 attempt, which tests luck and not balance.
+
+### A new hero may die 40 times in two hours (2026-12-24)
+
+The progression check used to allow 20 deaths. It now counts every death, also one that makes the hero
+retreat, and allows 40.
+
+**Why**: the game did not get harder. The check never saw the deaths that cause a retreat, which are
+nearly all of them for a new hero, so it reported about none. With all of them counted, seeds 1 to 40
+give 8 to 24 deaths. The limit leaves room above that, like the others.
+
+**Turned down**: keeping 20 and making the start of the game easier.

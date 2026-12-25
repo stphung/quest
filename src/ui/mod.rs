@@ -16,6 +16,7 @@ pub mod combat_effects;
 pub(crate) mod combat_scene;
 pub mod debug_menu_scene;
 mod deep_events;
+mod deep_help;
 mod deep_layers;
 mod deep_missions;
 mod deep_results;
@@ -36,6 +37,7 @@ mod haven_details;
 pub mod haven_scene;
 mod haven_tree;
 pub mod jezzball_scene;
+mod list_scroll;
 pub mod loom_graph;
 pub mod loom_scene;
 pub mod minesweeper_scene;
@@ -50,6 +52,8 @@ pub mod runic_lights_scene;
 pub mod runic_shift_scene;
 mod scene_fx;
 pub mod shard_fusion_scene;
+#[cfg(test)]
+mod small_window_tests;
 pub mod snake_scene;
 #[cfg(test)]
 mod snapshot_tests;
@@ -1290,7 +1294,7 @@ fn draw_right_content(
     // Show "[Press any key]" only after the game-over dismiss cooldown expires
     let show_dismiss_hint = game_state
         .game_over_shown_at
-        .is_some_and(|t| t.elapsed() >= std::time::Duration::from_secs(2));
+        .is_some_and(|t| clock::elapsed(t) >= std::time::Duration::from_secs(2));
 
     let sg_discovered = game_state.stormglass_discovered;
 

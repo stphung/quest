@@ -1,6 +1,6 @@
 //! Pure functions for Stormglass spending calculations.
 
-use crate::challenges::menu::ChallengeType;
+use crate::challenges::menu::{discoverable_challenge_types, ChallengeType};
 use crate::fishing::generation::{LEVIATHAN_MIN_RANK, LEVIATHAN_REQUIRED_ENCOUNTERS};
 use crate::fishing::types::FishingState;
 use rand::seq::SliceRandom;
@@ -13,30 +13,12 @@ pub fn chrono_surge_cost(option_index: usize) -> Option<(u64, u64, &'static str)
     CHRONO_SURGE_OPTIONS.get(option_index).copied()
 }
 
-/// All challenge types available for Invoke Challenge.
-const TRIAL_CHALLENGE_TYPES: [ChallengeType; 13] = [
-    ChallengeType::Chess,
-    ChallengeType::Morris,
-    ChallengeType::Gomoku,
-    ChallengeType::Minesweeper,
-    ChallengeType::Rune,
-    ChallengeType::Go,
-    ChallengeType::FlappyBird,
-    ChallengeType::Snake,
-    ChallengeType::Jezzball,
-    ChallengeType::RunicShift,
-    ChallengeType::Sudoku,
-    ChallengeType::ShardFusion,
-    ChallengeType::VaultWarden,
-];
-
 /// Number of trial options presented when invoking a trial.
 pub const TRIAL_OPTION_COUNT: usize = 3;
 
 /// Returns how many challenge types are available for invoke (not already pending).
 pub fn available_trial_types(exclude: &[ChallengeType]) -> usize {
-    TRIAL_CHALLENGE_TYPES
-        .iter()
+    discoverable_challenge_types()
         .filter(|ct| !exclude.contains(ct))
         .count()
 }
@@ -44,8 +26,7 @@ pub fn available_trial_types(exclude: &[ChallengeType]) -> usize {
 /// Generate 3 unique trial options with different challenge types.
 /// Excludes any challenge types already pending in the player's challenge menu.
 pub fn generate_trial_options<R: Rng>(rng: &mut R, exclude: &[ChallengeType]) -> Vec<TrialOption> {
-    let mut types: Vec<ChallengeType> = TRIAL_CHALLENGE_TYPES
-        .iter()
+    let mut types: Vec<ChallengeType> = discoverable_challenge_types()
         .filter(|ct| !exclude.contains(ct))
         .cloned()
         .collect();
@@ -111,5 +92,43 @@ fn challenge_type_name(ct: &ChallengeType) -> &'static str {
         ChallengeType::ShardFusion => "Shard Fusion",
         ChallengeType::RunicLights => "Runic Lights",
         ChallengeType::VaultWarden => "Vault Warden",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rand::SeedableRng;
+    use rand_chacha::ChaCha8Rng;
+
+    /// Invoke Challenge offers every type that can be discovered. Runic Lights
+    /// was missing (#881).
+    #[test]
+    fn invoke_challenge_can_offer_all_14_types() {
+        assert_eq!(available_trial_types(&[]), 14);
+
+        let mut offered: Vec<ChallengeType> = Vec::new();
+        for seed in 0..200 {
+            let mut rng = ChaCha8Rng::seed_from_u64(seed);
+            for option in generate_trial_options(&mut rng, &[]) {
+                if !offered.contains(&option.challenge_type) {
+                    offered.push(option.challenge_type);
+                }
+            }
+        }
+        assert_eq!(offered.len(), 14);
+        assert!(offered.contains(&ChallengeType::RunicLights));
+    }
+
+    #[test]
+    fn invoke_challenge_leaves_out_pending_types() {
+        let pending = [ChallengeType::RunicLights, ChallengeType::Chess];
+        assert_eq!(available_trial_types(&pending), 12);
+        for seed in 0..50 {
+            let mut rng = ChaCha8Rng::seed_from_u64(seed);
+            assert!(generate_trial_options(&mut rng, &pending)
+                .iter()
+                .all(|o| !pending.contains(&o.challenge_type)));
+        }
     }
 }

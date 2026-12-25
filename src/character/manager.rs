@@ -146,7 +146,6 @@ mod tests {
             derived_stats_dirty: true,
             xp_rate_samples: std::collections::VecDeque::new(),
             xp_this_second: 0,
-            combat_seconds_this_tick: false,
             game_over_shown_at: None,
             cached_power_rating: 0.0,
             cached_fracture_zone_cap: 0,
@@ -1489,7 +1488,6 @@ mod tests {
         state.chrono_surge_active = true;
         state.debug_force_overcharge = true;
         state.xp_this_second = 12345;
-        state.combat_seconds_this_tick = true;
         state.derived_stats_dirty = false; // should be true after load
         state.cached_power_rating = 9999.0;
         state.cached_fracture_zone_cap = 20;
@@ -1522,10 +1520,6 @@ mod tests {
             "debug_force_overcharge is transient"
         );
         assert_eq!(loaded.xp_this_second, 0, "xp_this_second is transient");
-        assert!(
-            !loaded.combat_seconds_this_tick,
-            "combat_seconds_this_tick is transient"
-        );
         assert!(
             loaded.derived_stats_dirty,
             "derived_stats_dirty should be true after load (recalculation needed)"
@@ -1906,5 +1900,25 @@ mod tests {
         assert_eq!(before, after, "the first hero is untouched");
         let other = manager.load_character("other.json").unwrap();
         assert_eq!(other.character_name, "Other");
+    }
+
+    /// A rename used to count as a save, so the time away earned nothing.
+    #[test]
+    fn a_rename_keeps_the_time_away() {
+        let (manager, dir) = temp_manager();
+        manager.save_character(&make_test_state("Sigrid")).unwrap();
+        let path = dir.path().join("sigrid.json");
+        let mut json: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        json["last_save_time"] = 1000.into();
+        fs::write(&path, json.to_string()).unwrap();
+        for (old, new) in [("sigrid", "Freya"), ("freya", "FREYA")] {
+            manager
+                .rename_character(&format!("{old}.json"), new.to_string())
+                .unwrap();
+            let hero = manager.load_character("freya.json").unwrap();
+            assert_eq!(hero.character_name, new);
+            assert_eq!(hero.last_save_time, 1000);
+        }
     }
 }

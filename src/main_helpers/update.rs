@@ -114,7 +114,7 @@ fn build_startup_splash_text(
     vault_needs_attention: bool,
 ) -> Vec<Line<'static>> {
     use crate::utils::build_info::{BUILD_COMMIT, BUILD_DATE};
-    let now = Utc::now();
+    let now = ui::clock::now_utc();
 
     let q = Style::default()
         .fg(Color::Rgb(78, 217, 255))
@@ -456,35 +456,26 @@ fn build_startup_splash_text(
     } else {
         match update_status {
             Some(UpdateInfoStatus::UpdateAvailable(info)) => {
-                if info.changelog.is_empty() {
+                // Empty if the list could not be loaded.
+                let max_upstream_items = 5;
+                for (idx, item) in info.changelog.iter().take(max_upstream_items).enumerate() {
+                    let item_text = with_relative_prefix(
+                        item,
+                        info.changelog_times.get(idx).and_then(|s| s.as_deref()),
+                        '-',
+                        &now,
+                    );
                     text.push(Line::from(vec![
                         Span::styled("  \u{2502} ", rail),
-                        Span::styled(
-                            "  You're already up to date.",
-                            Style::default().fg(Color::Gray),
-                        ),
+                        Span::styled("  \u{2022} ", Style::default().fg(Color::DarkGray)),
+                        Span::styled(item_text, Style::default().fg(Color::White)),
                     ]));
-                } else {
-                    let max_upstream_items = 5;
-                    for (idx, item) in info.changelog.iter().take(max_upstream_items).enumerate() {
-                        let item_text = with_relative_prefix(
-                            item,
-                            info.changelog_times.get(idx).and_then(|s| s.as_deref()),
-                            '-',
-                            &now,
-                        );
-                        text.push(Line::from(vec![
-                            Span::styled("  \u{2502} ", rail),
-                            Span::styled("  \u{2022} ", Style::default().fg(Color::DarkGray)),
-                            Span::styled(item_text, Style::default().fg(Color::White)),
-                        ]));
-                    }
-                    if info.changelog_total > max_upstream_items {
-                        text.push(Line::from(vec![
-                            Span::styled("  \u{2502} ", rail),
-                            Span::styled("  ...and more", Style::default().fg(Color::DarkGray)),
-                        ]));
-                    }
+                }
+                if info.changelog_total > max_upstream_items {
+                    text.push(Line::from(vec![
+                        Span::styled("  \u{2502} ", rail),
+                        Span::styled("  ...and more", Style::default().fg(Color::DarkGray)),
+                    ]));
                 }
 
                 text.push(Line::from(vec![
@@ -810,6 +801,7 @@ pub fn show_startup_splash_screen(
         crate::utils::perf_log::mark("splash_update");
         // Refresh character list
         let characters = character_manager.list_characters()?;
+        select_screen.follow_hero(&characters);
         crate::utils::perf_log::mark("splash_list");
 
         if let Some(browser) = &time_vault_browser {
@@ -1152,13 +1144,15 @@ pub fn show_startup_splash_screen(
                                     global_achievements.selected_title =
                                         Some(title_def.achievement_id);
                                     title_browser.close();
-                                    let _ = achievements::save_achievements(global_achievements);
+                                    let title = global_achievements.selected_title;
+                                    let _ = achievements::save_selected_title(title);
                                 }
                             }
                             KeyCode::Backspace => {
                                 global_achievements.selected_title = None;
                                 title_browser.close();
-                                let _ = achievements::save_achievements(global_achievements);
+                                let title = global_achievements.selected_title;
+                                let _ = achievements::save_selected_title(title);
                             }
                             _ => {}
                         }
@@ -1860,6 +1854,88 @@ mod tests {
     use super::*;
     use crate::history::cloud::{self, ConflictChoice};
     use ratatui::crossterm::event::KeyModifiers;
+
+    /// It used to say "You're already up to date." above the line that tells how
+    /// to install the update.
+    #[test]
+    fn an_update_without_its_list_of_changes_is_still_offered() {
+        let update = UpdateInfoStatus::UpdateAvailable(crate::utils::updater::UpdateInfo {
+            current_version: "2026-01-01".to_string(),
+            current_commit: "1111111".to_string(),
+            new_version: "2026-02-02".to_string(),
+            new_commit: "2222222".to_string(),
+            changelog: vec![],
+            changelog_times: vec![],
+            changelog_total: 0,
+            current_and_previous: vec![],
+            current_and_previous_times: vec![],
+        });
+        let text = build_startup_splash_text(
+            Some(&update),
+            false,
+            &[],
+            0,
+            &Default::default(),
+            &CloudStatus::Offline,
+            None,
+            &haven::Haven::new(),
+            &enhancement::EnhancementProgress::new(),
+            &crate::deep::DeepState::new(),
+            false,
+        );
+        let rows: Vec<String> = text.iter().map(|line| line.to_string()).collect();
+        let screen = rows.join("\n");
+        assert!(screen.contains("2026-02-02 (2222222)"), "{screen}");
+        assert!(screen.contains("Run 'quest update'"), "{screen}");
+        assert!(!screen.contains("up to date"), "{screen}");
+    }
+
+    /// The ages and the spinner on the start screen follow the clock that
+    /// tests can stop.
+    #[test]
+    fn start_screen_takes_the_time_from_the_ui_clock() {
+        use crate::utils::updater::UpdateInfo;
+        let release = Utc.with_ymd_and_hms(2025, 6, 10, 12, 0, 0).unwrap();
+        let draw = |age: chrono::Duration| {
+            let now = (release + age).timestamp_millis() as u64;
+            let _clock = ui::clock::freeze_at_millis(now);
+            let update = UpdateInfoStatus::UpdateAvailable(UpdateInfo {
+                current_version: "2025-06-01".to_string(),
+                current_commit: "aaaaaaa".to_string(),
+                new_version: "2025-06-10".to_string(),
+                new_commit: "bbbbbbb".to_string(),
+                changelog: vec!["Fix a bug".to_string()],
+                changelog_times: vec![Some(release.to_rfc3339())],
+                changelog_total: 1,
+                current_and_previous: Vec::new(),
+                current_and_previous_times: Vec::new(),
+            });
+            let text = build_startup_splash_text(
+                Some(&update),
+                false,
+                &[],
+                0,
+                &achievements::Achievements::default(),
+                &CloudStatus::Syncing,
+                None,
+                &haven::Haven::new(),
+                &enhancement::EnhancementProgress::default(),
+                &crate::deep::DeepState::new(),
+                false,
+            );
+            text.iter()
+                .map(|line| format!("{line}\n"))
+                .collect::<String>()
+        };
+        let days = chrono::Duration::days;
+        assert!(
+            draw(days(3)).contains("[-3d] Fix a bug"),
+            "{}",
+            draw(days(3))
+        );
+        assert!(draw(days(400)).contains("[-1y] Fix a bug"));
+        assert_eq!(draw(days(3)), draw(days(3)));
+    }
 
     #[test]
     fn test_startup_key_action_select_on_enter() {
