@@ -181,10 +181,11 @@ fn step_physics(game: &mut FlappyBirdGame) {
 
 /// Handle a collision: consume a life and reset, or end the game.
 fn handle_collision(game: &mut FlappyBirdGame) {
-    if game.lives > 0 {
+    if game.lives > 1 {
         game.lives -= 1;
         game.reset_for_retry();
     } else {
+        game.lives = 0;
         game.game_result = Some(FlappyBirdResult::Loss);
     }
 }
@@ -439,13 +440,17 @@ mod tests {
     }
 
     #[test]
-    fn test_collision_on_last_life_ends_game() {
+    fn test_third_crash_ends_game() {
         let mut game = started_game(FlappyBirdDifficulty::Novice);
-        game.lives = 0;
-        game.bird_y = 0.5;
-        game.bird_velocity = -2.0;
 
-        tick_flappy_bird(&mut game, PHYSICS_TICK_MS);
+        for lives_left in [2, 1, 0] {
+            assert!(game.game_result.is_none());
+            game.waiting_to_start = false;
+            game.bird_y = 0.5;
+            game.bird_velocity = -2.0;
+            tick_flappy_bird(&mut game, PHYSICS_TICK_MS);
+            assert_eq!(game.lives, lives_left);
+        }
 
         assert_eq!(game.game_result, Some(FlappyBirdResult::Loss));
     }

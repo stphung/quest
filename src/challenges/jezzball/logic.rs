@@ -200,10 +200,11 @@ fn begin_wall(game: &mut JezzballGame) {
 
 /// Handle a collision: consume a life and reset, or end the game.
 fn handle_collision(game: &mut JezzballGame) {
-    if game.lives > 0 {
+    if game.lives > 1 {
         game.lives -= 1;
         game.reset_for_retry();
     } else {
+        game.lives = 0;
         game.game_result = Some(JezzballResult::Loss);
     }
 }
@@ -657,15 +658,19 @@ mod tests {
     }
 
     #[test]
-    fn test_collision_on_last_life_ends_game() {
+    fn test_third_wall_hit_ends_game() {
         let mut game = started_game(JezzballDifficulty::Novice);
-        game.lives = 0;
-        game.cursor = Position {
-            x: game.balls[0].x.floor() as i16,
-            y: game.balls[0].y.floor() as i16,
-        };
 
-        process_input(&mut game, JezzballInput::Select);
+        for lives_left in [2, 1, 0] {
+            assert!(game.game_result.is_none());
+            game.waiting_to_start = false;
+            game.cursor = Position {
+                x: game.balls[0].x.floor() as i16,
+                y: game.balls[0].y.floor() as i16,
+            };
+            process_input(&mut game, JezzballInput::Select);
+            assert_eq!(game.lives, lives_left);
+        }
 
         assert_eq!(game.game_result, Some(JezzballResult::Loss));
     }

@@ -433,8 +433,6 @@ The system SHALL offer a flight through a row of pipes on a field 50 columns wid
 
 The character SHALL move in steps of 16 milliseconds. In each step its falling speed SHALL grow by 0.005, 0.006, 0.007, or 0.008 rows per step (Novice to Master), up to 0.35. A flap SHALL replace that speed with a rise of 0.18, 0.19, 0.20, or 0.22 rows per step.
 
-Known gap: one more run starts today after the third life is lost, so a game can have four runs.
-
 #### Scenario: Crash with a life left
 
 - **WHEN** the player crashes after 9 of 10 pipes at Novice with 3 lives
@@ -479,8 +477,6 @@ Only one wall SHALL grow at a time, and the player SHALL NOT move or turn the cu
 | Orb speed (cells per second) | 6.0 | 6.8 | 7.6 | 8.4 |
 | Prestige Ranks | 0 | 0 | 1 | 2 |
 | Stormglass | 500 | 1,200 | 2,500 | 4,000 |
-
-Known gap: the game goes on today after the third life is lost, and only the fourth hit loses it.
 
 #### Scenario: Finished wall captures the empty side
 
