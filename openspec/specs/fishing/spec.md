@@ -245,8 +245,6 @@ The lure SHALL be used up by the encounter it brings. A Legendary catch that bri
 
 The system SHALL show a notice for a Leviathan encounter, with the number of encounters so far out of 10. It SHALL also show one when the Leviathan gets away from a catch roll that had a lure bonus. Each notice SHALL say if a lure was used up. A catch roll that fails without a lure bonus SHALL give no notice. While one of these notices is open no game tick SHALL run, so fishing and combat stand still. Only Enter SHALL close it. During a Chrono Surge (see `stormglass`) encounters SHALL count as usual, but SHALL NOT bring a notice then or later.
 
-Known gap: the notice for the 10th encounter says today that the beast is defeated, although it still has to be caught.
-
 #### Scenario: Encounter notice holds the game
 
 - **WHEN** a hero's third encounter happens in normal play

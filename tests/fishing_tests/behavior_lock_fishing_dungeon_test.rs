@@ -104,7 +104,7 @@ fn test_fishing_tick_catches_fish_awards_xp_and_tracks_count() {
     // Fish should be caught
     assert!(!result.messages.is_empty(), "Should produce catch messages");
     assert!(
-        result.messages.iter().any(|m| m.contains("Caught")),
+        result.messages.iter().any(|m| m.text.contains("Caught")),
         "Should have a catch message"
     );
 
@@ -136,7 +136,7 @@ fn test_fishing_tick_session_ends_when_all_fish_caught() {
         tick_fishing_with_haven_result(&mut state, &mut rng, &default_haven_fishing(), 0.0);
 
     assert!(
-        result.messages.iter().any(|m| m.contains("depleted")),
+        result.messages.iter().any(|m| m.text.contains("depleted")),
         "Should announce spot depleted"
     );
     assert!(
@@ -1011,7 +1011,10 @@ fn test_deterministic_fishing_same_seed_same_result() {
     let result2 = tick_fishing_with_haven_result(&mut state2, &mut rng2, &haven, 0.0);
 
     assert_eq!(result1.messages.len(), result2.messages.len());
-    assert_eq!(result1.messages, result2.messages);
+    let texts = |r: &quest::fishing::FishingTickResult| -> Vec<String> {
+        r.messages.iter().map(|m| m.text.clone()).collect()
+    };
+    assert_eq!(texts(&result1), texts(&result2));
     assert_eq!(state1.character_xp, state2.character_xp);
     assert_eq!(
         state1.fishing.total_fish_caught,

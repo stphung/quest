@@ -455,7 +455,7 @@ fn test_fishing_tick_produces_messages() {
     for message in &result.messages {
         state
             .combat_state
-            .add_log_entry(format!("🎣 {}", message), false, true);
+            .add_log_entry(format!("🎣 {}", message.text), false, true);
     }
 
     // Verify messages were produced and logged

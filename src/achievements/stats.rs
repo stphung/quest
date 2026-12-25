@@ -3,7 +3,7 @@
 //! Methods for querying achievement counts, unlock percentages,
 //! progress on multi-stage achievements, and category breakdowns.
 
-use super::types::{AchievementCategory, AchievementId, AchievementProgress, Achievements};
+use super::types::{AchievementCategory, AchievementId, AchievementProgress, Achievements, Act};
 
 impl Achievements {
     /// Take newly unlocked achievements for logging (clears the list).
@@ -56,6 +56,19 @@ impl Achievements {
     pub fn max_achievement_score() -> u32 {
         use super::data::ALL_ACHIEVEMENTS;
         ALL_ACHIEVEMENTS.iter().map(|a| a.points).sum()
+    }
+
+    /// Points earned and points possible in one act.
+    #[allow(dead_code)] // Used by binary UI
+    pub fn score_by_act(&self, act: Act) -> (u32, u32) {
+        use super::data::ALL_ACHIEVEMENTS;
+        ALL_ACHIEVEMENTS
+            .iter()
+            .filter(|a| act.categories().contains(&a.category))
+            .fold((0, 0), |(earned, max), a| {
+                let points = if self.is_unlocked(a.id) { a.points } else { 0 };
+                (earned + points, max + a.points)
+            })
     }
 
     /// Get count of unlocked/total by category.

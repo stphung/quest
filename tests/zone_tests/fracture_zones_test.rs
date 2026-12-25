@@ -327,7 +327,8 @@ fn test_zone_10_with_stormbreaker_using_cap_variant() {
     // Has Stormbreaker — should trigger StormsEnd and advance to Zone 11
     let result = prog.on_boss_defeated_with_cap(20, &mut achievements, 14, 30, 0);
     assert_eq!(result, BossDefeatResult::StormsEnd);
-    assert!(achievements.is_unlocked(AchievementId::StormsEnd));
+    // The caller unlocks it, with the hero's name
+    assert!(!achievements.is_unlocked(AchievementId::StormsEnd));
     assert!(prog.is_zone_unlocked(EXPANSE_ZONE_ID));
     assert_eq!(prog.current_zone_id, EXPANSE_ZONE_ID);
     assert_eq!(prog.current_subzone_id, 1);
