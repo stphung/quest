@@ -21,7 +21,7 @@ pub enum BossDefeatResult {
     ZoneCompleteButGated {
         zone_name: &'static str,
         old_zone_id: u32,
-        required_prestige: u32,
+        required_prestige: u64,
     },
     /// Completed the final zone (Zone 10)
     StormsEnd,
@@ -47,7 +47,7 @@ impl ZoneProgression {
     #[allow(dead_code)]
     pub fn on_boss_defeated(
         &mut self,
-        prestige_rank: u32,
+        prestige_rank: u64,
         achievements: &mut Achievements,
     ) -> BossDefeatResult {
         let zone_id = self.current_zone_id;
@@ -128,7 +128,7 @@ impl ZoneProgression {
     /// When higher, fracture zones advance forward until the cap zone, which cycles.
     pub fn on_boss_defeated_with_cap(
         &mut self,
-        prestige_rank: u32,
+        prestige_rank: u64,
         achievements: &mut Achievements,
         fracture_zone_cap: u32,
         loom_zone_cap: u32,
@@ -1288,7 +1288,7 @@ mod tests {
             .expect("a zone boss was defeated")
     }
 
-    fn hero(prestige_rank: u32, ascension_level: u32) -> crate::core::game_state::GameState {
+    fn hero(prestige_rank: u64, ascension_level: u32) -> crate::core::game_state::GameState {
         let mut state = crate::core::game_state::GameState::new("Hero".to_string(), 0);
         state.prestige_rank = prestige_rank;
         state.ascension_level = ascension_level;

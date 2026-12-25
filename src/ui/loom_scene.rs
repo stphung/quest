@@ -71,7 +71,7 @@ pub fn render_loom_overlay(
     area: Rect,
     loom_state: &mut LoomState,
     ui: &mut LoomUiState,
-    prestige_rank: u32,
+    prestige_rank: u64,
 ) {
     ui.throbber_frame = ui.throbber_frame.wrapping_add(1);
     frame.render_widget(Clear, area);
@@ -166,7 +166,7 @@ fn render_bottom_panel(
     area: Rect,
     loom: &LoomState,
     ui: &LoomUiState,
-    prestige_rank: u32,
+    prestige_rank: u64,
 ) {
     use crate::loom::graph::LoomGraphNode;
 
@@ -1119,7 +1119,7 @@ fn render_bottom_panel_pattern(
     loom: &LoomState,
     ui: &LoomUiState,
     pat_idx: usize,
-    prestige_rank: u32,
+    prestige_rank: u64,
 ) {
     let pattern = match loom.persistent.patterns.get(pat_idx) {
         Some(p) => p,
@@ -1339,7 +1339,7 @@ fn render_bottom_panel_pattern(
 
 /// PR-gated flavor text for The Eternal Weave — shifts tone as the player
 /// approaches the 100k PR Vessel launch gate.
-fn eternal_weave_flavor(prestige_rank: u32) -> &'static str {
+fn eternal_weave_flavor(prestige_rank: u64) -> &'static str {
     match prestige_rank {
         0..=1_999 => "There is no final thread. The Loom weaves on. The silence after the last pattern is not emptiness. It is fullness, overflowing. You sit with the Loom and listen. It has so much left to say.",
         2_000..=4_999 => "The threads hum with a sound like breathing. Steady. Patient. Endless. You are no longer weaving patterns. You are weaving yourself. Days pass. The Loom does not count them. Neither do you, anymore.",
@@ -1358,7 +1358,7 @@ fn render_bottom_panel_eternal(
     area: Rect,
     loom: &LoomState,
     _ui: &LoomUiState,
-    prestige_rank: u32,
+    prestige_rank: u64,
 ) {
     let wr_rate = loom
         .rate_trackers

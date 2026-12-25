@@ -235,7 +235,9 @@ pub fn apply_challenge_rewards(
         }
 
         // Prestige reward
-        state.prestige_rank += info.reward.prestige_ranks;
+        state.prestige_rank = state
+            .prestige_rank
+            .saturating_add(info.reward.prestige_ranks);
 
         // Fishing rank reward (capped at the hero's maximum)
         if info.reward.fishing_ranks > 0 && state.fishing.rank < max_fishing_rank {

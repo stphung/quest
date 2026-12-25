@@ -625,7 +625,7 @@ fn tier_multiplier_increases_monotonically() {
 #[test]
 fn tier_multiplier_formula_verification() {
     // Formula: 1 + 0.5 * rank^0.7
-    for rank in [1u32, 5, 10, 15, 20, 30, 50] {
+    for rank in [1u64, 5, 10, 15, 20, 30, 50] {
         let expected = 1.0 + 0.5 * (rank as f64).powf(0.7);
         let actual = get_prestige_tier(rank).multiplier;
         assert!(

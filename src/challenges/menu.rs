@@ -154,7 +154,7 @@ fn decline_selected_challenge(state: &mut GameState) {
 /// Structured reward for challenge victories - single source of truth
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ChallengeReward {
-    pub prestige_ranks: u32,
+    pub prestige_ranks: u64,
     pub stormglass: u64,
     pub fishing_ranks: u32,
 }

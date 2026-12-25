@@ -716,7 +716,7 @@ fn test_enhance_all_seven_slots_independently() {
 #[test]
 fn test_enhancement_cost_total_to_max() {
     // Calculate total cost to go from +0 to +10 if all succeed
-    let mut total: u32 = 0;
+    let mut total: u64 = 0;
     for level in 1..=MAX_ENHANCEMENT_LEVEL {
         total += enhancement_cost(level);
     }

@@ -12,7 +12,7 @@ pub struct Zone {
     /// Short flavor text describing the zone's atmosphere and history.
     pub description: &'static str,
     pub subzones: Vec<Subzone>,
-    pub prestige_requirement: u32,
+    pub prestige_requirement: u64,
     pub min_level: u32,
     pub max_level: u32,
     /// If true, completing this zone requires forging a legendary weapon (see issue #20)
@@ -3266,7 +3266,7 @@ mod tests {
 
     #[test]
     fn test_fracture_zones_prestige_requirements() {
-        let expected: &[(std::ops::RangeInclusive<u32>, u32)] = &[
+        let expected: &[(std::ops::RangeInclusive<u32>, u64)] = &[
             (12..=14, 50),
             (15..=17, 75),
             (18..=20, 100),

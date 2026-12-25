@@ -213,7 +213,7 @@ pub struct HeroSummary {
     pub character_name: String,
     pub character_level: u32,
     #[serde(default)]
-    pub prestige_rank: u32,
+    pub prestige_rank: u64,
     #[serde(default)]
     pub play_time_seconds: u64,
 }

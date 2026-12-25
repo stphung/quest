@@ -15,7 +15,7 @@ pub(crate) struct FlatGameState {
     pub character_level: u32,
     pub character_xp: u64,
     pub attributes: crate::character::attributes::Attributes,
-    pub prestige_rank: u32,
+    pub prestige_rank: u64,
     pub total_prestige_count: u64,
     pub last_save_time: i64,
     pub play_time_seconds: u64,

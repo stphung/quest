@@ -29,7 +29,7 @@ pub fn item_with_affix(slot: EquipmentSlot, affix_type: AffixType, value: f64) -
 }
 
 /// Creates a `GameState` at the given character level and prestige rank.
-pub fn state_at(level: u32, prestige_rank: u32) -> GameState {
+pub fn state_at(level: u32, prestige_rank: u64) -> GameState {
     let mut s = GameState::new("Test Hero".to_string(), 0);
     s.character_level = level;
     s.prestige_rank = prestige_rank;

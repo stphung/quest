@@ -55,7 +55,7 @@ fn item_with_attrs(slot: EquipmentSlot, str: u64, dex: u64, con: u64) -> Item {
 
 #[test]
 fn xp_multiplier_at_rank_50_matches_formula() {
-    let rank = 50u32;
+    let rank = 50u64;
     let expected = 1.0 + PRESTIGE_MULT_BASE_FACTOR * (rank as f64).powf(PRESTIGE_MULT_EXPONENT);
     let actual = get_prestige_tier(rank).multiplier;
     assert!(
@@ -72,7 +72,7 @@ fn xp_multiplier_at_rank_50_matches_formula() {
 
 #[test]
 fn xp_multiplier_at_rank_100_matches_formula() {
-    let rank = 100u32;
+    let rank = 100u64;
     let expected = 1.0 + PRESTIGE_MULT_BASE_FACTOR * (rank as f64).powf(PRESTIGE_MULT_EXPONENT);
     let actual = get_prestige_tier(rank).multiplier;
     assert!(
@@ -88,7 +88,7 @@ fn xp_multiplier_at_rank_100_matches_formula() {
 fn xp_multiplier_specific_values() {
     // Spot-check exact values for ranks documented in AGENTS.md
     // P1: ~1.5, P5: ~2.54, P10: ~3.51, P20: ~5.07, P30: ~6.41
-    let cases: &[(u32, f64, f64)] = &[
+    let cases: &[(u64, f64, f64)] = &[
         (1, 1.5, 0.01),
         (5, 2.54, 0.05),
         (10, 3.51, 0.05),
@@ -124,11 +124,11 @@ fn xp_multiplier_rank_0_is_exactly_1() {
 #[test]
 fn attribute_cap_formula_low_ranks() {
     // Formula: BASE_ATTRIBUTE_CAP + ATTRIBUTE_CAP_PER_PRESTIGE * rank
-    for rank in [0u32, 1, 2, 5, 10] {
+    for rank in [0u64, 1, 2, 5, 10] {
         let mut state = state_at(10, rank);
         // Perform enough prestiges to reach the desired rank
         state.prestige_rank = rank;
-        let expected_cap = BASE_ATTRIBUTE_CAP + ATTRIBUTE_CAP_PER_PRESTIGE * u64::from(rank);
+        let expected_cap = BASE_ATTRIBUTE_CAP + ATTRIBUTE_CAP_PER_PRESTIGE * rank;
         assert_eq!(
             state.get_attribute_cap(),
             expected_cap,
@@ -612,7 +612,7 @@ fn can_prestige_at_rank_30_requires_correct_level() {
 #[test]
 fn can_prestige_at_each_standard_rank_boundary() {
     // All hard-coded required levels from tiers.rs
-    let boundaries: &[(u32, u32)] = &[
+    let boundaries: &[(u64, u32)] = &[
         (0, 10),  // P0 → P1: need level 10
         (1, 25),  // P1 → P2: need level 25
         (2, 50),  // P2 → P3: need level 50
@@ -664,7 +664,7 @@ fn perform_prestige_rank_accumulation() {
         perform_prestige(&mut state);
         assert_eq!(
             state.prestige_rank,
-            (i + 1) as u32,
+            (i + 1) as u64,
             "Rank after {} prestiges",
             i + 1
         );
@@ -817,7 +817,7 @@ fn sanitize_name_lowercases_everything() {
 
 #[test]
 fn prestige_tier_all_names_correct_sequence() {
-    let expected_names: &[(u32, &str)] = &[
+    let expected_names: &[(u64, &str)] = &[
         (0, "None"),
         (1, "Bronze"),
         (2, "Silver"),
@@ -854,7 +854,7 @@ fn prestige_tier_all_names_correct_sequence() {
 
 #[test]
 fn prestige_tier_required_levels_all_hard_coded() {
-    let expected: &[(u32, u32)] = &[
+    let expected: &[(u64, u64)] = &[
         (0, 0),
         (1, 10),
         (2, 25),
@@ -890,7 +890,7 @@ fn prestige_tier_required_levels_all_hard_coded() {
 #[test]
 fn prestige_tier_eternal_formula_correct_at_boundary_ranks() {
     // Formula: 220 + (rank - 19) * 15 for rank >= 20
-    for rank in [20u32, 21, 25, 30, 50, 100] {
+    for rank in [20u64, 21, 25, 30, 50, 100] {
         let expected = 220 + (rank - 19) * 15;
         let tier = get_prestige_tier(rank);
         assert_eq!(
@@ -899,4 +899,17 @@ fn prestige_tier_eternal_formula_correct_at_boundary_ranks() {
             rank, expected, tier.required_level
         );
     }
+}
+
+#[test]
+fn next_tier_level_does_not_overflow_at_huge_ranks() {
+    assert_eq!(
+        quest::character::prestige::get_next_prestige_tier(5_000_000_000).required_level,
+        220 + (5_000_000_001 - 19) * 15
+    );
+    assert_eq!(
+        quest::character::prestige::get_next_prestige_tier(u64::MAX).required_level,
+        u64::MAX
+    );
+    assert!(!can_prestige(&state_at(u32::MAX, 5_000_000_000)));
 }

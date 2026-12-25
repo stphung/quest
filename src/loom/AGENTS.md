@@ -213,7 +213,7 @@ Starts ~1:1 at low rates, scales superlinearly as WR increases:
 - 50 WR/hr → 75 PR/hr (×1.5) — typical at pattern 28 completion
 - 131.25 WR/hr → 304 PR/hr (×2.3) — the maximum: every extractor at L20 (262.5/hr), Void Essence and Memory each shared by two shuttles
 
-- `wr_to_pr_per_hour(wr_per_hour) -> u32` — calculates PR/hr from current weave rate
+- `wr_to_pr_per_hour(wr_per_hour) -> u64` — calculates PR/hr from current weave rate
 - `wr_pr_multiplier(wr_per_hour) -> f64` — returns the multiplier (1 + WR/100) for UI display
 - Activation condition: `all_patterns_complete()`, meaning all 28 patterns except the eternal one
 - `tick_loom()` grants 1 PR every `3600 / PR/hr` seconds, rounded down (minimum 1 second), at the rate measured at that moment, to the hero in play. `wr_pr_last_granted_at` holds the time of the last grant; what lies more than 7 days back is dropped when it pays
@@ -222,7 +222,7 @@ Starts ~1:1 at low rates, scales superlinearly as WR increases:
 
 - `completed_pattern_count() -> usize` — count of fully completed Woven Patterns
 - `loom_zone_cap_for_patterns(completed_patterns) -> u32` — returns max zone ID unlocked by pattern count (Z31-50)
-- `wr_to_pr_per_hour(wr_per_hour) -> u32` — self-multiplying WR to PR/hr conversion
+- `wr_to_pr_per_hour(wr_per_hour) -> u64` — self-multiplying WR to PR/hr conversion
 
 ## Integration Points
 

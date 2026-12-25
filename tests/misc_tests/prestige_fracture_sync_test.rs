@@ -10,11 +10,11 @@ use quest::core::game_state::GameState;
 use quest::zones::sync_account_zone_unlocks;
 
 /// Helper: create a GameState at a given prestige rank with level high enough to prestige again.
-fn make_state_ready_to_prestige(current_rank: u32) -> GameState {
+fn make_state_ready_to_prestige(current_rank: u64) -> GameState {
     let mut state = GameState::new("Test Hero".to_string(), 0);
     state.prestige_rank = current_rank;
     // Set level high enough to prestige from any rank (220 + rank*10 covers all tiers)
-    state.character_level = 220 + (current_rank + 1) * 10;
+    state.character_level = 220 + (current_rank as u32 + 1) * 10;
     state
 }
 

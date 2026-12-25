@@ -4,19 +4,19 @@
 pub const MAX_ASCENSION_LEVEL: u32 = 10;
 
 /// PR cost lookup for Ascension levels 1-6.
-const ASCENSION_COSTS: [u32; 6] = [35, 65, 120, 200, 325, 500];
+const ASCENSION_COSTS: [u64; 6] = [35, 65, 120, 200, 325, 500];
 
 /// Deep layer gate lookup for Ascension levels 1-6.
 const ASCENSION_DEEP_GATES: [u32; 6] = [3, 7, 12, 18, 25, 30];
 
 /// Loom-gated Ascension costs for levels 7-10.
-const LOOM_ASCENSION_COSTS: [u32; 4] = [1500, 4000, 8000, 15000];
+const LOOM_ASCENSION_COSTS: [u64; 4] = [1500, 4000, 8000, 15000];
 
 /// Loom pattern gates for Ascension levels 7-10.
 const LOOM_ASCENSION_PATTERN_GATES: [usize; 4] = [8, 16, 22, 28];
 
 /// Prestige rank cost to Ascend to the given level.
-pub fn ascension_cost(level: u32) -> u32 {
+pub fn ascension_cost(level: u32) -> u64 {
     if (1..=6).contains(&level) {
         ASCENSION_COSTS[(level - 1) as usize]
     } else if (7..=10).contains(&level) {
@@ -137,7 +137,7 @@ mod tests {
 
     #[test]
     fn test_total_pr_for_levels_1_through_6() {
-        let total: u32 = (1..=6).map(ascension_cost).sum();
+        let total: u64 = (1..=6).map(ascension_cost).sum();
         assert_eq!(total, 1245);
     }
 }

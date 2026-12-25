@@ -5,7 +5,7 @@ use quest::history::types::CommitMetadata;
 /// Build a CommitMetadata for tests with sensible defaults.
 pub fn meta(
     level: u32,
-    prestige: u32,
+    prestige: u64,
     zone_id: u32,
     subzone_id: u32,
     play_time_seconds: u64,

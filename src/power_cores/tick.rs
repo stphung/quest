@@ -55,7 +55,7 @@ pub fn tick_power_cores(
         }
 
         // Grant one PR per completed fill cycle.
-        let completed_cycles = (elapsed / fill_secs) as u32;
+        let completed_cycles = (elapsed / fill_secs) as u64;
         let pr_to_grant = completed_cycles; // 1 PR per cycle by design
 
         state.prestige_rank = state.prestige_rank.saturating_add(pr_to_grant);
@@ -93,10 +93,10 @@ pub fn apply_offline_power_cores(
     state: &mut GameState,
     deep: &mut DeepState,
     achievements: &Achievements,
-) -> u32 {
+) -> u64 {
     let now = clock::now_secs();
     let unlocked = get_unlocked_cores(achievements);
-    let mut total_pr_granted = 0u32;
+    let mut total_pr_granted = 0u64;
 
     for def in unlocked {
         let fill_secs = fill_duration_secs(def.pr_per_day);
@@ -120,7 +120,7 @@ pub fn apply_offline_power_cores(
             continue;
         }
 
-        let completed_cycles = (elapsed / fill_secs) as u32;
+        let completed_cycles = (elapsed / fill_secs) as u64;
         let pr_to_grant = completed_cycles;
 
         state.prestige_rank = state.prestige_rank.saturating_add(pr_to_grant);

@@ -45,7 +45,7 @@ pub fn apply_enhancement_result(
 /// changed level makes the roll meaningless even if the hero can pay.
 pub fn settle_attempt(
     enhancement: &mut EnhancementProgress,
-    prestige_rank: &mut u32,
+    prestige_rank: &mut u64,
     attempt: &EnhancementResult,
 ) -> Result<(), AttemptCancelled> {
     if !enhancement.discovered {
@@ -75,7 +75,7 @@ pub fn settle_attempt(
     Ok(())
 }
 
-pub fn soulforge_discovery_chance(prestige_rank: u32) -> f64 {
+pub fn soulforge_discovery_chance(prestige_rank: u64) -> f64 {
     if prestige_rank < SOULFORGE_MIN_PRESTIGE_RANK {
         return 0.0;
     }
@@ -85,7 +85,7 @@ pub fn soulforge_discovery_chance(prestige_rank: u32) -> f64 {
 
 pub fn try_discover_soulforge<R: Rng>(
     enhancement: &mut EnhancementProgress,
-    prestige_rank: u32,
+    prestige_rank: u64,
     rng: &mut R,
 ) -> bool {
     if enhancement.discovered {

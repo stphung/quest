@@ -127,7 +127,7 @@ mod tests {
     use crate::input::{HavenConfirmation, InputResult};
 
     /// Haven open with `room` selected and `prestige` to spend.
-    fn haven_at(room: HavenRoomId, prestige: u32) -> InputHarness {
+    fn haven_at(room: HavenRoomId, prestige: u64) -> InputHarness {
         let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
         h.haven.discovered = true;
         h.state.prestige_rank = prestige;
@@ -138,7 +138,7 @@ mod tests {
     }
 
     /// Storm Forge built and selected; the Leviathan catch is up to the caller.
-    fn forge_at(prestige: u32) -> InputHarness {
+    fn forge_at(prestige: u64) -> InputHarness {
         let mut h = haven_at(HavenRoomId::StormForge, prestige);
         h.haven.rooms.insert(HavenRoomId::StormForge, 1);
         h

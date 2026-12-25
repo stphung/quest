@@ -94,7 +94,7 @@ impl StrategyProfile {
         }
     }
 
-    pub fn enhancement_pr_threshold(&self) -> u32 {
+    pub fn enhancement_pr_threshold(&self) -> u64 {
         match self {
             Self::Casual => 20,
             Self::Optimal => 15,
@@ -154,7 +154,7 @@ impl StrategyProfile {
     }
 
     /// PR threshold before Deep injection begins (simulates P15+ discovery gate).
-    pub fn deep_pr_threshold(&self) -> u32 {
+    pub fn deep_pr_threshold(&self) -> u64 {
         match self {
             Self::Casual => 20,
             Self::Optimal => 15,
@@ -163,7 +163,7 @@ impl StrategyProfile {
     }
 
     /// PR threshold before Loom auto-build begins.
-    pub fn loom_pr_threshold(&self) -> u32 {
+    pub fn loom_pr_threshold(&self) -> u64 {
         match self {
             Self::Casual => 25,
             Self::Optimal => 20,
@@ -188,7 +188,7 @@ pub struct InjectionState {
     /// Tick at which the last Loom pattern was completed (for pacing injection).
     pub last_loom_pattern_tick: u64,
     /// Starting prestige rank (doesn't reset on auto-prestige).
-    pub starting_prestige: u32,
+    pub starting_prestige: u64,
     /// Number of auto-prestiges performed (PR balance can be spent back to 0,
     /// so this is the only reliable record that the prestige loop cycled).
     pub prestige_count: u32,
@@ -200,7 +200,7 @@ pub struct InjectionState {
 }
 
 impl InjectionState {
-    pub fn new(starting_prestige: u32) -> Self {
+    pub fn new(starting_prestige: u64) -> Self {
         Self {
             last_challenge_tick: 0,
             enhancement_applied: false,
@@ -266,7 +266,7 @@ pub fn inject_outcomes(
 
         let reward = challenge_reward_for_difficulty(&difficulty);
         state.prestige_rank += reward.0;
-        injection.pr_earned += u64::from(reward.0);
+        injection.pr_earned += reward.0;
         state.invalidate_derived_stats();
         state.stormglass += reward.1;
 
@@ -401,7 +401,7 @@ pub fn inject_outcomes(
             multiplier,
         } = &result
         {
-            injection.pr_spent += u64::from(ascension_cost(*new_level));
+            injection.pr_spent += ascension_cost(*new_level);
             state.invalidate_derived_stats();
             let storms_end_unlocked =
                 achievements.is_unlocked(quest::achievements::AchievementId::TheStormbreaker);
@@ -439,7 +439,7 @@ pub fn inject_outcomes(
         let kept = vault_picks(state, haven);
         perform_prestige_with_vault(state, &kept);
         injection.prestige_count += 1;
-        injection.pr_earned += u64::from(state.prestige_rank.saturating_sub(rank_before));
+        injection.pr_earned += state.prestige_rank.saturating_sub(rank_before);
         injection.last_new_zone_tick = tick;
         injection.max_zone_id = state.zone_progression.current_zone_id;
         state.invalidate_derived_stats();
@@ -456,7 +456,7 @@ pub fn inject_outcomes(
 
 /// Challenge rewards by difficulty. PR values reflect that most game
 /// types award 0 PR at lower difficulties; we use conservative averages.
-fn challenge_reward_for_difficulty(diff: &MinigameDifficulty) -> (u32, u64) {
+fn challenge_reward_for_difficulty(diff: &MinigameDifficulty) -> (u64, u64) {
     match diff {
         MinigameDifficulty::Novice => (0, 500),
         MinigameDifficulty::Apprentice => (0, 1500),
@@ -1194,7 +1194,7 @@ mod tests {
         sim.inject(StrategyProfile::Speedrun, 1);
         assert_eq!(sim.state.ascension_level, 1);
         assert!(sim.state.derived_stats_dirty);
-        assert_eq!(sim.injection.pr_spent, u64::from(ascension_cost(1)));
+        assert_eq!(sim.injection.pr_spent, ascension_cost(1));
     }
 
     #[test]
@@ -1205,7 +1205,7 @@ mod tests {
         sim.deep.persistent.deepest_layer_reached = 30;
         sim.inject(profile, profile.challenge_interval_ticks());
         assert_eq!(sim.injection.pr_earned, 1);
-        assert_eq!(sim.injection.pr_spent, u64::from(ascension_cost(1)));
+        assert_eq!(sim.injection.pr_spent, ascension_cost(1));
     }
 
     #[test]

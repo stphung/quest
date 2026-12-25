@@ -648,14 +648,14 @@ pub fn validate_branch_name(name: &str) -> Result<(), HistoryError> {
 ///
 /// Returns `(level, prestige, zone, playtime_seconds)` with zeros for
 /// any values that cannot be parsed.
-pub fn parse_commit_suffix(message: &str) -> (u32, u32, u32, u64) {
+pub fn parse_commit_suffix(message: &str) -> (u32, u64, u32, u64) {
     let suffix = match message.split(" | ").nth(1) {
         Some(s) => s,
         None => return (0, 0, 0, 0),
     };
 
     let mut level = 0u32;
-    let mut prestige = 0u32;
+    let mut prestige = 0u64;
     let mut zone = 0u32;
     let mut playtime = 0u64;
 
@@ -667,7 +667,7 @@ pub fn parse_commit_suffix(message: &str) -> (u32, u32, u32, u64) {
         } else if let Some(rest) = token.strip_prefix('P') {
             // Must start with digit to avoid matching other P-words.
             if rest.chars().next().is_some_and(|c| c.is_ascii_digit()) {
-                if let Ok(n) = rest.parse::<u32>() {
+                if let Ok(n) = rest.parse::<u64>() {
                     prestige = n;
                 }
             }
@@ -716,6 +716,12 @@ mod tests {
         assert_eq!(prestige, 0);
         assert_eq!(zone, 2);
         assert_eq!(playtime, 8100);
+    }
+
+    #[test]
+    fn parse_commit_suffix_reads_a_prestige_rank_past_32_bits() {
+        let (_, prestige, _, _) = parse_commit_suffix("Autosave | Lv9 P5000000000 Z2-3 1h00m");
+        assert_eq!(prestige, 5_000_000_000);
     }
 
     #[test]

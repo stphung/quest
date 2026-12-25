@@ -70,7 +70,7 @@ Maze carving (`generate_maze()`) starts from the center of the grid, but the `En
 ## Generation Algorithm (`generation.rs`)
 
 ```rust
-pub fn generate_dungeon(level: u32, prestige_rank: u32, zone_id: u32, rng: &mut impl Rng) -> Dungeon
+pub fn generate_dungeon(level: u32, prestige_rank: u64, zone_id: u32, rng: &mut impl Rng) -> Dungeon
 ```
 
 1. Roll dungeon size from level and prestige rank

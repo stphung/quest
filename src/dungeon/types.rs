@@ -205,7 +205,7 @@ impl DungeonSize {
 
     /// Determines dungeon size based on level and prestige
     /// Returns the "expected" tier - actual size is rolled in a range
-    fn base_tier(level: u32, prestige_rank: u32) -> u32 {
+    fn base_tier(level: u32, prestige_rank: u64) -> u32 {
         // Base size from level
         let level_tier: u32 = if level >= DUNGEON_LEVEL_TIER_LARGE {
             2 // Large
@@ -215,14 +215,14 @@ impl DungeonSize {
             0 // Small
         };
 
-        // Prestige adds tiers
-        let prestige_bonus = prestige_rank / DUNGEON_PRESTIGE_PER_SIZE_TIER;
+        // Prestige adds tiers. The cap is far above the largest size.
+        let prestige_bonus = (prestige_rank / DUNGEON_PRESTIGE_PER_SIZE_TIER).min(100) as u32;
         level_tier + prestige_bonus
     }
 
     /// Rolls a dungeon size based on progression
     /// Size can vary ±1 from the expected tier for variety
-    pub fn roll_from_progression(level: u32, prestige_rank: u32, rng: &mut impl rand::Rng) -> Self {
+    pub fn roll_from_progression(level: u32, prestige_rank: u64, rng: &mut impl rand::Rng) -> Self {
         use rand::RngExt;
 
         let expected_tier = Self::base_tier(level, prestige_rank);
@@ -249,7 +249,7 @@ impl DungeonSize {
     }
 
     /// Determines dungeon size (deterministic, for testing)
-    pub fn from_progression(level: u32, prestige_rank: u32) -> Self {
+    pub fn from_progression(level: u32, prestige_rank: u64) -> Self {
         let tier = Self::base_tier(level, prestige_rank);
         match tier {
             0 => DungeonSize::Small,

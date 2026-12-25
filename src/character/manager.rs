@@ -15,7 +15,7 @@ pub(super) struct CharacterSaveData {
     pub(super) character_level: u32,
     pub(super) character_xp: u64,
     pub(super) attributes: super::attributes::Attributes,
-    pub(super) prestige_rank: u32,
+    pub(super) prestige_rank: u64,
     pub(super) total_prestige_count: u64,
     pub(super) last_save_time: i64,
     pub(super) play_time_seconds: u64,
@@ -55,7 +55,7 @@ pub struct CharacterInfo {
     pub character_name: String,
     pub filename: String,
     pub character_level: u32,
-    pub prestige_rank: u32,
+    pub prestige_rank: u64,
     pub play_time_seconds: u64,
     pub last_save_time: i64,
     pub ascension_level: u32,
@@ -95,7 +95,7 @@ pub(super) struct CharacterHeader {
     pub(super) character_id: String,
     pub(super) character_name: String,
     pub(super) character_level: u32,
-    pub(super) prestige_rank: u32,
+    pub(super) prestige_rank: u64,
     pub(super) play_time_seconds: u64,
     pub(super) last_save_time: i64,
     #[serde(default)]
@@ -205,6 +205,18 @@ mod tests {
         let loaded = manager.load_character(&filename).expect("Failed to load");
         assert_eq!(loaded.character_name, "TestHero");
         assert_eq!(loaded.character_level, 10);
+    }
+
+    #[test]
+    fn prestige_rank_past_32_bits_survives_a_save() {
+        let (manager, _dir) = temp_manager();
+        let mut state = make_test_state("Ancient");
+        state.prestige_rank = 5_000_000_000;
+
+        manager.save_character(&state).unwrap();
+
+        let loaded = manager.load_character("ancient.json").unwrap();
+        assert_eq!(loaded.prestige_rank, 5_000_000_000);
     }
 
     #[test]

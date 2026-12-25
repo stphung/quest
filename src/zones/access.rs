@@ -27,7 +27,7 @@ pub fn sync_account_zone_unlocks(
     prog: &mut ZoneProgression,
     storms_end_unlocked: bool,
     fracture_zone_cap: u32,
-    prestige_rank: u32,
+    prestige_rank: u64,
     loom_zone_cap: u32,
     ascension_level: u32,
 ) {
