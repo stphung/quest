@@ -594,8 +594,9 @@ random number generator as a parameter so that tests can use a seed.
 It calls the same tick as the game, and uses the game's own functions to prestige, ascend and win
 challenges. Three kinds of player (casual, optimal and speedrun) stand in for real ones.
 
-**Why**: a second copy of the rules would drift. The change in Prestige Ranks before and after each
-tick captures every way to earn or spend them, without a list to keep up to date.
+**Why**: a second copy of the rules would drift. The change in Prestige Ranks around each
+step shows what the hero earned. What it spent is counted by price, so a purchase that the game
+forgets to charge for makes the check fail.
 
 **Turned down**: a separate program, computer players for the minigames, and rolling every Soulforge
 attempt, which tests luck and not balance.
