@@ -19,13 +19,16 @@ Steps run in order. The first one that fails prints the screen and exits 1.
     gone:TEXT      wait until no row contains TEXT
     expect:TEXT    fail unless a row contains TEXT now
     absent:TEXT    fail if a row contains TEXT now
+    opened:TEXT    wait until the game has opened a link containing TEXT
     sleep:SECONDS  let the game run
     print:         print the screen
     shot:PATH      save the screen: .png in color, .ansi with colors, else text
     exit:          wait for the game to quit by itself, and check it succeeded
 
 --saves is required, and the real save folder is refused, so a check can never
-touch a player's progress. The game is stopped when the steps end.
+touch a player's progress. Links the game opens and text it copies go to
+stand-ins, so a check can't open a browser window or replace the clipboard
+either. The game is stopped when the steps end.
 """
 
 import argparse
@@ -35,6 +38,7 @@ import os
 import pty
 import re
 import select
+import shutil
 import signal
 import struct
 import subprocess
@@ -51,7 +55,11 @@ KEYS = {
     "Backspace": "\x7f", "Space": " ", "Up": "\x1b[A", "Down": "\x1b[B",
     "Right": "\x1b[C", "Left": "\x1b[D",
 }
-VERBS = ("key", "type", "wait", "gone", "expect", "absent", "sleep", "print", "shot", "exit")
+VERBS = ("key", "type", "wait", "gone", "expect", "absent", "opened", "sleep", "print", "shot",
+         "exit")
+# What the game runs to open a link or fill the clipboard on macOS, Linux and WSL.
+LINK_COMMANDS = ("open", "xdg-open", "wslview")
+CLIPBOARD_COMMANDS = ("pbcopy", "xclip", "clip.exe")
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # One escape sequence: CSI, OSC, charset selection, or a two-character escape.
@@ -229,15 +237,45 @@ class Screen:
         return "\n".join(out)
 
 
+class Desktop:
+    """Stand-ins for the browser and clipboard, put first on the game's PATH."""
+
+    def __init__(self):
+        self.folder = tempfile.mkdtemp(prefix="quest-desktop-")
+        self.path = self.folder + os.pathsep + os.environ.get("PATH", os.defpath)
+        for name in LINK_COMMANDS:
+            self._write(name, """printf '%s\\n' "$1" >> "${0%/*}/links" """)
+        for name in CLIPBOARD_COMMANDS:
+            self._write(name, "cat > /dev/null")
+
+    def _write(self, name, script):
+        path = os.path.join(self.folder, name)
+        with open(path, "w", encoding="utf-8") as out:
+            out.write(f"#!/bin/sh\n{script.strip()}\n")
+        os.chmod(path, 0o755)
+
+    def opened(self):
+        try:
+            with open(os.path.join(self.folder, "links"), encoding="utf-8") as links:
+                return links.read().splitlines()
+        except FileNotFoundError:
+            return []
+
+    def remove(self):
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+
 class Game:
     def __init__(self, command, saves, cols, rows, timeout, key_delay):
         self.screen = Screen(cols, rows)
+        self.desktop = Desktop()
         self.timeout, self.key_delay = timeout, key_delay
         self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self.status = None
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
-            os.environ.update(QUEST_DIR=saves, TERM="xterm-256color", COLORTERM="truecolor")
+            os.environ.update(QUEST_DIR=saves, TERM="xterm-256color", COLORTERM="truecolor",
+                              PATH=self.desktop.path)
             fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
             try:
                 os.execvp(command[0], command)
@@ -304,6 +342,10 @@ class Game:
         elif verb == "absent":
             if self.has(arg):
                 raise StepFailed("is on screen")
+        elif verb == "opened":
+            if not self.pump(self.timeout, lambda: any(arg in link for link in self.desktop.opened())):
+                links = ", ".join(self.desktop.opened()) or "none"
+                raise StepFailed(f"not opened within {self.timeout:g}s; links opened: {links}")
         elif verb == "sleep":
             self.pump(float(arg))
         elif verb == "print":
@@ -350,6 +392,7 @@ class Game:
                     break
                 time.sleep(0.05)
         os.close(self.fd)
+        self.desktop.remove()
 
 
 def self_test():
@@ -387,7 +430,12 @@ def self_test():
             game.stop()
 
     play("read x; echo got-$x", "type:abc", "key:Enter", "wait:got-abc", "absent:nope", "exit:")
-    for script, step in [("sleep 5", "expect:nope"), ("exit 3", "exit:"), ("echo a; sleep 5", "gone:a")]:
+    # Opens a link only if the stand-ins come first, so this can't open a window.
+    first = "case ${PATH%%:*} in */quest-desktop-*) "
+    play(first + "open 'https://example.com/a?b=c%20d';; esac", "opened:example.com/a?b=c%20d", "exit:")
+    play(first + "echo hi | pbcopy && echo copied;; esac", "wait:copied", "exit:")
+    for script, step in [("sleep 5", "expect:nope"), ("exit 3", "exit:"), ("echo a; sleep 5", "gone:a"),
+                         ("sleep 5", "opened:example.com")]:
         try:
             play(script, "sleep:0.3", step)
         except StepFailed:
