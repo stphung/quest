@@ -48,10 +48,17 @@ pub(super) fn replace_saves(
 /// notices the lock. That looks as if nothing had changed, so the game would
 /// keep its old progress and save it over the new files.
 pub(super) fn check_unlocked(repo: &Repository) -> Result<(), git2::Error> {
-    if repo.path().join("index.lock").exists() {
-        return Err(git2::Error::from_str("locked by .git/index.lock"));
+    let mut locks = vec!["index.lock".to_string(), "HEAD.lock".to_string()];
+    if let Ok(name) = repo.find_reference("HEAD").and_then(|head| {
+        let target = head.symbolic_target()?;
+        Ok(target.map(str::to_string))
+    }) {
+        locks.extend(name.map(|name| format!("{name}.lock")));
     }
-    Ok(())
+    match locks.iter().find(|lock| repo.path().join(lock).exists()) {
+        Some(lock) => Err(git2::Error::from_str(&format!("locked by .git/{lock}"))),
+        None => Ok(()),
+    }
 }
 
 impl std::fmt::Display for HistoryError {
@@ -322,6 +329,13 @@ impl HistoryRepo {
         replace_saves(&self.repo, &restored)?;
 
         Ok(())
+    }
+
+    /// The commit at the end of the active branch.
+    pub fn head_id(&self) -> Option<String> {
+        self.head_commit()
+            .ok()
+            .map(|commit| commit.id().to_string())
     }
 
     /// Create a new branch at the given commit and check it out.

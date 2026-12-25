@@ -126,7 +126,12 @@ The system SHALL let the player select an earlier snapshot on the active timelin
 
 ### Requirement: Cloud Pulls and Local Saves Do Not Overwrite Each Other
 
-A cloud pull SHALL download in the background without changing any save file. The game SHALL then replace the save files and reload from them in one step, with no save in between, and SHALL first wait for any autosave still being written. If a pull would replace save files that hold progress in no snapshot, the system SHALL snapshot them first and treat the timeline as a conflict for the player to settle, whether the pull is applied on the start screen or in the game. Without a save history, as in debug mode, the system SHALL NOT sync with the cloud. Reloading without a save in between SHALL also hold for restores, forks, timeline switches, and conflict resolutions, and while a voyage is under way. Before backing up the local timeline for "Keep both", the system SHALL save and snapshot the current state so that the backup holds all progress. If the backup cannot be made, the system SHALL leave the local saves in place and show the error. If the save history is locked by another program or by a game that was killed, a pull, a conflict resolution, a restore, a fork, or a timeline switch SHALL change no save file and no timeline.
+A cloud pull SHALL download in the background without changing any save file. The game SHALL then replace the save files and reload from them in one step, with no save in between, and SHALL first wait for any autosave still being written. If a pull would replace save files that hold progress in no snapshot, the system SHALL snapshot them first and treat the timeline as a conflict for the player to settle, whether the pull is applied on the start screen or in the game. Without a save history, as in debug mode, the system SHALL NOT sync with the cloud. Reloading without a save in between SHALL also hold for restores, forks, timeline switches, and conflict resolutions, and while a voyage is under way. Before backing up the local timeline for "Keep both", the system SHALL save and snapshot the current state so that the backup holds all progress. If the backup cannot be made, the system SHALL leave the local saves in place and show the error. If the save history is locked by another program or by a game that was killed, a pull, a conflict resolution, a restore, a fork, or a timeline switch SHALL change no save file and no timeline. A restore, a fork, or a timeline switch SHALL also change nothing if the snapshot of the current state before it fails for any other reason. If one of these three fails, the Time Vault SHALL show why until the next key.
+
+#### Scenario: The snapshot before a restore fails
+
+- **WHEN** the player confirms a restore, a fork, or a timeline switch, and the current state can't be snapshotted
+- **THEN** the game goes on with the current progress, no timeline changes, and the Time Vault says why
 
 #### Scenario: The game was closed without a snapshot
 
@@ -204,6 +209,16 @@ If the game closes while the cloud lacks a snapshot, or the last snapshot failed
 
 - **WHEN** a timeline that is not being played conflicts, and the active one has snapshots that the cloud lacks
 - **THEN** the active timeline is uploaded, and the status stays out of sync
+
+#### Scenario: Several timelines conflict when a hero starts
+
+- **WHEN** the player starts a hero, and the active timeline and another one conflict
+- **THEN** the question is about the active timeline
+
+#### Scenario: A newer version could not be loaded
+
+- **WHEN** a newer version of a timeline was downloaded, but replacing the local saves failed
+- **THEN** the status is not "synced" after a later upload
 
 #### Scenario: The game closes while something is not in the cloud
 

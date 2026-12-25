@@ -126,7 +126,7 @@ impl StartSync {
         } else if let Some(downloaded_at) = self.downloaded_at {
             // An error means that the clock was set back.
             let fresh = downloaded_at.elapsed().is_ok_and(|age| age <= FRESH);
-            self.download_due |= !fresh;
+            self.download_due |= !fresh && !self.downloading;
         }
         self.next = Some(next);
     }
@@ -283,14 +283,19 @@ mod tests {
         /// Another computer has uploaded something else in the meantime.
         fn with_conflict() -> Self {
             let computer = Self::new();
-            let git = git2::Repository::open(computer.dir.path()).unwrap();
-            let base = git.head().unwrap().peel_to_commit().unwrap();
-            computer.play("theirs");
-            cloud::push_all_branches(computer.dir.path(), "token").unwrap();
-            git.reset(base.as_object(), git2::ResetType::Hard, None)
-                .unwrap();
+            computer.play_elsewhere();
             computer.play("ours");
             computer
+        }
+
+        /// Another computer plays the active timeline on and uploads it.
+        fn play_elsewhere(&self) {
+            let git = git2::Repository::open(self.dir.path()).unwrap();
+            let base = git.head().unwrap().peel_to_commit().unwrap();
+            self.play("theirs");
+            cloud::push_all_branches(self.dir.path(), "token").unwrap();
+            git.reset(base.as_object(), git2::ResetType::Hard, None)
+                .unwrap();
         }
 
         fn play(&self, progress: &str) {
@@ -522,6 +527,31 @@ mod tests {
     }
 
     /// Another computer may have uploaded a session in the meantime.
+    /// The player goes on with that one, so its conflict can't wait.
+    #[test]
+    fn the_conflict_of_the_active_timeline_comes_first() {
+        let computer = Computer::with_conflict();
+        let tip = computer.repo.list_commits("main").unwrap()[0].id.clone();
+        for branch in ["a", "z"] {
+            computer.repo.fork_timeline(branch, &tip).unwrap();
+            computer.play_elsewhere();
+            computer.play(branch);
+        }
+        for branch in ["a", "main", "z"] {
+            computer.repo.switch_timeline(branch).unwrap();
+            assert_eq!(computer.conflict().branch_name, branch);
+        }
+    }
+
+    /// The download came, but the save files could not be replaced.
+    #[test]
+    fn a_cloud_version_that_was_not_loaded_is_not_in_sync() {
+        let computer = Computer::new();
+        computer.play_elsewhere();
+        let status = status_after_upload(computer.dir.path());
+        assert!(matches!(status, CloudStatus::OutOfSync), "{status:?}");
+    }
+
     #[test]
     fn a_start_screen_left_open_downloads_again() {
         let mut computer = Computer::new();
@@ -536,6 +566,12 @@ mod tests {
             assert_eq!(computer.frame(&mut sync).is_none(), waits, "{age:?}");
             assert_eq!(sync.downloading, waits, "{age:?}");
         }
+
+        // Going back and choosing again waits for the same download.
+        sync.go_back();
+        sync.choose(play());
+        computer.finish(CloudStatus::Linked);
+        assert!(computer.frame(&mut sync).is_some());
     }
 
     #[test]

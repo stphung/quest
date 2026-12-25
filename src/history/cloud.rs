@@ -773,17 +773,21 @@ pub fn fetch_all(quest_dir: &Path, token: &str) -> Result<(), String> {
 
 /// Check whether any branch has diverged (both ahead AND behind remote).
 ///
-/// Returns the first diverged branch found, or `None` if all are
-/// fast-forwardable or up-to-date.
+/// Returns the active branch if it has diverged, because the player goes on with
+/// that one, otherwise the first one found. `None` if all are fast-forwardable
+/// or up-to-date.
 pub fn check_divergence(quest_dir: &Path) -> Result<Option<BranchDivergence>, String> {
     let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
 
-    let branches: Vec<String> = repo
+    let mut branches: Vec<String> = repo
         .branches(Some(BranchType::Local))
         .map_err(|e| format!("Failed to list branches: {e}"))?
         .filter_map(|b| b.ok())
         .filter_map(|(branch, _)| branch.name().ok().map(|n| n.to_string()))
         .collect();
+    let head = repo.head().ok();
+    let active = head.as_ref().and_then(|head| head.shorthand().ok());
+    branches.sort_by_key(|name| Some(name.as_str()) != active);
 
     for branch_name in &branches {
         if let Some(divergence) = compare_with_cloud(&repo, branch_name)? {
@@ -792,6 +796,29 @@ pub fn check_divergence(quest_dir: &Path) -> Result<Option<BranchDivergence>, St
     }
 
     Ok(None)
+}
+
+/// Whether the cloud, as downloaded last, has snapshots of a local branch that
+/// the branch lacks.
+pub fn is_behind_cloud(quest_dir: &Path) -> Result<bool, String> {
+    let repo = Repository::open(quest_dir).map_err(|e| format!("Failed to open repo: {e}"))?;
+    let branches = repo
+        .branches(Some(BranchType::Local))
+        .map_err(|e| format!("Failed to list branches: {e}"))?;
+    for (branch, _) in branches.filter_map(|b| b.ok()) {
+        let (Some(local_oid), Ok(name)) = (branch.get().target(), branch.get().shorthand()) else {
+            continue;
+        };
+        if let Ok(remote_oid) = repo.refname_to_id(&format!("refs/remotes/{REMOTE_NAME}/{name}")) {
+            let (_, behind) = repo
+                .graph_ahead_behind(local_oid, remote_oid)
+                .map_err(|e| format!("Failed to compare '{name}': {e}"))?;
+            if behind > 0 {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }
 
 /// Whether this branch has diverged. See [`check_divergence`].
