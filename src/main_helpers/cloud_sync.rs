@@ -100,6 +100,7 @@ pub fn poll_cloud_result(
 ) -> Option<CloudActionResult> {
     if let Some(browser) = open_browser(overlay) {
         browser.cloud_busy = cloud.op_in_flight;
+        browser.snapshot_error = history_repo.and_then(|repo| repo.snapshot_error());
         ask_about_waiting_conflict(quest_dir, browser);
     }
     if !cloud.op_in_flight {

@@ -155,15 +155,10 @@ fn apply_pull(
     outcome.replaced
 }
 
-/// What the Time Vault says when a restore, a fork, or a switch failed.
+/// What the Time Vault says when a restore, a fork, a switch, or a deletion
+/// failed.
 pub fn vault_error(error: &HistoryError) -> String {
-    match error {
-        // Git's own text is too long for the Time Vault.
-        HistoryError::Git(e) if e.message().contains("lock") => {
-            "That failed: the saves are locked".to_string()
-        }
-        _ => format!("That failed: {error}"),
-    }
+    format!("That failed. {}", error.explain())
 }
 
 /// The status after an upload. It leaves out timelines that conflict, and those
@@ -192,6 +187,7 @@ pub fn open_vault(
         .unwrap_or_default();
     let mut browser = TimeVaultState::new(branches, commits);
     browser.news = repo.take_news();
+    browser.snapshot_error = repo.snapshot_error();
     browser.cloud_status = status.clone();
     browser.cloud_username = username.cloned();
     browser.cloud_current_repo = config.map(|c| cloud::repo_name_from_url(&c.repo_url));
@@ -1024,8 +1020,9 @@ mod tests {
             let lock = game.dir.path().join(".git/index.lock");
             std::fs::write(&lock, "").unwrap();
             let error = change(&game).unwrap_err();
-            assert!(error.ends_with("locked by .git/index.lock"), "{error}");
-            assert!(cloud::sanitize_cloud_error(&error) == error, "{error}");
+            let shown = cloud::sanitize_cloud_error(&error);
+            assert!(shown.contains("/.git/index.lock"), "{shown}");
+            assert!(shown.contains("delete this file"), "{shown}");
             assert_eq!(game.everything_local(), before, "{what}");
 
             std::fs::remove_file(&lock).unwrap();

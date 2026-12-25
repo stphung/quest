@@ -192,7 +192,7 @@ Known gap: the upload that follows a snapshot during play does not show as synci
 
 ### Requirement: Cloud Pulls and Local Saves Do Not Overwrite Each Other
 
-A cloud pull SHALL download in the background without changing any save file. The game SHALL then replace the save files and reload from them in one step, with no save in between, and SHALL first wait for any autosave still being written. If a pull would replace save files that hold progress in no snapshot, the system SHALL snapshot them first and treat the timeline as a conflict for the player to settle, whether the pull is applied on the start screen or in the game. Without a save history, as in debug mode, the system SHALL NOT sync with the cloud. Reloading without a save in between SHALL also hold for restores, forks, timeline switches, and conflict resolutions, and while a voyage is under way. Before backing up the local timeline for "Keep both", the system SHALL save and snapshot the current state so that the backup holds all progress. If the backup cannot be made, the system SHALL leave the local saves in place and show the error. If the save history is locked by another program or by a game that was killed, a pull, a conflict resolution, a restore, a fork, or a timeline switch SHALL change no save file and no timeline. A restore, a fork, or a timeline switch SHALL also change nothing if the snapshot of the current state before it fails for any other reason. If one of these three fails, the Time Vault SHALL show why until the next key.
+A cloud pull SHALL download in the background without changing any save file. The game SHALL then replace the save files and reload from them in one step, with no save in between, and SHALL first wait for any autosave still being written. If a pull would replace save files that hold progress in no snapshot, the system SHALL snapshot them first and treat the timeline as a conflict for the player to settle, whether the pull is applied on the start screen or in the game. Without a save history, as in debug mode, the system SHALL NOT sync with the cloud. Reloading without a save in between SHALL also hold for restores, forks, timeline switches, and conflict resolutions, and while a voyage is under way. Before backing up the local timeline for "Keep both", the system SHALL save and snapshot the current state so that the backup holds all progress. If the backup cannot be made, the system SHALL leave the local saves in place and show the error. If the save history is locked by another program or by a game that was killed, a pull, a conflict resolution, a restore, a fork, or a timeline switch SHALL change no save file and no timeline. A restore, a fork, or a timeline switch SHALL also change nothing if the snapshot of the current state before it fails for any other reason. If one of these three or a deletion fails, the Time Vault SHALL show why until the next key. "The History Can Be Locked" says what the player is told about a lock.
 
 #### Scenario: The snapshot before a restore fails
 
@@ -508,6 +508,28 @@ When GitHub refuses an upload for any other reason, or gives none, the system SH
 
 - **WHEN** GitHub refuses the single snapshot too
 - **THEN** the timeline keeps all its snapshots, and the status shows the error
+
+### Requirement: The History Can Be Locked
+
+A program that writes to the save history locks it with a file, and leaves that file behind if it is killed. The system SHALL NOT delete such a lock file, however old it is, because it can't tell whether a program still holds it. When a lock stops a snapshot, a restore, a fork, a switch, a deletion, or a cloud operation, the system SHALL name the full path of the lock file and tell the player to delete it if no other program is using the saves.
+
+When a snapshot fails for any reason, the save files SHALL still be written. The save indicator and the start screen SHALL then point the player to the Time Vault, which SHALL say why, until a snapshot succeeds or none is needed. The next snapshot SHALL hold everything that the failed one would have.
+
+#### Scenario: A leftover lock stops the snapshots
+
+- **WHEN** a killed program left `index.lock` in the `.git` folder of the save folder, and the hero prestiges
+- **THEN** the save files hold the new progress, and the save indicator shows "see [T]"
+- **AND** the Time Vault names the full path of `index.lock` and says to delete it if no other program is using the saves
+
+#### Scenario: The lock is gone
+
+- **WHEN** the lock file is gone and the next snapshot is recorded
+- **THEN** it holds all progress since the last one that succeeded, and the notice disappears
+
+#### Scenario: A restore is stopped by a lock
+
+- **WHEN** the player confirms a restore, a fork, or a switch while `HEAD.lock` or the lock file of the active timeline exists
+- **THEN** no save file and no timeline changes, the lock file stays, and the Time Vault names it
 
 ### Requirement: Cloud Operations Always End
 

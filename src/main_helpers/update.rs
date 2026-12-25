@@ -1250,7 +1250,10 @@ pub fn show_startup_splash_screen(
                             Some(repo) if !characters.is_empty() => {
                                 let snapshot = snapshot_files(character_manager, repo);
                                 snapshot.err().map(|error| {
-                                    format!("Your progress is saved, but not in the Time Vault: {error}")
+                                    format!(
+                                        "Your progress is saved, but not in the Time Vault. {}",
+                                        error.explain()
+                                    )
                                 })
                             }
                             _ => None,
@@ -1339,6 +1342,7 @@ fn poll_cloud(
 ) {
     if let Some(browser) = browser.as_deref_mut() {
         browser.cloud_busy = *cloud_op_in_flight;
+        browser.snapshot_error = history_repo.and_then(|repo| repo.snapshot_error());
         ask_about_waiting_conflict(quest_dir, browser);
     }
     if !*cloud_op_in_flight {
@@ -1526,8 +1530,9 @@ fn handle_time_vault_action(
         }
         TimeVaultAction::DeleteBranch { branch_name } => {
             if let Some(repo) = history_repo {
-                if repo.delete_timeline(&branch_name).is_ok() {
-                    refresh_vault_browser(repo, browser, None);
+                match repo.delete_timeline(&branch_name) {
+                    Ok(()) => refresh_vault_browser(repo, browser, None),
+                    Err(error) => browser.error = Some(vault_error(&error)),
                 }
             }
         }
@@ -2435,7 +2440,7 @@ mod tests {
             screen.browser.error = None;
             screen.act(action);
             let error = screen.browser.error.clone().unwrap();
-            assert!(error.ends_with("the saves are locked"), "{error}");
+            assert!(error.contains("/.git/index.lock"), "{error}");
             assert_eq!((screen.level(), screen.tip("main")), (9, main));
         }
     }

@@ -7,7 +7,7 @@ use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::time::Duration;
 
-use super::git::{check_unlocked, replace_saves};
+use super::git::{check_file_unlocked, check_unlocked, locked_note, replace_saves};
 use git2::{BranchType, Oid, Repository};
 use serde::{Deserialize, Serialize};
 
@@ -793,7 +793,7 @@ fn replace_snapshots(
     let failed = |e: git2::Error| format!("Failed to replace the snapshots: {e}");
     let refname = format!("refs/heads/{branch_name}");
     for _ in 0..MAX_REPLACE_TRIES {
-        check_unlocked(repo).map_err(failed)?;
+        check_file_unlocked(repo, &refname).map_err(failed)?;
         let tip = repo.refname_to_id(&refname).map_err(failed)?;
         let newest = repo.find_commit(tip).map_err(failed)?;
         let tree = newest.tree().map_err(failed)?;
@@ -1543,6 +1543,10 @@ pub fn is_auth_error(error_msg: &str) -> bool {
 
 /// Convert a raw cloud error message into a user-friendly string.
 pub fn sanitize_cloud_error(error_msg: &str) -> String {
+    // Before anything that could match a part of the path.
+    if let Some(note) = locked_note(error_msg) {
+        return note;
+    }
     // GitHub's own words for why say more than anything below.
     if error_msg.starts_with(UPLOAD_REFUSED) {
         return error_msg.to_string();

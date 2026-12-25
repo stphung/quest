@@ -35,6 +35,8 @@ Git-based save versioning system. Every meaningful game event creates a git comm
 - `list_branches()` -- lists all local branches sorted by active-first, then alphabetical
 - `list_commits(branch)` -- walks the commit graph newest-first using `revwalk`
 - **Replacing the save files**: use `replace_saves()`, or call `check_unlocked()` before the first change. Git replaces the files and only then fails on a leftover lock file (`index.lock`, `HEAD.lock`, or the one of the active branch); the game would keep its old progress in memory and save it over the new files
+- **Lock files**: the game never deletes one. It can't tell a leftover from the lock of a program that still runs. `HistoryError::explain()` and `locked_note()` turn git's error into the path of the file to delete; `sanitize_cloud_error()` does the same for cloud errors
+- `snapshot_error()` -- why the last `commit()` or `commit_raw()` failed; gone once one succeeds or finds nothing to do. It counts for `needs_attention()`
 - `restore_to(commit_id)` -- brings back a target commit's saves as a new "Restored: ..." commit on the current branch. Never moves the branch backwards: a cloud pull would then fast-forward over the restore
 - `fork_timeline(name, commit_id)` -- creates a new branch at a commit and checks it out
 - `switch_timeline(name)` -- switches HEAD to an existing branch with hard checkout
