@@ -70,7 +70,7 @@ pub struct HavenFishingBonuses {
 Result of Storm Leviathan roll: `None`, `Escaped { encounter_number }`, `CatchMiss` (a failed catch roll with a lure bonus; without one, a failed roll is `None`), or `Caught`.
 
 ### `FishingTickResult` (`logic.rs`)
-Return value from tick processing with messages, `items_found`, `caught_storm_leviathan` flag, optional `leviathan_encounter` number, `leviathan_catch_miss` flag, and `lure_consumed` flag.
+Return value from tick processing with `messages` (each a text and a `FishingMessageKind`: the fish, the item, or `Info`; go by the kind, never by the words), `caught_storm_leviathan` flag, optional `leviathan_encounter` number, `leviathan_catch_miss` flag, and `lure_consumed` flag.
 
 ## Rank System
 

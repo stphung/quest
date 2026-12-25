@@ -122,8 +122,8 @@ fn handle_roster(
     key: KeyEvent,
     deep_state: &mut DeepState,
     deep_ui: &mut DeepUiState,
-    _game_state: &mut GameState,
-    _achievements: &mut crate::achievements::Achievements,
+    game_state: &GameState,
+    achievements: &mut crate::achievements::Achievements,
 ) -> InputResult {
     // ── Promotion confirmation mode ──
     if deep_ui.promotion_pending {
@@ -220,7 +220,8 @@ fn handle_roster(
                 &mut deep_state.session,
             ) {
                 Ok(new_rank) => {
-                    _achievements.on_deep_guild_rank_up(new_rank.0 as u32, None);
+                    achievements
+                        .on_deep_guild_rank_up(new_rank.0 as u32, Some(&game_state.character_name));
                     deep_ui.flash_message = Some(format!(
                         "Guild promoted to Rank {} — {}!",
                         new_rank.0,
@@ -788,7 +789,7 @@ fn switch_view_with_deep(ui: &mut DeepUiState, target: DeepView, deep: &DeepStat
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::achievements::Achievements;
+    use crate::achievements::{AchievementId, Achievements};
     use crate::deep::{
         MercArchetype, MercStatus, Mercenary, Mission, MissionOutcome, MissionResult, MissionType,
     };
@@ -892,6 +893,36 @@ mod tests {
         assert!(matches!(result, InputResult::Continue));
         assert_eq!(deep_state.session.pending_results.len(), 1);
         assert_eq!(deep_ui.view, DeepView::NewMission);
+    }
+
+    #[test]
+    fn guild_rank_achievements_carry_the_heros_name() {
+        let mut deep_state = DeepState::new();
+        deep_state.session.warband_marks = 10_000;
+        for layer in 1..=19 {
+            crate::deep::mark_layer_cleared(&mut deep_state.persistent, layer);
+        }
+        let mut deep_ui = DeepUiState::new();
+        deep_ui.view = DeepView::Roster;
+        let mut game_state = GameState::new("Hero".to_string(), 0);
+        let mut achievements = Achievements::default();
+
+        for id in [
+            AchievementId::GuildRank2,
+            AchievementId::GuildRank3,
+            AchievementId::GuildRank4,
+            AchievementId::GuildRank5,
+        ] {
+            handle_deep(
+                key(KeyCode::Char('g')),
+                &mut deep_state,
+                &mut deep_ui,
+                &mut game_state,
+                &mut achievements,
+            );
+            let record = &achievements.unlocked[&id];
+            assert_eq!(record.character_name.as_deref(), Some("Hero"));
+        }
     }
 
     #[test]

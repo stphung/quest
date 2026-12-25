@@ -22,7 +22,8 @@ use crate::dungeon::logic::{
 };
 use crate::dungeon::rewards::{add_dungeon_xp, calculate_boss_xp_reward, on_treasure_room_entered};
 use crate::fishing::{
-    check_rank_up_with_max, get_max_fishing_rank, tick_fishing_with_haven_result,
+    check_rank_up_with_max, get_max_fishing_rank, is_storm_leviathan,
+    tick_fishing_with_haven_result, FishRarity, FishingMessage, FishingMessageKind,
     HavenFishingBonuses,
 };
 use crate::haven::{Haven, HavenBonuses};
@@ -170,82 +171,69 @@ pub fn process_fishing_tick<R: Rng>(
         tick_fishing_with_haven_result(state, rng, &haven_fishing, god_item_fishing_reduction);
     let level_before = state.character_level;
 
-    // Storm Leviathan caught -> achievement
-    if fishing_result.caught_storm_leviathan {
-        state.fishing.leviathan_caught = true;
-        achievements.on_storm_leviathan_caught(Some(&state.character_name));
-        result.events.push(TickEvent::StormLeviathanCaught);
-        if !debug_mode {
-            result.achievements_changed = true;
-        }
-    }
+    for FishingMessage { text, kind } in fishing_result.messages {
+        let message = format!("\u{1f3a3} {}", text);
 
-    // Process fishing messages
-    let mut items_found = fishing_result.items_found.into_iter();
-    for message in &fishing_result.messages {
-        let prefixed = format!("\u{1f3a3} {}", message);
-
-        if message.contains("Caught") {
-            let rarity = if message.contains("[Legendary]") {
-                Rarity::Legendary
-            } else if message.contains("[Epic]") {
-                Rarity::Epic
-            } else if message.contains("[Rare]") {
-                Rarity::Rare
-            } else if message.contains("[Uncommon]") {
-                Rarity::Magic
-            } else {
-                Rarity::Common
-            };
-            let fish_name = message
-                .split("Caught ")
-                .nth(1)
-                .and_then(|s| s.split(" [").next())
-                .unwrap_or("Fish")
-                .to_string();
-            state.add_recent_drop(
-                fish_name.clone(),
-                rarity,
-                false,
-                "\u{1f41f}",
-                String::new(),
-                String::new(),
-            );
-            achievements.on_fish_caught(Some(&state.character_name));
-            result.events.push(TickEvent::FishCaught {
-                fish_name,
-                rarity,
-                message: prefixed,
-            });
-        } else if message.contains("Found item:") {
-            let Some(item) = items_found.next() else {
-                continue;
-            };
-            let item_name = item.display_name.clone();
-            let rarity = item.rarity;
-            let slot = item.slot_name().to_string();
-            let stats = item.stat_summary();
-            let equipped = auto_equip_if_better(item, state);
-            state.add_recent_drop(
-                item_name.clone(),
-                rarity,
-                equipped,
-                "\u{1f4e6}",
-                slot,
-                stats,
-            );
-            result.events.push(TickEvent::FishingItemFound {
-                item_name: item_name.clone(),
-                equipped,
-                message: prefixed,
-            });
-            if !equipped {
-                salvage_item(state, item_name, rarity, result);
+        match kind {
+            FishingMessageKind::Fish(fish) => {
+                achievements.on_fish_caught(Some(&state.character_name));
+                let rarity = match fish.rarity {
+                    FishRarity::Common => Rarity::Common,
+                    FishRarity::Uncommon => Rarity::Magic,
+                    FishRarity::Rare => Rarity::Rare,
+                    FishRarity::Epic => Rarity::Epic,
+                    FishRarity::Legendary => Rarity::Legendary,
+                };
+                state.add_recent_drop(
+                    fish.name.clone(),
+                    rarity,
+                    false,
+                    "\u{1f41f}",
+                    String::new(),
+                    String::new(),
+                );
+                if is_storm_leviathan(&fish) {
+                    state.fishing.leviathan_caught = true;
+                    achievements.on_storm_leviathan_caught(Some(&state.character_name));
+                    if !debug_mode {
+                        result.achievements_changed = true;
+                    }
+                    result.events.push(TickEvent::StormLeviathanCaught);
+                    result.events.push(TickEvent::FishingMessage { message });
+                } else {
+                    result.events.push(TickEvent::FishCaught {
+                        fish_name: fish.name,
+                        rarity,
+                        message,
+                    });
+                }
             }
-        } else {
-            result
-                .events
-                .push(TickEvent::FishingMessage { message: prefixed });
+            FishingMessageKind::Item(item) => {
+                let item_name = item.display_name.clone();
+                let rarity = item.rarity;
+                let slot = item.slot_name().to_string();
+                let stats = item.stat_summary();
+                let equipped = auto_equip_if_better(item, state);
+                state.add_recent_drop(
+                    item_name.clone(),
+                    rarity,
+                    equipped,
+                    "\u{1f4e6}",
+                    slot,
+                    stats,
+                );
+                result.events.push(TickEvent::FishingItemFound {
+                    item_name: item_name.clone(),
+                    equipped,
+                    message,
+                });
+                if !equipped {
+                    salvage_item(state, item_name, rarity, result);
+                }
+            }
+            FishingMessageKind::Info => {
+                result.events.push(TickEvent::FishingMessage { message });
+            }
         }
     }
 
@@ -516,8 +504,10 @@ pub fn process_combat_events<R: Rng>(
                     result.events.push(TickEvent::VesselSignalDiscovered);
                 }
             }
-            CombatEvent::CombatRetreat { zone_name } => {
-                result.events.push(TickEvent::CombatRetreat { zone_name });
+            CombatEvent::CombatRetreat { zone_name, died } => {
+                result
+                    .events
+                    .push(TickEvent::CombatRetreat { zone_name, died });
             }
             CombatEvent::DungeonRetreat => {
                 result.events.push(TickEvent::DungeonFailed);
@@ -663,6 +653,10 @@ pub(super) fn process_zone_achievements(
         | BossDefeatResult::LoomZoneCycle { zone_id }
         | BossDefeatResult::FrontierBackoff { zone_id, .. } => {
             achievements.on_zone_fully_cleared(*zone_id, Some(character_name));
+            // The hero can beat the last boss of Zone 10 and still stay there.
+            if *zone_id == FINAL_ZONE_ID {
+                achievements.on_storms_end(Some(character_name));
+            }
         }
         _ => {}
     }
@@ -1356,6 +1350,7 @@ mod tests {
                 CombatEvent::PlayerDied,
                 CombatEvent::CombatRetreat {
                     zone_name: "Meadow".to_string(),
+                    died: true,
                 },
                 CombatEvent::DungeonRetreat,
             ],
@@ -1402,7 +1397,7 @@ mod tests {
             result.events[7],
             TickEvent::CombatRetreat {
                 ref zone_name,
-                ..
+                died: true,
             } if zone_name == "Meadow"
         ));
         assert!(matches!(result.events[8], TickEvent::DungeonFailed));
@@ -1893,6 +1888,123 @@ mod tests {
         assert!(achievements
             .take_newly_unlocked()
             .contains(&AchievementId::StormLeviathan));
+    }
+
+    /// The account counts the same fish as the hero: one for each catch, and
+    /// none for the message that ends the session.
+    #[test]
+    fn process_fishing_tick_end_of_session_counts_no_extra_fish() {
+        for seed in 0..20 {
+            let mut rng = ChaCha8Rng::seed_from_u64(seed);
+            let mut state = GameState::new("Hero".to_string(), 0);
+            state.active_fishing = Some(crate::fishing::FishingSession {
+                spot_name: "Last Cove".to_string(),
+                total_fish: 1,
+                fish_caught: Vec::new(),
+                items_found: Vec::new(),
+                ticks_remaining: 1,
+                phase: crate::fishing::FishingPhase::Reeling,
+            });
+            let mut achievements = Achievements::default();
+            let mut result = TickResult::default();
+
+            process_fishing_tick(
+                &mut state,
+                &mut 0,
+                0.1,
+                &Haven::new().compute_bonuses(),
+                &mut achievements,
+                false,
+                &mut result,
+                &mut rng,
+            );
+
+            assert!(state.active_fishing.is_none(), "the session is over");
+            assert_eq!(state.fishing.total_fish_caught, 1);
+            assert_eq!(achievements.total_fish_caught, 1);
+            let fish_events = result
+                .events
+                .iter()
+                .filter(|e| matches!(e, TickEvent::FishCaught { .. }))
+                .count();
+            assert_eq!(fish_events, 1, "the end of a session is not a fish");
+        }
+    }
+
+    /// Every catch counts, the Storm Leviathan and both fish of a double catch
+    /// included.
+    #[test]
+    fn process_fishing_tick_counts_the_storm_leviathan() {
+        let mut rng = ChaCha8Rng::seed_from_u64(2024);
+        let mut state = GameState::new("Hero".to_string(), 0);
+        state.fishing.rank = 40;
+        state.fishing.leviathan_encounters = 10;
+        let mut achievements = Achievements::default();
+        let mut haven_bonuses = Haven::new().compute_bonuses();
+        haven_bonuses.double_fish_chance = 50.0;
+
+        let mut leviathans = 0;
+        for _ in 0..5000 {
+            state.active_fishing = Some(crate::fishing::FishingSession {
+                spot_name: "Storm Cove".to_string(),
+                total_fish: 1_000_000,
+                fish_caught: Vec::new(),
+                items_found: Vec::new(),
+                ticks_remaining: 1,
+                phase: crate::fishing::FishingPhase::Reeling,
+            });
+            let mut result = TickResult::default();
+            process_fishing_tick(
+                &mut state,
+                &mut 0,
+                0.1,
+                &haven_bonuses,
+                &mut achievements,
+                false,
+                &mut result,
+                &mut rng,
+            );
+            leviathans += result
+                .events
+                .iter()
+                .filter(|e| matches!(e, TickEvent::StormLeviathanCaught))
+                .count();
+        }
+
+        assert!(leviathans > 0, "5000 catches must land the Leviathan");
+        assert_eq!(
+            achievements.total_fish_caught,
+            state.fishing.total_fish_caught as u64
+        );
+    }
+
+    /// Storm's End carries the name of the hero who earned it, also when the
+    /// hero then stays in Zone 10 because the Expanse killed it before.
+    #[test]
+    fn storms_end_is_recorded_with_the_heros_name() {
+        for cooldown in [0, 2] {
+            let mut achievements = Achievements::default();
+            achievements.unlock(AchievementId::TheStormbreaker, None);
+            let mut state = GameState::new("Hero".to_string(), 0);
+            let zones = &mut state.zone_progression;
+            zones.current_zone_id = 10;
+            zones.current_subzone_id = crate::zones::get_zone(10).unwrap().subzones.len() as u32;
+            zones.fighting_boss = true;
+            if cooldown > 0 {
+                zones.death_retreat_zone = Some(11);
+                zones.frontier_cooldown_cycles = cooldown;
+            }
+
+            let result = zones.on_boss_defeated_with_cap(20, &mut achievements, 11, 30, 0);
+            assert_eq!(
+                matches!(result, BossDefeatResult::FrontierBackoff { .. }),
+                cooldown > 0
+            );
+            process_zone_achievements(&result, &mut achievements, "Hero");
+
+            let record = &achievements.unlocked[&AchievementId::StormsEnd];
+            assert_eq!(record.character_name.as_deref(), Some("Hero"));
+        }
     }
 
     #[test]
