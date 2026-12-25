@@ -89,10 +89,7 @@ mod tests {
             prestige_rank: 1,
             play_time_seconds: 3600,
             last_save_time: 1000,
-            attributes: crate::character::attributes::Attributes::new(),
-            equipment: Equipment::new(),
             ascension_level: 0,
-            storm_sigils: crate::stormglass::sigils::StormSigils::new(),
             is_corrupted: false,
         }
     }

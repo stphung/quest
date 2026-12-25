@@ -42,16 +42,6 @@ pub use crate::core::constants::DEEP_MIN_PRESTIGE_RANK;
 /// The layer where the Gateway is located.
 pub const GATEWAY_LAYER: u32 = 30;
 
-// ── Layer Tier Bounds ─────────────────────────────────────────────────────────
-
-pub const SHALLOWS_LAYERS: std::ops::RangeInclusive<u32> = 1..=3;
-pub const WARRENS_LAYERS: std::ops::RangeInclusive<u32> = 4..=7;
-pub const HOLLOWS_LAYERS: std::ops::RangeInclusive<u32> = 8..=12;
-pub const SUNKEN_REACH_LAYERS: std::ops::RangeInclusive<u32> = 13..=18;
-pub const ABYSS_LAYERS: std::ops::RangeInclusive<u32> = 19..=25;
-// The Void is layer 26 and beyond (open-ended).
-pub const VOID_START_LAYER: u32 = 26;
-
 // ── Guild Rank Constants ──────────────────────────────────────────────────────
 
 /// All five guild ranks, each with their roster cap, concurrent-mission cap,

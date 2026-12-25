@@ -310,9 +310,4 @@ impl CharacterDeleteScreen {
     pub fn is_confirmed(&self, character_name: &str) -> bool {
         self.confirmation_input == character_name
     }
-
-    pub fn reset(&mut self) {
-        self.confirmation_input.clear();
-        self.cursor_position = 0;
-    }
 }

@@ -2,26 +2,12 @@
 use crate::achievements::Achievements;
 use crate::character::derived_stats::DerivedStats;
 use crate::combat::events::{CombatBonuses, CombatEvent};
-use crate::combat::types::CombatState;
 use crate::core::game_state::GameState;
 use rand::Rng;
 
-/// Explicit inputs for the combat update facade.
-/// These fields represent the decomposed API surface that combat needs.
-/// During migration, the facade still takes `&mut GameState` and delegates
-/// to `update_combat()`. Future work: extract `update_combat_core()`.
-pub struct CombatInput<'a> {
-    pub combat_state: &'a mut CombatState,
-    pub bonuses: &'a CombatBonuses,
-    pub derived: &'a DerivedStats,
-    pub prestige_rank: u32,
-}
-
 /// Facade: update combat with explicit inputs.
 ///
-/// Delegates to `orchestration::update_combat()` which still requires
-/// `&mut GameState`. The `CombatInput` struct above documents the
-/// aspirational decomposed interface for future `_core` extraction.
+/// Delegates to `orchestration::update_combat()`, which requires `&mut GameState`.
 #[allow(clippy::too_many_arguments)]
 pub fn update_combat_facade<R: Rng>(
     rng: &mut R,

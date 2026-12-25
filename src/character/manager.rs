@@ -48,8 +48,9 @@ pub(super) struct CharacterSaveData {
 }
 
 #[derive(Debug, Clone)]
-#[allow(dead_code)]
 pub struct CharacterInfo {
+    /// Only tests read this one: the hero list goes by file name.
+    #[allow(dead_code)]
     pub character_id: String,
     pub character_name: String,
     pub filename: String,
@@ -57,10 +58,7 @@ pub struct CharacterInfo {
     pub prestige_rank: u32,
     pub play_time_seconds: u64,
     pub last_save_time: i64,
-    pub attributes: super::attributes::Attributes,
-    pub equipment: crate::items::Equipment,
     pub ascension_level: u32,
-    pub storm_sigils: crate::stormglass::sigils::StormSigils,
     pub is_corrupted: bool,
 }
 

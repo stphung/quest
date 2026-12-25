@@ -20,7 +20,6 @@ mod symbols {
     pub const ELITE: &str = "🗝️";
     pub const BOSS: &str = "👹";
     pub const CLEARED: &str = "✓ ";
-    pub const HIDDEN: &str = "  "; // Not visible at all
     pub const UNEXPLORED: &str = "❓"; // Revealed but not entered
     pub const H_CORRIDOR: &str = "──";
     pub const V_CORRIDOR: &str = "│ ";
@@ -244,48 +243,6 @@ impl Widget for DungeonStatusWidget<'_> {
 
             if let Some(cell) = buf.cell_mut((x + i as u16, y)) {
                 cell.set_char(ch).set_style(style);
-            }
-        }
-    }
-}
-
-/// Legend showing what each symbol means
-pub struct DungeonLegendWidget;
-
-impl Widget for DungeonLegendWidget {
-    fn render(self, area: Rect, buf: &mut Buffer) {
-        let legends = [
-            (symbols::PLAYER, "You", Color::Yellow),
-            (symbols::UNEXPLORED, "Unexplored", Color::DarkGray),
-            (symbols::ENTRANCE, "Entrance", Color::Green),
-            (symbols::COMBAT, "Combat", Color::Red),
-            (symbols::TREASURE, "Treasure", Color::Yellow),
-            (symbols::ELITE, "Key Guardian", Color::Magenta),
-            (symbols::BOSS, "Boss", Color::LightRed),
-            (symbols::CLEARED, "Cleared", Color::DarkGray),
-        ];
-
-        for (y, (sym, label, color)) in (area.y..).zip(legends) {
-            if y >= area.y + area.height {
-                break;
-            }
-
-            // Render symbol (emoji, 2 cells wide)
-            if let Some(cell) = buf.cell_mut((area.x, y)) {
-                cell.set_symbol(sym)
-                    .set_style(Style::default().fg(color).add_modifier(Modifier::BOLD));
-            }
-
-            // Render label (offset by 3 to account for emoji width + space)
-            let label_start = area.x + 3;
-            for (i, c) in label.chars().enumerate() {
-                if label_start + i as u16 >= area.x + area.width {
-                    break;
-                }
-                if let Some(cell) = buf.cell_mut((label_start + i as u16, y)) {
-                    cell.set_char(c)
-                        .set_style(Style::default().fg(Color::White));
-                }
             }
         }
     }
