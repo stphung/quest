@@ -197,7 +197,9 @@ All hours and days in this capability are game time unless they are called real.
 
 ### Requirement: Voyage Route And Phase Progression
 
-The system SHALL move a single ship along a static route graph shaped as a spine with diamond branches that split at junctions and rejoin within the same chapter, ending at a single terminal waypoint (the Tree). A waypoint is called a port below; a junction is a port with more than one road out. The Voyage state SHALL always be in exactly one phase: Traveling a road, Drifting in place (the hold ran dry on a road), Holding Station at a waypoint, or Arrived at the Tree. Reaching the terminal waypoint SHALL enter the Arrived phase, and the arrival finale SHALL play exactly once per crossing. The first finale SHALL set the hero's persistent "arrived" record, the durable hook a future Act 3 keys off, the way Act 2 keys off "launched". The finale has a line for every soul aboard, reads out the names of lost souls, and ends at a closed door in the root-wall with a lamp beside it.
+The system SHALL move a single ship along a static route graph shaped as a spine with diamond branches that split at junctions and rejoin within the same chapter, ending at a single terminal waypoint (the Tree). A waypoint is called a port below; a junction is a port with more than one road out. The Voyage state SHALL always be in exactly one phase: Traveling a road, Drifting in place (the hold ran dry on a road), Holding Station at a waypoint, or Arrived at the Tree. Reaching the terminal waypoint SHALL enter the Arrived phase, and the arrival finale SHALL play exactly once per crossing. The first finale SHALL set the hero's persistent "arrived" record, the durable hook a future Act 3 keys off, the way Act 2 keys off "launched". The finale of the maiden voyage has a line for every soul aboard, reads out the names of lost souls, and ends at a closed door in the root-wall with a lamp beside it.
+
+The finale of a ferry run SHALL be short: the page about the known ports she passed, if there is one (see "Events while away are read on return"), and one page for the landfall. If a soul was lost on this crossing, a page with the names in the hull follows. The Last Crossing's finale ends at the closed door with the lamp, because the epilogue comes back to that door.
 
 #### Scenario: The Tree is the only sink
 
@@ -208,6 +210,11 @@ The system SHALL move a single ship along a static route graph shaped as a spine
 
 - **WHEN** the ship reaches the Tree and the finale has not yet been shown
 - **THEN** the finale plays, the persistent "arrived" record is set, and the finale does not play again for this crossing
+
+#### Scenario: The landfall of a ferry run
+
+- **WHEN** a ferry run on which no soul was lost reaches the Tree
+- **THEN** its finale has one page for the landfall and at most one more for the ports she passed
 
 ### Requirement: Ports, roads, and what each port gives
 
@@ -570,7 +577,7 @@ On the maiden voyage each of the first 12 ports reached after the Last Harbor SH
 
 The system SHALL distinguish the maiden voyage (crossing number 1) from ferry runs (crossing number greater than 1). On the maiden voyage, decisions — junctions with more than one road, recruit asks, refit doors, and the pier (the Last Harbor) — SHALL hold the ship until the player acts, while a plain mid-crossing port with no decision SHALL wait 360 game-minutes (about 2.3 real hours) and then auto-sail. On a ferry run the crossing itself SHALL remain hands-off: the ship SHALL wait 360 game-minutes at every port, the pier included, and then sail on by herself, taking the first road at a junction, or the cheapest one when the hold does not cover the first, so the crossing completes autonomously in Drive-scaled time. The player can still sail earlier, choose another road, post souls, or change the pace.
 
-Whenever she sails by herself, the port's scene SHALL be played and paid out as if the player had gone ashore, and kept to be read later. Passengers SHALL NOT change the provisions burned on any crossing. An arrival at the Tree SHALL NOT start the next crossing: it SHALL enter the Dock phase (see "Dock Phase Entry And Exit"), and the next crossing SHALL begin only once the player commits a wormhole jump.
+Whenever she sails by herself, the port's scene SHALL be played and paid out as if the player had gone ashore, and kept to be read later (see "Events while away are read on return"). Passengers SHALL NOT change the provisions burned on any crossing. An arrival at the Tree SHALL NOT start the next crossing: it SHALL enter the Dock phase (see "Dock Phase Entry And Exit"), and the next crossing SHALL begin only once the player commits a wormhole jump.
 
 #### Scenario: Maiden voyage holds for decisions
 
@@ -598,8 +605,12 @@ What happened on the ship while the player was away SHALL be kept and read on re
 
 1. the finale, when the ship has reached the Tree
 2. messages: told parts of stories, letters, every strain, scar, and mending with its cause, one page for a drift that has ended, what the landfall settled, and new achievements
-3. the scenes of ports the ship played by herself, oldest first
+3. the scenes of ports the ship played by herself, oldest first; known ports are told together on one page after them
 4. the epilogue of the era, after the Last Crossing
+
+A port is known when the hero reached it on an earlier crossing. The page about known ports SHALL say how many there were, name three or fewer, or else the first and the last, and give the sums of what really went into the hold, what threats took, the scars they left, the rumors heard, and the keepsakes. The log has every port. The page opens when the player returns (after the save is loaded, or after a gap of at least 360 game-minutes, about 2.3 real hours, with the program open). For a player who stays, and for one who returns after the landing, it is the first page of the finale. The scene of a port where the player goes ashore SHALL play in full on every crossing, and the loss of a soul SHALL never be part of the page.
+
+In a save from before this page existed, the unread scenes of known ports SHALL be told on such a page too, except those with a threat or a loss.
 
 Pages not yet read SHALL be saved with the crossing, so they are still there when the program was closed from outside.
 
@@ -607,9 +618,14 @@ The first message opens with the next key the player presses, whichever it is; e
 
 #### Scenario: Back after a day of ferry work
 
-- **WHEN** the ship called at five plain ports while the player was away
-- **THEN** their five scenes open one after the other, oldest first, after the messages
+- **WHEN** a ferry run called at five ports while the player was away, and the hero had never been to two of them
+- **THEN** the scenes of those two open one after the other, oldest first, after the messages, and then one page about the other three
 - **AND** their provisions were already aboard when she sailed on
+
+#### Scenario: Away for a whole ferry run
+
+- **WHEN** a ferry run called at 24 known ports, and the player returns after she reached the Tree
+- **THEN** the finale has two pages: the 24 ports, and the landfall
 
 ### Requirement: Colony Ferry Loop Persistence
 

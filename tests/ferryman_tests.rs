@@ -462,7 +462,7 @@ fn the_finale_puts_an_open_scene_back_and_the_epilogue_is_not_kept() {
     cross(&mut v);
     v.unread_scenes.clear();
     let finale = v.take_finale_playback().unwrap();
-    v.open_finale(finale.clone());
+    v.open_finale(finale.clone(), false);
     let mut v = reload(&v);
     assert_eq!(v.pages.scene.take().unwrap().playback, finale);
     assert_eq!(v.take_next_unread_scene(), Some(port));
