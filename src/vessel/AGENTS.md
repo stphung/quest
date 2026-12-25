@@ -92,7 +92,7 @@ pub enum VoyagePhase {
 }
 ```
 
-Key methods: `begin()`, `tick(now)` (lazy wall-clock advance), `play_arrival_scene()`, `depart(road_id)`, `set_trim()`, `set_station()`, `accept_ask()` / `decline_ask()` / `farewell()` / `mark_lost()`, `buy_rumor()`, `hail()`, `take_finale_playback()`.
+Key methods: `begin()`, `tick(now)` (lazy wall-clock advance), `play_arrival_scene()`, `depart(road_id)`, `set_trim()`, `set_station()`, `accept_ask()` / `decline_ask()` / `farewell()` / `mark_lost()`, `buy_rumor()`, `hail()`, `take_finale_playback()`. `delivered()` is the one rule for how many people a crossing brings to the Tree, and `letters_held()` for which letters it has; don't work either out again from `passengers` or `visited`.
 
 ### `Trim` (`voyage.rs`)
 The one posture dial (player-facing **Pace**): `Run`/Grueling (faster, hungrier), `Cruise`/Steady (default), `Quiet`/Easy (slower, thriftier, hears silence-banks), `Mourn`/Restful (slowest, **thriftiest hold** — 0.80× burn, its identity now that hope is retired). Composes into leg time and provisions burn alongside station bonuses — see `time_mult_with()` / `provisions_mult_with()`.

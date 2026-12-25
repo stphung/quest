@@ -377,11 +377,7 @@ fn run_era_full(
         }
         last_days = days;
         total_days += days;
-        let delivered = if v.crossing_number == 1 {
-            v.aboard_count() as u32
-        } else {
-            v.passengers
-        };
+        let delivered = v.delivered();
         if std::env::var("RAMPDBG").is_ok() {
             eprintln!(
                 "  C{:>2}: {:>4.1} real-days  (drive Lv{} cap Lv{})  carried {}",

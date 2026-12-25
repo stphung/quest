@@ -303,6 +303,7 @@ fn fuzz_voyage_input_never_panics() {
                         ratatui::crossterm::event::KeyEvent::from(key),
                         &mut voyage,
                         &mut ui,
+                        colony.as_ref(),
                     );
                     terminal
                         .draw(|f| {

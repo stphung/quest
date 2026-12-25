@@ -682,11 +682,7 @@ fn main() -> io::Result<()> {
                                     vessel::colony::ColonyState::found(state.character_id.clone())
                                 });
                                 let days = v.day_index();
-                                let delivered = if v.crossing_number == 1 {
-                                    v.aboard_count() as u32
-                                } else {
-                                    v.passengers
-                                };
+                                let delivered = v.delivered();
                                 let delivery =
                                     col.deliver_crossing(delivered, days, days * 10, days);
                                 let crew_lost = v
@@ -865,7 +861,12 @@ fn main() -> io::Result<()> {
                                         use input::voyage_input::{
                                             handle_voyage_input, VoyageInputResult,
                                         };
-                                        match handle_voyage_input(key_event, v, &mut voyage_ui) {
+                                        match handle_voyage_input(
+                                            key_event,
+                                            v,
+                                            &mut voyage_ui,
+                                            colony.as_ref(),
+                                        ) {
                                             VoyageInputResult::Quit => {
                                                 if !debug_mode {
                                                     let _ = vessel::persistence::save_voyage(v);

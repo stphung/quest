@@ -917,6 +917,107 @@ fn snapshot_voyage_harbor_strip() {
     });
 }
 
+/// The fourth crossing, moored: a ferry run that carried 810 people.
+fn arrived_ferry_run() -> crate::vessel::voyage::VoyageState {
+    let mut voyage = arrived_voyage();
+    voyage.crossing_number = 4;
+    voyage.passengers = 810;
+    voyage.letters_received = 0;
+    voyage.gone_dark = false;
+    voyage
+}
+
+/// The smallest terminal, a common one, and one with the side column.
+const VOYAGE_SIZES: [(u16, u16); 3] = [(40, 16), (80, 24), (160, 45)];
+
+fn voyage_frame(
+    (cols, rows): (u16, u16),
+    voyage: &crate::vessel::voyage::VoyageState,
+    colony: Option<&crate::vessel::colony::ColonyState>,
+    view: crate::vessel::VoyageView,
+) -> String {
+    let ui = crate::vessel::VoyageUiState { view };
+    render_overlay_sized(cols, rows, |f| {
+        let area = f.area();
+        let ctx = LayoutContext::from_frame(f);
+        super::voyage_scene::render_voyage(f, area, voyage, &ui, &ctx, colony);
+    })
+}
+
+#[test]
+fn the_harbor_says_the_same_in_every_layout() {
+    use crate::vessel::VoyageView;
+    let ferry = arrived_ferry_run();
+    let maiden = arrived_voyage();
+    let mut midera = fixtures::colony_midera();
+    midera.souls_remaining = 49_253;
+    let mut one_left = midera.clone();
+    one_left.souls_remaining = 1;
+    let over = fixtures::colony_era_complete();
+    for (voyage, colony, ashore, waiting) in [
+        (&maiden, &midera, "4 souls came", "49,253 still wait in"),
+        (&ferry, &midera, "810 souls came", "49,253 still wait in"),
+        (
+            &ferry,
+            &one_left,
+            "810 souls came",
+            "\u{2502}1 still waits in",
+        ),
+        (&ferry, &over, "810 souls came", "No one is left in"),
+    ] {
+        for size in VOYAGE_SIZES {
+            let frame = voyage_frame(size, voyage, Some(colony), VoyageView::Chart);
+            for text in [ashore, waiting, "Quit"] {
+                assert!(frame.contains(text), "{text}: {frame}");
+            }
+            for gauge in ["Provisions", "Pace", "Carrying", "\u{25bc}"] {
+                assert!(!frame.contains(gauge), "{gauge}: {frame}");
+            }
+        }
+    }
+    assert_overlay_snapshot("voyage_harbor_ferry_s_40x16", || {
+        voyage_frame((40, 16), &ferry, Some(&midera), VoyageView::Chart)
+    });
+}
+
+#[test]
+fn hull_scars_show_in_every_layout() {
+    use crate::vessel::VoyageView;
+    let mut voyage = fixtures::voyage_mid_leg(frozen_utc());
+    voyage.crossing_number = 2;
+    voyage.passengers = 1238;
+    let colony = fixtures::colony_midera();
+    let mut frame = |scars, size| {
+        voyage.hull_wear = scars;
+        voyage_frame(size, &voyage, Some(&colony), VoyageView::Chart)
+    };
+    for size in VOYAGE_SIZES {
+        assert!(!frame(0, size).contains("scarred"));
+        let scarred = frame(6, size);
+        assert!(
+            scarred.contains("scarred \u{00d7}6 \u{2014} burns 30% more")
+                && scarred.contains("Quit")
+                && !scarred.contains('\u{25bc}'),
+            "{scarred}"
+        );
+    }
+}
+
+#[test]
+fn a_ferry_run_shows_no_letters() {
+    use crate::vessel::VoyageView;
+    for (view, letters) in [
+        (VoyageView::Manifest { scroll: 0 }, "Letters kept"),
+        (VoyageView::Record { scroll: 0 }, "The letters, kept"),
+    ] {
+        // Tall enough for the whole page.
+        let size = (160, 120);
+        assert!(voyage_frame(size, &arrived_voyage(), None, view).contains(letters));
+        let ferry = voyage_frame(size, &arrived_ferry_run(), None, view);
+        assert!(!ferry.contains(letters), "{ferry}");
+    }
+}
+
 #[test]
 fn snapshot_voyage_reckoning_early() {
     // A few crossings in, all three yards still affordable — the state where
@@ -1329,6 +1430,20 @@ fn snapshot_voyage_dock_era_over() {
             let ctx = LayoutContext::from_frame(f);
             super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, Some(&colony));
         })
+    });
+}
+
+#[test]
+fn snapshot_voyage_dock_era_over_small_terminal() {
+    let view = crate::vessel::VoyageView::Dock {
+        confirm_pending: false,
+    };
+    let colony = fixtures::colony_era_complete();
+    assert_overlay_snapshot("voyage_dock_era_over_s_40x16", || {
+        voyage_frame((40, 16), &arrived_ferry_run(), Some(&colony), view)
+    });
+    assert_overlay_snapshot("voyage_dock_era_over_m_80x24", || {
+        voyage_frame((80, 24), &arrived_ferry_run(), Some(&colony), view)
     });
 }
 

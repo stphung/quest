@@ -819,7 +819,7 @@ fn render_vessel_panel(
     // Moored at the Tree, the panel becomes the harbor: the gauges retire
     // (they were the crossing), and the rooms open.
     if matches!(voyage.phase, VoyagePhase::Arrived { .. }) {
-        render_harbor_panel(frame, area, voyage);
+        render_harbor_panel(frame, area, voyage, colony);
         return;
     }
 
@@ -833,17 +833,6 @@ fn render_vessel_panel(
     let mut lines: Vec<Line> = Vec::new();
     lines.push(Line::from(""));
     lines.extend(gauge_lines(voyage, inner.width, colony));
-    // The hull (spec 8): scars eat into the hold.
-    if voyage.hull_wear > 0 {
-        lines.push(Line::from(Span::styled(
-            format!(
-                "Hull       scarred \u{00d7}{} \u{2014} the hold pays {}% more",
-                voyage.hull_wear,
-                voyage.hull_wear as u32 * 5
-            ),
-            Style::default().fg(Color::LightRed),
-        )));
-    }
     lines.push(Line::from(""));
     lines.extend(phase_lines(voyage));
     // The sky over this leg, and the night ahead (spec 5).
@@ -980,6 +969,17 @@ fn gauge_lines(
                 Style::default().fg(Color::DarkGray),
             )));
         }
+    }
+    // The hull (spec 8): scars eat into the hold.
+    if voyage.hull_wear > 0 {
+        lines.push(Line::from(Span::styled(
+            format!(
+                "Hull       scarred \u{00d7}{} \u{2014} burns {}% more",
+                voyage.hull_wear,
+                u32::from(voyage.hull_wear) * 5
+            ),
+            Style::default().fg(Color::LightRed),
+        )));
     }
     lines
 }
@@ -1754,25 +1754,33 @@ fn render_scene_modal(frame: &mut Frame, area: Rect, modal: &SceneModal) {
 
 // ── The harbor (spec 7: the Arrived state's home) ───────────────────────────
 
-fn render_harbor_panel(frame: &mut Frame, area: Rect, voyage: &VoyageState) {
-    let block = Block::default()
-        .title(" \u{2693} The Root-Harbor ")
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(GOLD));
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
-
-    let mut lines: Vec<Line> = vec![Line::from("")];
-    lines.extend(phase_lines(voyage));
+/// What the harbor says, in every layout. The colony has already settled this
+/// crossing, so whoever still waits there is not aboard.
+fn harbor_lines(
+    voyage: &VoyageState,
+    colony: Option<&crate::vessel::colony::ColonyState>,
+) -> Vec<Line<'static>> {
+    let mut lines = phase_lines(voyage);
     lines.push(Line::from(""));
-    let ashore = voyage.aboard_count();
+    let ashore = u64::from(voyage.delivered());
     lines.push(Line::from(Span::styled(
         format!(
-            "{ashore} soul{} came ashore.",
+            "{} soul{} came ashore.",
+            with_commas(ashore),
             if ashore == 1 { "" } else { "s" }
         ),
         Style::default().fg(Color::White),
     )));
+    if let Some(c) = colony {
+        lines.push(Line::from(Span::styled(
+            match c.souls_remaining {
+                0 => "No one is left in the old world.".to_string(),
+                1 => "1 still waits in the old world.".to_string(),
+                n => format!("{} still wait in the old world.", with_commas(n)),
+            },
+            Style::default().fg(Color::Gray),
+        )));
+    }
     let carved = voyage.carved_names();
     if !carved.is_empty() {
         lines.push(Line::from(Span::styled(
@@ -1785,6 +1793,24 @@ fn render_harbor_panel(frame: &mut Frame, area: Rect, voyage: &VoyageState) {
         "Nothing ticks here. The rooms keep.",
         Style::default().fg(Color::DarkGray),
     )));
+    lines
+}
+
+fn render_harbor_panel(
+    frame: &mut Frame,
+    area: Rect,
+    voyage: &VoyageState,
+    colony: Option<&crate::vessel::colony::ColonyState>,
+) {
+    let block = Block::default()
+        .title(" \u{2693} The Root-Harbor ")
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(GOLD));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+
+    let mut lines: Vec<Line> = vec![Line::from("")];
+    lines.extend(harbor_lines(voyage, colony));
     lines.push(Line::from(""));
     for key_line in footer_keys(voyage) {
         lines.push(key_line);
@@ -1911,24 +1937,15 @@ fn render_manifest(frame: &mut Frame, area: Rect, voyage: &VoyageState, scroll: 
     for keepsake in &voyage.keepsakes {
         lines.push(entry(keepsake.clone()));
     }
-    let mut senders: Vec<&'static str> = Vec::new();
-    for l in crate::vessel::letters::LETTERS
-        .iter()
-        .take(voyage.letters_received.min(12) as usize)
-    {
-        if !senders.contains(&l.sender) {
-            senders.push(l.sender);
+    let letters = voyage.letters_held();
+    if !letters.is_empty() {
+        let mut senders: Vec<&'static str> = Vec::new();
+        for l in &letters {
+            if !senders.contains(&l.sender) {
+                senders.push(l.sender);
+            }
         }
-    }
-    let has_last_letter = voyage
-        .visited
-        .contains(&crate::vessel::route::WaypointId(23));
-    let letters_kept = voyage.letters_received.min(12) as usize + usize::from(has_last_letter);
-    if letters_kept > 0 {
-        if has_last_letter {
-            senders.push(crate::vessel::letters::LAST_LETTER.sender);
-        }
-        lines.push(entry(format!("Letters kept: {letters_kept}")));
+        lines.push(entry(format!("Letters kept: {}", letters.len())));
         lines.push(note(format!("from {}", senders.join(", "))));
     }
     lines.push(Line::from(""));
@@ -2021,7 +2038,7 @@ fn render_record(
     colony: Option<&crate::vessel::colony::ColonyState>,
     scroll: u16,
 ) {
-    use crate::vessel::letters::{LAST_LETTER, LETTERS, MAIL_FAILS_LOG};
+    use crate::vessel::letters::MAIL_FAILS_LOG;
     use crate::vessel::voyage::SoulStatus;
 
     frame.render_widget(Clear, area);
@@ -2072,21 +2089,13 @@ fn render_record(
         )));
     }
 
-    let kept = voyage.letters_received.min(12) as usize;
-    let has_last_letter = voyage
-        .visited
-        .contains(&crate::vessel::route::WaypointId(23));
-    if kept > 0 || has_last_letter {
+    let letters = voyage.letters_held();
+    if !letters.is_empty() {
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled(
             "The letters, kept",
             Style::default().fg(GOLD).add_modifier(Modifier::BOLD),
         )));
-        let mut letters: Vec<&crate::vessel::letters::LetterDef> =
-            LETTERS.iter().take(kept).collect();
-        if has_last_letter {
-            letters.push(&LAST_LETTER);
-        }
         for letter in letters {
             lines.push(Line::from(""));
             lines.push(Line::from(Span::styled(
@@ -2500,16 +2509,18 @@ fn render_dock(
             )),
             Line::from(""),
             Line::from(Span::styled(
-                "[M]anifest  [K]eepsake  [R]ecord keep the era.",
+                "The manifest, the keepsake, and the record keep the era.",
                 Style::default().fg(Color::DarkGray),
             )),
+            Line::from(""),
         ];
-        frame.render_widget(
-            Paragraph::new(lines)
-                .alignment(Alignment::Center)
-                .wrap(Wrap { trim: false }),
-            inner,
-        );
+        let keys = vec![Line::from(Span::styled(
+            "[M] Manifest  \u{00b7}  [K] Keepsake  \u{00b7}  [R] Record  \u{00b7}  \
+             [L] Reckoning  \u{00b7}  [Esc] Back",
+            Style::default().fg(Color::DarkGray),
+        ))];
+        let all = Show::Lines(0..0);
+        render_page(frame, inner, lines, keys, all, Alignment::Center);
         return;
     }
 
@@ -2649,9 +2660,13 @@ fn render_strip(
         Style::default().fg(GOLD),
     )));
     lines.push(Line::from(""));
-    lines.extend(phase_lines(voyage));
-    lines.push(Line::from(""));
-    lines.extend(gauge_lines(voyage, inner.width, colony));
+    if voyage.arrived() {
+        lines.extend(harbor_lines(voyage, colony));
+    } else {
+        lines.extend(phase_lines(voyage));
+        lines.push(Line::from(""));
+        lines.extend(gauge_lines(voyage, inner.width, colony));
+    }
     lines.push(Line::from(""));
     let keys = footer_keys(voyage);
     let all = Show::Lines(0..0);

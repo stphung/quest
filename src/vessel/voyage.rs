@@ -1860,6 +1860,27 @@ impl VoyageState {
         self.aboard().count()
     }
 
+    /// How many people this crossing brings to the Tree: the named souls on the
+    /// maiden voyage, the passengers on a ferry run.
+    pub fn delivered(&self) -> u32 {
+        if self.crossing_number == 1 {
+            self.aboard_count() as u32
+        } else {
+            self.passengers
+        }
+    }
+
+    /// The letters from home this voyage holds, in the order they came. Ferry
+    /// runs get none, the last letter included.
+    pub fn letters_held(&self) -> Vec<&'static letters::LetterDef> {
+        let has_last = self.crossing_number == 1 && self.visited.contains(&WaypointId(23));
+        letters::LETTERS
+            .iter()
+            .take(usize::from(self.letters_received))
+            .chain(has_last.then_some(&letters::LAST_LETTER))
+            .collect()
+    }
+
     /// Who holds a post, if anyone.
     pub fn station_soul(&self, station: Station) -> Option<SoulId> {
         self.aboard()

@@ -420,7 +420,7 @@ A named soul SHALL be sound, strained, or worn. A strained soul loses the extra 
 
 Each arrival at a rest stop SHALL mend one step for every soul that holds no station, and all of its strain on a ferry run that began after the Hearth was founded (see "Colony districts").
 
-The hull SHALL carry up to 6 scars, and each adds 5% to the provisions burned. A scar SHALL come from sailing more than half the length of a road at the Grueling pace, from a squall at the Grueling pace (once per squall), from a named threat, and from a jump below full charge (see "Colony Ferry Loop Persistence"). Only a shipyard mends scars. The player SHALL be told the cause of every strain and every scar taken at sea.
+The hull SHALL carry up to 6 scars, and each adds 5% to the provisions burned. A scar SHALL come from sailing more than half the length of a road at the Grueling pace, from a squall at the Grueling pace (once per squall), from a named threat, and from a jump below full charge (see "Colony Ferry Loop Persistence"). Only a shipyard mends scars. The player SHALL be told the cause of every strain and every scar taken at sea. At sea, the ship's screen SHALL show the number of scars and what they cost, in a terminal of any size.
 
 #### Scenario: Three watches in a row
 
@@ -955,11 +955,16 @@ The voyage loop SHALL surface crossing and era state to the achievement layer by
 
 From the chart the player SHALL open the souls and their stations (`[S]`), the watch for the next three nights (`[W]`), the pace (`[T]`), the last eight entries of the log with the rumors held (`[R]`), and the Reckoning (`[L]`). `[H]` hails a ship, `[B]` buys a rumor, and `[Q]` saves and leaves. An open page, an ask, or a yard offer SHALL be answered first. The chart shows a port without a name until the crew has been there, can see it ahead on a road, has passed it by, or, while in port, holds a rumor that names it.
 
-At the Tree, `[N]` opens the Dock, `[M]` the manifest, `[K]` the keepsake chart, and `[R]` the whole log with the letters in full. The manifest SHALL list who came ashore, who left and where, who was lost, the keepsakes, how many letters came and from whom, how many rumors were heard, and each refit with the one that was left. The keepsake chart SHALL show the roads taken and closed; it never goes dark.
+At the Tree, the harbor SHALL show how many people the crossing delivered (see "What a landfall settles") and how many still wait in the old world, or that no one is left, the same in a terminal of any size. The provisions and the pace are no longer shown. `[N]` opens the Dock, `[M]` the manifest, `[K]` the keepsake chart, and `[R]` the whole log with the letters in full. After the Last Crossing `[M]`, `[K]`, `[R]`, and `[L]` open the same pages from the Dock view, too, and `[Esc]` leaves it. The manifest SHALL list who came ashore, who left and where, who was lost, the keepsakes, how many letters came and from whom, how many rumors were heard, and each refit with the one that was left. The keepsake chart SHALL show the roads taken and closed; it never goes dark.
 
 The Reckoning SHALL show the souls delivered and still waiting, the Salvage, each yard's level, next price, and next effect, the districts, and the records. Before the first landfall it only says that there is no colony yet.
 
 A page or window that is longer than the terminal SHALL still show the keys that work, down to 40x16. The up and down arrows scroll the log, the manifest, and the Reckoning. In a list to choose from, such as the roads or the souls, the chosen entry SHALL stay in view.
+
+#### Scenario: The harbor after a ferry run
+
+- **WHEN** a ferry run has landed 810 people and the Colony counts 49,253 still waiting
+- **THEN** the harbor says that 810 came ashore and that 49,253 still wait
 
 #### Scenario: The Reckoning before the first landfall
 
