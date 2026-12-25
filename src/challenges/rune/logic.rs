@@ -2,8 +2,7 @@
 //!
 //! Handles secret code generation, feedback calculation, and guess submission.
 
-use super::{FeedbackMark, RuneDifficulty, RuneGame, RuneGuess, RuneResult};
-use crate::challenges::ActiveMinigame;
+use super::{FeedbackMark, RuneGame, RuneGuess, RuneResult};
 use rand::{Rng, RngExt};
 
 /// Input actions for the Rune game (UI-agnostic).
@@ -179,6 +178,7 @@ impl_apply_game_result! {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::challenges::ActiveMinigame;
     use crate::core::constants::MAX_FISHING_RANK;
     use rand::SeedableRng;
     use rand_chacha::ChaCha8Rng;

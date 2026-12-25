@@ -3,13 +3,9 @@
 mod logic;
 mod types;
 
-pub use logic::{
-    apply_slide, check_game_over, process_input, spawn_tile, start_shard_fusion_game,
-    tick_shard_fusion, Direction, ShardFusionInput,
-};
+pub use logic::{process_input, start_shard_fusion_game, tick_shard_fusion, ShardFusionInput};
 pub use types::{
-    ShardFusionAnimState, ShardFusionDifficulty, ShardFusionGame, ShardFusionResult, TileMove,
-    FLASH_TICKS, SLIDE_TICKS,
+    ShardFusionAnimState, ShardFusionDifficulty, ShardFusionGame, ShardFusionResult, SLIDE_TICKS,
 };
 
 impl_apply_game_result! {

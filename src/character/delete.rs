@@ -67,7 +67,6 @@ pub fn process_delete_input(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::items::Equipment;
 
     fn temp_manager() -> (CharacterManager, tempfile::TempDir) {
         let dir = tempfile::tempdir().expect("Failed to create temp dir");

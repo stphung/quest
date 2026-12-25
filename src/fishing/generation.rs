@@ -2,8 +2,6 @@
 //!
 //! Handles rarity rolling, fish generation, and fishing session initialization.
 
-#![allow(dead_code)]
-
 use super::types::{CaughtFish, FishRarity, FishingPhase, FishingSession};
 use crate::core::constants::{
     FISHING_SESSION_MAX_FISH, FISHING_SESSION_MIN_FISH, FISH_RARITY_BONUS_INTERVAL,
@@ -200,7 +198,7 @@ pub enum LeviathanResult {
 ///
 /// At rank 40+, legendary fish have a progressive chance to trigger a Storm Leviathan
 /// encounter. The beast must be encountered 10 times before it can be caught.
-/// Each encounter has a decreasing chance, making the hunt take roughly a month.
+/// The chances are in `LEVIATHAN_ENCOUNTER_CHANCES`.
 ///
 /// `lure_encounter_bonus` — combined tracking + miss_ramp bonus for encounter phase
 /// `lure_catch_bonus` — combined tracking + miss_ramp bonus for catch phase

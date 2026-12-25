@@ -9,7 +9,7 @@ src/loom/
 ├── mod.rs          — Public API re-exports
 ├── types.rs        — All data structures: NodeId, LoomNodeRef, Resource, Shuttle, LoomState, etc.
 ├── logic.rs        — Extractor production, upgrades and neighbor unlocking; shuttle building/demolishing and direct-pull tick; stall flags; WR→PR formula; zone cap by pattern count
-├── recipes.rs      — Recipe registry: all_recipes(), find_recipe(a, b, nature). The game uses only these two; the other lookups are for tests and the simulator
+├── recipes.rs      — Recipe registry: all_recipes(), find_recipe(a, b, nature). `recipes_producing()` is for the simulator
 ├── clock.rs        — The Loom's own clock: brings the Loom up to now, for ticks and time away alike
 ├── patterns.rs     — Woven Pattern sustain timer and completion tracking
 ├── discovery.rs    — 28 completable + 1 eternal pattern (29 total) defined in create_pattern_sequence()
@@ -56,7 +56,7 @@ Instead of discrete pipe objects, shuttles pull directly from their declared sou
 
 **Contention model**: If multiple shuttles share a source, the source's current production *rate* is split equally among consumers. Each consumer gets `share = source_rate / num_consumers`. Shuttles under construction are not counted. Source buffers are not read or drained: buffers only pay for extractor upgrades and shuttle builds.
 
-**No intake cap**: There is no per-tier intake cap on shuttle throughput. Shuttle throughput is limited only by the source node's output rate and contention splitting among consumers. `tier_intake_cap()` and `shuttle_effective_intake_cap()` are left over in `logic.rs`; the running game uses neither, not even for display.
+**No intake cap**: There is no per-tier intake cap on shuttle throughput. Shuttle throughput is limited only by the source node's output rate and contention splitting among consumers.
 
 **Source restrictions** (`valid_source_for_tier()` in `logic.rs`):
 - Extractors are always valid sources for any tier.
@@ -148,7 +148,7 @@ The first resource is `input_a`, which pays the build cost. Reflection is in no 
 
 ## UI (in `src/ui/loom_scene.rs` and `src/ui/loom_graph.rs`)
 
-Single graph view (the Codex was removed; FlowView was replaced by GraphView):
+Single graph view:
 - **GraphView**: Canvas-based DAG visualization using petgraph. Nodes arranged in layers — unlocked extractors (layer 0), T1/T2/T3 shuttles (layers 1–3), the active pattern (layer 4). Animated edges with particles reflecting live flow rates. Bottom panel shows node detail, build flow, or pattern info depending on selection. Layout computed by `layout.rs` (Sugiyama algorithm).
 
 Shuttle nodes show the output resource, a gauge with the buffer level (or the construction progress), and the current output rate. The bottom panel adds the tier and the recipe.
@@ -217,12 +217,6 @@ Starts ~1:1 at low rates, scales superlinearly as WR increases:
 - `wr_pr_multiplier(wr_per_hour) -> f64` — returns the multiplier (1 + WR/100) for UI display
 - Activation condition: `all_patterns_complete()`, meaning all 28 patterns except the eternal one
 - `tick_loom()` grants 1 PR every `3600 / PR/hr` seconds, rounded down (minimum 1 second), at the rate measured at that moment, to the hero in play. `wr_pr_last_granted_at` holds the time of the last grant; what lies more than 7 days back is dropped when it pays
-
-## Key Functions (Power Integration)
-
-- `completed_pattern_count() -> usize` — count of fully completed Woven Patterns
-- `loom_zone_cap_for_patterns(completed_patterns) -> u32` — returns max zone ID unlocked by pattern count (Z31-50)
-- `wr_to_pr_per_hour(wr_per_hour) -> u64` — self-multiplying WR to PR/hr conversion
 
 ## Integration Points
 

@@ -1,8 +1,8 @@
-//! Custom serde implementation for GameState that maintains flat JSON format
-//! after the struct is decomposed into sub-structs.
+//! `Serialize` and `Deserialize` for GameState, through a struct that holds only
+//! the fields a save keeps.
 //!
-//! This module is used during the migration period where GameState fields
-//! are being moved into sub-structs. It ensures saves remain compatible.
+//! Bug reports and tests use this. Hero saves don't: they go through
+//! `character::persistence`.
 
 use serde::{Deserialize, Serialize};
 

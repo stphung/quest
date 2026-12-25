@@ -7,15 +7,14 @@
 
 /// Describes the reason a save-state commit was created.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(dead_code)]
 pub enum SaveEvent {
     // Milestone progression
+    /// The game never sends this; tests use it as a sample event.
+    #[allow(dead_code)]
     LevelUp(u32),
     PrestigeRank(u64),
     ZoneBossDefeated(String),
-    ZoneUnlocked(String),
     DungeonCompleted,
-    FishingRankUp(u32),
     StormLeviathanCaught,
     AchievementUnlocked(String),
     // Act 2 (the Vessel) milestones
@@ -29,10 +28,6 @@ pub enum SaveEvent {
     SoulforgeEnhanced(String, u8),
     SoulforgeFailed(String, u8),
     ChallengeWon(String, String),
-    GodItemForged(String),
-    CharacterCreated(String),
-    CharacterDeleted(String),
-    EquipmentUpgrade(String),
     StormSigilActivated(String),
 
     // Chrono Surge
@@ -43,6 +38,8 @@ pub enum SaveEvent {
     },
 
     // Manual / automatic
+    /// The game never sends this; tests use it as a sample event.
+    #[allow(dead_code)]
     ManualSave,
     AutoSave,
 }
@@ -55,9 +52,7 @@ impl SaveEvent {
             SaveEvent::LevelUp(lvl) => format!("Level up to {lvl}"),
             SaveEvent::PrestigeRank(rank) => format!("Prestige to rank {rank}"),
             SaveEvent::ZoneBossDefeated(zone) => format!("Defeated {zone} boss"),
-            SaveEvent::ZoneUnlocked(zone) => format!("Unlocked {zone}"),
             SaveEvent::DungeonCompleted => "Completed a dungeon".to_string(),
-            SaveEvent::FishingRankUp(rank) => format!("Fishing rank up to {rank}"),
             SaveEvent::StormLeviathanCaught => "Caught the Storm Leviathan".to_string(),
             SaveEvent::AchievementUnlocked(name) => format!("Achievement: {name}"),
             SaveEvent::VesselLaunched => {
@@ -74,10 +69,6 @@ impl SaveEvent {
                 format!("Enhancement failed on {slot} (dropped to +{level})")
             }
             SaveEvent::ChallengeWon(name, diff) => format!("Won {name} at {diff}"),
-            SaveEvent::GodItemForged(name) => format!("Forged {name}"),
-            SaveEvent::CharacterCreated(name) => format!("Created character {name}"),
-            SaveEvent::CharacterDeleted(name) => format!("Deleted character {name}"),
-            SaveEvent::EquipmentUpgrade(name) => format!("Equipped {name}"),
             SaveEvent::StormSigilActivated(name) => {
                 format!("Activated Storm Sigil: {name}")
             }

@@ -1,9 +1,7 @@
 //! Gomoku game rules and input handling.
 
 use super::ai::find_best_move;
-use super::{GomokuDifficulty, GomokuGame, GomokuResult, Player, BOARD_SIZE};
-use crate::challenges::ActiveMinigame;
-use crate::core::game_state::GameState;
+use super::{GomokuGame, GomokuResult, Player, BOARD_SIZE};
 use rand::Rng;
 
 /// Input actions for the Gomoku game (UI-agnostic).
@@ -246,7 +244,7 @@ pub fn process_ai_thinking<R: Rng>(game: &mut GomokuGame, rng: &mut R) {
         return;
     }
 
-    // Add small delay for visual feedback (5-15 ticks = 0.5-1.5 seconds)
+    // Add small delay for visual feedback (9-15 ticks = 0.9-1.5 seconds)
     game.ai_think_ticks += 1;
     let min_ticks = 5 + game.difficulty.search_depth() as u32 * 2;
     if game.ai_think_ticks < min_ticks {
@@ -276,6 +274,7 @@ pub fn process_ai_thinking<R: Rng>(game: &mut GomokuGame, rng: &mut R) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::GomokuDifficulty;
     use super::*;
 
     fn place(game: &mut GomokuGame, row: usize, col: usize, player: Player) {
@@ -336,7 +335,9 @@ mod tests {
 
 #[cfg(test)]
 mod integration_tests {
+    use super::super::GomokuDifficulty;
     use super::*;
+    use crate::challenges::ActiveMinigame;
     use crate::core::constants::MAX_FISHING_RANK;
     use rand::SeedableRng;
     use rand_chacha::ChaCha8Rng;
@@ -642,7 +643,6 @@ mod integration_tests {
 
     #[test]
     fn test_apply_game_result_win_grants_xp() {
-        use crate::challenges::menu::DifficultyInfo;
         use crate::core::game_state::GameState;
 
         let mut state = GameState::new("Test".to_string(), 0);

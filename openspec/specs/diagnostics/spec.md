@@ -117,13 +117,13 @@ The backtick key SHALL open and close the debug menu in the main view, in the ch
 |---|---|
 | Challenges | Offer any one of the 14 challenges |
 | World | Start a dungeon or a fishing session; discover the Haven or the Soulforge |
-| Resources | Discover Stormglass; add 1,000 or 100,000 Stormglass; fill the Storm Sigil slots; make the next Chrono Surge overcharged |
+| Resources | Discover Stormglass; add 1,000 or 100,000 Stormglass; unlock and fill every Storm Sigil slot; put an S+ sigil in the first slot; make the next Chrono Surge overcharged |
 | Items | Forge Stormbreaker or one of the three god items |
 | The Deep | Discover it; add 10,000 Warband Marks; refresh missions or recruits; clear the current Layer; finish active missions; unlock Layer 3, 7, 12, 18, 25, or 30 |
 | Zones | Travel to any zone from 1 to 30 |
 | Character | Set the Prestige Rank or the level, up to 5,000; raise all attributes to their cap |
 | Soulforge | Set the enhancement of every slot, from +0 to +10 |
-| Loom | Discover it; set an archetype, a leftover of an earlier design that does nothing; unlock all Extractors; fill them; complete patterns or jump to one; build or clear shuttles; run it 10,000 times faster |
+| Loom | Discover it; set an archetype, a leftover of an earlier design that does nothing; unlock all Extractors; add 100 units to each one's buffer; complete patterns or jump to one; build or clear shuttles; run it 10,000 times faster |
 | Borders | Change the style of the borders on the screen |
 
 #### Scenario: Travel to a zone

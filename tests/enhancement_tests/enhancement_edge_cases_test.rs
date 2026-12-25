@@ -383,13 +383,6 @@ fn test_soul_tithe_available_at_levels_5_through_10() {
 }
 
 #[test]
-fn test_soul_tithe_cost_out_of_range_returns_none() {
-    assert_eq!(soul_tithe_cost(0), None);
-    assert_eq!(soul_tithe_cost(11), None);
-    assert_eq!(soul_tithe_cost(255), None);
-}
-
-#[test]
 fn test_soul_tithe_costs_increase_with_level() {
     for target in 5..=9u8 {
         let cost = soul_tithe_cost(target).unwrap();

@@ -2,8 +2,10 @@
 
 use super::game_common::{
     create_game_layout, render_forfeit_status_bar, render_game_over_overlay,
-    render_info_panel_frame, render_minigame_too_small, render_status_bar, GameResultType,
+    render_info_panel_frame, render_minigame_too_small, render_start_prompt, render_status_bar,
+    GameResultType,
 };
+use crate::challenges::jezzball::logic::wall_contains_cell;
 use crate::challenges::jezzball::types::{
     ActiveWall, JezzballGame, JezzballResult, Position, WallOrientation, MAX_LIVES,
 };
@@ -235,41 +237,6 @@ fn cell_style(
     }
 
     ("·", Style::default().fg(Color::Rgb(28, 28, 36)))
-}
-
-fn wall_contains_cell(wall: ActiveWall, pos: Position) -> bool {
-    match wall.orientation {
-        WallOrientation::Horizontal => {
-            pos.y == wall.pivot.y
-                && pos.x >= wall.pivot.x - wall.neg_extent
-                && pos.x <= wall.pivot.x + wall.pos_extent
-        }
-        WallOrientation::Vertical => {
-            pos.x == wall.pivot.x
-                && pos.y >= wall.pivot.y - wall.neg_extent
-                && pos.y <= wall.pivot.y + wall.pos_extent
-        }
-    }
-}
-
-fn render_start_prompt(frame: &mut Frame, area: Rect) {
-    if area.height < 5 || area.width < 20 {
-        return;
-    }
-
-    let prompt = "[ Press Space to Start ]";
-    let x = area.x + area.width.saturating_sub(prompt.len() as u16) / 2;
-    let y = area.y + area.height / 2;
-
-    frame.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            prompt,
-            Style::default()
-                .fg(Color::White)
-                .add_modifier(Modifier::BOLD),
-        ))),
-        Rect::new(x, y, prompt.len() as u16, 1),
-    );
 }
 
 fn render_status_bar_content(frame: &mut Frame, area: Rect, game: &JezzballGame) {

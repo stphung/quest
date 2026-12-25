@@ -1,4 +1,4 @@
-//! The Route — Act 2's static authored route graph (sub-project 2).
+//! The Route — Act 2's static authored route graph.
 //!
 //! Waypoints and roads form a spine-and-diamond DAG from the Last Harbor to
 //! the Roots of Light. Branches split at junctions and rejoin within the same
@@ -56,15 +56,15 @@ impl Chapter {
 pub enum Feature {
     /// A true port: the start and the end of the crossing.
     Harbor,
-    /// Refits and repairs (spec 4 scenes plug in here).
+    /// Refits and repairs.
     Shipyard,
-    /// Souls rest easier; arcs advance faster (spec 3).
+    /// Souls rest easier; arcs advance faster.
     RestStop,
     /// Rumors can be purchased here, one per visit.
     WayStation,
     /// A lantern the Vessel may light in passing (keepsake chart marks).
     LanternSite,
-    /// A soul may be met here (spec 3/4 content slot). Content parity
+    /// A soul may be met here. Content parity
     /// requires >= 5 of these on every maximal route.
     SoulCandidate,
 }
@@ -99,15 +99,15 @@ impl RoadTag {
     }
 }
 
-/// Slot for spec 4's arrival scene content. For now a stable content id and
-/// a placeholder line the UI can show until the scenes are authored.
+/// A stable content id and a one-line summary of a waypoint's arrival scene.
+/// The game shows the full scene from `scenes.rs` instead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SceneRef {
     pub id: &'static str,
     pub placeholder: &'static str,
 }
 
-/// Slot for a named threat living on a road (spec 4 scene content).
+/// A named threat living on a road.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ThreatRef {
     pub id: &'static str,
@@ -122,10 +122,7 @@ pub struct Waypoint {
     pub chapter: Chapter,
     /// Authored position on the virtual chart canvas (~120x90 cells).
     pub chart_pos: (u16, u16),
-    /// Stable content id + one-line fallback. Full scenes live in
-    /// `scenes.rs`, indexed by waypoint id; this stays as the registry the
-    /// scene-id test walks.
-    #[allow(dead_code)]
+    #[allow(dead_code)] // Only tests read it
     pub scene: SceneRef,
     pub features: &'static [Feature],
 }
@@ -142,16 +139,16 @@ pub struct Road {
     pub id: RoadId,
     pub from: WaypointId,
     pub to: WaypointId,
-    /// Real days at Cruise trim in calm water (1.0..3.0).
+    /// Sea-days at Cruise trim in calm water (1.0..3.0).
     pub base_days: f32,
-    /// Provisions the whole leg burns at Cruise (12..55, chapter-ramped).
+    /// Provisions the whole leg burns at Cruise (12..40, chapter-ramped).
     pub base_provisions: u16,
     pub character: &'static [RoadTag],
     /// One junction-card line, always shown.
     pub blurb: &'static str,
     /// Stops shown on the card without needing rumors.
     pub known_stops: &'static [WaypointId],
-    /// Named threat living on this road (spec 4 scene slot).
+    /// Named threat living on this road.
     pub threat: Option<ThreatRef>,
 }
 
@@ -166,8 +163,6 @@ pub enum RumorSubject {
 /// provenance; this is the content table.
 #[derive(Debug, Clone, Copy)]
 pub struct RumorDef {
-    // Ordinality is asserted in tests; readers index the table directly.
-    #[allow(dead_code)]
     pub id: RumorId,
     /// The line the player reads.
     pub text: &'static str,
@@ -190,7 +185,7 @@ pub const ROUTE_SINK: WaypointId = WaypointId(37);
 pub const CHART_CANVAS_W: u16 = 120;
 pub const CHART_CANVAS_H: u16 = 90;
 
-/// The v1 route: 38 authored waypoints (~24 seen on any taken path).
+/// The route: 38 authored waypoints (26 seen on any taken path).
 pub const WAYPOINTS: [Waypoint; 38] = [
     // ── Chapter I: The Shallows ─────────────────────────────────────────────
     Waypoint {
@@ -616,7 +611,7 @@ pub const WAYPOINTS: [Waypoint; 38] = [
     },
 ];
 
-/// The v1 roads (45 authored; 7 junctions: 2/2/2/1 by chapter).
+/// The roads (45 authored; 7 junctions: 2/2/2/1 by chapter).
 pub const ROADS: [Road; 45] = [
     // ── Chapter I: The Shallows (12..20 provisions) ─────────────────────────
     Road {
@@ -1231,7 +1226,7 @@ pub fn roads_from(id: WaypointId) -> impl Iterator<Item = &'static Road> {
 }
 
 /// A junction is any waypoint with more than one outgoing road.
-#[allow(dead_code)] // Exercised by the graph invariant tests; UI slot pending.
+#[cfg(test)]
 pub fn is_junction(id: WaypointId) -> bool {
     roads_from(id).count() > 1
 }
@@ -1462,9 +1457,8 @@ mod tests {
     #[test]
     fn rumors_and_stations_are_consistent() {
         for def in &RUMORS {
-            // reveals_stop must lie on the subject road's branch: for v1 we
-            // assert it is a real waypoint and, when the subject is a road,
-            // is reachable from that road's destination or is the destination.
+            // This checks only that they exist, not that the stop lies on
+            // the subject road's branch.
             if let Some(stop) = def.reveals_stop {
                 assert!((stop.0 as usize) < WAYPOINTS.len());
             }

@@ -1,11 +1,9 @@
 //! Haven room detail panel rendering.
-#![allow(dead_code)]
 
 use crate::haven::{can_afford, tier_cost, Haven, HavenRoomId};
 use ratatui::style::Color;
 
-use super::haven_tree::word_wrap;
-use super::scene_fx::{put_cell, put_text_until, SceneCell};
+use super::scene_fx::{put_cell, put_text_until, wrap_text, SceneCell};
 
 /// Render the room detail panel into a scene buffer.
 #[allow(clippy::too_many_arguments)]
@@ -58,7 +56,7 @@ pub(super) fn render_room_detail(
 
     // Description (word-wrapped)
     let desc = room.description();
-    let wrapped = word_wrap(desc, inner_width);
+    let wrapped = wrap_text(desc, inner_width);
     for line in &wrapped {
         if row >= bottom {
             break;

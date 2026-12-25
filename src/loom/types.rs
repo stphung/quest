@@ -1,4 +1,4 @@
-#![allow(dead_code)]
+#![allow(dead_code)] // Some of this is used only by tests
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::collections::VecDeque;
@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 /// Maximum number of shuttles a player can build (balance cap).
 pub const MAX_SHUTTLES: usize = 5;
 
-/// Which archetype the player chose at Loom unlock.
+/// Legacy: the choice the player once made at Loom unlock. Old saves still hold it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LoomArchetype {
     BurnBright, // Ember Spindle + Void Condenser
@@ -152,10 +152,10 @@ pub struct Shuttle {
     /// Buffer capacity.
     #[serde(default = "default_buffer_capacity", deserialize_with = "null_as_nan")]
     pub buffer_capacity: f64,
-    /// Shuttle level (for future upgrades).
+    /// Always 1: Shuttles have no upgrades.
     #[serde(default = "default_node_level")]
     pub level: u32,
-    /// Whether this shuttle is stalled (missing inputs or buffer full).
+    /// Whether the buffer is full. A stalled Shuttle still runs at its full rate.
     #[serde(default)]
     pub stalled: bool,
     /// Whether currently under construction.
@@ -287,7 +287,7 @@ impl LoomNode {
     }
 }
 
-/// A discovered recipe in the codex.
+/// Legacy: a discovered recipe. The game no longer writes the codex.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CodexEntry {
     pub inputs: Vec<Resource>,
@@ -350,10 +350,12 @@ pub struct LoomPersistent {
     pub version: u32,
     #[serde(default)]
     pub discovered: bool,
+    /// Legacy field, with no effect. Only the debug menu sets it.
     #[serde(default)]
     pub archetype: Option<LoomArchetype>,
     #[serde(default = "default_nodes")]
     pub nodes: Vec<LoomNode>,
+    /// Legacy field. Kept for serde compat.
     #[serde(default)]
     pub codex: Vec<CodexEntry>,
     #[serde(default)]
@@ -363,6 +365,7 @@ pub struct LoomPersistent {
     /// Legacy field — previously held global resource stockpiles. Kept for serde compat.
     #[serde(default, skip_serializing)]
     pub _stockpiles_legacy: HashMap<Resource, f64>,
+    /// Legacy field. Kept for serde compat.
     #[serde(default)]
     pub second_node_unlock_elapsed: Option<f64>,
     /// Player-built shuttles (recipe-locked processing nodes).
@@ -567,16 +570,17 @@ impl Default for LoomUiState {
     }
 }
 
+/// Length of the rolling window in [`RateTracker`].
+const RATE_WINDOW_SECONDS: f64 = 20.0;
+/// Bounds the memory when ticks are much shorter than 100ms (the simulator).
+const RATE_WINDOW_SAMPLES: usize = 200;
+
 /// Rolling window rate tracker for measuring resource production over 20 seconds.
 ///
 /// Every sample carries the time it stands for, because a tick can take longer
 /// than 100ms, and time away is simulated in longer steps. The running sums
 /// give O(1) updates. Not serialized: it starts empty on load, and the first
 /// sample already gives the right rate.
-const RATE_WINDOW_SECONDS: f64 = 20.0;
-/// Bounds the memory when ticks are much shorter than 100ms (the simulator).
-const RATE_WINDOW_SAMPLES: usize = 200;
-
 #[derive(Debug, Clone)]
 pub struct RateTracker {
     /// (amount produced, seconds it took)

@@ -893,7 +893,7 @@ fn snapshot_voyage_refit_door() {
     });
 }
 
-// ── The harbor (spec 7) ─────────────────────────────────────────────────────
+// ── The harbor ──────────────────────────────────────────────────────────────
 
 fn arrived_voyage() -> crate::vessel::voyage::VoyageState {
     fixtures::voyage_arrived("fixture-voyager".to_string(), frozen_utc())

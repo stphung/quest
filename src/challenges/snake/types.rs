@@ -66,17 +66,6 @@ pub enum Direction {
 }
 
 impl Direction {
-    /// Returns the opposite direction.
-    #[allow(dead_code)]
-    pub fn opposite(&self) -> Self {
-        match self {
-            Self::Up => Self::Down,
-            Self::Down => Self::Up,
-            Self::Left => Self::Right,
-            Self::Right => Self::Left,
-        }
-    }
-
     /// Returns the (dx, dy) delta for this direction.
     pub fn delta(&self) -> (i16, i16) {
         match self {
@@ -273,14 +262,6 @@ mod tests {
     #[test]
     fn test_all_difficulties() {
         assert_eq!(SnakeDifficulty::ALL.len(), 4);
-    }
-
-    #[test]
-    fn test_direction_opposite() {
-        assert_eq!(Direction::Up.opposite(), Direction::Down);
-        assert_eq!(Direction::Down.opposite(), Direction::Up);
-        assert_eq!(Direction::Left.opposite(), Direction::Right);
-        assert_eq!(Direction::Right.opposite(), Direction::Left);
     }
 
     #[test]

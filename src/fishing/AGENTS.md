@@ -9,8 +9,7 @@ src/fishing/
 ├── mod.rs         # Public re-exports
 ├── types.rs       # FishRarity, FishingPhase, FishingSession, FishingState, rank names/thresholds
 ├── generation.rs  # Rarity rolling, fish/session generation, Storm Leviathan encounter logic
-├── facade.rs      # tick_fishing_facade(), a decoupled facade; only tests use it
-├── logic.rs       # Tick processing, Haven bonus integration (discovery/drops/rank extracted)
+├── logic.rs       # Tick processing, Haven bonus integration
 ├── discovery.rs   # Fishing spot discovery (try_discover_fishing)
 ├── drops.rs       # Item drop chance and generation from fish catches
 └── rank.rs        # Rank-up checking, max rank calculation
@@ -106,7 +105,7 @@ Drop chance by fish rarity (checked per catch):
 
 Fish rarity maps to item rarity: Common->Common, Uncommon->Magic, Rare->Rare, Epic->Epic, Legendary->Legendary. Item level based on current zone (`ilvl_for_zone(zone_id)`).
 
-`tick_fishing_with_haven_result()` returns a found item in `FishingTickResult::items_found`, and `process_fishing_tick()` equips or salvages it like any other drop. `session.items_found` is only a record that nothing in the game reads.
+`tick_fishing_with_haven_result()` returns a found item as a message of the kind `FishingMessageKind::Item`, and `process_fishing_tick()` equips or salvages it like any other drop. `session.items_found` is only a record that nothing in the game reads.
 
 ## Fishing Tick Flow
 
@@ -164,7 +163,7 @@ Progressive 10-encounter hunt, only available at rank 40 on legendary fish catch
 
 ## Integration Points
 
-- **Core** (`core/tick_stages.rs`): `process_fishing_tick()` calls `tick_fishing_with_haven_result()` each tick, reads the catches back out of its messages, and processes rank-ups and Leviathan events; `process_discoveries()` handles discovery via `try_discover_fishing()`
+- **Core** (`core/tick_stages.rs`): `process_fishing_tick()` calls `tick_fishing_with_haven_result()` each tick, goes through its messages by kind, and processes rank-ups and Leviathan events; `process_discoveries()` handles discovery via `try_discover_fishing()`
 - **Core** (`core/constants.rs`): `FISHING_DISCOVERY_CHANCE` (0.05), `BASE_MAX_FISHING_RANK` (30), `MAX_FISHING_RANK` (40), session size, item drop chances
 - **Core** (`core/game_state.rs`): Owns `active_fishing: Option<FishingSession>` and `fishing: FishingState`
 - **Character** (`character/tiers.rs`, re-exported via `character/prestige.rs`): Prestige multiplier applied to fish XP rewards
@@ -178,7 +177,7 @@ Progressive 10-encounter hunt, only available at rank 40 on legendary fish catch
 
 ## Extending the Fishing System
 
-**Adding a new fish rarity**: Update `FishRarity` enum, add name array in `generation.rs`, add XP range to `XP_REWARDS`, add base chance to `BASE_CHANCES` and rank bonus to `RANK_BONUS_PER_5`, add a drop chance constant in `core/constants.rs` and its mapping in `drops.rs`, and add its name to the catch message in `logic.rs` and to `process_fishing_tick()`, which reads it back.
+**Adding a new fish rarity**: Update `FishRarity` enum, add name array in `generation.rs`, add XP range to `XP_REWARDS`, add base chance to `BASE_CHANCES` and rank bonus to `RANK_BONUS_PER_5`, add a drop chance constant in `core/constants.rs` and its mapping in `drops.rs`, and add its name to the catch message in `logic.rs` and to `process_fishing_tick()`, which maps it to an item rarity.
 
 **Adding a new Haven bonus**: Add field to `HavenFishingBonuses`, fill it in `process_fishing_tick()`, use it in `tick_fishing_with_haven_result()`, define the room in `haven/room_defs.rs` and its bonus in `haven/bonus.rs`.
 

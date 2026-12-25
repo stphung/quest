@@ -31,7 +31,7 @@ fn node_color(id: crate::loom::types::NodeId) -> Color {
 }
 
 /// Emoji icon for each resource, used as visual shorthand in sidebar and recipes.
-fn resource_emoji(resource: &crate::loom::types::Resource) -> &'static str {
+pub(super) fn resource_emoji(resource: &crate::loom::types::Resource) -> &'static str {
     use crate::loom::types::Resource;
     match resource {
         Resource::Ember => "\u{1f525}",          // 🔥
@@ -1337,8 +1337,8 @@ fn render_bottom_panel_pattern(
     }
 }
 
-/// PR-gated flavor text for The Eternal Weave — shifts tone as the player
-/// approaches the 100k PR Vessel launch gate.
+/// PR-gated flavor text for The Eternal Weave — shifts tone as the
+/// prestige rank grows.
 fn eternal_weave_flavor(prestige_rank: u64) -> &'static str {
     match prestige_rank {
         0..=1_999 => "There is no final thread. The Loom weaves on. The silence after the last pattern is not emptiness. It is fullness, overflowing. You sit with the Loom and listen. It has so much left to say.",

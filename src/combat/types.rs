@@ -13,7 +13,7 @@ pub struct Enemy {
 }
 
 impl Enemy {
-    #[allow(dead_code)]
+    #[allow(dead_code)] // only tests use it
     pub fn new(name: String, max_hp: u64, damage: u64) -> Self {
         Self {
             name,
@@ -49,7 +49,6 @@ impl Enemy {
 
 /// A brief damage number shown next to an HP bar.
 #[derive(Debug, Clone)]
-#[allow(dead_code)]
 pub struct DamageFlash {
     pub text: String,
     pub color: ratatui::style::Color,
@@ -81,12 +80,10 @@ pub struct CombatState {
     pub regen_timer: f64,
     pub is_regenerating: bool,
     #[serde(skip)]
-    pub visual_effects: Vec<crate::ui::combat_effects::VisualEffect>,
-    #[serde(skip)]
     pub regen_start_hp: u64,
     /// Accumulates time (seconds) the player has been fighting a boss.
     /// Resets on boss death, player death, or new boss encounter.
-    /// When this exceeds `BOSS_ENRAGE_SECONDS`, the boss enrages and kills the player.
+    /// When this reaches `BOSS_ENRAGE_SECONDS`, the boss enrages and the player retreats.
     #[serde(skip)]
     pub boss_fight_timer: f64,
     /// Accumulates time (seconds) the player has been fighting the current regular mob.
@@ -115,7 +112,6 @@ impl CombatState {
             enemy_attack_timer: 0.0,
             regen_timer: 0.0,
             is_regenerating: false,
-            visual_effects: Vec::new(),
             regen_start_hp: 0,
             boss_fight_timer: 0.0,
             current_fight_elapsed: 0.0,

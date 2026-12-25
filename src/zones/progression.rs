@@ -1,17 +1,14 @@
 //! Zone progression state and logic.
 
-#![allow(dead_code)]
-
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
-use super::data::get_zone;
 pub use crate::core::constants::KILLS_FOR_BOSS;
 
 /// Tracks the player's progression through zones and subzones.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ZoneProgression {
-    /// Current zone ID (1-10)
+    /// Current zone ID (1-50)
     pub current_zone_id: u32,
     /// Current subzone ID within the zone
     pub current_subzone_id: u32,
@@ -19,13 +16,14 @@ pub struct ZoneProgression {
     pub defeated_bosses: BTreeSet<(u32, u32)>,
     /// Set of unlocked zone IDs
     pub unlocked_zones: BTreeSet<u32>,
-    /// Kills in current subzone (resets when boss spawns or subzone changes)
+    /// Kills in the current subzone. Back to 0 when the boss dies or enrages, and
+    /// when the hero retreats or prestiges
     #[serde(default)]
     pub kills_in_subzone: u32,
     /// Whether currently fighting a subzone boss
     #[serde(default)]
     pub fighting_boss: bool,
-    /// Whether player has forged Stormbreaker (required to defeat Zone 10 boss)
+    /// Only kept for the save format. The game reads the `TheStormbreaker` achievement instead
     #[serde(default)]
     pub has_stormbreaker: bool,
     /// Zone the player last death-loop retreated from (transient, like `consecutive_deaths`)
@@ -56,7 +54,7 @@ impl ZoneProgression {
             unlocked_zones: [1, 2].into_iter().collect(), // Start with zones 1-2 unlocked (P0 zones)
             kills_in_subzone: 0,
             fighting_boss: false,
-            has_stormbreaker: false, // Must be forged to defeat Zone 10 boss
+            has_stormbreaker: false,
             death_retreat_zone: None,
             death_retreat_count: 0,
             frontier_cooldown_cycles: 0,
@@ -111,6 +109,7 @@ impl ZoneProgression {
     }
 
     /// Returns true if boss should be spawned (enough kills and not already fighting)
+    #[allow(dead_code)] // only tests need it
     pub fn should_spawn_boss(&self) -> bool {
         self.kills_in_subzone >= KILLS_FOR_BOSS && !self.fighting_boss
     }
@@ -135,21 +134,6 @@ impl ZoneProgression {
         // Reset kill counter and boss flag
         self.kills_in_subzone = 0;
         self.fighting_boss = false;
-    }
-
-    /// Gets the current zone and subzone names.
-    /// Uses O(1) direct zone indexing and returns static string references (zero allocation).
-    pub fn current_location_names(&self) -> (&'static str, &'static str) {
-        if let Some(zone) = get_zone(self.current_zone_id) {
-            if let Some(subzone) = zone
-                .subzones
-                .iter()
-                .find(|s| s.id == self.current_subzone_id)
-            {
-                return (zone.name, subzone.name);
-            }
-        }
-        ("Unknown", "Unknown")
     }
 }
 
@@ -238,14 +222,6 @@ mod tests {
         assert_eq!(loaded.death_retreat_zone, None);
         assert_eq!(loaded.death_retreat_count, 0);
         assert_eq!(loaded.frontier_cooldown_cycles, 0);
-    }
-
-    #[test]
-    fn test_current_location_names() {
-        let prog = ZoneProgression::new();
-        let (zone, subzone) = prog.current_location_names();
-        assert_eq!(zone, "Meadow");
-        assert_eq!(subzone, "Sunny Fields");
     }
 
     #[test]

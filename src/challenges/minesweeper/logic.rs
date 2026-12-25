@@ -1,10 +1,9 @@
 //! Minesweeper game logic for mine placement and cell counting.
 
 use rand::seq::SliceRandom;
-use rand::{Rng, RngExt};
+use rand::Rng;
 
 use super::{MinesweeperGame, MinesweeperResult};
-use crate::challenges::ActiveMinigame;
 
 /// Input actions for the Minesweeper game (UI-agnostic).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -300,6 +299,7 @@ impl_apply_game_result! {
 mod tests {
     use super::super::MinesweeperDifficulty;
     use super::*;
+    use crate::challenges::ActiveMinigame;
     use crate::core::constants::MAX_FISHING_RANK;
     use rand::rngs::StdRng;
     use rand::SeedableRng;

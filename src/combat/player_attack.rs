@@ -11,12 +11,13 @@ use super::events::{CombatBonuses, CombatEvent};
 /// 2. Base damage from DerivedStats
 /// 3. early_damage_percent % (e.g. Giant's Might bonus)
 /// 4. damage_percent % (e.g. Haven Armory bonus)
-/// 5. flat_damage added after % bonuses, before enemy defense
-/// 6. Enemy defense subtraction (min 1)
-/// 7. Crit roll and multiplier
-/// 8. Double strike roll (War Room bonus)
-/// 9. Apply damage to enemy (potentially multiple strikes)
-/// 10. Handle enemy death if killed
+/// 5. flat_damage added after % bonuses
+/// 6. Ascension multiplier, before enemy defense
+/// 7. Enemy defense subtraction (min 1)
+/// 8. Crit roll and multiplier
+/// 9. Double strike roll (War Room bonus)
+/// 10. Apply damage to enemy (potentially multiple strikes)
+/// 11. Handle enemy death if killed
 ///
 /// Returns `(events, enemy_died)`. If the enemy died, the caller should
 /// return early (no further combat phases this tick).

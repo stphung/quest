@@ -1,6 +1,6 @@
 //! Tick event and result types for the game tick engine.
 //!
-//! These types are produced by [`super::tick::game_tick()`] and consumed by
+//! These types are produced by [`super::tick::game_tick_with_context()`] and consumed by
 //! the presentation layer (main.rs) to update the UI without game logic
 //! depending on any UI types.
 
@@ -13,7 +13,7 @@ use crate::zones::BossDefeatResult;
 /// A single event produced by a game tick.
 ///
 /// The presentation layer (main.rs) maps these to ticker entries,
-/// visual effects, and UI state changes. The game logic layer never
+/// damage numbers, and UI state changes. The game logic layer never
 /// touches UI types directly.
 #[derive(Debug, Clone)]
 #[allow(dead_code)] // Fields are part of the public API contract; main.rs matches with `..`
@@ -37,7 +37,7 @@ pub enum TickEvent {
     /// Normal enemy or dungeon combat-room enemy was defeated.
     EnemyDefeated { xp_gained: u64, enemy_name: String },
 
-    /// Boss enraged after fight timer expired — instant kill.
+    /// Boss enraged after the fight timer expired; the player retreats without dying.
     BossEnrage { message: String },
 
     /// Player died in overworld combat (boss encounter reset).

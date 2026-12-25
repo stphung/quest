@@ -3,11 +3,12 @@
 //! Uses half-block pixel rendering for smooth visuals. Each game cell maps to
 //! a colored pixel; pairs of vertical pixels are packed into one terminal row
 //! using the `▀` (upper half block) character with fg=top, bg=bottom colors.
-//! Each cell is 2 terminal columns wide to correct for character aspect ratio.
+//! Each cell is one terminal column wide, which keeps it about square.
 
 use super::game_common::{
     create_game_layout, render_forfeit_status_bar, render_game_over_overlay,
-    render_info_panel_frame, render_minigame_too_small, render_status_bar, GameResultType,
+    render_info_panel_frame, render_minigame_too_small, render_start_prompt, render_status_bar,
+    GameResultType,
 };
 use crate::challenges::menu::DifficultyInfo;
 use crate::challenges::snake::types::{SnakeGame, SnakeResult};
@@ -89,7 +90,6 @@ fn body_color(index: usize, snake_len: usize) -> Color {
 ///
 /// Each game cell becomes a colored "pixel". Two vertical pixels are packed
 /// into one terminal row via `▀` (fg = top pixel, bg = bottom pixel).
-/// Each cell is 2 terminal columns wide to correct for character aspect ratio.
 fn render_play_field(frame: &mut Frame, area: Rect, game: &SnakeGame) {
     if area.height < 3 || area.width < 5 {
         return;
@@ -128,7 +128,6 @@ fn render_play_field(frame: &mut Frame, area: Rect, game: &SnakeGame) {
 
     // ── Layout dimensions ───────────────────────────────────────
     let content_rows = grid_h.div_ceil(2); // 2 game rows per terminal row
-                                           // 1 terminal column per game cell (half-blocks correct the vertical aspect)
     let render_w = ((grid_w + 2) as u16).min(area.width);
     let inner_w = render_w as usize - 2; // chars between left/right border
 
@@ -345,29 +344,6 @@ fn render_info_panel(frame: &mut Frame, area: Rect, game: &SnakeGame) {
 
     let text = Paragraph::new(lines);
     frame.render_widget(text, inner);
-}
-
-/// Render the "Press Space to Start" prompt centered on the play field.
-fn render_start_prompt(frame: &mut Frame, area: Rect) {
-    if area.height < 5 || area.width < 20 {
-        return;
-    }
-
-    let center_y = area.y + area.height / 2;
-    let prompt = "[ Press Space to Start ]";
-    let x = area.x + area.width.saturating_sub(prompt.len() as u16) / 2;
-
-    let line = Paragraph::new(Line::from(vec![Span::styled(
-        prompt,
-        Style::default()
-            .fg(Color::White)
-            .add_modifier(Modifier::BOLD),
-    )]));
-
-    let prompt_area = Rect::new(x, center_y, prompt.len() as u16, 1);
-    if prompt_area.y < area.y + area.height {
-        frame.render_widget(line, prompt_area);
-    }
 }
 
 /// Render the game over overlay.

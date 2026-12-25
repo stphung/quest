@@ -1,6 +1,6 @@
 //! Zone data integrity tests
 //!
-//! Verifies structural correctness of all 30 zone definitions, prestige requirements,
+//! Verifies structural correctness of all 50 zone definitions, prestige requirements,
 //! subzone counts, boss flags, enemy stat scaling, and FractureRegion metadata.
 
 use quest::core::constants::{FRACTURE_ZONE_STAT_MULTIPLIER, ZONE_ENEMY_STATS};

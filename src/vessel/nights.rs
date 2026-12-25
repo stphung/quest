@@ -1,4 +1,4 @@
-//! Nights and the watch (sub-project 5).
+//! Nights and the watch.
 //!
 //! Every leg-night has a type, drawn deterministically from
 //! `(voyage_seed, day_index)` and forecast three nights ahead. Standing a

@@ -201,7 +201,7 @@ pub(super) fn handle_loom(
                         }
                     }
                     LoomGraphNode::Shuttle(_index) => {
-                        // Shuttle upgrading removed — shuttles stay at level 1.
+                        // Shuttles stay at level 1.
                     }
                     LoomGraphNode::PatternSink(_) => {} // Can't upgrade pattern sinks
                 }
@@ -414,8 +414,6 @@ fn handle_build_input(
                         return InputResult::Continue;
                     }
                     let toggle = vec![false; sources_a.len()];
-                    // TODO(ghost-node): Insert a ghost node into the graph here to
-                    // preview the planned shuttle during source selection steps.
                     build.step = BuildStep::SelectSourcesA { cursor: 0, toggle };
                 }
                 _ => {}

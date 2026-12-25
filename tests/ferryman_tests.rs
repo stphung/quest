@@ -1,4 +1,4 @@
-//! Integration tests for The Ferryman (spec 9): the crossing loop, the
+//! Integration tests for The Ferryman: the crossing loop, the
 //! colony's growth, Drive compounding, and the era ending.
 
 use quest::core::clock::{SignedDuration, UtcTime};
@@ -90,10 +90,9 @@ fn cap_lean_spend(c: &mut ColonyState) {
     }
 }
 
-/// The ferry-era balance envelope, asserted (vessel-act2 spec). Once a
-/// manual `#[ignore]`d tuning sweep, now the CI gate that validates the
-/// era's pacing constants (including the Riftglass/Dock magnitudes) against
-/// the campaign's targets. Bands carry wide headroom in the spirit of
+/// The ferry-era balance envelope, asserted (vessel-act2 spec). It validates
+/// the era's pacing constants (including the Riftglass/Dock magnitudes)
+/// against the campaign's targets. Bands carry wide headroom in the spirit of
 /// `simulator --check-progression` — only structural regressions trip them.
 ///
 /// Measured 2026-12-25 (deterministic — seeded sim, pure-function weather):
@@ -260,8 +259,7 @@ fn the_collection_observers_read_a_real_crossing() {
 /// The Dock's patience trade, asserted (vessel-act2 spec): jumping at full
 /// Riftglass charge must never save fewer souls than always jumping at 0%.
 /// This is what validates `RIFTGLASS_BASE_HOURS_TO_FULL` and the
-/// partial-charge penalty magnitudes (once flagged "not yet
-/// simulator-validated") against the era's targets.
+/// partial-charge penalty magnitudes against the era's targets.
 ///
 /// Measured 2026-12-25: full charge 20 crossings / 3.1 mo / 87.0% saved;
 /// always-0% jumps save 84.8% — patience pays.
@@ -334,10 +332,9 @@ fn run_era() -> (u32, u64, u64, u64) {
 }
 
 /// Play a full era under an arbitrary spend policy, jumping through the
-/// Dock/Wormhole (spec 9 addendum) at a fixed Riftglass `charge` every
-/// crossing. Returns (crossings, first-days, last-days, delivered,
-/// total-game-days, total-dock-real-hours). For records-level assertions
-/// (`CrossingRecords`), use `run_era_colony`, which shares this loop.
+/// Dock/Wormhole at a fixed Riftglass `charge` every crossing. Returns
+/// (crossings, first-days, last-days, delivered, total-game-days,
+/// total-dock-real-hours). For records-level assertions (`CrossingRecords`), use `run_era_colony`, which shares this loop.
 fn run_era_with(spend: fn(&mut ColonyState), charge: f64) -> (u32, u64, u64, u64, u64, f64) {
     let (c, f, l, d, t, h, _) = run_era_full(spend, charge);
     (c, f, l, d, t, h)
@@ -403,7 +400,7 @@ fn run_era_full(
                 colony,
             );
         }
-        // Dock/Wormhole (spec 9 addendum): real time passes reaching
+        // Dock/Wormhole: real time passes reaching
         // `charge` before the next crossing begins.
         colony.dock(t0());
         total_dock_hours += colony.riftglass_hours_to_full() * charge.clamp(0.0, 1.0);
@@ -484,7 +481,7 @@ fn a_ferry_run_carries_passengers_and_the_rested_crew() {
         * quest::vessel::colony::CAP_GROWTH.powi(3))
     .round() as u32;
     let expected_capacity = widened + 110 + 140;
-    // A crew with a strained soul (spec 8) — coming home is rest.
+    // A crew with a strained soul — coming home is rest.
     let mut before = VoyageState::begin("ferry".to_string(), 1, t0());
     before.souls[2].strain = 2;
 

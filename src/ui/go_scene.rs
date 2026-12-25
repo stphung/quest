@@ -265,12 +265,8 @@ fn render_go_game_over(
     stormglass_discovered: bool,
 ) {
     use crate::challenges::go::logic::calculate_score;
-    use ratatui::widgets::Clear;
 
     // First render the board showing final territory
-    frame.render_widget(Clear, area);
-
-    // Create layout matching normal game
     let layout = create_game_layout(frame, area, " Go ", Color::Green, 11, 26, ctx);
 
     // Render board and info panel (territory will be visible)

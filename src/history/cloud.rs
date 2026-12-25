@@ -177,8 +177,6 @@ pub enum CloudOpResult {
     /// The cloud's branches were downloaded. No save file has changed yet: the
     /// thread that saves the game must call [`apply_fetched`].
     Fetched,
-    /// Cloud remote and config removed.
-    Unlinked,
     /// Token was successfully updated. Contains the new config.
     TokenUpdated(CloudConfig),
     /// Operation failed with an error message.
@@ -1252,7 +1250,7 @@ fn fast_forward_all(quest_dir: &Path) -> Result<bool, String> {
 
 // ── High-level operations ────────────────────────────────────────────────
 
-/// Link to GitHub: validate PAT, ensure repo, add remote, push all, save config.
+/// Link to GitHub: validate PAT, ensure repo, add remote, fetch, save config.
 ///
 /// Returns the saved `CloudConfig` on success.
 pub fn link_github(

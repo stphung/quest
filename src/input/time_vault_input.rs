@@ -25,10 +25,8 @@ pub enum TimeVaultAction {
     /// Delete a branch by name.
     DeleteBranch { branch_name: String },
     /// Validate a PAT and fetch the user's repos for selection.
-    #[allow(dead_code)]
     ValidateToken { token: String },
     /// Link a GitHub account with the given PAT and repo name.
-    #[allow(dead_code)]
     LinkCloud {
         token: String,
         repo_name: String,

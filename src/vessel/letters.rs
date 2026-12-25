@@ -1,4 +1,4 @@
-//! Letters From Home (sub-project 6).
+//! Letters From Home.
 //!
 //! Act 1's world does not vanish at launch — it writes. One letter waits at
 //! every Chapter I/II arrival (delivered at ports, never on timers: nothing

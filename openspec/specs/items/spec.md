@@ -8,7 +8,7 @@ Defines how the game generates, drops, scores, and equips loot. Items are produc
 
 ### Requirement: Generate Items Through a Single Seeded Entry Point
 
-The system SHALL generate every item through one generation routine driven by a caller-provided random number generator, so that the same seed produces the same item. Each generated item SHALL carry an equipment slot, a rarity, an item level (ilvl), a quality tier (T0–T9), attribute bonuses, a (possibly empty) list of affixes, and a procedurally generated display name. God items are the exception: they are fixed, not rolled (see `god-items`). `game-loop` lists what does not follow the seed yet, such as the items in Treasure rooms.
+The system SHALL generate every item through one generation routine driven by a caller-provided random number generator, so that the same seed produces the same item. Each generated item SHALL carry an equipment slot, a rarity, an item level (ilvl), a quality tier (T0–T9), attribute bonuses, a (possibly empty) list of affixes, and a procedurally generated display name. God items are the exception: they are fixed, not rolled (see `god-items`).
 
 #### Scenario: Reproducible generation from a seed
 
@@ -22,7 +22,7 @@ The system SHALL generate every item through one generation routine driven by a 
 
 ### Requirement: Scale Item Level From Zone
 
-The system SHALL set an item's level (ilvl) to the number of the hero's current zone multiplied by 10, so Zone 1 yields ilvl 10, Zone 10 yields ilvl 100, and Zone 50 yields ilvl 500. The same rule SHALL apply to every source of items. Item level SHALL contribute an ilvl multiplier of `1.0 + (ilvl − 10) / 30.0`, giving 1.0× at ilvl 10, ~2.33× at ilvl 50, 4.0× at ilvl 100, and ~17.33× at ilvl 500. An item level below 10 SHALL count as 10. Items from saves older than item levels SHALL load as ilvl 10. Those saves hold Crit Multiplier affixes in percent (5 to 50), and they SHALL load as the same bonus in today's numbers (0.05 to 0.50).
+The system SHALL set an item's level (ilvl) to the number of the hero's current zone multiplied by 10, so Zone 1 yields ilvl 10, Zone 10 yields ilvl 100, and Zone 50 yields ilvl 500. The same rule SHALL apply to every source of items. A boss's item SHALL have the level of the boss's zone, also when the defeat takes the hero to another zone. Item level SHALL contribute an ilvl multiplier of `1.0 + (ilvl − 10) / 30.0`, giving 1.0× at ilvl 10, ~2.33× at ilvl 50, 4.0× at ilvl 100, and ~17.33× at ilvl 500. An item level below 10 SHALL count as 10. Items from saves older than item levels SHALL load as ilvl 10. Those saves hold Crit Multiplier affixes in percent (5 to 50), and they SHALL load as the same bonus in today's numbers (0.05 to 0.50).
 
 #### Scenario: Zone determines item level
 
@@ -34,6 +34,11 @@ The system SHALL set an item's level (ilvl) to the number of the hero's current 
 
 - **WHEN** an item drops in Zone 50
 - **THEN** the item's ilvl is 500, the highest any drop can have
+
+#### Scenario: Boss that opens the next zone
+
+- **WHEN** the zone boss of Zone 5 falls and the hero moves on to Zone 6
+- **THEN** the boss's item is ilvl 50
 
 #### Scenario: Crit Multiplier from a save without item levels
 

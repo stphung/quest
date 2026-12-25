@@ -1,6 +1,4 @@
 //! Ascension logic — eligibility checks and execution.
-//!
-//! Full implementation in Task 5 (depends on GameState.ascension_level field).
 
 /// Result of an Ascend action.
 #[derive(Debug, Clone, PartialEq)]
@@ -53,7 +51,7 @@ pub fn can_ascend(
 
 /// Attempt to Ascend the character to the next level.
 ///
-/// Checks PR cost and Deep layer gates. On success, deducts PR and increments ascension_level.
+/// Checks the PR cost, and the Deep layer or pattern gate. On success, deducts PR and increments ascension_level.
 pub fn ascend(
     state: &mut crate::core::game_state::GameState,
     deepest_layer: u32,

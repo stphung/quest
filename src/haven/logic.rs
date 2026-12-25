@@ -108,7 +108,8 @@ mod tests {
     fn test_can_afford_tier_2() {
         let mut haven = Haven::new();
         haven.build_room(HavenRoomId::Hearthstone); // T1
-                                                    // Hearthstone T2 costs 2 prestige ranks (depth 0: 1/2/3)
+
+        // Hearthstone T2 costs 2 prestige ranks (depth 0: 1/2/3)
         assert!(can_afford(HavenRoomId::Hearthstone, &haven, 2));
         assert!(!can_afford(HavenRoomId::Hearthstone, &haven, 1));
     }

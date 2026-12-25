@@ -1,4 +1,4 @@
-//! The Vessel — Act 2 launch gate (sub-project 1).
+//! The Vessel — Act 2 launch gate.
 //!
 //! After the player clears Zone 50, a signal from a living branch of
 //! Yggdrasil is discovered. Launching the Vessel requires holding
@@ -35,8 +35,8 @@ pub struct VoyageUiState {
 /// `VoyageState` and are saved with it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pages {
-    /// A multi-beat scene being read (spec 4). The epilogue counts as played
-    /// once it opens, so it is the one scene a save leaves out.
+    /// A multi-beat scene being read. The epilogue counts as played once it
+    /// opens, so it is the one scene a save leaves out.
     #[serde(default, skip_serializing_if = "is_epilogue")]
     pub scene: Option<ScenePlay>,
     /// A one-line moment being read (arc beats, boardings, recoveries).
@@ -83,20 +83,19 @@ pub enum VoyageView {
     /// Choosing who steps ashore so a pending ask can be accepted;
     /// `selected` indexes the aboard list.
     Farewell { selected: usize },
-    /// The manifest — the harbor's first room (spec 7, arrived only).
+    /// The manifest — the harbor's first room (arrived only).
     Manifest { scroll: u16 },
     /// The keepsake chart, pannable; `(x, y)` is the canvas point the
-    /// viewport centers on (spec 7, arrived only).
+    /// viewport centers on (arrived only).
     Keepsake { x: u16, y: u16 },
     /// The record — the complete Log with the letters bound in
-    /// (spec 7, arrived only).
+    /// (arrived only).
     Record { scroll: u16 },
-    /// The Reckoning — the colony's numbers pane (spec 9).
+    /// The Reckoning — the colony's numbers pane.
     Reckoning { scroll: u16 },
     /// The Dock — between crossings, waiting on a wormhole jump; shows the
     /// Riftglass charge. `confirm_pending` is the one-way commitment's
-    /// second key press (spec 9 addendum) — a jump is never a single
-    /// accidental keystroke.
+    /// second key press — a jump is never a single accidental keystroke.
     Dock { confirm_pending: bool },
 }
 

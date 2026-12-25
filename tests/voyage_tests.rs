@@ -1,5 +1,5 @@
-//! Integration tests for the Act 2 voyage engine (spec 2): whole crossings
-//! through the real route graph, and the offline-equivalence covenant across
+//! Integration tests for the Act 2 voyage engine: whole crossings
+//! through the real route graph, and offline equivalence across
 //! a save/load boundary.
 
 use quest::core::clock::{SignedDuration, UtcTime};
@@ -61,7 +61,7 @@ fn cheapest_road_crossing_always_reaches_the_tree() {
     let (v, days) = cross(|_| 0, Trim::Cruise);
     assert!(v.arrived());
     assert_eq!(*v.visited.last().unwrap(), ROUTE_SINK);
-    // ~24 waypoints of 1.0-3.0 day legs: an attended crossing lands well
+    // 26 waypoints of 1.0-3.0 day legs: an attended crossing lands well
     // inside the pacing envelope.
     assert!(
         (25..=120).contains(&days),
@@ -110,7 +110,7 @@ fn mourn_crossing_is_slow_and_reaches_the_tree() {
 
 #[test]
 fn offline_equivalence_across_a_save_load_boundary() {
-    // The spec's load-bearing property: N days lazy-ticked on load equals the
+    // N days lazy-ticked on load equals the
     // same N days ticked live — including through save/load, bitwise.
     let build = || {
         let mut v = VoyageState::begin("offline".to_string(), 7, t0());
@@ -146,7 +146,7 @@ fn offline_equivalence_across_a_save_load_boundary() {
 
 #[test]
 fn a_week_away_never_harms_the_voyage_beyond_its_prices() {
-    // The covenant: holding station costs nothing — a month at anchor moves
+    // Holding station costs nothing — a month at anchor moves
     // nothing, and the ship still departs fine afterward.
     let mut v = VoyageState::begin("away".to_string(), 3, t0());
     v.play_arrival_scene();
@@ -161,7 +161,7 @@ fn a_week_away_never_harms_the_voyage_beyond_its_prices() {
     assert!(v.depart(road.id).is_ok());
 }
 
-/// Chapter gateways close their chapters (release-polish spec): each
+/// Chapter gateways close their chapters: each
 /// gateway arrival scene ends with its chapter's authored close beat, the
 /// Tree's plays inside the finale, and non-gateway ports get none.
 #[test]

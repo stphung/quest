@@ -239,7 +239,6 @@ impl ChronoSurgeState {
 }
 
 /// Summary shown after a surge completes.
-#[allow(dead_code)]
 pub struct ChronoSurgeSummary {
     pub kills: u64,
     pub levels_gained: u32,

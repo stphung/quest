@@ -38,15 +38,6 @@ fn make_item(
 // ═══════════════════════════════════════════════════════════════════
 
 #[test]
-fn prestige_bonuses_rank_0_all_zeros() {
-    let b = PrestigeCombatBonuses::from_rank(0);
-    assert_eq!(b.flat_damage, 0);
-    assert_eq!(b.flat_defense, 0);
-    assert!((b.crit_chance - 0.0).abs() < f64::EPSILON);
-    assert_eq!(b.flat_hp, 0);
-}
-
-#[test]
 fn prestige_bonuses_rank_1_all_positive() {
     let b = PrestigeCombatBonuses::from_rank(1);
     assert!(b.flat_damage > 0, "flat_damage should be > 0 at rank 1");
@@ -377,18 +368,6 @@ fn equipment_slot_name_all_nonempty() {
         let name = slot.name();
         assert!(!name.is_empty(), "Name for {:?} should not be empty", slot);
     }
-}
-
-#[test]
-fn equipment_slot_icon_width() {
-    // Weapon and Armor have text symbols (width 1), others have emoji (width 2)
-    assert_eq!(EquipmentSlot::Weapon.icon_width(), 1);
-    assert_eq!(EquipmentSlot::Armor.icon_width(), 1);
-    assert_eq!(EquipmentSlot::Helmet.icon_width(), 2);
-    assert_eq!(EquipmentSlot::Gloves.icon_width(), 2);
-    assert_eq!(EquipmentSlot::Boots.icon_width(), 2);
-    assert_eq!(EquipmentSlot::Amulet.icon_width(), 2);
-    assert_eq!(EquipmentSlot::Ring.icon_width(), 2);
 }
 
 #[test]

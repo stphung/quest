@@ -9,13 +9,11 @@ use ratatui::{
     Frame,
 };
 
-#[allow(dead_code)]
 pub struct CharacterDeleteScreen {
     pub confirmation_input: String,
     pub cursor_position: usize,
 }
 
-#[allow(dead_code)]
 impl CharacterDeleteScreen {
     pub fn new() -> Self {
         Self {

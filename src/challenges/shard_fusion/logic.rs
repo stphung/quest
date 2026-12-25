@@ -155,6 +155,14 @@ pub fn apply_slide(game: &mut ShardFusionGame, direction: Direction) -> bool {
         rotated = rotate_cw(rotated);
     }
 
+    // Map a cell of the rotated board back to the original board
+    let to_original = |mut coord: (usize, usize)| {
+        for _ in 0..rotations {
+            coord = unrotate_coord(coord.0, coord.1);
+        }
+        coord
+    };
+
     // Slide each row left and collect results
     let mut new_rotated = [[0u32; 4]; 4];
     let mut total_score = 0u32;
@@ -190,65 +198,20 @@ pub fn apply_slide(game: &mut ShardFusionGame, direction: Direction) -> bool {
             if src + 1 < compacted_src.len() && sv == compacted_src[src + 1].1 {
                 // Merge: both source tiles go to dst
                 let (sc2, _) = compacted_src[src + 1];
-                let merged_val = sv * 2;
                 // Record both source tiles moving to dst
-                // Un-rotate both source and destination coordinates
-                let (orig_from_r1, orig_from_c1) = {
-                    let mut coord = (row_idx, sc);
-                    // Un-rotate `rotations` times
-                    for _ in 0..rotations {
-                        coord = unrotate_coord(coord.0, coord.1);
-                    }
-                    coord
-                };
-                let (orig_from_r2, orig_from_c2) = {
-                    let mut coord = (row_idx, sc2);
-                    for _ in 0..rotations {
-                        coord = unrotate_coord(coord.0, coord.1);
-                    }
-                    coord
-                };
-                let (orig_to_r, orig_to_c) = {
-                    let mut coord = (row_idx, dst);
-                    for _ in 0..rotations {
-                        coord = unrotate_coord(coord.0, coord.1);
-                    }
-                    coord
-                };
-                slide_moves.push(TileMove {
-                    from: (orig_from_r1, orig_from_c1),
-                    to: (orig_to_r, orig_to_c),
-                    value: merged_val,
-                });
-                slide_moves.push(TileMove {
-                    from: (orig_from_r2, orig_from_c2),
-                    to: (orig_to_r, orig_to_c),
-                    value: merged_val,
-                });
+                let from1 = to_original((row_idx, sc));
+                let from2 = to_original((row_idx, sc2));
+                let to = to_original((row_idx, dst));
+                slide_moves.push(TileMove { from: from1, to });
+                slide_moves.push(TileMove { from: from2, to });
                 src += 2;
             } else {
                 // Simple move: tile slides from sc to dst
-                let (orig_from_r, orig_from_c) = {
-                    let mut coord = (row_idx, sc);
-                    for _ in 0..rotations {
-                        coord = unrotate_coord(coord.0, coord.1);
-                    }
-                    coord
-                };
-                let (orig_to_r, orig_to_c) = {
-                    let mut coord = (row_idx, dst);
-                    for _ in 0..rotations {
-                        coord = unrotate_coord(coord.0, coord.1);
-                    }
-                    coord
-                };
+                let from = to_original((row_idx, sc));
+                let to = to_original((row_idx, dst));
                 // Only record if the tile actually moved
-                if (orig_from_r, orig_from_c) != (orig_to_r, orig_to_c) {
-                    slide_moves.push(TileMove {
-                        from: (orig_from_r, orig_from_c),
-                        to: (orig_to_r, orig_to_c),
-                        value: sv,
-                    });
+                if from != to {
+                    slide_moves.push(TileMove { from, to });
                 }
                 src += 1;
             }
@@ -270,16 +233,8 @@ pub fn apply_slide(game: &mut ShardFusionGame, direction: Direction) -> bool {
     }
 
     // Un-rotate merged cell coordinates back to original space
-    let merged_cells: Vec<(usize, usize)> = merged_in_rotated
-        .into_iter()
-        .map(|(mr, mc)| {
-            let mut coord = (mr, mc);
-            for _ in 0..rotations {
-                coord = unrotate_coord(coord.0, coord.1);
-            }
-            coord
-        })
-        .collect();
+    let merged_cells: Vec<(usize, usize)> =
+        merged_in_rotated.into_iter().map(to_original).collect();
 
     // Apply the changes (snapshot pre-slide board for animation)
     game.pre_slide_board = game.board;
@@ -378,20 +333,8 @@ pub fn process_input<R: Rng>(game: &mut ShardFusionGame, input: ShardFusionInput
         return;
     }
 
-    // Handle forfeit double-Esc pattern
-    if game.forfeit_pending {
-        match input {
-            ShardFusionInput::Forfeit => {
-                crate::challenges::handle_forfeit(
-                    &mut game.game_result,
-                    &mut game.forfeit_pending,
-                    ShardFusionResult::Loss,
-                );
-            }
-            _ => {
-                crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-            }
-        }
+    if game.forfeit_pending && input != ShardFusionInput::Forfeit {
+        crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
         return;
     }
 

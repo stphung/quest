@@ -1,6 +1,4 @@
-//! Challenge minigames: Chess, Gomoku, Minesweeper, Morris, Rune, Sigil Surge, Go, JezzBall, Snake, Flappy Bird, Sigil Matrix.
-
-#![allow(unused_imports)]
+//! The 14 challenge minigames, and the rewards, macros, and forfeit handling they share.
 
 /// Generate the standard `ALL`, `from_index()`, and `name()` methods shared by
 /// all four-variant difficulty enums (Novice / Apprentice / Journeyman / Master).
@@ -104,7 +102,6 @@ macro_rules! impl_apply_game_result {
 }
 
 pub mod chess;
-pub mod facade;
 pub mod flappy;
 pub mod go;
 pub mod gomoku;
@@ -120,33 +117,25 @@ pub mod snake;
 pub mod sudoku;
 pub mod vault_warden;
 
-pub use chess::{ChessDifficulty, ChessGame, ChessResult};
-pub use flappy::{FlappyBirdDifficulty, FlappyBirdGame, FlappyBirdResult};
-pub use go::{GoDifficulty, GoGame, GoMove, GoResult, Stone, BOARD_SIZE as GO_BOARD_SIZE};
-pub use gomoku::{GomokuDifficulty, GomokuGame, GomokuResult, Player as GomokuPlayer, BOARD_SIZE};
-pub use jezzball::{
-    ActiveWall, Ball as JezzballBall, JezzballDifficulty, JezzballGame, JezzballResult,
-    Position as JezzballPosition, WallOrientation,
-};
 pub use menu::*;
-pub use minesweeper::{MinesweeperDifficulty, MinesweeperGame, MinesweeperResult};
-pub use morris::{
-    MorrisDifficulty, MorrisGame, MorrisPhase, MorrisResult, Player as MorrisPlayer, ADJACENCIES,
+// The binary compiles this module too, and uses only some of these.
+#[allow(unused_imports)]
+pub use self::{
+    chess::{ChessDifficulty, ChessGame, ChessResult},
+    flappy::{FlappyBirdDifficulty, FlappyBirdGame, FlappyBirdResult},
+    go::{GoDifficulty, GoGame, GoMove, GoResult, Stone},
+    gomoku::{GomokuDifficulty, GomokuGame, GomokuResult, Player as GomokuPlayer},
+    jezzball::{JezzballDifficulty, JezzballGame, JezzballResult},
+    minesweeper::{MinesweeperDifficulty, MinesweeperGame, MinesweeperResult},
+    morris::{MorrisDifficulty, MorrisGame, MorrisPhase, MorrisResult, Player as MorrisPlayer},
+    rune::{RuneDifficulty, RuneGame, RuneResult},
+    runic_lights::{RunicLightsDifficulty, RunicLightsGame, RunicLightsResult},
+    runic_shift::{RunicShiftDifficulty, RunicShiftGame, RunicShiftResult},
+    shard_fusion::{ShardFusionDifficulty, ShardFusionGame, ShardFusionResult},
+    snake::{SnakeDifficulty, SnakeGame, SnakeResult},
+    sudoku::{SudokuDifficulty, SudokuGame, SudokuResult},
+    vault_warden::{VaultWardenDifficulty, VaultWardenGame, VaultWardenResult},
 };
-pub use rune::{FeedbackMark, RuneDifficulty, RuneGame, RuneResult, RUNE_SYMBOLS};
-pub use runic_lights::{RunicLightsDifficulty, RunicLightsGame, RunicLightsResult};
-pub use runic_shift::{
-    Block as RunicShiftBlock, BlockState as RunicShiftBlockState, RuneColor, RunicShiftDifficulty,
-    RunicShiftGame, RunicShiftResult, GRID_COLS as RUNIC_SHIFT_GRID_COLS,
-    GRID_ROWS as RUNIC_SHIFT_GRID_ROWS,
-};
-pub use shard_fusion::{
-    ShardFusionAnimState, ShardFusionDifficulty, ShardFusionGame, ShardFusionResult, TileMove,
-    FLASH_TICKS, SLIDE_TICKS,
-};
-pub use snake::{SnakeDifficulty, SnakeGame, SnakeResult};
-pub use sudoku::{SudokuDifficulty, SudokuGame, SudokuInput, SudokuResult};
-pub use vault_warden::{VaultWardenDifficulty, VaultWardenGame, VaultWardenResult};
 
 /// A currently active challenge minigame. Only one can be active at a time.
 #[derive(Debug, Clone)]
@@ -278,9 +267,7 @@ pub fn handle_forfeit<R>(
 /// Cancel a pending forfeit. Call this on any non-Esc input
 /// when forfeit_pending is true.
 pub fn cancel_forfeit_if_pending(forfeit_pending: &mut bool) {
-    if *forfeit_pending {
-        *forfeit_pending = false;
-    }
+    *forfeit_pending = false;
 }
 
 #[cfg(test)]

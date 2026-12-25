@@ -12,11 +12,8 @@ fn full_save_restore_round_trip() {
 
     // Simulate: initial save
     fs::write(dir.path().join("char.json"), r#"{"level":1,"zone":1}"#).unwrap();
-    repo.commit(
-        &SaveEvent::CharacterCreated("Hero".to_string()),
-        &meta(1, 0, 1, 1, 0, "Hero"),
-    )
-    .unwrap();
+    repo.commit(&SaveEvent::ManualSave, &meta(1, 0, 1, 1, 0, "Hero"))
+        .unwrap();
 
     // Simulate: level up
     fs::write(dir.path().join("char.json"), r#"{"level":10,"zone":1}"#).unwrap();

@@ -1,4 +1,4 @@
-//! End-to-end test for the Vessel launch gate (Act 2 sub-project 1):
+//! End-to-end test for the Vessel launch gate:
 //! a real Zone 50 final-boss kill through the full tick pipeline must
 //! discover the Vessel signal exactly once.
 

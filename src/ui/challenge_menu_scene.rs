@@ -132,7 +132,7 @@ fn render_detail_view(
         .split(inner);
 
     const TAIL_HEIGHT_WITHOUT_DIFFICULTY: u16 = 3; // spacer + spacer + outcomes
-    let preferred_difficulty_height = preferred_difficulty_height(&challenge.challenge_type);
+    const DIFFICULTY_HEIGHT: u16 = 9; // title line + 2 lines (name, reward) for each of 4 tiers
 
     // Size description to actual wrapped text height so difficulty options sit
     // directly below it, instead of being visually pinned near the bottom.
@@ -140,11 +140,11 @@ fn render_detail_view(
         estimate_wrapped_line_count(&challenge.description, outer_chunks[0].width.max(1));
     let max_desc_for_full_difficulty = outer_chunks[0]
         .height
-        .saturating_sub(preferred_difficulty_height + TAIL_HEIGHT_WITHOUT_DIFFICULTY)
+        .saturating_sub(DIFFICULTY_HEIGHT + TAIL_HEIGHT_WITHOUT_DIFFICULTY)
         .max(1);
     let description_height = wrapped_lines.clamp(1, max_desc_for_full_difficulty);
 
-    let difficulty_height = preferred_difficulty_height.min(
+    let difficulty_height = DIFFICULTY_HEIGHT.min(
         outer_chunks[0]
             .height
             .saturating_sub(description_height + TAIL_HEIGHT_WITHOUT_DIFFICULTY),
@@ -308,28 +308,6 @@ fn render_detail_view(
     let help = Paragraph::new("[↑/↓] Difficulty  [Enter] Play  [D] Walk away  [Esc] Back")
         .style(Style::default().fg(Color::DarkGray));
     frame.render_widget(help, outer_chunks[1]);
-}
-
-fn preferred_difficulty_height(challenge_type: &ChallengeType) -> u16 {
-    let count = match challenge_type {
-        ChallengeType::Chess => ChessDifficulty::ALL.len(),
-        ChallengeType::Morris => MorrisDifficulty::ALL.len(),
-        ChallengeType::Gomoku => GomokuDifficulty::ALL.len(),
-        ChallengeType::Minesweeper => MinesweeperDifficulty::ALL.len(),
-        ChallengeType::Rune => RuneDifficulty::ALL.len(),
-        ChallengeType::Go => GoDifficulty::ALL.len(),
-        ChallengeType::FlappyBird => FlappyBirdDifficulty::ALL.len(),
-        ChallengeType::RunicShift => RunicShiftDifficulty::ALL.len(),
-        ChallengeType::Jezzball => JezzballDifficulty::ALL.len(),
-        ChallengeType::Snake => SnakeDifficulty::ALL.len(),
-        ChallengeType::Sudoku => SudokuDifficulty::ALL.len(),
-        ChallengeType::ShardFusion => ShardFusionDifficulty::ALL.len(),
-        ChallengeType::RunicLights => RunicLightsDifficulty::ALL.len(),
-        ChallengeType::VaultWarden => VaultWardenDifficulty::ALL.len(),
-    };
-
-    // 1 title line + 2 lines per option (name + reward), no blank spacer rows.
-    1 + (count as u16) * 2
 }
 
 /// Estimate wrapped line count for word-wrapped text in a fixed-width area.

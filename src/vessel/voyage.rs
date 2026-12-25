@@ -1,4 +1,4 @@
-//! The Voyage — Act 2's state machine (sub-project 2).
+//! The Voyage — Act 2's state machine.
 //!
 //! One ship moves through the route graph on wall-clock time. Transitions are
 //! computed lazily on tick/load (the Loom's timer pattern — no background
@@ -24,10 +24,10 @@ use super::weather::{self, WeatherKind, WeatherObj};
 use crate::core::clock::{SignedDuration, UtcTime};
 use serde::{Deserialize, Serialize};
 
-// ── Constants (first pass; spec 2 table) ────────────────────────────────────
+// ── Constants ───────────────────────────────────────────────────────────────
 
 pub const MINUTES_PER_DAY: u64 = 24 * 60;
-/// One bar. (150 with the Long Hold refit, a spec-4 shipyard scene.)
+/// One bar. The Long Hold refit makes it `LONG_HOLD_PROVISIONS_CAP`.
 pub const PROVISIONS_CAP: f64 = 100.0;
 pub const LONG_HOLD_PROVISIONS_CAP: f64 = 150.0;
 /// What the colony's Granary adds to the hold of every ferry run.
@@ -63,10 +63,9 @@ pub const MAX_PARTIAL_CHARGE_PROVISIONS_DEFICIT: f64 = 40.0;
 /// The most hull wear a 0%-charge jump can pre-apply to the next crossing
 /// (scaled by `1.0 - charge`), out of the `HULL_WEAR_MAX` scale.
 pub const MAX_PARTIAL_CHARGE_HULL_WEAR: u8 = 3;
-/// Extra daily provisions each passenger aboard a ferry run eats (spec 9).
-/// Tiny, because a long era's expeditions run into the thousands of souls —
-/// a steeper draw would leave a full ship unable to make the crossing at
-/// all. Even a 7,000-soul expedition only lifts the daily burn by ~35%.
+/// Extra provisions burn per passenger, as a share of the base burn. It has no
+/// effect today: ferry runs ignore their load (see `provisions_mult_with`),
+/// and the maiden voyage carries no passengers.
 pub const PROVISIONS_PER_PASSENGER: f64 = 0.00005;
 
 /// How fast time at sea passes relative to the real world: a sea-day passes
@@ -107,9 +106,8 @@ fn elapsed_game_minutes(launched_at: UtcTime, now: UtcTime) -> u64 {
 
 // ── Trim ────────────────────────────────────────────────────────────────────
 
-/// The ship's one posture dial (Underway spec). Persistent until changed,
-/// including offline. Weather interaction lands with sub-project 5; the base
-/// multipliers are load-bearing for road pricing today.
+/// The ship's one posture dial. Persistent until changed, including offline.
+/// The multipliers here also set the prices on the junction cards.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum Trim {
     Run,
@@ -134,16 +132,14 @@ impl Trim {
             Trim::Run => 1.30,
             Trim::Cruise => 1.00,
             Trim::Quiet => 0.90,
-            // Restful is the thriftiest hold there is — its identity now that
-            // it no longer raises hope (the hope system is retired).
+            // Restful is the slowest pace; what it buys is the thriftiest hold.
             Trim::Mourn => 0.80,
         }
     }
 
     pub fn display_name(&self) -> &'static str {
-        // The player-facing Pace ladder (spec 10), in Oregon Trail's
-        // register — named for the toll, not the speed. The internal
-        // variant names stay (Run/Cruise/Quiet/Mourn) as engine terms.
+        // The player-facing Pace ladder, in Oregon Trail's register — named
+        // for the toll, not the speed. The variant names are engine terms.
         match self {
             Trim::Run => "Grueling",
             Trim::Cruise => "Steady",
@@ -183,7 +179,7 @@ pub enum VoyagePhase {
         arrived_at_min: u64,
         scene_state: SceneState,
         /// The road that brought us (colors the arrival scene and runs its
-        /// threat ledger). Absent in pre-spec-4 saves.
+        /// threat ledger). Absent in older saves.
         #[serde(default)]
         arrived_by: Option<RoadId>,
     },
@@ -208,7 +204,7 @@ pub enum SoulStatus {
     Declined,
     /// Stepped ashore in a farewell (to free a seat). Remembered, not lost.
     Ashore,
-    /// Lost — authored scenes only (spec 4). Carved into the hull.
+    /// Lost — authored scenes only. Carved into the hull.
     Lost,
 }
 
@@ -224,11 +220,11 @@ pub struct SoulState {
     /// Rest minutes accumulated toward the next *ready* beat.
     pub rest_minutes: u64,
     /// Where a declined or farewelled soul left the story (the manifest
-    /// remembers the place). `None` for souls aboard, lost, or from saves
-    /// older than spec 7.
+    /// remembers the place). `None` for souls aboard, lost, or from
+    /// older saves.
     #[serde(default)]
     pub left_at: Option<WaypointId>,
-    /// The crossing's price on this soul (spec 8): 0 sound, 1 strained
+    /// The crossing's price on this soul: 0 sound, 1 strained
     /// (affinity stops counting, rest at half pace), 2 worn (cannot hold
     /// a post). Healed one level per RestStop arrival, off-post only.
     #[serde(default)]
@@ -254,7 +250,7 @@ pub struct LogEntry {
     pub text: String,
 }
 
-/// Why a soul strained (spec 8). Every entry names its cause — a price
+/// Why a soul strained. Every entry names its cause — a price
 /// is only fair if the buyer can read the receipt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StrainCause {
@@ -273,11 +269,10 @@ impl StrainCause {
     }
 }
 
-/// Why the hull took a scar (spec 8).
+/// Why the hull took a scar.
 // Wear comes only from choices — Run through squalls, hungry roads —
-// never from drifting. Drift is the covenant's gentle failure; letting it
-// scar would compound the very state it rescues (probe-verified
-// death-spiral, 2026-07-03).
+// never from drifting. A drift is meant to be the gentle failure; a scar
+// raises the burn, so it would bring on the next drift.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WearCause {
     RunHard,
@@ -295,7 +290,7 @@ impl WearCause {
     }
 }
 
-/// A price paid on the crossing (spec 8), queued for the UI like arc
+/// A price paid on the crossing, queued for the UI like arc
 /// beats: acquired at deterministic sim-time events, surfaced at the next
 /// check-in with the cause named. Serialized so costs taken offline greet
 /// the return.
@@ -379,13 +374,13 @@ fn default_true() -> bool {
     true
 }
 
-/// The whole crossing: two gauges, a phase, a chart's worth of memory.
+/// The whole crossing: the hold, a phase, a chart's worth of memory.
 /// Each hero has one, in its own file (see `vessel::persistence`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VoyageState {
     /// Which character this voyage belongs to.
     pub character_id: String,
-    /// Seed for the Underway spec's determinism (weather, nights, templates).
+    /// Seed for everything drawn along the way (weather, nights).
     pub voyage_seed: u64,
     pub launched_at: UtcTime,
     /// Game minutes since launch already simulated (the lazy-tick cursor).
@@ -395,8 +390,7 @@ pub struct VoyageState {
     #[serde(default)]
     pub trim: Trim,
     pub provisions: f64,
-    /// Larger cap once the Long Hold refit exists (spec 4); saved so refits
-    /// survive reload.
+    /// Larger with the Long Hold refit and the colony's Granary.
     #[serde(default = "default_provisions_cap")]
     pub provisions_cap: f64,
     /// Waypoints reached, in order. The keepsake chart's spine.
@@ -409,10 +403,11 @@ pub struct VoyageState {
     /// One rumor purchase per way-station visit.
     #[serde(default)]
     pub rumor_bought_this_visit: bool,
-    /// A drift recovery scene waits to be shown (authored per chapter, spec 4).
+    /// A drift recovery scene waits to be shown (authored per chapter).
     #[serde(default)]
     pub pending_recovery_scene: bool,
-    /// Set false after the first-boot 5-beat transition has played.
+    /// The opening page of the maiden voyage is up. Enter closes it and casts
+    /// off.
     #[serde(default = "default_true")]
     pub intro_pending: bool,
     /// Refits chosen (permanent A/B doors at shipyards).
@@ -424,7 +419,7 @@ pub struct VoyageState {
     /// A yard's offer waiting to be answered; blocks departure like an ask.
     #[serde(default)]
     pub pending_refit: Option<u8>,
-    /// Mementos. No mechanics; the manifest remembers (spec 7).
+    /// Mementos. No mechanics; the manifest remembers.
     #[serde(default)]
     pub keepsakes: Vec<String>,
     /// The crossing's story so far: one line per scene and beat, each
@@ -434,7 +429,7 @@ pub struct VoyageState {
     /// The leg that is underway (or just ended) included a drift.
     #[serde(default)]
     pub drifted_this_leg: bool,
-    /// The finale playback has been surfaced once (spec 7 owns the rest).
+    /// The finale playback has been surfaced once.
     #[serde(default)]
     pub finale_shown: bool,
     /// Per-night watch overrides: (day index, soul). Editable until the
@@ -473,7 +468,7 @@ pub struct VoyageState {
     #[serde(default)]
     pub soul_events: Vec<SoulEvent>,
     /// Scars on the hull (0..=HULL_WEAR_MAX): each adds 5% provisions
-    /// burn. Mended only at shipyards, in place of a refit (spec 8).
+    /// burn. Mended only at shipyards, in place of a refit.
     #[serde(default)]
     pub hull_wear: u8,
     /// Squalls that already took their price at Run (strain + scar), by id.
@@ -486,12 +481,11 @@ pub struct VoyageState {
     /// events; serialized so costs taken offline greet the return).
     #[serde(default)]
     pub passage_events: Vec<PassageEvent>,
-    /// Which crossing of the era this is (spec 9). 1 = the authored
-    /// pilgrimage; 2+ are ferry runs carrying passengers by the count.
+    /// Which crossing of the era this is. 1 = the authored pilgrimage; 2+ are
+    /// ferry runs carrying passengers by the count.
     #[serde(default = "default_crossing_number")]
     pub crossing_number: u32,
-    /// Passengers embarked this crossing (ferry runs only; 0 on the
-    /// first). Cargo that eats: the hold burns faster the fuller she is.
+    /// Passengers embarked this crossing (ferry runs only; 0 on the first).
     #[serde(default)]
     pub passengers: u32,
     /// The Drive speed multiplier baked in at launch (≤ 1.0). Held
@@ -639,17 +633,16 @@ impl VoyageState {
         }
     }
 
-    /// A ferry run (crossing 2+, spec 9): the surviving crew sail again,
+    /// A ferry run (crossing 2+): the surviving crew sail again,
     /// rested; the hold carries passengers by the count; Drive and the
     /// Colony's districts fold their bonuses into a fresh crossing. The
     /// intro and the authored recruit asks are behind us — passengers, not
     /// pilgrims, ride now.
     ///
     /// `charge` (0.0..=1.0) is the Riftglass charge the wormhole jump was
-    /// committed at (Dock/Wormhole, spec 9 addendum): `1.0` (full charge)
-    /// begins the crossing exactly as before; anything less pre-applies a
-    /// deterministic provisions/hull-wear deficit via
-    /// `jump_start` (design.md Decision 4).
+    /// committed at: `1.0` (full charge) costs nothing; anything less
+    /// pre-applies a deterministic provisions/hull-wear deficit via
+    /// `jump_start`.
     pub fn begin_ferry(
         before: &VoyageState,
         voyage_seed: u64,
@@ -760,7 +753,7 @@ impl VoyageState {
         self.refits.contains(&refit)
     }
 
-    // ── The price of passage (spec 8) ───────────────────────────────────────
+    // ── The price of passage ────────────────────────────────────────────────
 
     /// A soul takes a level of strain, with the cause on the receipt.
     /// Becoming worn clears their post — a worn soul cannot hold one.
@@ -833,13 +826,12 @@ impl VoyageState {
         } else {
             1.00
         };
-        // Drive (spec 9) sails her faster the more of the old world
-        // she has carried — a constant baked in at launch.
+        // The Drive level's speed, a constant baked in at launch.
         self.drive_time_mult
             * trim.time_mult()
             * helm_time_mult(
                 helm.is_some(),
-                // A strained hand loses the affine edge (spec 8).
+                // A strained hand loses the affine edge.
                 helm.is_some_and(|id| {
                     souls::soul(id).affinity == Some(Station::Helm) && self.soul_sound(id)
                 }),
@@ -847,7 +839,7 @@ impl VoyageState {
             * storm_sail
     }
 
-    /// True when the soul carries no strain (spec 8's affinity gate).
+    /// True when the soul carries no strain. Only then does its affinity count.
     fn soul_sound(&self, id: SoulId) -> bool {
         self.soul_state(id).is_some_and(|s| s.strain == 0)
     }
@@ -861,13 +853,12 @@ impl VoyageState {
         } else {
             trim.provisions_mult()
         };
-        // Spec 8: scars make her eat.
+        // Scars make her eat.
         let wear = 1.0 + WEAR_BURN_PER_SCAR * f64::from(self.hull_wear);
-        // Passengers are cargo that eats (spec 9): every passenger adds a
-        // little to the daily burn, so scarcity becomes load management — but
-        // only on the maiden voyage, where the hold is managed. A ferry run is
-        // hands-off: no one meters the rations, the colony victuals the
-        // expedition, and her length answers to Drive alone, not the headcount.
+        // A ferry run is hands-off: no one meters the rations, the colony
+        // victuals the expedition, and her length answers to Drive alone, not
+        // the headcount. The maiden voyage would charge for passengers, but
+        // carries none.
         let load = if self.crossing_number > 1 {
             1.0
         } else {
@@ -895,8 +886,8 @@ impl VoyageState {
 
     /// Advance the simulation to `now`, one whole game minute at a time.
     /// Idempotent and chunking-invariant: `tick(t2)` equals
-    /// `tick(t1); tick(t2)` exactly, which is the offline covenant's
-    /// load-bearing property.
+    /// `tick(t1); tick(t2)` exactly, so time away resolves
+    /// like live play.
     pub fn tick(&mut self, now: UtcTime) {
         if self.passed.is_none() {
             self.passed = Some(self.sort_old_unread_scenes());
@@ -958,8 +949,8 @@ impl VoyageState {
                                 }
                             } else {
                                 // Not at Easy: the helm holds the silence
-                                // alone (spec 8) — once per bank, the
-                                // wheel-hand strains.
+                                // alone — once per bank, the wheel-hand
+                                // strains.
                                 if !self.strained_banks.contains(&wx.id) {
                                     if let Some(helm) = self.station_soul(Station::Helm) {
                                         self.strained_banks.push(wx.id);
@@ -975,9 +966,9 @@ impl VoyageState {
                                 Trim::Cruise => 2.0,
                             };
                             burn += per_day / MINUTES_PER_DAY as f64;
-                            // Run takes a squall on deck and on the skin
-                            // (spec 8): once per squall, the first posted
-                            // soul strains and the hull scars.
+                            // Run takes a squall on deck and on the skin: once
+                            // per squall, the first posted soul strains and the
+                            // hull scars.
                             if self.trim == Trim::Run && !self.priced_squalls.contains(&wx.id) {
                                 self.priced_squalls.push(wx.id);
                                 self.scar_hull(WearCause::SquallAtRun);
@@ -1030,8 +1021,8 @@ impl VoyageState {
                 since_min,
             } => {
                 if self.processed_minutes - since_min >= DRIFT_RECOVERY_HOURS * 60 {
-                    // Something small is caught, mended, shared. The covenant:
-                    // drift prices time and pride, never souls.
+                    // Something small is caught, mended, shared.
+                    // A drift prices time and pride, never souls.
                     self.provisions = if self.has_refit(RefitId::DeepLarder) {
                         40.0
                     } else {
@@ -1179,8 +1170,8 @@ impl VoyageState {
         // The threat meets the ship as she comes in, not as she is once the
         // player has rearranged her in port.
         self.threat_outcome = arrived_by.and_then(|road| self.settle_threat(road));
-        // More than half a leg at Run leaves a mark (spec 8): driving her
-        // hard is the choice that wears her, and slowing down for the last
+        // More than half a leg at Run leaves a mark: driving her hard is the
+        // choice that wears her, and slowing down for the last
         // mile doesn't undo it. Squalls and threat roads add more.
         if arrived_by
             .is_some_and(|r| self.grueling_days * 2.0 > f64::from(route::road(r).base_days))
@@ -1190,8 +1181,8 @@ impl VoyageState {
         self.visited.push(waypoint);
         self.rumor_bought_this_visit = false;
 
-        // Rest stops mend the off-post by one level (spec 8), or fully once
-        // the Hearth stands — posts are not rest; relieving someone is the
+        // Rest stops mend the off-post by one level, or fully once the Hearth
+        // stands — posts are not rest; relieving someone is the
         // decision.
         if route::waypoint(waypoint).has_feature(Feature::RestStop) {
             let mut healed = Vec::new();
@@ -1210,11 +1201,11 @@ impl VoyageState {
         // The mail. Letters catch up to the Vessel at ports while home
         // still writes; the Threshold hands over the last one; and the
         // first arrival past the Last Lantern is the night the mail does
-        // not come. Location-triggered, never timed (the covenant).
+        // not come. All of it goes by place, never by time, so nothing can be
+        // missed.
         let chapter = route::waypoint(waypoint).chapter;
-        // Only the first crossing hears from home — the old world went
-        // dark, permanently (spec 6). Ferry runs get colony letters
-        // instead, driven from the loop (spec 9).
+        // Only the first crossing hears from home — the old world went dark,
+        // permanently.
         if self.crossing_number == 1 && !self.gone_dark {
             if waypoint == WaypointId(23) {
                 self.deliver_letter(LAST_LETTER_EVENT);
@@ -1298,7 +1289,7 @@ impl VoyageState {
             if s.status != SoulStatus::Aboard || s.station.is_some() {
                 continue;
             }
-            // Spec 8: a worn soul's story pauses; a strained soul rests
+            // A worn soul's story pauses; a strained soul rests
             // at half pace (a hurt person heals before they tell tales).
             if s.strain >= 2 {
                 continue;
@@ -1495,7 +1486,7 @@ impl VoyageState {
                 if quiet_keel {
                     return Some(ThreatOutcome::ThornsOnTheKeel);
                 }
-                // The exposure is the post, weakest first (spec 8): the most
+                // The exposure is the post, weakest first: the most
                 // strained stationed soul, ties broken helm, tender, watch.
                 // Resting souls are below, and safe.
                 let exposed = [Station::Watch, Station::Tender, Station::Helm]
@@ -1958,7 +1949,7 @@ impl VoyageState {
             (NightOutcome::Unstood, None)
         };
 
-        // Watch fatigue (spec 8): the stander's count rises, everyone
+        // Watch fatigue: the stander's count rises, everyone
         // else's night off resets theirs; the third night in a row strains.
         for s in &mut self.souls {
             if s.status != SoulStatus::Aboard {
@@ -2116,7 +2107,7 @@ impl VoyageState {
         {
             return false;
         }
-        // A worn soul cannot hold a post (spec 8).
+        // A worn soul cannot hold a post.
         if station.is_some() && self.soul_state(id).is_some_and(|s| s.strain >= 2) {
             return false;
         }
@@ -2192,11 +2183,10 @@ impl VoyageState {
         true
     }
 
-    /// A soul is lost. Reachable ONLY from authored scenes (spec 4) — no
-    /// tick-driven path calls this, which is the covenant in one sentence.
-    /// Auto-sail plays scenes too, so it holds at a port whose scene would.
+    /// A soul is lost. Reachable ONLY from authored scenes the player opens:
+    /// auto-sail plays scenes too, so it holds at a port whose scene would call
+    /// this.
     /// The name is carved into the hull for the rest of the game.
-    #[allow(dead_code)] // Spec 4's loss API; covenant-tested today.
     pub fn mark_lost(&mut self, id: SoulId) -> bool {
         let Some(s) = self
             .souls
@@ -2372,7 +2362,7 @@ mod tests {
         ));
         // The leg burned about its base price — at least the base, plus
         // whatever weather it met (net of the letter parcel that was waiting
-        // at the arrival — spec 6).
+        // at the arrival).
         let burned =
             LAUNCH_PROVISIONS - v.provisions + crate::vessel::letters::LETTER_PARCEL_PROVISIONS;
         let base = f64::from(road.base_provisions);
@@ -2407,8 +2397,7 @@ mod tests {
 
     #[test]
     fn restful_is_the_thriftiest_hold() {
-        // Restful (Mourn) now earns its identity through thrift, not hope:
-        // it burns less per leg than every other pace.
+        // Restful (Mourn) burns less per leg than every other pace.
         let v = started();
         let restful = v.provisions_mult_with(Trim::Mourn);
         assert!(restful < v.provisions_mult_with(Trim::Quiet));

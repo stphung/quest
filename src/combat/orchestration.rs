@@ -164,9 +164,9 @@ pub fn resolve_combat_retreat(state: &mut GameState, triggered_by_death: bool) -
     events
 }
 
-/// Resolves boss enrage: instant kills the player and resets combat state.
+/// Resolves boss enrage: ends the fight without a death, restores full HP, and
+/// retreats the player to subzone 1 of the current zone.
 ///
-/// Always retreats the player to subzone 1 of the current zone.
 /// For weapon-gated bosses this prevents an infinite loop; for normal bosses
 /// it signals the player isn't strong enough yet.
 fn resolve_boss_enrage(

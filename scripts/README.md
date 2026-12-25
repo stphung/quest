@@ -11,6 +11,9 @@ tool on the machine.
 | `screenshot.sh` | Turns a captured screen into a PNG | Python 3, Chrome or Chromium. tmux only to capture a tmux pane |
 | `record.sh` | Records a tmux pane as a video | tmux, ffmpeg, Python 3, Chromium |
 | `ansi2html.py` | Converts a captured screen to HTML, for the two above | Python 3 |
+| `audit-eval-log.sh`, `audit-eval-check.sh` | Record the runs of an audit skill, and say when the `meta-audit` skill is due. Each has a `.test.sh` | jq |
+| `fmt-hook.sh` | Formats the code after an edit by Claude Code (set in `.claude/settings.json`) | rustfmt |
+| `hooks/pre-commit` | Runs `ci-checks.sh` before a commit. `make setup` turns it on | Rust |
 
 `make check-full` runs every check in `ci-checks.sh` with its own copies of the
 tools, kept in `target/check-tools`. It needs rustup.

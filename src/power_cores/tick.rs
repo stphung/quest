@@ -143,8 +143,8 @@ pub fn apply_offline_power_cores(
 /// Initialise a newly unlocked core's timestamp so its first cycle starts
 /// from the moment of unlock rather than the epoch.
 ///
-/// Call this immediately after unlocking a core's achievement.
-#[allow(dead_code)]
+/// `tick_power_cores()` starts the clock itself, so the game does not call this.
+#[allow(dead_code)] // Used only by tests
 pub fn init_new_core(deep: &mut DeepState, achievement_id: crate::achievements::AchievementId) {
     let now = clock::now_secs();
     // Only initialise if not already set (idempotent).

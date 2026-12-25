@@ -69,7 +69,6 @@ pub fn add_dungeon_xp(state: &mut GameState, xp: u64) {
 }
 
 /// Adds an item to the dungeon collected items
-#[allow(dead_code)]
 pub fn collect_dungeon_item(state: &mut GameState, item: Item) {
     if let Some(dungeon) = &mut state.active_dungeon {
         dungeon.collected_items.push(item);
@@ -106,9 +105,7 @@ pub fn on_treasure_room_entered<R: Rng>(
     let equipped = crate::items::auto_equip_if_better(item, state);
 
     // Collect in dungeon tally (whether equipped or not, for completion summary)
-    if let Some(dungeon) = &mut state.active_dungeon {
-        dungeon.collected_items.push(item_clone.clone());
-    }
+    collect_dungeon_item(state, item_clone.clone());
 
     Some((item_clone, equipped))
 }

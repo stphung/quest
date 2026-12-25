@@ -1,11 +1,10 @@
-#![allow(dead_code)] // Functions wired into the game loop incrementally
+#![allow(dead_code)] // Some of this is used only by the Deep simulator and the tests
 //! Layer management, familiarity system, and infrastructure logic for The Deep.
 //!
 //! This module provides:
-//! - `FamiliarityLevel` — named thresholds with duration and quality effects
-//! - `layer_difficulty` — power thresholds by layer and mission type
-//! - `base_mission_duration_secs` — tier-based durations before modifiers
-//! - `apply_duration_modifiers` — full duration calculation pipeline
+//! - `FamiliarityLevel` — named thresholds with duration and Mark yield effects
+//! - `layer_power_thresholds` — power thresholds by layer and mission type
+//! - `mission_duration_secs` — tier-based durations before modifiers
 //! - `familiarity_gain` — how much familiarity each mission type awards
 //! - `build_infrastructure` — validate and apply infrastructure to a `LayerRecord`
 //! - `infrastructure_build_cost` — Mark cost to build each infrastructure type
@@ -17,13 +16,13 @@ use crate::deep::types::{DeepPersistent, Infrastructure, LayerRecord, LayerTier,
 /// Named band for a layer's familiarity percentage (0-100).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FamiliarityLevel {
-    /// 0–24%: Poor auto-resolve, no duration bonus.
+    /// 0–24%: no bonus.
     Unknown,
-    /// 25–49%: -10% duration, fair auto-resolve.
+    /// 25–49%: -15% duration.
     Mapped,
-    /// 50–74%: -20% duration, good auto-resolve.
+    /// 50–74%: -30% duration, +10% Mark yield.
     Familiar,
-    /// 75–100%: -30% duration, excellent auto-resolve, +25% Mark yield.
+    /// 75–100%: -45% duration, +25% Mark yield.
     Mastered,
 }
 
@@ -45,16 +44,6 @@ impl FamiliarityLevel {
             FamiliarityLevel::Mapped => 0.85,
             FamiliarityLevel::Familiar => 0.70,
             FamiliarityLevel::Mastered => 0.55,
-        }
-    }
-
-    /// Auto-resolve success rate (fraction 0.0–1.0).
-    pub fn auto_resolve_success_rate(self) -> f64 {
-        match self {
-            FamiliarityLevel::Unknown => 0.65,
-            FamiliarityLevel::Mapped => 0.75,
-            FamiliarityLevel::Familiar => 0.85,
-            FamiliarityLevel::Mastered => 0.95,
         }
     }
 
@@ -135,7 +124,6 @@ pub fn layer_power_thresholds(layer: u32) -> LayerPowerThresholds {
         };
     }
 
-    // Lookup table for layers 1–25 from the balance design document.
     let (breakthrough, expedition, recon, supply_run) = match layer {
         1 => (25, 20, 15, 10),
         2 => (40, 30, 20, 15),
@@ -186,9 +174,9 @@ pub fn mission_power_threshold(layer: u32, mission_type: MissionType) -> u32 {
 
 // ── Mission Durations ─────────────────────────────────────────────────────────
 
-/// Mission duration in seconds, keyed on layer tier and mission type.
+/// Base mission duration in seconds, keyed on layer tier and mission type.
 ///
-/// This is the final duration — no modifiers, no minimums, no base/effective split.
+/// `missions::effective_duration_secs` applies familiarity and infrastructure.
 pub fn mission_duration_secs(tier: LayerTier, mission_type: MissionType) -> u64 {
     match (tier, mission_type) {
         // Gateway Expedition — fixed 72h (3 days), unmodified by infrastructure or familiarity
@@ -245,7 +233,7 @@ pub fn watchtower_auto_resolve_bonus(has_watchtower: bool) -> f64 {
 
 /// Mark cost to build a specific infrastructure type on a given 1-based layer.
 ///
-/// Costs scale with layer depth. See balance design §6.
+/// Costs scale with layer depth.
 pub fn infrastructure_build_cost(infra: Infrastructure, layer: u32) -> u32 {
     let layer = layer.max(1);
     match infra {
@@ -378,14 +366,6 @@ mod tests {
         assert_eq!(FamiliarityLevel::Mapped.duration_factor(), 0.85);
         assert_eq!(FamiliarityLevel::Familiar.duration_factor(), 0.70);
         assert_eq!(FamiliarityLevel::Mastered.duration_factor(), 0.55);
-    }
-
-    #[test]
-    fn test_familiarity_level_auto_resolve_rates() {
-        assert_eq!(FamiliarityLevel::Unknown.auto_resolve_success_rate(), 0.65);
-        assert_eq!(FamiliarityLevel::Mapped.auto_resolve_success_rate(), 0.75);
-        assert_eq!(FamiliarityLevel::Familiar.auto_resolve_success_rate(), 0.85);
-        assert_eq!(FamiliarityLevel::Mastered.auto_resolve_success_rate(), 0.95);
     }
 
     #[test]

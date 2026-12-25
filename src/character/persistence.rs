@@ -1,7 +1,6 @@
 //! Character persistence operations (save, load, list, delete, rename).
 //!
-//! Contains the [`CharacterManager`] CRUD implementation methods, extracted
-//! from `manager.rs` which retains the struct and type definitions.
+//! The struct and the save types are in `manager.rs`.
 
 use std::fs;
 use std::io;

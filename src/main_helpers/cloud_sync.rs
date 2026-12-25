@@ -1,4 +1,4 @@
-//! Cloud sync state and operations extracted from main.rs.
+//! Cloud sync state and operations.
 //!
 //! Bundles all cloud-related variables and provides helper functions for polling
 //! cloud operation results and dispatching cloud input actions.
@@ -22,7 +22,7 @@ use crate::input::{GameOverlay, InputResult};
 use crate::loom::LoomState;
 use crate::ui::time_vault_scene::TimeVaultState;
 
-/// All cloud sync runtime state, previously scattered as locals in main.rs.
+/// All cloud sync runtime state.
 pub struct CloudSyncState {
     pub config: Option<CloudConfig>,
     pub status: CloudStatus,
@@ -155,11 +155,6 @@ pub fn poll_cloud_result(
         result @ (CloudOpResult::Fetched | CloudOpResult::LocalKept { .. }) => {
             action_result.pushed = matches!(result, CloudOpResult::LocalKept { pushed: true });
             downloaded = true;
-        }
-        CloudOpResult::Unlinked => {
-            cloud.config = None;
-            cloud.username = None;
-            cloud.status = CloudStatus::Offline;
         }
         CloudOpResult::TokenUpdated(new_config) => {
             cloud.status = CloudStatus::Linked;

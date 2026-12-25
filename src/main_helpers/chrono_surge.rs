@@ -29,11 +29,11 @@ pub struct ChronoSurgeBatchResult {
 ///
 /// Returns a `ChronoSurgeBatchResult` describing whether a mid-surge save is
 /// needed and whether the surge finished. The caller is responsible for:
-/// - Calling `save_all()` when `needs_save` is true.
+/// - Saving when `needs_save` is true.
 /// - Setting `state.chrono_surge_active = false` and storing the summary when
 ///   `completed` is `Some`.
-/// - Calling `save_all()` with the returned `SaveEvent` on completion (unless
-///   in debug mode).
+/// - Saving on completion, with the returned `SaveEvent` for the snapshot
+///   (unless in debug mode).
 #[allow(clippy::too_many_arguments)]
 pub fn run_chrono_surge_batch(
     surge: &mut ChronoSurgeState,

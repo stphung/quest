@@ -1,11 +1,11 @@
-#![allow(dead_code)] // Functions wired into the game loop incrementally
+#![allow(dead_code)] // Some of this is used only by the Deep simulator and the tests
 //! Mercenary generation, recruitment, and archetype system for The Deep.
 //!
 //! Covers:
 //! - Archetype stat distributions (Power, Resilience, Expertise)
 //! - Merc generation with guild-rank quality scaling and random variance
-//! - Recruitment pool generation (3-5 daily candidates by guild rank)
-//! - Starter roster (3 free mercs on discovery/prestige)
+//! - Recruitment pool generation (3-5 candidates by guild rank)
+//! - Starter roster (3 free mercs on discovery)
 //! - Level-up stat scaling per archetype
 //! - Recruit cost calculation by quality tier
 //!
@@ -20,7 +20,7 @@ use std::collections::BTreeMap;
 
 // ── Quality Tiers ─────────────────────────────────────────────────────────────
 
-/// Internal quality tier for a generated mercenary.
+/// Quality tier of a mercenary.
 /// Determines stat bonuses above the archetype base and recruit cost range.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum MercQuality {
@@ -29,9 +29,9 @@ pub enum MercQuality {
     Common,
     /// Above-average recruit. Available at Rank 2+.
     Uncommon,
-    /// Elite recruit. Available at Rank 3+.
+    /// Strong recruit. Available at Rank 3+.
     Rare,
-    /// Exceptional recruit. Available at Rank 5 only.
+    /// Exceptional recruit. Available at Rank 4+.
     Elite,
 }
 
@@ -185,23 +185,8 @@ fn apply_promotion_stats(merc: &mut Mercenary, target: MercQuality) {
     merc.quality = target;
 }
 
-/// Promote a merc to the next quality tier.
-///
-/// Validates eligibility, deducts marks, applies stat deltas, and updates quality.
-/// Returns the mark cost on success.
-pub fn promote_mercenary(
-    merc: &mut Mercenary,
-    session: &mut DeepSession,
-    guild_rank: GuildRank,
-) -> Result<u32, PromotionError> {
-    let (target, cost) = can_promote(merc, guild_rank, session.warband_marks)?;
-    session.spend_marks(cost);
-    apply_promotion_stats(merc, target);
-    Ok(cost)
-}
-
-/// Promote a merc by id, working around the borrow-checker constraint where
-/// the merc lives inside `session.roster`.
+/// Promote a merc in `session.roster` to the next quality tier: check
+/// eligibility, spend the marks, and apply the stat deltas.
 ///
 /// Returns `(merc_name, quality_name, cost)` on success for UI display.
 pub fn promote_merc_by_id(
@@ -343,17 +328,7 @@ pub fn archetype_primary_flags(archetype: MercArchetype) -> (bool, bool, bool) {
 
 // ── Per-Level Stat Growth ─────────────────────────────────────────────────────
 
-/// Growth per level for (Power, Resilience, Expertise), stored as fixed-point
-/// (multiply by 10 to avoid f64 in save data).  Divide by 10.0 to get the
-/// per-level float increment.
-///
-/// | Archetype | Power/Lvl | Resilience/Lvl | Expertise/Lvl |
-/// |-----------|-----------|----------------|---------------|
-/// | Vanguard  | 4.0       | 3.5            | 2.0           |
-/// | Scout     | 3.0       | 3.0            | 3.5           |
-/// | Arcanist  | 3.5       | 2.0            | 4.0           |
-/// | Medic     | 2.0       | 3.5            | 3.0           |
-/// | Saboteur  | 3.0       | 2.5            | 4.0           |
+/// Growth per level for (Power, Resilience, Expertise).
 fn archetype_growth_per_level(archetype: MercArchetype) -> (f64, f64, f64) {
     match archetype {
         MercArchetype::Vanguard => (4.0, 3.5, 2.0),
@@ -366,7 +341,7 @@ fn archetype_growth_per_level(archetype: MercArchetype) -> (f64, f64, f64) {
 
 /// Compute stats for a mercenary at a given level.
 ///
-/// Formula (from balance doc): `stat_at_level = base + growth_per_level * (level - 1)`
+/// Formula: `stat_at_level = base + growth_per_level * (level - 1)`
 ///
 /// Returns (power, resilience, expertise).
 pub fn stats_at_level(
@@ -497,7 +472,7 @@ pub fn generate_merc_name(archetype: MercArchetype, rng: &mut impl Rng) -> Strin
 ///
 /// Stats are:
 /// 1. Start from `archetype.base_stats()` (defined in types.rs)
-/// 2. Add guild-rank flat bonus to all stats
+/// 2. Add quality flat bonus to all stats
 /// 3. Add quality primary bonus to primary stats only
 /// 4. Apply ±10% random variance per stat
 ///
@@ -564,12 +539,8 @@ pub fn generate_recruit_pool(
         let quality = roll_recruit_quality(guild_rank, rng);
         let id = next_id();
         let merc = generate_mercenary(id, archetype, quality, rng);
-        let (cost_min, cost_max) = quality.cost_range();
-        // Round cost to nearest 5 for cleaner display
-        let raw_cost = rng.random_range(cost_min..=cost_max);
-        let cost = ((raw_cost as f64 / 5.0).round() as u32) * 5;
         candidates.push(merc);
-        recruit_costs.push(cost);
+        recruit_costs.push(roll_recruit_cost(quality, rng));
     }
 
     RecruitPool {
@@ -581,11 +552,10 @@ pub fn generate_recruit_pool(
 
 // ── Starter Roster ────────────────────────────────────────────────────────────
 
-/// Generate the 3 free starter mercenaries awarded on Deep discovery or prestige reset.
+/// Generate the 3 free starter mercenaries awarded on Deep discovery.
 ///
 /// Composition: 1 Vanguard + 1 Scout + 1 Medic (the three introductory archetypes).
-/// Quality matches the current guild rank (same as a Common-quality recruit for that rank).
-/// Variance is still applied so each run feels different.
+/// Quality scales with guild rank, and each stat still gets its random variance.
 ///
 /// Returns a `Vec<Mercenary>` of exactly 3 mercs.
 pub fn generate_starter_roster(
@@ -593,7 +563,6 @@ pub fn generate_starter_roster(
     mut next_id: impl FnMut() -> u64,
     rng: &mut impl Rng,
 ) -> Vec<Mercenary> {
-    // Starter quality scales with guild rank so returning veterans get better recruits.
     let quality = match guild_rank.0 {
         1 | 2 => MercQuality::Common,
         3 => MercQuality::Uncommon,
@@ -619,37 +588,23 @@ pub fn generate_starter_roster(
 
 /// XP required to advance from `level` to `level + 1`.
 ///
-/// Formula (balance doc): `200 * level^1.3`
+/// Formula: `200 * level^1.3`. The game levels mercs by missions completed
+/// instead (`Mercenary::missions_to_next_level`).
 pub fn xp_to_next_level(level: u32) -> u32 {
     (200.0 * (level as f64).powf(1.3)).round() as u32
 }
 
-/// Apply mission XP to a mercenary, returning the number of levels gained.
+/// Raise a mercenary by `levels` levels (max level 20) and scale its stats to match.
 ///
-/// Levels gained are applied immediately (stats scaled via `stats_at_level`).
-/// The merc's `level` field is incremented; base stats (power/resilience/expertise)
-/// are updated to reflect the new level.
-///
-/// Returns the count of levels gained (0 if none).
-pub fn apply_merc_xp(merc: &mut Mercenary, xp_gained: u32) -> u32 {
+/// Despite the name it takes levels, not XP. Returns the levels actually gained.
+pub fn apply_merc_xp(merc: &mut Mercenary, levels: u32) -> u32 {
     const MAX_LEVEL: u32 = 20;
     if merc.level >= MAX_LEVEL {
         return 0;
     }
 
-    // We track xp_gained by counting how many level thresholds it crosses.
-    // Since Mercenary has no persistent XP field, we reconstruct XP from missions_completed
-    // as an approximation. However, the caller is responsible for tracking total XP
-    // externally — this function uses a simple greedy approach: check if xp_gained
-    // meets the threshold for current level.
-    //
-    // NOTE: The mission system will track per-merc XP in MissionResult::merc_level_ups.
-    // This function just applies pre-computed level-ups; for XP accumulation see the
-    // mission logic module.
-
-    let levels_gained = xp_gained; // Caller passes levels, not raw XP, for simplicity.
     let old_level = merc.level;
-    merc.level = (merc.level + levels_gained).min(MAX_LEVEL);
+    merc.level = (merc.level + levels).min(MAX_LEVEL);
     let actual_levels = merc.level - old_level;
 
     if actual_levels > 0 {
@@ -1565,7 +1520,7 @@ mod tests {
     }
 
     #[test]
-    fn test_promote_mercenary_applies_stat_deltas() {
+    fn test_promote_merc_by_id_applies_stat_deltas() {
         use crate::deep::types::DeepSession;
         let mut rng = seeded_rng(1);
         let mut merc =
@@ -1579,9 +1534,11 @@ mod tests {
             warband_marks: 1000,
             ..Default::default()
         };
+        session.roster.insert(merc.id, merc);
 
-        let result = promote_mercenary(&mut merc, &mut session, GuildRank(2));
+        let result = promote_merc_by_id(1, &mut session, GuildRank(2));
         assert!(result.is_ok());
+        let merc = &session.roster[&1];
         assert_eq!(merc.quality, MercQuality::Uncommon);
 
         // Vanguard primaries: power + resilience
@@ -1596,7 +1553,7 @@ mod tests {
     }
 
     #[test]
-    fn test_promote_mercenary_rare_to_elite() {
+    fn test_promote_merc_by_id_rare_to_elite() {
         use crate::deep::types::DeepSession;
         let mut rng = seeded_rng(1);
         let mut merc = generate_mercenary(1, MercArchetype::Arcanist, MercQuality::Rare, &mut rng);
@@ -1609,9 +1566,11 @@ mod tests {
             warband_marks: 1000,
             ..Default::default()
         };
+        session.roster.insert(merc.id, merc);
 
-        let result = promote_mercenary(&mut merc, &mut session, GuildRank(4));
+        let result = promote_merc_by_id(1, &mut session, GuildRank(4));
         assert!(result.is_ok());
+        let merc = &session.roster[&1];
         assert_eq!(merc.quality, MercQuality::Elite);
 
         // Arcanist primary: expertise only
@@ -1979,7 +1938,7 @@ mod tests {
     }
 
     #[test]
-    fn test_promote_mercenary_uncommon_to_rare() {
+    fn test_promote_merc_by_id_uncommon_to_rare() {
         use crate::deep::types::DeepSession;
         let mut rng = seeded_rng(1);
         let mut merc = generate_mercenary(1, MercArchetype::Scout, MercQuality::Uncommon, &mut rng);
@@ -1992,9 +1951,11 @@ mod tests {
             warband_marks: 1000,
             ..Default::default()
         };
+        session.roster.insert(merc.id, merc);
 
-        let result = promote_mercenary(&mut merc, &mut session, GuildRank(3));
+        let result = promote_merc_by_id(1, &mut session, GuildRank(3));
         assert!(result.is_ok());
+        let merc = &session.roster[&1];
         assert_eq!(merc.quality, MercQuality::Rare);
 
         // Scout primaries: resilience + expertise

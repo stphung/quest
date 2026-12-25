@@ -24,8 +24,6 @@ pub enum LoomGraphNode {
 #[derive(Debug, Clone)]
 pub struct LoomEdge {
     /// Which resource flows along this edge.
-    /// Retained for future rendering features (edge labels, filtering by resource type).
-    #[allow(dead_code)]
     pub resource: Resource,
     /// Current measured flow rate (units/hr).
     pub current_rate: f64,
@@ -145,77 +143,42 @@ pub fn build_graph(loom: &LoomState) -> LoomGraph {
             None => continue,
         };
 
-        let num_sources_a = shuttle.sources_a.len().max(1) as f64;
+        for sources in [&shuttle.sources_a, &shuttle.sources_b] {
+            let num_sources = sources.len().max(1) as f64;
 
-        for source_ref in &shuttle.sources_a {
-            let source_gn = match source_ref {
-                super::types::LoomNodeRef::Extractor(nid) => LoomGraphNode::Extractor(*nid),
-                super::types::LoomNodeRef::Shuttle(idx) => LoomGraphNode::Shuttle(*idx),
-            };
-            if let Some(&source_ni) = node_indices.get(&source_gn) {
-                let resource = match source_ref {
-                    super::types::LoomNodeRef::Extractor(nid) => node_native_resource(*nid),
-                    super::types::LoomNodeRef::Shuttle(idx) => {
-                        match loom.persistent.shuttles.get(*idx) {
-                            Some(s) => s.output,
-                            None => continue, // Stale reference — skip edge
+            for source_ref in sources {
+                let source_gn = match source_ref {
+                    super::types::LoomNodeRef::Extractor(nid) => LoomGraphNode::Extractor(*nid),
+                    super::types::LoomNodeRef::Shuttle(idx) => LoomGraphNode::Shuttle(*idx),
+                };
+                if let Some(&source_ni) = node_indices.get(&source_gn) {
+                    let resource = match source_ref {
+                        super::types::LoomNodeRef::Extractor(nid) => node_native_resource(*nid),
+                        super::types::LoomNodeRef::Shuttle(idx) => {
+                            match loom.persistent.shuttles.get(*idx) {
+                                Some(s) => s.output,
+                                None => continue, // Stale reference — skip edge
+                            }
                         }
-                    }
-                };
-                // max_rate = source effective rate / number of sources in this slot
-                let max_rate_a = match source_ref {
-                    super::types::LoomNodeRef::Extractor(nid) => {
-                        let node = &loom.persistent.nodes[nid.index()];
-                        node_effective_rate(loom, node) / num_sources_a
-                    }
-                    super::types::LoomNodeRef::Shuttle(_) => 0.0, // estimated at update time
-                };
-                graph.add_edge(
-                    source_ni,
-                    shuttle_ni,
-                    LoomEdge {
-                        resource,
-                        current_rate: 0.0,
-                        max_rate: max_rate_a,
-                    },
-                );
-            }
-        }
-
-        let num_sources_b = shuttle.sources_b.len().max(1) as f64;
-
-        for source_ref in &shuttle.sources_b {
-            let source_gn = match source_ref {
-                super::types::LoomNodeRef::Extractor(nid) => LoomGraphNode::Extractor(*nid),
-                super::types::LoomNodeRef::Shuttle(idx) => LoomGraphNode::Shuttle(*idx),
-            };
-            if let Some(&source_ni) = node_indices.get(&source_gn) {
-                let resource = match source_ref {
-                    super::types::LoomNodeRef::Extractor(nid) => node_native_resource(*nid),
-                    super::types::LoomNodeRef::Shuttle(idx) => {
-                        match loom.persistent.shuttles.get(*idx) {
-                            Some(s) => s.output,
-                            None => continue, // Stale reference — skip edge
+                    };
+                    // max_rate = source effective rate / number of sources in this slot
+                    let max_rate = match source_ref {
+                        super::types::LoomNodeRef::Extractor(nid) => {
+                            let node = &loom.persistent.nodes[nid.index()];
+                            node_effective_rate(loom, node) / num_sources
                         }
-                    }
-                };
-                // max_rate = source effective rate / number of sources in this slot
-                let max_rate_b = match source_ref {
-                    super::types::LoomNodeRef::Extractor(nid) => {
-                        let node = &loom.persistent.nodes[nid.index()];
-                        node_effective_rate(loom, node) / num_sources_b
-                    }
-                    super::types::LoomNodeRef::Shuttle(_) => 0.0, // estimated at update time
-                };
-                graph.add_edge(
-                    source_ni,
-                    shuttle_ni,
-                    LoomEdge {
-                        resource,
-                        current_rate: 0.0,
-                        max_rate: max_rate_b,
-                    },
-                );
+                        super::types::LoomNodeRef::Shuttle(_) => 0.0, // estimated at update time
+                    };
+                    graph.add_edge(
+                        source_ni,
+                        shuttle_ni,
+                        LoomEdge {
+                            resource,
+                            current_rate: 0.0,
+                            max_rate,
+                        },
+                    );
+                }
             }
         }
     }
@@ -246,9 +209,7 @@ pub fn build_graph(loom: &LoomState) -> LoomGraph {
                             LoomEdge {
                                 resource: req.resource,
                                 current_rate: 0.0,
-                                // max_rate = 0 means update_edge_rates will set it
-                                // dynamically. See particle speed fix below.
-                                max_rate: 0.0,
+                                max_rate: 0.0, // updated dynamically per tick
                             },
                         );
                     }
@@ -311,7 +272,6 @@ pub fn visible_pattern_indices(loom: &LoomState) -> Vec<usize> {
 /// Computes actual per-edge flow rates considering:
 /// - Source production rates (extractor base rate or shuttle output rate)
 /// - Number of consumers sharing each source
-/// - Intake cap per shuttle tier/level
 ///
 /// All rates are normalized to un-warped (real-time) values.
 pub fn update_edge_rates(lg: &mut LoomGraph, loom: &LoomState) {
@@ -331,8 +291,8 @@ pub fn update_edge_rates(lg: &mut LoomGraph, loom: &LoomState) {
     }
 
     // Step 2: Compute source production rates (un-warped).
-    // Extractors: use node_effective_rate (base * level_mult * throughput_mult).
-    // Shuttles: use output_rate_tracker / warp.
+    // Extractors: use node_effective_rate (base * level_mult).
+    // Shuttles: use output_rate_tracker.
     let source_rates: HashMap<LoomNodeRef, f64> = {
         let mut rates = HashMap::new();
         for node in &persistent.nodes {
@@ -349,8 +309,7 @@ pub fn update_edge_rates(lg: &mut LoomGraph, loom: &LoomState) {
             let rate = if shuttle.under_construction {
                 0.0
             } else {
-                // output_rate_tracker already stores un-warped values
-                // (divided by warp on push in tick_shuttle_pull).
+                // Already un-warped: the tracker divides by simulated seconds.
                 shuttle.output_rate_tracker.rate_per_hour()
             };
             rates.insert(LoomNodeRef::Shuttle(i), rate);

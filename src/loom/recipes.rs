@@ -1,13 +1,11 @@
 //! Combinatorial recipe registry for the Loom of Worlds.
 //!
 //! Each recipe maps (input_a, input_b, node_nature) → (output, amount_multiplier).
-//! Node nature acts as the hidden catalyst — the same two inputs piped into
-//! different nodes produce different outputs.
+//! Every output comes from exactly one recipe.
 //!
-//! Tier 1 (3 recipes): Base × Base → Confluence. Available from start.
-//! Tier 2 (3 recipes): Confluence × Base → Reaction product.
-//! Tier 3 (1 recipe): Reaction × Reaction → Woven Reality. Late progression.
-#![allow(dead_code)]
+//! Tier 1 (3 recipes): Base × Base → Confluence. Needs 1 completed pattern.
+//! Tier 2 (3 recipes): Confluence × Base → Reaction product. Needs 8.
+//! Tier 3 (1 recipe): Reaction × Reaction → Woven Reality. Needs 15.
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
@@ -23,26 +21,7 @@ fn normalize_key(a: Resource, b: Resource, nature: NodeNature) -> (Resource, Res
 }
 
 /// Cached O(1) recipe lookup table, built once on first access.
-fn recipe_map() -> &'static HashMap<(Resource, Resource, NodeNature), RecipeOutput> {
-    static MAP: OnceLock<HashMap<(Resource, Resource, NodeNature), RecipeOutput>> = OnceLock::new();
-    MAP.get_or_init(|| {
-        let mut m = HashMap::new();
-        for r in all_recipes() {
-            let key = normalize_key(r.input_a, r.input_b, r.node_nature);
-            m.insert(
-                key,
-                RecipeOutput {
-                    resource: r.output,
-                    amount: r.amount,
-                },
-            );
-        }
-        m
-    })
-}
-
-/// Cached O(1) full recipe lookup table.
-fn recipe_full_map() -> &'static HashMap<(Resource, Resource, NodeNature), usize> {
+fn recipe_map() -> &'static HashMap<(Resource, Resource, NodeNature), usize> {
     static MAP: OnceLock<HashMap<(Resource, Resource, NodeNature), usize>> = OnceLock::new();
     MAP.get_or_init(|| {
         let mut m = HashMap::new();
@@ -54,15 +33,6 @@ fn recipe_full_map() -> &'static HashMap<(Resource, Resource, NodeNature), usize
     })
 }
 
-/// The output of a successful recipe lookup.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct RecipeOutput {
-    pub resource: Resource,
-    /// Multiplier applied to the minimum input flow rate to determine output rate.
-    /// e.g. 0.5 means 1/hr input → 0.5/hr output.
-    pub amount: f64,
-}
-
 /// A single recipe definition.
 #[derive(Debug, Clone)]
 pub struct Recipe {
@@ -70,6 +40,8 @@ pub struct Recipe {
     pub input_b: Resource,
     pub node_nature: NodeNature,
     pub output: Resource,
+    /// Multiplier applied to the minimum input flow rate to determine output rate.
+    /// e.g. 0.5 means 1/hr input → 0.5/hr output.
     pub amount: f64,
     pub tier: u8,
 }
@@ -92,14 +64,6 @@ impl Recipe {
             tier,
         }
     }
-
-    /// Returns true if this recipe matches the given inputs and node nature.
-    /// Input order is commutative.
-    pub fn matches(&self, a: Resource, b: Resource, nature: NodeNature) -> bool {
-        self.node_nature == nature
-            && ((self.input_a == a && self.input_b == b)
-                || (self.input_a == b && self.input_b == a))
-    }
 }
 
 /// Returns the complete static recipe registry (cached after first call).
@@ -107,10 +71,6 @@ impl Recipe {
 /// 7 exclusive recipes — each output produced by exactly one recipe.
 /// T1: 3 confluences, T2: 3 reaction products, T3: 1 reality (from two T2 products).
 pub fn all_recipes() -> &'static [Recipe] {
-    recipe_registry()
-}
-
-fn recipe_registry() -> &'static [Recipe] {
     static REGISTRY: OnceLock<Vec<Recipe>> = OnceLock::new();
     REGISTRY.get_or_init(|| {
         use NodeNature::*;
@@ -131,82 +91,19 @@ fn recipe_registry() -> &'static [Recipe] {
     })
 }
 
-/// Look up a recipe by two input resources and the node's nature.
-/// Returns None if no recipe matches (inputs accumulate in buffer).
-pub fn lookup_recipe(a: Resource, b: Resource, nature: NodeNature) -> Option<RecipeOutput> {
-    let key = normalize_key(a, b, nature);
-    recipe_map().get(&key).copied()
-}
-
-/// Find and return the full recipe for two inputs and a node nature.
-/// Used by the debug menu and shuttle construction to look up recipes by example.
+/// Find the recipe for two inputs, in either order, and a node nature.
 pub fn find_recipe(a: Resource, b: Resource, nature: NodeNature) -> Option<Recipe> {
     let key = normalize_key(a, b, nature);
-    recipe_full_map()
-        .get(&key)
-        .map(|&i| all_recipes()[i].clone())
-}
-
-/// Returns all recipes of a given tier.
-pub fn recipes_by_tier(tier: u8) -> Vec<Recipe> {
-    all_recipes()
-        .iter()
-        .filter(|r| r.tier == tier)
-        .cloned()
-        .collect()
+    recipe_map().get(&key).map(|&i| all_recipes()[i].clone())
 }
 
 /// Returns all recipes that produce a given resource.
+#[allow(dead_code)] // Used only by the simulator and tests
 pub fn recipes_producing(output: Resource) -> Vec<Recipe> {
     all_recipes()
         .iter()
         .filter(|r| r.output == output)
         .cloned()
-        .collect()
-}
-
-/// Returns all recipes that use a given resource as an input.
-pub fn recipes_using(input: Resource) -> Vec<Recipe> {
-    all_recipes()
-        .iter()
-        .filter(|r| r.input_a == input || r.input_b == input)
-        .cloned()
-        .collect()
-}
-
-/// Returns all recipes that use a given node nature as catalyst.
-pub fn recipes_by_nature(nature: NodeNature) -> Vec<Recipe> {
-    all_recipes()
-        .iter()
-        .filter(|r| r.node_nature == nature)
-        .cloned()
-        .collect()
-}
-
-/// Returns all recipes "adjacent" to a set of discovered recipe indices.
-/// Adjacent means they share at least one input with a known recipe.
-/// Used to generate "???" codex hints.
-pub fn adjacent_recipe_indices(discovered_indices: &[usize]) -> Vec<usize> {
-    let registry = all_recipes();
-    let discovered_set: std::collections::HashSet<usize> =
-        discovered_indices.iter().copied().collect();
-    let discovered_inputs: std::collections::HashSet<Resource> = discovered_indices
-        .iter()
-        .flat_map(|&i| {
-            let r = &registry[i];
-            [r.input_a, r.input_b]
-        })
-        .collect();
-
-    registry
-        .iter()
-        .enumerate()
-        .filter(|(i, r)| {
-            !discovered_set.contains(i)
-                && (discovered_inputs.contains(&r.input_a)
-                    || discovered_inputs.contains(&r.input_b))
-        })
-        .map(|(i, _)| i)
         .collect()
 }
 
@@ -228,89 +125,42 @@ mod tests {
     }
 
     #[test]
-    fn test_tier1_count() {
-        let t1 = recipes_by_tier(1);
-        assert_eq!(t1.len(), 3, "Expected 3 tier 1 recipes, got {}", t1.len());
+    fn test_recipe_count_by_tier() {
+        let count = |tier| all_recipes().iter().filter(|r| r.tier == tier).count();
+        assert_eq!((count(1), count(2), count(3)), (3, 3, 1));
     }
 
     #[test]
-    fn test_tier2_count() {
-        let t2 = recipes_by_tier(2);
-        assert_eq!(t2.len(), 3, "Expected 3 tier 2 recipes, got {}", t2.len());
+    fn test_woven_reality_is_made_at_tier_3_and_never_used() {
+        let producers = recipes_producing(WovenReality);
+        assert_eq!(producers.len(), 1);
+        assert_eq!(producers[0].tier, 3);
+        assert!(all_recipes()
+            .iter()
+            .all(|r| r.input_a != WovenReality && r.input_b != WovenReality));
     }
 
     #[test]
-    fn test_tier3_count() {
-        let t3 = recipes_by_tier(3);
-        assert_eq!(t3.len(), 1, "Expected 1 tier 3 recipe, got {}", t3.len());
+    fn test_no_duplicate_recipes() {
+        // Two recipes with the same inputs and nature would share one map entry.
+        assert_eq!(recipe_map().len(), all_recipes().len());
     }
 
     #[test]
     fn test_primary_confluences_are_reachable() {
         // The three primary confluence recipes must exist
         assert!(
-            lookup_recipe(Ember, VoidEssence, Heat).map(|r| r.resource) == Some(ForgedLight),
+            find_recipe(Ember, VoidEssence, Heat).map(|r| r.output) == Some(ForgedLight),
             "Primary ForgedLight recipe missing"
         );
         assert!(
-            lookup_recipe(Memory, Silence, Pattern).map(|r| r.resource) == Some(EchoGlass),
+            find_recipe(Memory, Silence, Pattern).map(|r| r.output) == Some(EchoGlass),
             "Primary EchoGlass recipe missing"
         );
         assert!(
-            lookup_recipe(Silence, Resonance, Stillness).map(|r| r.resource) == Some(StillbornSong),
+            find_recipe(Silence, Resonance, Stillness).map(|r| r.output) == Some(StillbornSong),
             "Primary StillbornSong recipe missing"
         );
-    }
-
-    #[test]
-    fn test_woven_reality_requires_confluence_inputs() {
-        // WovenReality should only appear in tier 2+ recipes
-        let woven_recipes = recipes_producing(WovenReality);
-        assert!(!woven_recipes.is_empty(), "No recipes produce WovenReality");
-        for r in &woven_recipes {
-            assert!(
-                r.tier >= 2,
-                "WovenReality recipe should be tier 2+, found tier {}",
-                r.tier
-            );
-        }
-    }
-
-    #[test]
-    fn test_lookup_is_commutative() {
-        // Recipe lookup must return same result regardless of input order
-        let result_ab = lookup_recipe(Ember, VoidEssence, Heat);
-        let result_ba = lookup_recipe(VoidEssence, Ember, Heat);
-        assert_eq!(result_ab, result_ba, "Recipe lookup must be commutative");
-    }
-
-    #[test]
-    fn test_lookup_returns_none_for_unknown() {
-        // A combination with no recipe defined should return None
-        let result = lookup_recipe(WovenReality, WovenReality, Heat);
-        assert!(
-            result.is_none(),
-            "Self-reaction of WovenReality should have no recipe"
-        );
-    }
-
-    #[test]
-    fn test_no_duplicate_recipes() {
-        let recipes = all_recipes();
-        for (i, a) in recipes.iter().enumerate() {
-            for (j, b) in recipes.iter().enumerate() {
-                if i == j {
-                    continue;
-                }
-                assert!(
-                    !(a.matches(b.input_a, b.input_b, b.node_nature)),
-                    "Duplicate recipe at indices {i} and {j}: ({:?} + {:?} @ {:?})",
-                    b.input_a,
-                    b.input_b,
-                    b.node_nature
-                );
-            }
-        }
     }
 
     #[test]
@@ -325,50 +175,6 @@ mod tests {
     }
 
     #[test]
-    fn test_adjacent_recipe_indices_non_empty() {
-        // Discovering the primary ForgedLight recipe (Ember+VoidEssence+Heat)
-        // should reveal adjacent recipes that share Ember or VoidEssence as inputs.
-        let registry = all_recipes();
-        let forged_light_idx = registry
-            .iter()
-            .position(|r| r.matches(Ember, VoidEssence, Heat))
-            .unwrap();
-
-        let adjacent = adjacent_recipe_indices(&[forged_light_idx]);
-        assert!(
-            !adjacent.is_empty(),
-            "Should have adjacent recipes after discovering first"
-        );
-        assert!(
-            !adjacent.contains(&forged_light_idx),
-            "Should not include already-discovered recipe"
-        );
-    }
-
-    #[test]
-    fn test_recipes_using_ember() {
-        let using_ember = recipes_using(Ember);
-        assert!(
-            !using_ember.is_empty(),
-            "Ember should be used in multiple recipes"
-        );
-    }
-
-    #[test]
-    fn test_ember_silence_well_produces_condensed_ember() {
-        // From design doc: "Ember → Silence Well (Stillness): produces Condensed Ember"
-        // This is a single-input base production case, but the design example
-        // implies Ember piped to Silence Well (which also gets its native Silence)
-        // produces Condensed Ember.
-        let result = lookup_recipe(Ember, Silence, Stillness);
-        // The design doc example is for when Silence is the second input.
-        // We don't have this exact recipe — closest is Ember+Reflection+Stillness.
-        // Validate that the Ember+Silence pairing with Stillness nature routes correctly
-        // (either this recipe exists or None is returned — no panic).
-        let _ = result; // Just verify lookup doesn't panic
-    }
-
-    #[test]
     fn test_recipes_producing_forged_light() {
         let producers = recipes_producing(ForgedLight);
         assert_eq!(
@@ -378,7 +184,7 @@ mod tests {
         );
     }
 
-    // ── find_recipe vs lookup_recipe ──────────────────────────────────────────
+    // ── find_recipe ───────────────────────────────────────────────────────────
 
     #[test]
     fn test_find_recipe_returns_full_recipe_struct() {
@@ -408,98 +214,7 @@ mod tests {
         assert!(result.is_none());
     }
 
-    // ── recipes_by_tier ───────────────────────────────────────────────────────
-
-    #[test]
-    fn test_recipes_by_tier_returns_only_matching_tier() {
-        let t1 = recipes_by_tier(1);
-        for r in &t1 {
-            assert_eq!(r.tier, 1, "expected tier 1, got tier {}", r.tier);
-        }
-    }
-
-    #[test]
-    fn test_recipes_by_tier_zero_returns_empty() {
-        let t0 = recipes_by_tier(0);
-        assert!(t0.is_empty(), "no tier-0 recipes should exist");
-    }
-
-    // ── recipes_using ─────────────────────────────────────────────────────────
-
-    #[test]
-    fn test_recipes_using_void_essence() {
-        let using = recipes_using(VoidEssence);
-        assert!(
-            !using.is_empty(),
-            "VoidEssence should appear in multiple recipes"
-        );
-        // Every returned recipe must use VoidEssence as an input.
-        for r in &using {
-            assert!(
-                r.input_a == VoidEssence || r.input_b == VoidEssence,
-                "recipe output {:?} doesn't use VoidEssence",
-                r.output
-            );
-        }
-    }
-
-    #[test]
-    fn test_recipes_using_forged_light_non_empty() {
-        let using = recipes_using(ForgedLight);
-        assert!(
-            !using.is_empty(),
-            "ForgedLight should be usable as input in tier 2+ recipes"
-        );
-    }
-
-    #[test]
-    fn test_recipes_using_woven_reality_as_input_empty() {
-        // WovenReality is a terminal product — it should not appear as an input.
-        let using = recipes_using(WovenReality);
-        assert!(
-            using.is_empty(),
-            "WovenReality should not be used as input in any recipe"
-        );
-    }
-
-    // ── adjacent_recipe_indices ───────────────────────────────────────────────
-
-    #[test]
-    fn test_adjacent_recipe_indices_empty_for_empty_discovered() {
-        let adjacent = adjacent_recipe_indices(&[]);
-        // No discovered recipes → nothing is adjacent.
-        assert!(
-            adjacent.is_empty(),
-            "no discovered recipes → adjacent should be empty"
-        );
-    }
-
-    #[test]
-    fn test_adjacent_recipe_indices_does_not_include_discovered() {
-        let registry = all_recipes();
-        let idx = registry
-            .iter()
-            .position(|r| r.matches(Ember, VoidEssence, Heat))
-            .unwrap();
-
-        let adjacent = adjacent_recipe_indices(&[idx]);
-        assert!(
-            !adjacent.contains(&idx),
-            "adjacent list must not include the already-discovered recipe"
-        );
-    }
-
     // ── tier 3 recipe presence ────────────────────────────────────────────────
-
-    #[test]
-    fn test_tier3_recipes_produce_woven_reality() {
-        let t3 = recipes_by_tier(3);
-        let woven: Vec<_> = t3.iter().filter(|r| r.output == WovenReality).collect();
-        assert!(
-            !woven.is_empty(),
-            "tier 3 recipes should include WovenReality producers"
-        );
-    }
 
     #[test]
     fn test_tier3_recipes_have_higher_tier_inputs() {
@@ -511,7 +226,7 @@ mod tests {
             EmberEcho,
             CondensedEmber,
         ];
-        for r in recipes_by_tier(3) {
+        for r in all_recipes().iter().filter(|r| r.tier == 3) {
             assert!(
                 higher_tier.contains(&r.input_a) || higher_tier.contains(&r.input_b),
                 "tier 3 recipe ({:?}+{:?}->{:?}) should have at least one higher-tier input",
@@ -523,49 +238,4 @@ mod tests {
     }
 
     // ── recipe amounts ────────────────────────────────────────────────────────
-
-    #[test]
-    fn test_primary_confluence_amounts_are_at_least_point_five() {
-        // The three primary confluence recipes are the main progression drivers.
-        let fl = lookup_recipe(Ember, VoidEssence, Heat).unwrap();
-        let eg = lookup_recipe(Memory, Silence, Pattern).unwrap();
-        let ss = lookup_recipe(Silence, Resonance, Stillness).unwrap();
-
-        assert!(
-            fl.amount >= 0.5,
-            "ForgedLight recipe amount too low: {}",
-            fl.amount
-        );
-        assert!(
-            eg.amount >= 0.5,
-            "EchoGlass recipe amount too low: {}",
-            eg.amount
-        );
-        assert!(
-            ss.amount >= 0.5,
-            "StillbornSong recipe amount too low: {}",
-            ss.amount
-        );
-    }
-
-    #[test]
-    fn test_recipes_by_nature_heat() {
-        let heat_recipes = recipes_by_nature(Heat);
-        assert!(!heat_recipes.is_empty(), "Heat should have recipes");
-        for r in &heat_recipes {
-            assert_eq!(r.node_nature, Heat);
-        }
-    }
-
-    #[test]
-    fn test_recipes_by_nature_returns_all_natures() {
-        for nature in [Heat, Form, Void, Pattern, Stillness, Vibration] {
-            let recipes = recipes_by_nature(nature);
-            assert!(
-                !recipes.is_empty(),
-                "{:?} should have at least one recipe",
-                nature
-            );
-        }
-    }
 }

@@ -1,13 +1,12 @@
-//! The launch transition (spec 4, `2026-03-27-vessel-mode-transition-design.md`):
-//! a 5-beat narrative sequence played once, between the launch burn and the
-//! first Voyage frame. Each beat is a full-screen text beat advanced by
-//! Enter — no Esc, no cancel, launch was already confirmed.
+//! The launch transition: a 5-beat narrative sequence played once, between the
+//! launch burn and the first Voyage frame. Each beat is a full-screen text
+//! beat advanced by Enter — no Esc, no cancel, launch was already confirmed.
 //!
 //! Content is authored here, not derived from state: the transition always
 //! plays the same five beats regardless of how the player got here.
 
 /// How many beats the transition has. Beats are 1-indexed in
-/// [`LaunchTransitionState`] to match the spec's own numbering.
+/// [`LaunchTransitionState`].
 pub const BEAT_COUNT: u8 = 5;
 
 /// One beat's authored text, keyed by its 1-indexed beat number.

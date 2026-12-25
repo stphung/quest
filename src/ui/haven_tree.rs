@@ -1,5 +1,4 @@
 //! Haven skill tree panel rendering.
-#![allow(dead_code)]
 
 use crate::haven::{Haven, HavenRoomId};
 use ratatui::style::Color;
@@ -158,25 +157,4 @@ pub(super) fn render_skill_tree(
         offset > 0,
         more_below,
     );
-}
-
-/// Simple word-wrap: break text into lines that fit within `max_width` characters.
-pub(super) fn word_wrap(text: &str, max_width: usize) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut current_line = String::new();
-    for word in text.split_whitespace() {
-        if current_line.is_empty() {
-            current_line = word.to_string();
-        } else if current_line.chars().count() + 1 + word.chars().count() <= max_width {
-            current_line.push(' ');
-            current_line.push_str(word);
-        } else {
-            lines.push(current_line);
-            current_line = word.to_string();
-        }
-    }
-    if !current_line.is_empty() {
-        lines.push(current_line);
-    }
-    lines
 }

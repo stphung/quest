@@ -60,7 +60,6 @@ impl JezzballDifficulty {
 
     /// Wall growth interval in milliseconds (uniform across difficulties).
     pub fn wall_step_ms(&self) -> u64 {
-        let _ = self;
         70
     }
 }

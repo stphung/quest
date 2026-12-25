@@ -25,9 +25,9 @@ Spawn 6 Explore agents simultaneously. Each agent cross-references documentation
 
 **Agent 1 — Root & Architecture**
 
-Scope: `AGENTS.md`, `docs/*.md` (README, decisions), `docs/dossiers/*.md`
+Scope: `AGENTS.md`, `docs/*.md` (README, decisions, open-questions), `docs/dossiers/*.md`
 
-Check: Module navigation table completeness, key constants accuracy, dependency versions, architecture descriptions.
+Check: Module navigation table completeness, key constants accuracy, what it says about dependencies, architecture descriptions.
 
 Dossier caveat (`docs/dossiers/*.md`, living docs refreshed manually; the
 `README.md` there is exempt): only the **Mechanics & Constants** and **Interrelations**
@@ -58,7 +58,7 @@ Scope: `src/ui/AGENTS.md`, `src/input/AGENTS.md`, `src/utils/AGENTS.md`, `src/ma
 
 Scope: `README.md`
 
-Check every player-facing claim against source, not against other docs: the intro tagline and Features list (zone count, rank counts, rates, system roster — new shipped systems must appear), gameplay numbers (drop rates, offline rate, prestige formula, attribute caps, enhancement odds), key bindings in Controls (verify against `src/input/` and `src/main_helpers/update.rs` handlers, not memory), minigame details (board sizes, ELO, rewards), the Game Systems sections, install/update/platform claims, and the project-structure tree. Two README-specific rules: (1) do NOT advertise dark-shipped / kill-switched features (e.g. anything gated behind `vessel::ACT2_ENABLED`) — players can't see them yet; (2) prefer removing a precise-but-wrong number over inventing a new unverified one.
+Check every player-facing claim against source, not against other docs: the intro (zone count, system roster), the "Playing the Game" section (offline rate and limit, and any key it names, verified against the handlers in `src/input/`), install/update/platform claims (`install.sh`, `src/utils/updater.rs`, the build job in `ci.yml`), the `make` commands, and the project-structure tree. The README leaves the details of each system to the wiki, so a system it doesn't describe is not a gap. Two README-specific rules: (1) do NOT advertise dark-shipped / kill-switched features (e.g. anything gated behind `vessel::ACT2_ENABLED`) — players can't see them yet; (2) prefer removing a precise-but-wrong number over inventing a new unverified one.
 
 ### Anti-Patterns
 
@@ -74,7 +74,6 @@ Each agent searches for:
 | Stale dependency version | LOW | `Cargo.toml` says 0.30 but docs say 0.28 | Update version |
 | Stale README gameplay claim | HIGH | README says "10 zones" / "30 ranks" but code has 50 / 40 | Update to match source |
 | Wrong key binding in README | MEDIUM | README says "Q: Quit" but handler binds Esc | Update to actual handler |
-| Shipped system missing from README | MEDIUM | Feature landed but Features list / Game Systems silent | Add a bullet or section |
 | Dark-shipped feature advertised in README | HIGH | Kill-switched content described as playable | Remove from README (keep in AGENTS.md) |
 | README tree row for a dark-shipped module | MEDIUM | The `vessel/` row churned across three runs: removed as dark-ship (#728), re-added naming Act 2 content (#736), re-neutralized (#741) | Keep the module's row with a neutral, non-advertising description (e.g. "Feature-flagged module (disabled by default)") — that satisfies both the inventory rule and the dark-ship rule; do not delete the row, and never name the gated content |
 

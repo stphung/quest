@@ -1,7 +1,7 @@
 //! Monte Carlo Tree Search AI for Go.
 
 use super::logic::{get_legal_moves, is_legal_move, make_move};
-use super::types::{GoDifficulty, GoGame, GoMove, GoResult, Stone, BOARD_SIZE};
+use super::types::{GoGame, GoMove, GoResult, Stone, BOARD_SIZE};
 use rand::{Rng, RngExt};
 
 /// UCT exploration constant
@@ -247,6 +247,7 @@ fn select_best_move(nodes: &[MctsNode]) -> GoMove {
 
 #[cfg(test)]
 mod tests {
+    use super::super::types::GoDifficulty;
     use super::*;
 
     #[test]

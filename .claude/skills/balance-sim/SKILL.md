@@ -9,16 +9,16 @@ Run the headless game simulator across multiple strategy profiles and seeds in p
 
 ## Overview
 
-The simulator (`src/bin/simulator/`) exercises real game logic via `game_tick_with_context()`. Interactive systems (challenges, enhancement, sigils, Deep layers) are injected by strategy profiles. Loom production uses real extractors/shuttles/pattern sustain.
+The simulator (`src/bin/simulator/`) exercises real game logic via `game_tick_with_context()`. Interactive systems (challenges, enhancement, sigils, Deep layers) are injected by strategy profiles. So are Woven Patterns, because they need real time, which doesn't pass in the simulator.
 
-All runs start from **P0** (prestige rank 0) with `--stormbreaker` enabled (unlocks Zone 10 boss). This tests full organic progression.
+All runs start from **P0** (prestige rank 0) with `--stormbreaker` enabled (unlocks Zone 10 boss).
 
 **Key game constants for reference:**
 - Ascension costs: I-VI = [35, 65, 120, 200, 325, 500] PR; VII-X = [1500, 4000, 8000, 15000] PR
 - Ascension gates: I-VI need Deep Layers [3, 7, 12, 18, 25, 30]; VII-X need [8, 16, 22, 28] Woven Patterns
 - Fracture zone scaling: 1.6x per zone from Z11 base
 - Loom zone scaling: 1.25x per zone from Z30 base
-- Loom zone unlock: 4p→Z31-34, 8p/AscVII→Z35-38, 16p/AscVIII→Z39-42, 22p/AscIX→Z43-46, 28p/AscX→Z47-50
+- Loom zone unlock: 4p/P2k→Z31-34, 8p/AscVII/P5k→Z35-38, 16p/AscVIII/P15k→Z39-42, 22p/AscIX/P30k→Z43-46, 28p/AscX/P50k→Z47-50
 
 ## Phase 1: Build
 

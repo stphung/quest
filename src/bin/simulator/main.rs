@@ -1,19 +1,9 @@
 //! Quest Headless Game Balance Simulator
 //!
 //! Runs the game tick loop without any UI, collecting metrics for game balance
-//! analysis. Uses the exact same `game_tick()` function as the real game.
+//! analysis. Calls the same `game_tick_with_context()` as the real game.
 //!
-//! Usage:
-//!   cargo run --bin simulator -- [OPTIONS]
-//!
-//! Options:
-//!   --ticks N       Ticks to simulate (default: 36000 = 1 hour game time)
-//!   --seed N        RNG seed (default: 42)
-//!   --prestige N    Starting prestige rank (default: 0)
-//!   --runs N        Number of runs with incrementing seeds (default: 1)
-//!   --verbose       Per-tick event logging
-//!   --csv FILE      Write time-series CSV
-//!   --quiet         Only final summary line
+//! Usage: `cargo run --release --bin simulator -- --help` lists the options.
 
 mod assertions;
 mod report;
@@ -142,7 +132,7 @@ fn print_usage() {
     eprintln!(
         "Quest Headless Game Simulator\n\
          \n\
-         Usage: quest-simulator [OPTIONS]\n\
+         Usage: simulator [OPTIONS]\n\
          \n\
          Options:\n\
          \x20 --ticks N       Ticks to simulate (default: 36000 = 1 hour)\n\

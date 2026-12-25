@@ -23,13 +23,11 @@ impl Achievements {
     }
 
     /// Check if an achievement was recently unlocked (for NEW badge in browser).
-    #[allow(dead_code)] // Will be used by achievement browser UI
     pub fn is_recently_unlocked(&self, id: AchievementId) -> bool {
         self.recently_unlocked.contains(&id)
     }
 
     /// Count recently unlocked achievements in a category (for tab badges).
-    #[allow(dead_code)] // Will be used by achievement browser UI
     pub fn count_recently_unlocked_by_category(&self, category: AchievementCategory) -> usize {
         use super::data::ALL_ACHIEVEMENTS;
         self.recently_unlocked

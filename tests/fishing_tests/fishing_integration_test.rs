@@ -161,7 +161,7 @@ fn test_rank_up_through_all_tiers() {
 }
 
 #[test]
-fn test_max_rank_behavior() {
+fn test_check_rank_up_goes_past_base_max() {
     let mut fishing_state = FishingState {
         rank: 30,
         total_fish_caught: 100000,
@@ -171,18 +171,12 @@ fn test_max_rank_behavior() {
         ..Default::default()
     };
 
-    // At max rank, should still track fish but not rank up
-    let _result = check_rank_up(&mut fishing_state);
+    // check_rank_up() caps at 40; the cap of 30 without a Fishing Dock is up
+    // to check_rank_up_with_max()
+    let result = check_rank_up(&mut fishing_state);
 
-    // Behavior depends on implementation - either no rank up or caps at 30
-    // Let's verify rank doesn't go above 30
-    // NOTE: Found that rank CAN exceed 30 - this may be a bug
-    // For now, document actual behavior
-    assert!(
-        fishing_state.rank >= 30,
-        "Rank {} should be at or above max",
-        fishing_state.rank
-    );
+    assert!(result.is_some());
+    assert_eq!(fishing_state.rank, 31);
 }
 
 #[test]

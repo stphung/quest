@@ -17,7 +17,7 @@ A terminal-based idle RPG written in Rust. Watch your hero grow stronger automat
 curl -sSf https://raw.githubusercontent.com/stphung/quest/main/install.sh | sh
 ```
 
-The installer downloads the latest release for your platform, installs to `~/.local/bin/quest`, and tells you how to add it to your `PATH` if needed. Then run `quest` to start your adventure.
+The installer downloads the latest release for your platform, installs to `~/.local/bin/quest`, and tells you how to add it to your `PATH` if needed. Then run `quest` to start your adventure. Your saves are kept in `~/.quest/`.
 
 ### Updating
 
@@ -25,7 +25,7 @@ The installer downloads the latest release for your platform, installs to `~/.lo
 quest update
 ```
 
-The binary self-updates to the latest release.
+This shows what is new and asks first. Then it backs up your saves and installs the latest release.
 
 ### Manual Download
 
@@ -37,7 +37,7 @@ Grab a binary for your platform from the [releases page](https://github.com/stph
 
 ### Building from Source
 
-**Prerequisites:** a recent stable Rust toolchain and Cargo (CI builds on latest stable).
+**Prerequisites:** the latest stable Rust and a C compiler. On Linux, also Perl and `make`, which build the bundled OpenSSL.
 
 ```bash
 git clone https://github.com/stphung/quest.git
@@ -47,7 +47,7 @@ cargo run --release
 
 ## Playing the Game
 
-Quest plays itself — your hero fights, levels, and loots automatically. You steer the meta: when to prestige, which endgame systems to invest in, and which challenges to accept.
+Quest plays itself — your hero fights, levels, and loots automatically. You steer the meta: when to prestige, which endgame systems to invest in, and which challenges to accept. While the game is closed, your hero keeps gaining XP at a quarter of the normal rate, for up to seven days.
 
 Controls are shown in-game, and pressing **W** opens the [wiki](https://github.com/stphung/quest/wiki) in your browser.
 
@@ -70,7 +70,7 @@ Contributions welcome. The wiki covers gameplay; this section and [AGENTS.md](AG
 ### Setup
 
 ```bash
-make setup             # First time: configure git hooks
+make setup             # First time: git hooks, and the OpenSpec CLI (through npm, if you have it)
 cargo build            # Build
 cargo run              # Run the game
 ```
@@ -111,7 +111,7 @@ src/
 ├── achievements/      # Achievement tracking system
 ├── history/           # Git-based save versioning (Time Vault)
 ├── main_helpers/      # Orchestration between main.rs and domain modules
-├── utils/             # Build info, updater, debug menu
+├── utils/             # Build info, updater, debug menu, bug reports
 ├── bin/               # Simulator and fixture-generator binaries
 └── ui/                # Terminal UI components
 ```
@@ -120,7 +120,7 @@ Larger modules have their own `AGENTS.md` with implementation patterns and exten
 
 ### Tech Stack
 
-Built with [Ratatui](https://github.com/ratatui-org/ratatui) and [Crossterm](https://github.com/crossterm-rs/crossterm) for the terminal UI, a 100ms game tick (10 ticks/sec), and JSON save files stored in `~/.quest/`.
+Built with [Ratatui](https://github.com/ratatui/ratatui) and [Crossterm](https://github.com/crossterm-rs/crossterm) for the terminal UI, a 100ms game tick (10 ticks/sec), and JSON save files.
 
 ## License
 

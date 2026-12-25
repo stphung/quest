@@ -402,8 +402,7 @@ The guild, its layers, its buildings, its mercenaries and its Warband Marks all 
 count of generations goes up.
 
 **Why**: the design planned for each prestige to send a new generation, with new mercenaries and
-no Marks, building on what the last one left. The game shipped without that reset. Some text in
-the game still describes the old plan.
+no Marks, building on what the last one left. The game shipped without that reset.
 
 The Deep is also found in a different way than planned: by beating the Endless at rank 15 or
 higher, not by chance.
@@ -536,8 +535,7 @@ those players can start as soon as it is turned on.
 
 At its peak the Loom pays one Prestige Rank every 11 seconds, so 250,000 take about 764 hours, or 32
 days. They keep coming while the game is closed, for up to seven days at a time, so the wait needs
-about five visits. (That limit does not hold today: see the gap in
-[`loom`](../openspec/specs/loom/spec.md).)
+about five visits.
 
 **Why this is written down**: it was mistaken for an open question and nearly held up a release. The
 balance simulator can't answer it, because it doesn't let real time pass. A passing simulator run

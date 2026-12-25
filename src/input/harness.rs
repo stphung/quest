@@ -1,11 +1,5 @@
 //! Headless input-replay harness for driving [`handle_game_input`] in tests.
 //!
-//! `src/input/` is otherwise unverified by automated tests: the only way to
-//! exercise the keyboard dispatch chain was to launch the real game in a tmux
-//! session (the `drive-game` skill) and press keys by hand. This harness is the
-//! programmable, assertable counterpart — the input equivalent of the UI
-//! snapshot tests.
-//!
 //! It owns every piece of state that [`GameContext`] borrows, feeds
 //! [`KeyEvent`]s through the real dispatcher, records each [`InputResult`], and
 //! can render the resulting frame so tests can assert on both *state* and the
@@ -23,11 +17,6 @@
 //! h.press(KeyCode::Esc);            // close it
 //! assert!(!h.haven_ui.showing);
 //! ```
-
-// A reusable test toolkit: not every method is exercised by the tests that ship
-// with it today (that's the point — it's built to write *more* input tests
-// against), so don't warn on the currently-unused surface.
-#![allow(dead_code)]
 
 use super::{handle_game_input, GameOverlay, HavenUiState, InputResult, SoulforgeUiState};
 use crate::achievements::Achievements;
@@ -141,21 +130,10 @@ impl InputHarness {
         self.press(KeyCode::Char(c))
     }
 
-    /// Type each character of `s` in order; returns the last [`InputResult`].
-    /// Handy for text entry (e.g. a Time Vault sync token).
-    pub fn type_str(&mut self, s: &str) -> InputResult {
-        let mut last = InputResult::Continue;
-        for c in s.chars() {
-            last = self.char(c);
-        }
-        last
-    }
-
     /// Replay a compact whitespace-separated key script and return the last
     /// [`InputResult`]. A single character token is a [`KeyCode::Char`]; the
     /// named tokens below map to their key. Panics on a multi-character token
-    /// that is not a known key name — use [`type_str`](Self::type_str) for
-    /// words.
+    /// that is not a known key name.
     ///
     /// Recognized names: `Enter Esc Tab Up Down Left Right Space Backspace
     /// Home End Delete`.
@@ -248,8 +226,7 @@ fn token_to_key(token: &str) -> KeyCode {
                 .expect("split_whitespace never yields an empty token");
             assert!(
                 chars.next().is_none(),
-                "replay token `{other}` is multi-character but not a known key name; \
-                 use `type_str` for words or a named key like `Enter`"
+                "replay token `{other}` is multi-character but not a known key name"
             );
             KeyCode::Char(c)
         }

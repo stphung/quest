@@ -14,7 +14,7 @@
 //!   - `tick_all_missions` completion populating breakthroughs / gateway_opened
 //!   - `tick_all_missions` with EventPending missions
 //!   - `resolve_offline_missions` with multiple missions at different timings
-//!   - `item_ilvl_for_mission` for each mission type
+//!   - No mission type produces an `item_ilvl`
 //!   - Warband log capped at 10 entries
 //!   - `total_marks_earned` / `total_missions_completed` counters incremented
 
@@ -34,12 +34,6 @@ use rand_chacha::ChaCha8Rng;
 
 fn seeded_rng(seed: u64) -> ChaCha8Rng {
     ChaCha8Rng::seed_from_u64(seed)
-}
-
-/// Fixed anchor time: 2024-03-10 08:00:00 UTC
-#[allow(dead_code)]
-fn anchor() -> UtcTime {
-    "2024-03-10T08:00:00Z".parse::<UtcTime>().unwrap()
 }
 
 fn make_merc(id: u64, archetype: MercArchetype, power: u32) -> Mercenary {
@@ -565,7 +559,7 @@ fn test_resolve_gateway_expedition_failure_does_not_open_gateway() {
 }
 
 #[test]
-fn test_gateway_expedition_item_ilvl_is_layer_times_10() {
+fn test_gateway_expedition_item_ilvl_is_none() {
     let now = UtcTime::now();
     let mut rng = seeded_rng(3200);
     let mut persistent = DeepPersistent::new();
@@ -604,7 +598,7 @@ fn test_gateway_expedition_item_ilvl_is_layer_times_10() {
 }
 
 // =============================================================================
-// item_ilvl_for_mission — all mission types
+// item_ilvl — None for all mission types
 // =============================================================================
 
 #[test]

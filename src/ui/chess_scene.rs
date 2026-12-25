@@ -365,12 +365,7 @@ fn render_chess_game_over(
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
 ) {
-    use ratatui::widgets::Clear;
-
     // First render the board showing checkmate position
-    frame.render_widget(Clear, area);
-
-    // Create layout matching normal game
     let layout = create_game_layout(frame, area, " Chess ", Color::Cyan, 19, 26, ctx);
 
     // Split content area: move history on top, board below

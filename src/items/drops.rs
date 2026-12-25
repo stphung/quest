@@ -105,7 +105,7 @@ pub fn roll_rarity_for_boss(is_final_zone: bool, rng: &mut impl Rng) -> Rarity {
     let roll = rng.random::<f64>();
 
     if is_final_zone {
-        // Zone 10 final boss: 20% Magic, 40% Rare, 35% Epic, 5% Legendary
+        // Any boss in Zone 10: 20% Magic, 40% Rare, 35% Epic, 5% Legendary
         if roll < BOSS_FINAL_MAGIC_THRESHOLD {
             Rarity::Magic
         } else if roll < BOSS_FINAL_RARE_THRESHOLD {
@@ -116,7 +116,7 @@ pub fn roll_rarity_for_boss(is_final_zone: bool, rng: &mut impl Rng) -> Rarity {
             Rarity::Legendary
         }
     } else {
-        // Normal zone boss: 40% Magic, 35% Rare, 23% Epic, 2% Legendary
+        // Any other boss: 40% Magic, 35% Rare, 23% Epic, 2% Legendary
         if roll < BOSS_NORMAL_MAGIC_THRESHOLD {
             Rarity::Magic
         } else if roll < BOSS_NORMAL_RARE_THRESHOLD {

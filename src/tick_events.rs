@@ -1,14 +1,12 @@
-//! Maps [`TickEvent`]s to ticker messages, damage numbers, and visual effects.
+//! Maps [`TickEvent`]s to ticker messages and damage numbers.
 //!
 //! This is a binary-only module (not part of `lib.rs`) because it bridges
-//! pure game-logic events from [`core::tick`] to UI types like
-//! [`VisualEffect`] and [`EffectType`].
+//! pure game-logic events from [`core::tick`] to what the screen shows.
 
 use crate::combat::types::{DamageFlash, DAMAGE_FLASH_DURATION};
 use crate::core::game_state::{GameState, TickerEntry, TickerSegment};
 use crate::core::tick::TickEvent;
 use crate::items::types::Rarity;
-use crate::ui::combat_effects::{EffectType, VisualEffect};
 use crate::ui::rarity_color;
 use crate::zones::BossDefeatResult;
 use ratatui::style::Color;
@@ -25,7 +23,7 @@ pub struct TickEventFlags {
     pub pattern_milestone_reached: Option<crate::loom::PatternMilestone>,
 }
 
-/// Maps tick events to ticker messages, damage numbers, and visual effects.
+/// Maps tick events to ticker messages and damage numbers.
 /// Returns flags indicating which discovery events were present.
 pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> TickEventFlags {
     let mut haven_discovered = false;
@@ -53,12 +51,6 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                         bold,
                         remaining: DAMAGE_FLASH_DURATION,
                     });
-
-                // Keep attack flash and hit impact effects
-                let flash_effect = VisualEffect::new(EffectType::AttackFlash, 0.2);
-                game_state.combat_state.visual_effects.push(flash_effect);
-                let impact_effect = VisualEffect::new(EffectType::HitImpact, 0.3);
-                game_state.combat_state.visual_effects.push(impact_effect);
             }
             TickEvent::PlayerAttackBlocked { .. } => {
                 game_state

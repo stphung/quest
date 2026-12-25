@@ -1,7 +1,5 @@
 //! Zone and subzone data definitions.
 
-#![allow(dead_code)]
-
 use std::sync::LazyLock;
 
 /// Represents a zone in the game world.
@@ -10,12 +8,15 @@ pub struct Zone {
     pub id: u32,
     pub name: &'static str,
     /// Short flavor text describing the zone's atmosphere and history.
+    #[allow(dead_code)] // no screen shows it
     pub description: &'static str,
     pub subzones: Vec<Subzone>,
     pub prestige_requirement: u64,
+    #[allow(dead_code)] // the game has no level gates
     pub min_level: u32,
+    #[allow(dead_code)]
     pub max_level: u32,
-    /// If true, completing this zone requires forging a legendary weapon (see issue #20)
+    /// If true, the boss of this zone can only be beaten with a legendary weapon
     pub requires_weapon: bool,
     /// Name of the legendary weapon for this zone (if requires_weapon is true)
     pub weapon_name: Option<&'static str>,

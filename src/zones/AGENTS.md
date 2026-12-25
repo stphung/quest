@@ -78,7 +78,7 @@ Named fracture chapters, each containing 3-4 zones:
 - `WailingReach` (Zones 24-26, unlocked by P200 + Deep Layer 25)
 - `OriginWound` (Zones 27-30, unlocked by P300 + Deep Layer 30)
 
-Methods: `start_zone_id()`, `end_zone_id()`, `unlock_layer()`, `from_layer()`, `unlock_headline()`, `unlock_atmospheric()`, `power_core_narrative()`, `unlock_mechanical()` (not used by the game), `unlock_log_line()`, `unlock_ticker_text()`, `ascension_narrative()` -- narrative bridge text tying the fracture to Ascension, `ascension_level_unlocked()` -- the Ascension level (I-VI) that becomes newly available at this region's unlock
+Methods: `start_zone_id()`, `end_zone_id()`, `unlock_layer()`, `from_layer()`, `unlock_headline()`, `unlock_atmospheric()`, `power_core_narrative()`, `unlock_log_line()`, `unlock_ticker_text()`, `ascension_narrative()` -- narrative bridge text tying the fracture to Ascension, `ascension_level_unlocked()` -- the Ascension level (I-VI) that becomes newly available at this region's unlock
 
 ## Zone Tiers and Prestige Requirements
 
@@ -189,7 +189,6 @@ Twenty zones across five chapters, triple-gated by pattern completion, ascension
 
 **Progression semantics:**
 - `LoomZoneCycle` boss defeat result: cap zone bosses cycle back to subzone 1 (same pattern as `FractureCycle`)
-- Stat scaling: 1.25x per zone from Zone 30 base
 - Unlock function: `loom_zone_cap_for_patterns(completed_patterns: usize) -> u32`
 - `required_ascension(zone_id)` (`access.rs`) is the only copy of the Ascension gates. `sync_account_zone_unlocks()`, `on_boss_defeated_with_cap()`, and the gate hint in the zone panel use it. A hero already past a gate it doesn't meet (older versions let heroes walk on) stays in its zone and cycles there until it has the Ascension level
 

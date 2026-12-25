@@ -2,9 +2,6 @@
 
 use super::types::*;
 use crate::challenges::menu::{ChallengeReward, DifficultyInfo};
-use crate::challenges::{ActiveMinigame, GameResultInfo, MinigameWinInfo};
-use crate::core::game_state::GameState;
-use rand::RngExt;
 
 /// Physics tick interval in milliseconds (~60 FPS).
 const PHYSICS_TICK_MS: u64 = 16;
@@ -20,11 +17,16 @@ pub enum FlappyBirdInput {
 /// Process player input.
 pub fn process_input(game: &mut FlappyBirdGame, input: FlappyBirdInput) {
     if game.game_result.is_some() {
-        return; // Game over — any key dismisses (handled by input.rs)
+        return; // Game over — any key dismisses (handled by src/input/minigame_input.rs)
+    }
+
+    if game.forfeit_pending && input != FlappyBirdInput::Forfeit {
+        crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
+        return;
     }
 
     // Waiting screen: Space starts the game
-    if game.waiting_to_start && !game.forfeit_pending && input != FlappyBirdInput::Forfeit {
+    if game.waiting_to_start && input != FlappyBirdInput::Forfeit {
         if matches!(input, FlappyBirdInput::Flap) {
             game.waiting_to_start = false;
             game.flap_queued = true; // First flap to get the bird moving
@@ -34,11 +36,7 @@ pub fn process_input(game: &mut FlappyBirdGame, input: FlappyBirdInput) {
 
     match input {
         FlappyBirdInput::Flap => {
-            if game.forfeit_pending {
-                crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-            } else {
-                game.flap_queued = true;
-            }
+            game.flap_queued = true;
         }
         FlappyBirdInput::Forfeit => {
             crate::challenges::handle_forfeit(
@@ -47,9 +45,7 @@ pub fn process_input(game: &mut FlappyBirdGame, input: FlappyBirdInput) {
                 FlappyBirdResult::Loss,
             );
         }
-        FlappyBirdInput::Other => {
-            crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-        }
+        FlappyBirdInput::Other => {}
     }
 }
 
@@ -73,7 +69,6 @@ pub fn tick_flappy_bird(game: &mut FlappyBirdGame, dt_ms: u64) -> bool {
     game.accumulated_time_ms += dt_ms;
     let mut changed = false;
 
-    // Step physics in fixed 33ms increments
     while game.accumulated_time_ms >= PHYSICS_TICK_MS {
         game.accumulated_time_ms -= PHYSICS_TICK_MS;
         step_physics(game);
@@ -237,7 +232,9 @@ impl_apply_game_result! {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::challenges::ActiveMinigame;
     use crate::core::constants::MAX_FISHING_RANK;
+    use crate::core::game_state::GameState;
 
     /// Create a game that has already been started (skips the "Press Space" screen).
     fn started_game(difficulty: FlappyBirdDifficulty) -> FlappyBirdGame {

@@ -6,7 +6,7 @@ Character-level currency earned through gameplay and spent at the Stormglass Exc
 
 ```
 src/stormglass/
-├── mod.rs       # Public re-exports
+├── mod.rs       # Module declarations
 ├── types.rs     # Constants, ExchangePhase, ExchangeUiState, ChronoSurgeState
 ├── sigils.rs    # SigilEffectType (12 types), Sigil, SigilGrade, StormSigils, daily rotation
 ├── earning.rs   # Salvage rates by rarity, dungeon cache sizes, soulforge consolation

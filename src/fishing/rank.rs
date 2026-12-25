@@ -1,7 +1,5 @@
 //! Fishing rank progression logic.
 
-#![allow(dead_code)]
-
 use super::types::FishingState;
 use crate::core::constants::{BASE_MAX_FISHING_RANK, MAX_FISHING_RANK};
 
@@ -48,15 +46,8 @@ pub fn check_rank_up_with_max(fishing_state: &mut FishingState, max_rank: u32) -
     }
 }
 
-/// Checks if the player should rank up in fishing (legacy, uses absolute max).
-///
-/// Returns a rank up message if the threshold is reached.
-///
-/// # Rank Up Mechanics
-/// - Each rank requires a certain number of fish to catch
-/// - Fish requirement increases with rank tier
-/// - Excess fish count carries over to next rank
-/// - Rank is capped at MAX_FISHING_RANK (40)
+/// [`check_rank_up_with_max`], capped at `MAX_FISHING_RANK` (40).
+#[allow(dead_code)] // Only tests use it
 pub fn check_rank_up(fishing_state: &mut FishingState) -> Option<String> {
     check_rank_up_with_max(fishing_state, MAX_FISHING_RANK)
 }

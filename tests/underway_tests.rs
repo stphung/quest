@@ -1,5 +1,5 @@
-//! Integration tests for the Underway layer (spec 5): weather, nights and
-//! the watch, pilgrims, and the determinism covenant with all of it live.
+//! Integration tests for the Underway layer: weather, nights and
+//! the watch, pilgrims, and offline equivalence with all of it live.
 
 use quest::core::clock::{SignedDuration, UtcTime};
 use quest::vessel::nights::NightKind;

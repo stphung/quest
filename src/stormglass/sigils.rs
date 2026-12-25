@@ -117,7 +117,8 @@ impl SigilEffectType {
         }
     }
 
-    /// Format the range for display on pick-1-of-3 screen.
+    /// The value range as text (e.g. "5-25%").
+    #[allow(dead_code)] // Used only by tests
     pub fn format_range(self) -> String {
         let (min, max) = self.range();
         format!("{:.0}-{:.0}%", min, max)
@@ -256,6 +257,7 @@ impl SigilGrade {
     }
 
     /// Whether this is a + variant (for BOLD styling).
+    #[allow(dead_code)] // Used only by tests
     pub fn is_plus(self) -> bool {
         matches!(
             self,
@@ -270,6 +272,7 @@ impl SigilGrade {
     }
 
     /// Whether this is a - variant (for DIM styling).
+    #[allow(dead_code)] // Used only by tests
     pub fn is_minus(self) -> bool {
         matches!(
             self,

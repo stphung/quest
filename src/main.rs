@@ -4,7 +4,6 @@ mod challenges;
 mod character;
 mod combat;
 mod core;
-#[allow(unused_imports)]
 mod deep;
 mod dungeon;
 mod enhancement;
@@ -199,8 +198,6 @@ fn main() -> io::Result<()> {
     // Load account-level Loom of Worlds state
     let mut loom_state = loom::load_loom();
     let mut loom_ui = loom::LoomUiState::new();
-
-    // Load account-level God Item progress
 
     // Load global achievements (shared across all characters)
     let mut global_achievements = achievements::load_achievements();
@@ -502,7 +499,7 @@ fn main() -> io::Result<()> {
                         // misled design docs into assuming Act 1 output keeps
                         // accumulating during the era. It does not.
                         if vessel::on_voyage(&state) {
-                            // The 5-beat launch transition (spec 4) plays once,
+                            // The 5-beat launch transition plays once,
                             // between the burn and the first Voyage frame. It
                             // owns the screen and blocks all other input.
                             if !state.vessel_transition_played {
@@ -597,7 +594,7 @@ fn main() -> io::Result<()> {
                                 let page = vessel::letters::letter_page(event, is_aboard);
                                 v.pages.waiting.extend(page);
                             }
-                            // The prices paid (spec 8): strain, scars,
+                            // The prices paid: strain, scars,
                             // and mendings, each with its cause named.
                             for event in v.take_passage_events() {
                                 use vessel::voyage::PassageEvent;
@@ -640,7 +637,7 @@ fn main() -> io::Result<()> {
                                     .push_back(vessel::SceneModal { title, body });
                             }
                             if v.take_pending_recovery_scene() {
-                                // Chapter-authored recovery scene (spec 4).
+                                // Chapter-authored recovery scene.
                                 let chapter = v
                                     .visited
                                     .last()
@@ -654,7 +651,7 @@ fn main() -> io::Result<()> {
                             }
                             if let Some(playback) = v.take_finale_playback() {
                                 // The first arrival is the record; every
-                                // arrival folds into the colony (spec 9).
+                                // arrival folds into the colony.
                                 let first_arrival = !state.vessel_arrived;
                                 state.vessel_arrived = true;
                                 let col = colony.get_or_insert_with(|| {
@@ -706,8 +703,7 @@ fn main() -> io::Result<()> {
                                         body: format!("From here on, {}.", d.bonus()),
                                     });
                                 }
-                                // World milestones (spec 9's "entropy" side of
-                                // the race) — the ferry era's one mid-era
+                                // World milestones — the ferry era's one mid-era
                                 // discovery beat, distinct from district
                                 // growth: the old world's own decline.
                                 for m in delivery.new_world_milestones {
@@ -725,7 +721,7 @@ fn main() -> io::Result<()> {
                                     global_achievements
                                         .on_last_crossing(Some(&state.character_name));
                                 } else {
-                                    // Dock/Wormhole (spec 9 addendum): every
+                                    // Dock/Wormhole: every
                                     // arrival opens a Dock phase instead of
                                     // an instant next crossing — Riftglass
                                     // charges from here until a jump is
@@ -856,15 +852,13 @@ fn main() -> io::Result<()> {
                                                 }
                                             }
                                             VoyageInputResult::Jump => {
-                                                // The wormhole jump (spec 9
-                                                // addendum): read the
+                                                // The wormhole jump: read the
                                                 // Riftglass charge, undock,
                                                 // then carry the crew and the
                                                 // colony's bonuses into a
                                                 // fresh crossing — a partial
                                                 // charge pre-applies a
-                                                // deterministic deficit
-                                                // (design.md Decision 4).
+                                                // deterministic deficit.
                                                 if let Some(col) = &mut colony {
                                                     if !col.era_over() {
                                                         let now = UtcTime::now();
@@ -892,7 +886,7 @@ fn main() -> io::Result<()> {
                                             }
                                             VoyageInputResult::BuyDrive => {
                                                 // Spend Salvage in the Drive yard;
-                                                // the colony owns the ledger (spec 9).
+                                                // the colony owns the ledger.
                                                 if let Some(col) = &mut colony {
                                                     if col.buy_drive() && !debug_mode {
                                                         let _ =
@@ -1338,7 +1332,7 @@ fn main() -> io::Result<()> {
 
                         utils::perf_log::mark("input");
 
-                        // Flappy Bird real-time tick (~30 FPS)
+                        // Real-time minigame tick (~30 FPS)
                         if realtime_mode {
                             let dt = last_flappy_frame.elapsed();
                             if dt >= Duration::from_millis(REALTIME_FRAME_MS) {
@@ -1498,13 +1492,6 @@ fn main() -> io::Result<()> {
                                     state.ticker.viewport_width = cols as usize;
                                 }
                                 state.ticker.tick();
-
-                                // Update visual effect lifetimes
-                                let delta_time = TICK_INTERVAL_MS as f64 / 1000.0;
-                                state
-                                    .combat_state
-                                    .visual_effects
-                                    .retain_mut(|effect| effect.update(delta_time));
 
                                 // Extract milestone save event for git history
                                 let save_event = extract_save_event(&tick_result.events);
@@ -1670,7 +1657,7 @@ fn main() -> io::Result<()> {
                             }
                         }
 
-                        // Periodic update check (every ~30 minutes with jitter)
+                        // Periodic update check (every ~15 minutes with jitter)
                         // Only start a new check if we don't have one running and haven't found an update
                         if update_info.is_none()
                             && update_check_handle.is_none()

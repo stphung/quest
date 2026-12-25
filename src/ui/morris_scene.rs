@@ -547,12 +547,7 @@ fn render_morris_game_over(
     show_dismiss_hint: bool,
     stormglass_discovered: bool,
 ) {
-    use ratatui::widgets::Clear;
-
     // First render the board with last move highlighted
-    frame.render_widget(Clear, area);
-
-    // Create layout matching normal game
     let layout = create_game_layout(frame, area, " Nine Men's Morris ", Color::Cyan, 13, 26, ctx);
 
     // Render board with last move highlighted

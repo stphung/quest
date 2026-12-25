@@ -1,6 +1,5 @@
-//! Input handling for the Game screen.
-//!
-//! Extracts the input dispatch logic from main.rs into a clean priority chain.
+//! Input handling for the Game screen: a priority chain of overlays, then
+//! minigames, then the base game's hotkeys.
 
 mod deep_input;
 mod haven_input;
@@ -22,7 +21,6 @@ pub(crate) mod harness;
 #[cfg(test)]
 mod replay_tests;
 
-// Re-export all types for backward compatibility
 pub use types::*;
 
 // Re-export soulforge UI types from enhancement module
@@ -462,8 +460,6 @@ fn handle_ascension_confirm(
                         bold: true,
                         segments: None,
                     });
-                    // Wire ascension achievement
-                    achievements.on_ascended(new_level, Some(&state.character_name));
 
                     // Sync zone unlocks (loom zones may have new access)
                     let storms_end = state
@@ -499,7 +495,6 @@ fn handle_ascension_confirm(
 }
 
 fn handle_achievement_unlocked(key: KeyEvent, overlay: &mut GameOverlay) -> InputResult {
-    // Any key dismisses the achievement modal
     if matches!(key.code, KeyCode::Enter | KeyCode::Esc | KeyCode::Char(' ')) {
         *overlay = GameOverlay::None;
     }

@@ -1,15 +1,13 @@
 //! Fishing system: types, generation, and logic.
 
-#![allow(unused_imports)]
-
 pub mod discovery;
 pub mod drops;
-pub mod facade;
 pub mod generation;
 pub mod logic;
 pub mod rank;
 pub mod types;
 
+#[allow(unused_imports)] // Only the integration tests take this from here
 pub use discovery::*;
 pub use generation::*;
 pub use logic::*;

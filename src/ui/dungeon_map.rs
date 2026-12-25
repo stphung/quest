@@ -1,7 +1,5 @@
 //! Dungeon map visualization with fog of war.
 
-#![allow(dead_code)]
-
 use crate::dungeon::types::{Dungeon, RoomState, RoomType, DIR_DOWN, DIR_RIGHT};
 use ratatui::{
     buffer::Buffer,

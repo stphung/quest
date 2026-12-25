@@ -223,11 +223,11 @@ fn test_check_rank_up_excess_carries_over() {
 }
 
 // =============================================================================
-// fishing/rank.rs — check_rank_up: legacy wrapper uses MAX_FISHING_RANK (40)
+// fishing/rank.rs — check_rank_up: capped at MAX_FISHING_RANK (40)
 // =============================================================================
 
 #[test]
-fn test_check_rank_up_legacy_wrapper_caps_at_40() {
+fn test_check_rank_up_caps_at_40() {
     let mut state = FishingState {
         rank: 40,
         total_fish_caught: 999999,
@@ -238,10 +238,7 @@ fn test_check_rank_up_legacy_wrapper_caps_at_40() {
     };
 
     let result = check_rank_up(&mut state);
-    assert!(
-        result.is_none(),
-        "Legacy check_rank_up should not rank past 40"
-    );
+    assert!(result.is_none(), "check_rank_up should not rank past 40");
     assert_eq!(state.rank, 40);
 }
 

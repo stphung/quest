@@ -23,12 +23,12 @@ use quest::core::clock::{SignedDuration, UtcTime};
 use quest::deep::{
     build_infrastructure, check_injury_recovery, effective_concurrent_missions,
     effective_duration_secs, generate_mercenary, generate_mission_pool, generate_recruit_pool,
-    generate_starter_roster, guild_upgrade_cost, infrastructure_build_cost,
-    is_daily_supply_run_available, mark_layer_cleared, mission_launch_cost,
-    mission_power_threshold, purge_lost_mercs, roster_has_capacity, start_mission,
-    tick_all_missions, try_upgrade_guild_rank, validate_squad_assignment, AvailableMission,
-    DeepPersistent, DeepSession, GuildRank, Infrastructure, LayerTier, MercArchetype, MercQuality,
-    MercStatus, MissionOutcome, MissionStatus, MissionType, RecruitPool,
+    generate_starter_roster, guild_upgrade_cost, is_daily_supply_run_available, mark_layer_cleared,
+    mission_launch_cost, mission_power_threshold, purge_lost_mercs, roster_has_capacity,
+    start_mission, tick_all_missions, try_upgrade_guild_rank, validate_squad_assignment,
+    AvailableMission, DeepPersistent, DeepSession, GuildRank, Infrastructure, LayerTier,
+    MercArchetype, MercQuality, MercStatus, MissionOutcome, MissionStatus, MissionType,
+    RecruitPool,
 };
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
@@ -399,16 +399,13 @@ fn ai_upgrade_guild(
     elapsed_hours: f64,
 ) {
     if let Some(cost) = guild_upgrade_cost(persistent.guild_rank) {
-        if strategy.should_upgrade_guild(session.warband_marks, cost) {
-            let old_rank = persistent.guild_rank.0;
-            if try_upgrade_guild_rank(persistent, session).is_ok() {
-                let spent = cost;
-                stats.marks_spent_guild += spent as u64;
-                stats
-                    .guild_rank_times
-                    .push((persistent.guild_rank.0, elapsed_hours));
-            }
-            let _ = old_rank; // suppress unused warning
+        if strategy.should_upgrade_guild(session.warband_marks, cost)
+            && try_upgrade_guild_rank(persistent, session).is_ok()
+        {
+            stats.marks_spent_guild += cost as u64;
+            stats
+                .guild_rank_times
+                .push((persistent.guild_rank.0, elapsed_hours));
         }
     }
 }
@@ -480,8 +477,7 @@ fn pick_squad(available: &AvailableMission, session: &DeepSession) -> Option<Vec
         return None;
     }
 
-    // Strongest first. The roster is a HashMap with no fixed order, so equally
-    // strong mercs need the id to keep two runs with one seed the same.
+    // Strongest first. Equally strong mercs go by id.
     candidates.sort_by_key(|m| (std::cmp::Reverse(m.effective_power()), m.id));
 
     let mut squad: Vec<u64> = Vec::new();
@@ -514,8 +510,7 @@ fn pick_squad(available: &AvailableMission, session: &DeepSession) -> Option<Vec
 
 /// Ensure the mission pool includes a Breakthrough for the frontier layer.
 ///
-/// At low guild ranks (1-2), the pool only has 3 slots (SupplyRun, Recon,
-/// Expedition) and Breakthrough doesn't fit. This injects one by replacing
+/// Usually the pool already offers one. If not, this injects one by replacing
 /// the lowest-priority mission for the current strategy.
 fn ensure_breakthrough_in_pool(
     persistent: &DeepPersistent,
@@ -865,10 +860,6 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
                         let record = persistent.layer_record_mut(mission.layer);
                         if build_infrastructure(record, infra).is_ok() {
                             stats.infrastructure_built += 1;
-                            let cost = infrastructure_build_cost(infra, mission.layer);
-                            // Cost was already paid via mission marks_cost, so don't
-                            // double-deduct; just track for stats if needed.
-                            let _ = cost;
                         }
                     }
                 }
@@ -1092,14 +1083,7 @@ fn next_event_time(session: &DeepSession, now: UtcTime, sim_end: UtcTime) -> Utc
 // ── Output ─────────────────────────────────────────────────────────────────────
 
 fn print_report(config: &DeepSimConfig, seed: u64, stats: &DeepSimStats) {
-    let rank_name = match stats.final_guild_rank {
-        1 => "Freelancers",
-        2 => "Sellswords",
-        3 => "Company",
-        4 => "Battalion",
-        5 => "Legion",
-        _ => "Unknown",
-    };
+    let rank_name = GuildRank(stats.final_guild_rank).display_name();
 
     println!(
         "\n\
@@ -1217,13 +1201,7 @@ fn print_report(config: &DeepSimConfig, seed: u64, stats: &DeepSimStats) {
     if !stats.guild_rank_times.is_empty() {
         println!("── Guild Milestones ──");
         for (rank, hours) in &stats.guild_rank_times {
-            let name = match rank {
-                2 => "Sellswords",
-                3 => "Company",
-                4 => "Battalion",
-                5 => "Legion",
-                _ => "Unknown",
-            };
+            let name = GuildRank(*rank).display_name();
             println!("  Rank {} ({}) @ {:.1}h", rank, name, hours);
         }
         println!();
@@ -1366,7 +1344,7 @@ fn main() {
             let stats = run_simulation(&config, seed);
             if config.quiet {
                 print_quiet_line(seed, &config, &stats);
-            } else if !config.quiet {
+            } else {
                 print_report(&config, seed, &stats);
             }
             // CSV only for first run in multi-run.

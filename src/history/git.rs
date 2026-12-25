@@ -299,8 +299,8 @@ impl HistoryRepo {
 
     /// Create a commit with a raw message string.
     ///
-    /// Used for auto-saves (e.g. before switching branches) when full game
-    /// state metadata may not be available. No-op if there are no changes.
+    /// For when no hero's metadata is available. Returns
+    /// [`HistoryError::NothingToCommit`] if there are no changes.
     pub fn commit_raw(&self, message: &str) -> Result<(), HistoryError> {
         let result = self.add_commit(message);
         *self.snapshot_error.borrow_mut() = match &result {

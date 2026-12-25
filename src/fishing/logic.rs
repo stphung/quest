@@ -3,8 +3,6 @@
 //! Handles fishing session ticks, fish catching, XP rewards, item drops,
 //! fishing spot discovery, and rank progression.
 
-#![allow(dead_code)]
-
 use super::drops::try_fishing_item_drop;
 use super::generation::{self as fishing_generation, is_storm_leviathan, LeviathanResult};
 use super::rank::get_max_fishing_rank;
@@ -19,8 +17,6 @@ fn apply_timer_reduction(base_ticks: u32, reduction_percent: f64) -> u32 {
     let reduced = base_ticks as f64 * (1.0 - reduction_percent / 100.0);
     (reduced as u32).max(1) // Minimum 1 tick
 }
-
-// Item drop chances by fish rarity are defined in core::constants
 
 /// Haven bonuses that affect fishing
 #[derive(Debug, Clone, Default)]
@@ -79,10 +75,10 @@ impl FishingTickResult {
 
 /// Processes a fishing session tick with phase-based timing.
 ///
-/// # Fishing Phases (average ~5s per fish)
-/// 1. **Casting** (1s) - Line is being cast
-/// 2. **Waiting** (2-4s) - Waiting for a bite
-/// 3. **Reeling** (1-2s) - Fish is biting, reeling in
+/// # Fishing Phases (average ~7s per fish before any reduction)
+/// 1. **Casting** (0.5-1.5s) - Line is being cast
+/// 2. **Waiting** (1-8s) - Waiting for a bite
+/// 3. **Reeling** (0.5-3s) - Fish is biting, reeling in
 ///
 /// `haven` contains Haven bonuses for fishing
 ///
@@ -304,15 +300,9 @@ pub fn tick_fishing_with_haven_result(
     result
 }
 
-/// Processes a fishing session tick with phase-based timing.
-///
-/// # Fishing Phases (average ~5s per fish)
-/// 1. **Casting** (1s) - Line is being cast
-/// 2. **Waiting** (2-4s) - Waiting for a bite
-/// 3. **Reeling** (1-2s) - Fish is biting, reeling in
-///
-/// `haven` contains Haven bonuses for fishing
-#[allow(dead_code)]
+/// [`tick_fishing_with_haven_result`] without a god item, returning only the
+/// messages.
+#[allow(dead_code)] // Only tests use it
 pub fn tick_fishing_with_haven(
     state: &mut GameState,
     rng: &mut impl Rng,
@@ -325,7 +315,8 @@ pub fn tick_fishing_with_haven(
         .collect()
 }
 
-/// Legacy function without Haven bonuses (for backwards compatibility)
+/// [`tick_fishing_with_haven`] without Haven bonuses.
+#[allow(dead_code)] // Only tests use it
 pub fn tick_fishing(state: &mut GameState, rng: &mut impl Rng) -> Vec<String> {
     tick_fishing_with_haven(state, rng, &HavenFishingBonuses::default())
 }

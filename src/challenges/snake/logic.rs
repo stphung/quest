@@ -2,8 +2,7 @@
 
 use super::types::*;
 use crate::challenges::menu::{ChallengeReward, DifficultyInfo};
-use crate::challenges::{ActiveMinigame, GameResultInfo, MinigameWinInfo};
-use crate::core::game_state::GameState;
+use crate::challenges::ActiveMinigame;
 
 /// UI-agnostic input actions for Snake.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,11 +25,16 @@ pub fn start_snake_game(difficulty: SnakeDifficulty) -> ActiveMinigame {
 /// Process player input.
 pub fn process_input(game: &mut SnakeGame, input: SnakeInput) {
     if game.game_result.is_some() {
-        return; // Game over — any key dismisses (handled by input.rs)
+        return; // Game over — any key dismisses (handled by src/input/minigame_input.rs)
+    }
+
+    if game.forfeit_pending && input != SnakeInput::Forfeit {
+        crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
+        return;
     }
 
     // Waiting screen: Space starts the game
-    if game.waiting_to_start && !game.forfeit_pending && input != SnakeInput::Forfeit {
+    if game.waiting_to_start && input != SnakeInput::Forfeit {
         if matches!(input, SnakeInput::Select) {
             game.waiting_to_start = false;
         }
@@ -39,35 +43,24 @@ pub fn process_input(game: &mut SnakeGame, input: SnakeInput) {
 
     match input {
         SnakeInput::Up => {
-            if game.forfeit_pending {
-                crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-            } else if game.direction != Direction::Down {
+            if game.direction != Direction::Down {
                 game.next_direction = Direction::Up;
             }
         }
         SnakeInput::Down => {
-            if game.forfeit_pending {
-                crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-            } else if game.direction != Direction::Up {
+            if game.direction != Direction::Up {
                 game.next_direction = Direction::Down;
             }
         }
         SnakeInput::Left => {
-            if game.forfeit_pending {
-                crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-            } else if game.direction != Direction::Right {
+            if game.direction != Direction::Right {
                 game.next_direction = Direction::Left;
             }
         }
         SnakeInput::Right => {
-            if game.forfeit_pending {
-                crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-            } else if game.direction != Direction::Left {
+            if game.direction != Direction::Left {
                 game.next_direction = Direction::Right;
             }
-        }
-        SnakeInput::Select => {
-            crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
         }
         SnakeInput::Forfeit => {
             crate::challenges::handle_forfeit(
@@ -76,9 +69,7 @@ pub fn process_input(game: &mut SnakeGame, input: SnakeInput) {
                 SnakeResult::Loss,
             );
         }
-        SnakeInput::Other => {
-            crate::challenges::cancel_forfeit_if_pending(&mut game.forfeit_pending);
-        }
+        SnakeInput::Select | SnakeInput::Other => {}
     }
 }
 
@@ -230,6 +221,7 @@ impl_apply_game_result! {
 mod tests {
     use super::*;
     use crate::core::constants::MAX_FISHING_RANK;
+    use crate::core::game_state::GameState;
     use rand::SeedableRng;
     use rand_chacha::ChaCha8Rng;
 

@@ -51,14 +51,7 @@ Returned by `ascend()`:
 | IX | 22 Patterns | 8,000 PR | 216x |
 | X | 28 Patterns | 15,000 PR | 324x |
 
-Total PR for I-VI: 1,245 PR. Total for all ten: 29,745 PR. The Deep layer and the pattern count are account-wide; the level and the PR are per hero.
-
-## Formulas
-
-- **Cost**: Levels 1-6 from lookup table `[35, 65, 120, 200, 325, 500]`; levels 7-10 from `[1500, 4000, 8000, 15000]`
-- **Deep gate**: Levels 1-6 from lookup table `[3, 7, 12, 18, 25, 30]`; levels 7+ = no Deep gate
-- **Pattern gate**: Levels 7-10 require `[8, 16, 22, 28]` completed Woven Patterns; levels 1-6 = no pattern gate
-- **Multiplier**: Levels 1-6 = `2^level`; levels 7+ = `64 * 1.5^(level - 6)`
+The multiplier is `2^level` for I-VI and `64 * 1.5^(level - 6)` from VII. Total PR for I-VI: 1,245 PR. Total for all ten: 29,745 PR. The Deep layer and the pattern count are account-wide; the level and the PR are per hero.
 
 ## Persistence
 

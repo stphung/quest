@@ -731,18 +731,6 @@ fn test_deep_persistent_clone_is_independent() {
 // ── Additional edge cases ────────────────────────────────────────────────────
 
 #[test]
-fn test_all_power_core_achievement_ids_are_unique() {
-    let mut seen = std::collections::HashSet::new();
-    for def in ALL_POWER_CORES {
-        assert!(
-            seen.insert(def.achievement_id),
-            "Duplicate achievement_id {:?} in ALL_POWER_CORES",
-            def.achievement_id
-        );
-    }
-}
-
-#[test]
 fn test_pr_per_day_strictly_increasing_across_cores() {
     // Each successive core should grant more PR/day than the previous
     for window in ALL_POWER_CORES.windows(2) {

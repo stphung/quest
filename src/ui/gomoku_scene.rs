@@ -232,12 +232,8 @@ fn render_gomoku_game_over(
     stormglass_discovered: bool,
 ) {
     use crate::challenges::menu::DifficultyInfo;
-    use ratatui::widgets::Clear;
 
     // First render the board with winning line highlighted
-    frame.render_widget(Clear, area);
-
-    // Create layout matching normal game (but without status bar interaction)
     let layout = create_game_layout(frame, area, " Gomoku ", Color::Cyan, 15, 26, ctx);
 
     // Render board with winning line highlighted

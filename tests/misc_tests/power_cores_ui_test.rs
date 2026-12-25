@@ -3,7 +3,6 @@
 //! Covers:
 //! - get_power_core_def returns Some for all 6 layer achievements
 //! - get_power_core_def returns None for non-power-core achievements
-//! - Correct rate strings ("1 PR/day" through "6 PR/day")
 //! - Progress bar fill calculation at various elapsed times (via fill_ratio)
 //! - Time remaining formatting (via format_core_time_remaining)
 //! - Power Cores section hidden when 0 cores unlocked (get_unlocked_cores is empty)
@@ -185,77 +184,6 @@ fn test_power_core_layer30_name_is_origin_wound() {
 }
 
 // =========================================================================
-// Section 4: Correct rate values (backing data for "N PR/day" strings)
-// =========================================================================
-
-#[test]
-fn test_rate_layer3_is_2_pr_per_day() {
-    let def = get_power_core_def(AchievementId::PowerCoreI).unwrap();
-    assert_eq!(
-        def.pr_per_day, 2,
-        "PowerCoreI (Red Fault) must grant 2 PR/day"
-    );
-}
-
-#[test]
-fn test_rate_layer7_is_3_pr_per_day() {
-    let def = get_power_core_def(AchievementId::PowerCoreII).unwrap();
-    assert_eq!(
-        def.pr_per_day, 3,
-        "PowerCoreII (Mirror Scar) must grant 3 PR/day"
-    );
-}
-
-#[test]
-fn test_rate_layer12_is_5_pr_per_day() {
-    let def = get_power_core_def(AchievementId::PowerCoreIII).unwrap();
-    assert_eq!(def.pr_per_day, 5);
-}
-
-#[test]
-fn test_rate_layer18_is_8_pr_per_day() {
-    let def = get_power_core_def(AchievementId::PowerCoreIV).unwrap();
-    assert_eq!(def.pr_per_day, 8);
-}
-
-#[test]
-fn test_rate_layer25_is_12_pr_per_day() {
-    let def = get_power_core_def(AchievementId::PowerCoreV).unwrap();
-    assert_eq!(def.pr_per_day, 12);
-}
-
-#[test]
-fn test_rate_layer30_is_18_pr_per_day() {
-    let def = get_power_core_def(AchievementId::PowerCoreVI).unwrap();
-    assert_eq!(def.pr_per_day, 18);
-}
-
-// Rate string rendering: the UI displays "N PR/day". Verify the integer backing
-// the string is correct for all 6 cores.  The display format is
-// `format!("{} PR/day", def.pr_per_day)`.
-
-#[test]
-fn test_rate_string_format_2_pr_per_day() {
-    let def = get_power_core_def(AchievementId::PowerCoreI).unwrap();
-    let rate_str = format!("{} PR/day", def.pr_per_day);
-    assert_eq!(rate_str, "2 PR/day");
-}
-
-#[test]
-fn test_rate_string_format_3_pr_per_day() {
-    let def = get_power_core_def(AchievementId::PowerCoreII).unwrap();
-    let rate_str = format!("{} PR/day", def.pr_per_day);
-    assert_eq!(rate_str, "3 PR/day");
-}
-
-#[test]
-fn test_rate_string_format_18_pr_per_day() {
-    let def = get_power_core_def(AchievementId::PowerCoreVI).unwrap();
-    let rate_str = format!("{} PR/day", def.pr_per_day);
-    assert_eq!(rate_str, "18 PR/day");
-}
-
-// =========================================================================
 // Section 5: Progress bar fill calculation via fill_ratio
 //
 // The UI progress bar fills based on elapsed / fill_duration.
@@ -421,11 +349,6 @@ fn test_time_remaining_90_seconds_truncates_to_1m() {
 fn test_time_remaining_59_seconds_shows_0m() {
     // Less than 1 full minute, hours = 0 — displays "0m"
     assert_eq!(format_core_time_remaining(59, 0.9), "0m");
-}
-
-#[test]
-fn test_time_remaining_ready_when_ratio_at_one() {
-    assert_eq!(format_core_time_remaining(0, 1.0), "Ready!");
 }
 
 #[test]

@@ -1,6 +1,6 @@
-//! Extracted game tick logic — the central per-tick orchestration function.
+//! Game tick logic — the central per-tick orchestration function.
 //!
-//! This module contains the `game_tick()` function that processes a single
+//! This module contains `game_tick_with_context()`, which processes a single
 //! 100ms game tick, updating combat, fishing, dungeon, challenges, achievements,
 //! and play time. It returns a [`TickResult`] describing what happened so the
 //! presentation layer (main.rs) can update the UI without game logic depending
@@ -10,7 +10,6 @@ use super::tick_context::TickContext;
 use super::tick_stages;
 pub use super::tick_types::{TickEvent, TickResult};
 use crate::achievements::Achievements;
-use crate::core::clock;
 use crate::core::constants::TICK_INTERVAL_MS;
 use crate::core::game_logic::spawn_enemy_if_needed;
 use crate::core::game_state::GameState;
@@ -32,8 +31,6 @@ use rand::Rng;
 /// A [`TickResult`] containing all events and flags. The caller (main.rs)
 /// is responsible for:
 /// - Mapping events to ticker entries and floating damage numbers
-/// - Creating `VisualEffect` objects for [`TickEvent::PlayerAttack`] events
-/// - Updating `visual_effects` lifetimes
 /// - Persisting achievements to disk when `achievements_changed` is true
 /// - Persisting Haven to disk when `haven_changed` is true
 /// - Persisting Enhancement to disk when `enhancement_changed` is true
@@ -218,27 +215,10 @@ pub fn game_tick_with_context<R: Rng>(ctx: &mut TickContext, rng: &mut R) -> Tic
     result
 }
 
-/// Processes a single 100ms game tick.
-///
-/// # Deprecated
-/// Use [`game_tick_with_context`] instead. This function is a thin wrapper
-/// that constructs a [`TickContext`] and delegates to `game_tick_with_context`.
-///
-/// # Arguments
-/// - `state` — Mutable game state (character, combat, zones, equipment, etc.)
-/// - `tick_counter` — Counts ticks for play-time tracking (10 ticks = 1 second).
-///   Caller owns this counter across ticks.
-/// - `haven` — Mutable Haven state for bonus calculations and discovery.
-/// - `enhancement` — Mutable Enhancement state for soulforge discovery.
-/// - `deep` — Mutable Deep state for mercenary expedition discovery.
-/// - `achievements` — Mutable achievement state for unlock tracking.
-/// - `debug_mode` — When true, suppresses achievement/haven-save signals.
-/// - `rng` — Random number generator (any `impl Rng`). Pass
-///   `&mut rand::rng()` in production, or a seeded
-///   `rand_chacha::ChaCha8Rng` in tests for deterministic behavior.
+/// Calls [`game_tick_with_context`] with a new, empty Loom. Only tests use it.
 #[deprecated(note = "Use game_tick_with_context instead")]
 #[allow(clippy::too_many_arguments)]
-#[allow(dead_code)]
+#[allow(dead_code)] // the game itself never calls it
 pub fn game_tick<R: Rng>(
     state: &mut GameState,
     tick_counter: &mut u32,
@@ -267,6 +247,7 @@ pub fn game_tick<R: Rng>(
 #[allow(deprecated)]
 mod tests {
     use super::*;
+    use crate::core::clock;
     use crate::deep::DeepState;
     use crate::enhancement::EnhancementProgress;
     use crate::haven::Haven;

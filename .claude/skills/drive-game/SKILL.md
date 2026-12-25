@@ -41,12 +41,12 @@ mkstate midgame --zone 3 --attrs 25 --stormglass 100
 Flags: `--name --level --prestige --ascension --attrs --zone --subzone
 --gear <rarity> --ilvl --stormglass --fishing-rank --leviathan-encounters
 --leviathan-caught --storm-lure --stormbreaker --boss-ready`
-`--loom-finished <level>` also writes a `loom.json` with all patterns and the
-Woven Reality network (run `mkstate --help` for details).
+`--loom-patterns <n>` and `--loom-finished <level>` also write a `loom.json`, and
+the `--vessel-*`, `--voyage*` and `--colony` flags set up Act 2 (run
+`mkstate --help` for details).
 
-Fixtures cover the character save only; account-level systems (Haven, Deep,
-Loom, enhancement) start undiscovered — so `--zone` beyond 11 is not honored
-without Deep state. Use the debug menu to trigger account systems, or extend
+The other account-level systems (Haven, Deep, enhancement) start
+undiscovered — so `--zone` beyond 11 is not honored without Deep state. Use the debug menu to trigger account systems, or extend
 `src/bin/mkstate.rs` with a new scenario/flag when a state can't be reached.
 
 ## Recipe
@@ -179,7 +179,7 @@ frames as PNGs (via `screenshot.sh` or the `ffmpeg -vf select=...` trick
 above) if the video doesn't preview inline. Keep clips to a few seconds.
 
 Capture before/after pairs when changing existing UI: screenshot/record
-`main`'s rendering first (`git stash` or a worktree), then your change, same
+`main`'s rendering first (in a worktree), then your change, same
 pane size.
 
 ## When to use

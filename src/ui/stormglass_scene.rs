@@ -1293,8 +1293,6 @@ fn render_chrono_surge_select(
     }
 }
 
-/// Render the active Chrono Surge status banner along the bottom of the screen.
-/// The normal game view remains visible and updates in fast-forward.
 fn draw_single_overlay_glyph(frame: &mut Frame, area: Rect, x: i32, y: i32, ch: char, fg: Color) {
     let min_x = area.x as i32;
     let max_x = min_x + area.width as i32;
@@ -1872,7 +1870,7 @@ pub fn render_chrono_surge_summary(
 }
 
 /// Map sigil grade tier letter to a terminal color.
-fn sigil_grade_color(grade: crate::stormglass::sigils::SigilGrade) -> Color {
+pub(super) fn sigil_grade_color(grade: crate::stormglass::sigils::SigilGrade) -> Color {
     match grade.tier_letter() {
         'S' => Color::Rgb(255, 215, 0), // Gold
         'A' => Color::Green,

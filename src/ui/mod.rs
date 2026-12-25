@@ -12,7 +12,6 @@ pub mod character_select;
 pub mod chess_scene;
 pub(crate) mod clock;
 mod combat_3d;
-pub mod combat_effects;
 pub(crate) mod combat_scene;
 pub mod debug_menu_scene;
 mod deep_events;
@@ -43,7 +42,6 @@ pub mod loom_graph;
 pub mod loom_scene;
 pub mod minesweeper_scene;
 pub mod morris_scene;
-pub mod overlay_layout;
 #[cfg(test)]
 mod overlay_snapshot_tests;
 pub mod prestige_confirm;
@@ -563,7 +561,8 @@ fn draw_m_layout(
     constraints.push(Constraint::Length(1)); // XP bar
     constraints.push(Constraint::Min(5)); // Activity area (full width)
     constraints.push(Constraint::Length(1)); // Event ticker
-                                             // A minigame needs the rows, and takes the keys away from the hints anyway
+
+    // A minigame needs the rows, and takes the keys away from the hints anyway
     let hint_rows = if game_state.active_minigame.is_some() {
         1
     } else {
@@ -757,7 +756,6 @@ fn draw_compact_dungeon(
     area: Rect,
     game_state: &GameState,
     dungeon: &crate::dungeon::types::Dungeon,
-    achievements: &crate::achievements::Achievements,
     ctx: &LayoutContext,
 ) {
     let [view, player_row, enemy_row, status] = Layout::vertical([
@@ -767,7 +765,7 @@ fn draw_compact_dungeon(
         Constraint::Length(1),
     ])
     .areas(area);
-    draw_dungeon_view(frame, view, game_state, dungeon, achievements, ctx);
+    draw_dungeon_view(frame, view, dungeon);
     // The same bars as in a fight of the same layout
     if ctx.tier == SizeTier::M {
         combat_scene::draw_player_hp(frame, player_row, game_state);
@@ -986,13 +984,8 @@ fn format_hp_label(name: &str, current: u64, max: u64) -> String {
 
 /// Combat/idle status strip: delegates to shared table layout with player DPS.
 fn draw_status_strip_combat(frame: &mut Frame, row0: Rect, row1: Rect, game_state: &GameState) {
-    let derived = game_state.cached_derived_stats;
-    let base_dps = derived.total_damage() as f64 / ATTACK_INTERVAL_SECONDS;
-    let effective_dps = base_dps
-        * (1.0 + (derived.crit_chance_percent as f64 / 100.0) * (derived.crit_multiplier - 1.0));
-
     let row1_info = Span::styled(
-        format!(" DPS:{:.0}", effective_dps),
+        format!(" DPS:{:.0}", combat_scene::player_dps(game_state)),
         Style::default().fg(Color::DarkGray),
     );
     let msg = throbber::waiting_message(game_state.character_xp);
@@ -1327,9 +1320,9 @@ fn draw_right_content(
                 );
             } else if let Some(dungeon) = &game_state.active_dungeon {
                 if ctx.tier <= SizeTier::M {
-                    draw_compact_dungeon(frame, area, game_state, dungeon, achievements, ctx);
+                    draw_compact_dungeon(frame, area, game_state, dungeon, ctx);
                 } else {
-                    draw_dungeon_view(frame, area, game_state, dungeon, achievements, ctx);
+                    draw_dungeon_view(frame, area, dungeon);
                 }
             } else {
                 combat_scene::draw_combat_scene(frame, area, game_state, achievements, ctx);
@@ -1340,14 +1333,7 @@ fn draw_right_content(
 
 /// Draws the dungeon view: status line + map (no border or HP bars).
 /// The unified right panel provides the outer border and status strip.
-fn draw_dungeon_view(
-    frame: &mut Frame,
-    area: Rect,
-    _game_state: &GameState,
-    dungeon: &crate::dungeon::types::Dungeon,
-    _achievements: &crate::achievements::Achievements,
-    _ctx: &LayoutContext,
-) {
+fn draw_dungeon_view(frame: &mut Frame, area: Rect, dungeon: &crate::dungeon::types::Dungeon) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -1365,13 +1351,13 @@ fn draw_dungeon_view(
     let blink_phase = (millis % 500) as f64 / 500.0;
 
     // Dungeon map backdrop + map overlay
-    draw_dungeon_backdrop(frame, chunks[1], dungeon.zone_id);
+    draw_dungeon_backdrop(frame, chunks[1]);
     let map_widget = dungeon_map::DungeonMapWidget::new(dungeon, blink_phase);
     frame.render_widget(map_widget, chunks[1]);
 }
 
 /// Draws a black backdrop behind the dungeon map.
-fn draw_dungeon_backdrop(frame: &mut Frame, area: Rect, _zone_id: u32) {
+fn draw_dungeon_backdrop(frame: &mut Frame, area: Rect) {
     use ratatui::widgets::Clear;
     frame.render_widget(Clear, area);
 }

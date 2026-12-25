@@ -9,7 +9,6 @@ use super::types::Haven;
 
 /// Bonus type that a room provides
 #[derive(Debug, Clone, Copy, PartialEq)]
-#[allow(dead_code)] // MaxFishingRank will be used in fishing logic
 pub enum HavenBonusType {
     DamagePercent,
     XpGainPercent,
@@ -24,7 +23,6 @@ pub enum HavenBonusType {
     ItemRarityPercent,
     HpRegenDelayReduction,
     VaultSlots,
-    MaxFishingRank,   // FishingDock T4 bonus
     StormForgeAccess, // StormForge enables forging
 }
 
@@ -108,7 +106,7 @@ impl HavenRoomId {
         self.bonus().values[(tier - 1) as usize]
     }
 
-    /// Format the bonus for display (e.g., "+5% DMG", "-10% Attack Interval")
+    /// Format the bonus for display (e.g., "+5% DMG", "-10% Fishing Timers")
     pub fn format_bonus(&self, tier: u8) -> String {
         if tier == 0 {
             return String::new();
@@ -136,7 +134,6 @@ impl HavenRoomId {
                 value,
                 if value > 1.0 { "s" } else { "" }
             ),
-            HavenBonusType::MaxFishingRank => format!("+{:.0} Max Fishing Rank", value),
             HavenBonusType::StormForgeAccess => "Stormbreaker forging enabled".to_string(),
         }
     }
@@ -144,7 +141,6 @@ impl HavenRoomId {
 
 /// Pre-computed Haven bonuses for efficient access during gameplay
 #[derive(Debug, Clone, Copy, Default)]
-#[allow(dead_code)] // Some fields used outside tick.rs (main.rs, input.rs)
 pub struct HavenBonuses {
     pub damage_percent: f64,
     pub xp_gain_percent: f64,
@@ -173,10 +169,7 @@ impl Haven {
             .sum()
     }
 
-    /// Compute all bonuses from the current Haven state.
-    ///
-    /// Uses a single pass over all rooms instead of per-bonus-type passes,
-    /// reducing iterations from ~196 (14 rooms x 14 bonus types) to 14.
+    /// Compute all bonuses from the current Haven state, in one pass over the rooms.
     pub fn compute_bonuses(&self) -> HavenBonuses {
         let mut bonuses = HavenBonuses::default();
         for room in HavenRoomId::ALL.iter() {
@@ -204,12 +197,10 @@ impl Haven {
                     bonuses.hp_regen_delay_reduction += value;
                 }
                 HavenBonusType::VaultSlots => bonuses.vault_slots = value as u8,
-                HavenBonusType::MaxFishingRank | HavenBonusType::StormForgeAccess => {
-                    // Handled below via dedicated methods that encode special logic
-                }
+                HavenBonusType::StormForgeAccess => {} // Set below
             }
         }
-        // FishingDock T4 grants +10 max fishing rank (different bonus type than T1-3)
+        // FishingDock T4 grants +10 max fishing rank on top of its double fish chance
         bonuses.max_fishing_rank_bonus = self.fishing_rank_bonus();
         // StormForge is a boolean presence check (single tier)
         bonuses.has_storm_forge = self.has_storm_forge();

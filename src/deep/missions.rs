@@ -1,9 +1,9 @@
-#![allow(dead_code)] // Functions wired into the game loop incrementally
+#![allow(dead_code)] // Some of this is used only by the Deep simulator and the tests
 //! Mission lifecycle management for The Deep.
 //!
 //! Covers:
-//! - Mission pool generation (3–5 available missions based on guild rank)
-//! - Squad assignment validation (power threshold, capacity)
+//! - Mission pool generation (size depends on guild rank and unlocked layers)
+//! - Squad assignment validation (availability, power, archetype, slots, Marks)
 //! - Mission start: sets wall-clock timing, deducts costs, generates events
 //! - Mission ticking: fires events at progress milestones, auto-resolves expired events
 //! - Mission resolution: computes outcome and rewards, applies injuries/losses
@@ -36,9 +36,10 @@ use super::types::{
 /// Minimum duration for any zero-cost Supply Run fallback.
 pub const FREE_SUPPLY_RUN_MIN_DURATION_SECS: u64 = 3 * 3600;
 
-/// Number of available missions shown at each guild rank.
+/// Minimum number of missions in the pool at each guild rank.
 ///
-/// More missions become available at higher ranks.
+/// The pool is often larger: every layer in the window gets its own staples
+/// (see `replenish_mission_pool`).
 pub fn available_mission_count(guild_rank: GuildRank) -> usize {
     match guild_rank.0 {
         1 | 2 => 5,
@@ -50,10 +51,11 @@ pub fn available_mission_count(guild_rank: GuildRank) -> usize {
 /// Generate the set of available missions shown in the mission pool.
 ///
 /// Produces a mix of mission types based on what's currently accessible:
-/// - Always includes SupplyRun as a safe baseline mission.
-/// - Always includes frontier Breakthrough when the frontier is uncleared.
-/// - Includes Construction when any cleared layer has open infrastructure slots.
-/// - Fills remaining slots with Recon/Expedition on the frontier.
+/// - A Supply Run, Recon and Expedition for each layer in the window (the
+///   frontier and the two layers above it).
+/// - The frontier Breakthrough while the frontier is uncleared.
+/// - Construction for each infrastructure not yet built on a cleared layer in the window.
+/// - The Gateway Expedition once the frontier reaches `GATEWAY_LAYER`, until it succeeds.
 pub fn generate_mission_pool(
     persistent: &DeepPersistent,
     active_missions: &[Mission],
@@ -374,8 +376,7 @@ fn prune_invalid_pool_missions(
 ) -> bool {
     // Runs every tick once the Deep is discovered, so this is an in-place
     // compaction: keep-checks scan the already-kept prefix for duplicates
-    // instead of allocating a fresh HashSet per call (the pool is tiny —
-    // at most the guild-rank target count).
+    // instead of allocating a fresh HashSet per call (the pool is small).
     let before = pool.len();
     let mut kept = 0;
     for read in 0..pool.len() {
@@ -637,7 +638,7 @@ pub const POOL_REFRESH_INTERVAL_SECS: i64 = 6 * 3600;
 ///
 /// # Design notes
 /// - `now` is passed explicitly to allow deterministic testing without wall-clock dependency.
-/// - Called once per tick from stage 11c in `core/tick.rs` (after mission ticking).
+/// - Called once per tick from `core/tick.rs` (after mission ticking).
 /// - Also called from `main_helpers/offline.rs` on game load for immediate catch-up.
 /// - `pool_refreshed_at` defaults to `None` for old saves, triggering an immediate refresh.
 pub fn maybe_refresh_mission_pool(
@@ -855,7 +856,7 @@ fn ensure_emergency_recovery_merc(session: &mut DeepSession) -> bool {
     true
 }
 
-/// Compute effective mission duration from the S2 table, reduced by layer
+/// Compute effective mission duration: `mission_duration_secs` reduced by layer
 /// infrastructure (Outpost, Bridge) and familiarity.
 pub fn effective_duration_secs(
     tier: LayerTier,
@@ -1361,13 +1362,11 @@ pub struct MissionTickSummary {
 
 // ── Mission Resolution ─────────────────────────────────────────────────────────
 
-/// Compute the mission outcome based on squad power vs. layer difficulty,
-/// event choices, and random variance.
+/// Compute the mission outcome from squad power vs. layer difficulty and one roll.
 ///
-/// Outcome categories:
-/// - Success: squad power ≥ threshold and no significant failures
-/// - PartialSuccess: squad power near threshold or some risky choices failed
-/// - Failure: squad power well below threshold or multiple critical failures
+/// Supply Runs and Construction always succeed. At or above the threshold a
+/// mission never fails outright. On Breakthroughs, auto-resolved events lower
+/// the squad's effective power; the choices themselves have no effect here.
 fn compute_outcome(
     mission: &Mission,
     session: &DeepSession,
@@ -1390,25 +1389,6 @@ fn compute_outcome(
         total_power as f64 / threshold as f64
     };
 
-    // Collect event power modifiers from resolved events.
-    let mut combined_power_modifier = 1.0f64;
-    for event in &mission.events {
-        // We use the effective_choice index to look up the power modifier via the
-        // static template. For now, we apply a simple heuristic based on event data.
-        if event.is_resolved() {
-            let choice_idx = event.effective_choice();
-            if let Some(choice) = event.choices.get(choice_idx) {
-                // Risky choices that weren't auto-resolved may have already been
-                // tracked; non-risky safe fallbacks are neutral (modifier 1.0).
-                // We don't have the power_modifier on EventChoice, but the key
-                // insight is: if the squad succeeded at risky options, we reward;
-                // if they auto-resolved everything, they stay at baseline.
-                let _ = choice; // power_modifier is on the static template, not CheckInEvent
-            }
-        }
-    }
-
-    // Count unresolved (auto-resolved) events as slightly negative.
     let auto_resolved_count = mission
         .events
         .iter()
@@ -1418,6 +1398,7 @@ fn compute_outcome(
 
     // Apply a small penalty per auto-resolved event on Breakthrough.
     // Watchtower on the mission's layer reduces this penalty.
+    let mut power_modifier = 1.0f64;
     if matches!(mission.mission_type, MissionType::Breakthrough) && total_events > 0 {
         let has_watchtower = persistent
             .layer_record(mission.layer)
@@ -1426,10 +1407,10 @@ fn compute_outcome(
         let watchtower_bonus = watchtower_auto_resolve_bonus(has_watchtower);
         let auto_fraction = auto_resolved_count as f64 / total_events as f64;
         let penalty_rate = (0.10 - watchtower_bonus).max(0.0);
-        combined_power_modifier *= 1.0 - auto_fraction * penalty_rate;
+        power_modifier = 1.0 - auto_fraction * penalty_rate;
     }
 
-    let effective_ratio = power_ratio * combined_power_modifier;
+    let effective_ratio = power_ratio * power_modifier;
 
     // Roll for outcome based on power ratio.
     let roll: f64 = rng.random();
@@ -1640,19 +1621,6 @@ fn resolve_first_orders(
     });
 }
 
-/// Determine the item ilvl for a completed mission (if it can drop an item).
-///
-/// Only Expeditions and Breakthroughs can produce items.
-/// ilvl = layer_index * 10 (mirrors the zone ilvl formula).
-fn item_ilvl_for_mission(mission: &Mission) -> Option<u32> {
-    match mission.mission_type {
-        MissionType::Expedition | MissionType::Breakthrough | MissionType::GatewayExpedition => {
-            Some(mission.layer * 10)
-        }
-        _ => None,
-    }
-}
-
 /// Apply casualties (injuries and losses) to the squad based on outcome.
 ///
 /// Returns (injured_ids, lost_ids).
@@ -1773,7 +1741,7 @@ fn apply_squad_progression(mission: &Mission, session: &mut DeepSession) -> Vec<
             continue;
         };
 
-        // Don't give XP to lost mercs.
+        // Lost mercs don't progress.
         if matches!(merc.status, MercStatus::Lost) {
             continue;
         }
@@ -1894,11 +1862,10 @@ pub struct OfflineResolutionSummary {
 
 // ── Free Daily Supply Run ──────────────────────────────────────────────────────
 
-/// Whether the daily free supply run slot has been used today (UTC calendar day).
+/// When a free daily Supply Run used at `last_used_at` becomes available again.
 ///
-/// Callers should persist this flag alongside `DeepSession`.
-/// This function is a helper for calculating the reset; the actual flag is
-/// managed by the caller.
+/// The game does not offer a free daily run yet; the caller would have to save
+/// the last-used time.
 pub fn daily_supply_run_resets_at(last_used_at: UtcTime) -> UtcTime {
     // Reset at midnight UTC the next calendar day.
     last_used_at.next_midnight()
@@ -4717,47 +4684,6 @@ mod tests {
 
         resolve_mission(&mut mission, &mut session, &mut persistent, now, &mut rng);
         assert_eq!(persistent.layer_record(1).unwrap().familiarity, 100);
-    }
-
-    // ── item_ilvl_for_mission ────────────────────────────────────────────────
-
-    #[test]
-    fn test_item_ilvl_for_mission_types() {
-        let make = |mt: MissionType, layer: u32| Mission {
-            id: 1,
-            mission_type: mt,
-            layer,
-            squad: vec![],
-            started_at: UtcTime::now(),
-            ends_at: UtcTime::now(),
-            events: vec![],
-            pending_event_index: 0,
-            status: MissionStatus::Active,
-            result: None,
-            is_first_orders: false,
-        };
-
-        assert_eq!(
-            item_ilvl_for_mission(&make(MissionType::Expedition, 3)),
-            Some(30)
-        );
-        assert_eq!(
-            item_ilvl_for_mission(&make(MissionType::Breakthrough, 5)),
-            Some(50)
-        );
-        assert_eq!(
-            item_ilvl_for_mission(&make(MissionType::GatewayExpedition, GATEWAY_LAYER)),
-            Some(GATEWAY_LAYER * 10)
-        );
-        assert_eq!(
-            item_ilvl_for_mission(&make(MissionType::SupplyRun, 3)),
-            None
-        );
-        assert_eq!(item_ilvl_for_mission(&make(MissionType::Recon, 3)), None);
-        assert_eq!(
-            item_ilvl_for_mission(&make(MissionType::Construction(Infrastructure::Outpost), 3)),
-            None
-        );
     }
 
     // ── layer_window / layer_in_window / supply_mission_layer ─────────────────

@@ -1,4 +1,4 @@
-//! Refits — the three A/B doors (sub-project 4).
+//! Refits — the three A/B doors.
 //!
 //! At the first three distinct shipyards visited, the yard offers one
 //! permanent either/or refit. Choosing A closes B forever. Configuration,

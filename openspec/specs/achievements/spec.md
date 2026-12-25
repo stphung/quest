@@ -63,7 +63,7 @@ A zone SHALL count as cleared when its zone boss falls, whether the hero then mo
 
 #### Scenario: Zone clear unlocks its specific achievement
 
-- **WHEN** all subzones of a given zone (1–10 or fracture zone 12–30) are cleared
+- **WHEN** the zone boss of a given zone (1–10 or fracture zone 12–30) falls
 - **THEN** that zone's completion achievement unlocks and unrelated zone achievements stay locked
 
 #### Scenario: Final boss of Zone 10 unlocks two achievements
@@ -283,7 +283,7 @@ The game SHALL also show the icon of the best achievement of a series as a badge
 
 ### Requirement: Batched Unlock Notifications
 
-The system SHALL batch achievements unlocked in close succession into a single notification burst using a 500-millisecond accumulation window that begins at the first unlock in a batch; the batched set becomes ready to display as a modal only after the window elapses. The system SHALL additionally track unviewed unlocks as a pending-notification badge count that is cleared when the player opens the achievement browser, and SHALL surface each newly unlocked achievement once for event logging. Notification-tracking state SHALL be transient and SHALL NOT be persisted to disk.
+The system SHALL batch achievements unlocked in close succession into a single notification burst using a 500-millisecond accumulation window that begins at the first unlock in a batch; the batched set becomes ready to display as a modal only after the window elapses. The system SHALL additionally track unviewed unlocks as a pending-notification badge count that is cleared when the player opens the achievement browser. Notification-tracking state SHALL be transient and SHALL NOT be persisted to disk.
 
 The pop-up for one achievement SHALL show its name, description, and points. `terminal-interface` says how it waits for its turn, how several pop-ups are joined into one, and which keys close it. It SHALL also wait until a fishing session is over (see `game-loop`). Each unlock during play SHALL also add an entry to the ticker. During a Chrono Surge neither the entry nor the pop-up appears (see `stormglass`), but the badge still counts.
 

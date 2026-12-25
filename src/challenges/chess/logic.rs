@@ -603,7 +603,7 @@ mod tests {
 
     // ============ Rules and Endings ============
 
-    use chess_engine::{Board, BoardBuilder, Color as Side, Evaluate as _, Move, Piece, Position};
+    use chess_engine::{Board, BoardBuilder, Color as Side, Move, Piece, Position};
 
     fn square(name: &str) -> Position {
         Position::pgn(name).unwrap()

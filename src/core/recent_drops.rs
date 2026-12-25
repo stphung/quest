@@ -4,7 +4,7 @@ use crate::items::types::Rarity;
 
 /// A recently gained item or fish for display in the Loot panel
 #[derive(Debug, Clone)]
-#[allow(dead_code)]
+#[allow(dead_code)] // no screen shows these drops now
 pub struct RecentDrop {
     pub name: String,
     pub rarity: Rarity,

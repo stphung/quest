@@ -1,13 +1,13 @@
 //! Dungeon navigation and auto-exploration logic.
 
-use super::types::{Dungeon, DungeonSize, RoomState, RoomType};
+use super::types::{Dungeon, RoomState, RoomType};
 use crate::core::game_state::GameState;
-use crate::items::Rarity;
 
-// Re-export pathfinding and rewards so external callers can still use `dungeon::logic::*`
+#[allow(unused_imports)] // Only the integration tests take these from here
 pub use super::pathfinding::{
     find_next_room, find_path_to, ROOM_MOVE_INTERVAL, ROOM_TRAVEL_INTERVAL,
 };
+#[allow(unused_imports)] // Only the integration tests take these from here
 pub use super::rewards::{
     add_dungeon_xp, calculate_boss_xp_reward, collect_dungeon_item, generate_treasure_item,
     on_treasure_room_entered,
@@ -15,7 +15,7 @@ pub use super::rewards::{
 
 /// Events that can occur during dungeon exploration
 #[derive(Debug, Clone)]
-#[allow(dead_code)]
+#[allow(dead_code)] // Some fields are read only by tests
 pub enum DungeonEvent {
     /// Player moved to a new room
     EnteredRoom {
@@ -132,31 +132,17 @@ pub fn on_boss_defeated(state: &mut GameState) -> Vec<DungeonEvent> {
 }
 
 /// Called when player dies in dungeon
-#[allow(dead_code)]
+#[allow(dead_code)] // Only tests use it: combat/enemy_attack.rs clears the dungeon itself
 pub fn on_player_died_in_dungeon(state: &mut GameState) -> Vec<DungeonEvent> {
     let events = vec![DungeonEvent::DungeonFailed];
 
-    // Clear dungeon (keep collected items via different mechanism if desired)
     state.active_dungeon = None;
 
     events
 }
 
-/// Checks if the current room needs combat resolution
-#[allow(dead_code)]
-pub fn current_room_needs_combat(dungeon: &Dungeon) -> bool {
-    if let Some(room) = dungeon.current_room() {
-        matches!(
-            room.room_type,
-            RoomType::Combat | RoomType::Elite | RoomType::Boss
-        ) && room.state == RoomState::Current
-    } else {
-        false
-    }
-}
-
 /// Gets the stat multiplier for the current room's enemy
-#[allow(dead_code)]
+#[allow(dead_code)] // Only tests use it: real enemies get their stats in combat/enemy_generation.rs
 pub fn get_enemy_stat_multiplier(dungeon: &Dungeon) -> f64 {
     if let Some(room) = dungeon.current_room() {
         match room.room_type {
@@ -176,7 +162,9 @@ mod tests {
     use super::super::rewards::{
         add_dungeon_xp, calculate_boss_xp_reward, collect_dungeon_item, generate_treasure_item,
     };
+    use super::super::types::DungeonSize;
     use super::*;
+    use crate::items::Rarity;
     use rand::SeedableRng;
     use rand_chacha::ChaCha8Rng;
 
@@ -856,60 +844,6 @@ mod tests {
             .any(|e| matches!(e, DungeonEvent::DungeonFailed)));
     }
 
-    // ============ current_room_needs_combat tests ============
-
-    #[test]
-    fn test_current_room_needs_combat_for_combat_room() {
-        let mut dungeon = generate_dungeon(10, 0, 1, &mut rand::rng());
-
-        if let Some(pos) = find_room_of_type(&dungeon, RoomType::Combat) {
-            if let Some(room) = dungeon.get_room_mut(pos.0, pos.1) {
-                room.state = RoomState::Current;
-            }
-            dungeon.player_position = pos;
-
-            assert!(current_room_needs_combat(&dungeon));
-        }
-    }
-
-    #[test]
-    fn test_current_room_needs_combat_false_for_treasure() {
-        let mut dungeon = generate_dungeon(10, 0, 1, &mut rand::rng());
-
-        if let Some(pos) = find_room_of_type(&dungeon, RoomType::Treasure) {
-            if let Some(room) = dungeon.get_room_mut(pos.0, pos.1) {
-                room.state = RoomState::Current;
-            }
-            dungeon.player_position = pos;
-
-            assert!(!current_room_needs_combat(&dungeon));
-        }
-    }
-
-    #[test]
-    fn test_current_room_needs_combat_false_when_no_room_at_player_position() {
-        let dungeon = Dungeon::new(DungeonSize::Small);
-        // Fresh dungeon has no rooms placed yet at (0, 0).
-        assert!(!current_room_needs_combat(&dungeon));
-    }
-
-    #[test]
-    fn test_current_room_needs_combat_false_when_combat_room_not_current() {
-        let mut dungeon = generate_dungeon(10, 0, 1, &mut rand::rng());
-
-        if let Some(pos) = find_room_of_type(&dungeon, RoomType::Combat) {
-            if let Some(room) = dungeon.get_room_mut(pos.0, pos.1) {
-                room.state = RoomState::Revealed;
-            }
-            dungeon.player_position = pos;
-
-            assert!(
-                !current_room_needs_combat(&dungeon),
-                "A combat room that isn't Current should not need combat resolution yet"
-            );
-        }
-    }
-
     #[test]
     fn test_get_enemy_stat_multiplier_no_room_defaults_to_normal() {
         let dungeon = Dungeon::new(DungeonSize::Small);
@@ -1177,12 +1111,10 @@ mod tests {
 
         // Initially no key
         assert!(!dungeon.has_key);
-        assert!(!dungeon.is_boss_unlocked());
 
         // Defeat elite gives key
         let events = on_elite_defeated(&mut dungeon);
         assert!(dungeon.has_key);
-        assert!(dungeon.is_boss_unlocked());
         assert!(events.iter().any(|e| matches!(e, DungeonEvent::FoundKey)));
         assert!(events
             .iter()

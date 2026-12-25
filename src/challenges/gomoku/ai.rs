@@ -178,16 +178,11 @@ fn score_move_quick(
     player: Player,
 ) -> i32 {
     let mut score = 0;
-    let opponent = if player == Player::Ai {
-        Player::Human
-    } else {
-        Player::Ai
-    };
+    let opponent = player.opponent();
 
     // Check all 4 directions through this position
     for (dr, dc) in DIRECTIONS {
-        // Count our stones and empty spaces in this line (window of 5 centered on position)
-        let (own, opp, _empty) = count_line_window(board, row, col, dr, dc, player);
+        let (own, opp) = count_line_window(board, row, col, dr, dc, player);
 
         // Score based on what placing here would create
         if opp == 0 {
@@ -201,7 +196,7 @@ fn score_move_quick(
             }
         } else if own == 0 {
             // Check if this blocks opponent's threat
-            let (opp_own, _, _) = count_line_window(board, row, col, dr, dc, opponent);
+            let (opp_own, _) = count_line_window(board, row, col, dr, dc, opponent);
             match opp_own {
                 4 => score += SCORE_FIVE / 2,      // Block their winning move
                 3 => score += SCORE_OPEN_FOUR / 2, // Block their open 4
@@ -219,8 +214,8 @@ fn score_move_quick(
     score
 }
 
-/// Count stones in a line window of 5 centered on (row, col).
-/// Returns (own_count, opponent_count, empty_count).
+/// Count stones on the line through (row, col), up to 4 cells away on either side:
+/// every cell that could be in a five with it. Returns (own_count, opponent_count).
 fn count_line_window(
     board: &[[Option<Player>; BOARD_SIZE]; BOARD_SIZE],
     row: usize,
@@ -228,12 +223,10 @@ fn count_line_window(
     dr: i32,
     dc: i32,
     player: Player,
-) -> (i32, i32, i32) {
+) -> (i32, i32) {
     let mut own = 0;
     let mut opp = 0;
-    let mut empty = 0;
 
-    // Check 4 positions in each direction (plus center = 9 total, but we want patterns of 5)
     for offset in -4i32..=4 {
         let r = row as i32 + dr * offset;
         let c = col as i32 + dc * offset;
@@ -242,12 +235,12 @@ fn count_line_window(
             match board[r as usize][c as usize] {
                 Some(p) if p == player => own += 1,
                 Some(_) => opp += 1,
-                None => empty += 1,
+                None => {}
             }
         }
     }
 
-    (own, opp, empty)
+    (own, opp)
 }
 
 /// Get candidate moves sorted by quick heuristic score (best first).
@@ -259,22 +252,6 @@ fn get_ordered_candidates<R: Rng>(
 ) -> Vec<(usize, usize)> {
     let candidates = get_candidate_moves(board, rng);
 
-    if candidates.len() <= MAX_CANDIDATES {
-        // Few candidates - just sort them
-        let player = if maximizing {
-            Player::Ai
-        } else {
-            Player::Human
-        };
-        let mut scored: Vec<_> = candidates
-            .into_iter()
-            .map(|(r, c)| ((r, c), score_move_quick(board, r, c, player)))
-            .collect();
-        scored.sort_by_key(|b| std::cmp::Reverse(b.1)); // Descending by score
-        return scored.into_iter().map(|(pos, _)| pos).collect();
-    }
-
-    // Many candidates - score, sort, and limit
     let player = if maximizing {
         Player::Ai
     } else {

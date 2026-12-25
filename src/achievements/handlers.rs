@@ -208,9 +208,6 @@ impl Achievements {
     // =========================================================================
 
     /// Called when a minigame is won.
-    ///
-    /// Uses type-safe [`MinigameType`] and [`MinigameDifficulty`] enums
-    /// instead of raw strings, providing exhaustive compile-time coverage.
     pub fn on_minigame_won(
         &mut self,
         game_type: MinigameType,
@@ -511,8 +508,6 @@ impl Achievements {
         self.unlock_with_name(AchievementId::LoomDiscovered, character_name);
     }
 
-    /// Called when a Woven Pattern is completed.
-    /// `completed_count` is the total number of completed patterns.
     /// The Vessel launches (Act 2's act break): the 250,000 PR burn.
     pub fn on_vessel_launched(&mut self, character_name: Option<&str>) {
         self.unlock_with_name(AchievementId::TheBurn, character_name);
@@ -609,6 +604,8 @@ impl Achievements {
         }
     }
 
+    /// Called when a Woven Pattern is completed.
+    /// `completed_count` is the total number of completed patterns.
     pub fn on_loom_pattern_completed(
         &mut self,
         completed_count: usize,

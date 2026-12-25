@@ -1,9 +1,4 @@
 //! Dungeon exploration data structures.
-//!
-//! These types define the dungeon system for procedural exploration.
-//! Functions will be used when dungeon generation/navigation is integrated.
-
-#![allow(dead_code)]
 
 use crate::core::constants::{
     DUNGEON_LEVEL_TIER_LARGE, DUNGEON_LEVEL_TIER_MEDIUM, DUNGEON_PRESTIGE_PER_SIZE_TIER,
@@ -16,33 +11,17 @@ use serde::{Deserialize, Serialize};
 pub enum RoomType {
     /// Starting room - no enemies
     Entrance,
-    /// Standard combat encounter (60% spawn rate)
+    /// Standard combat encounter (every room that is nothing else)
     Combat,
-    /// Guaranteed item drop, no combat (20% spawn rate)
+    /// Guaranteed item drop, no combat (1 to 8 by dungeon size)
     Treasure,
-    /// Tough enemy guarding the big key (15% spawn rate)
+    /// Tough enemy guarding the big key (exactly 1)
     Elite,
-    /// Final encounter, requires big key to unlock (5% spawn rate)
+    /// Final encounter, requires big key to unlock (exactly 1)
     Boss,
 }
 
 impl RoomType {
-    /// Returns the display character for this room type
-    pub fn icon(&self) -> char {
-        match self {
-            RoomType::Entrance => 'E',
-            RoomType::Combat => 'C',
-            RoomType::Treasure => 'T',
-            RoomType::Elite => 'K', // Key guardian
-            RoomType::Boss => 'B',
-        }
-    }
-
-    /// Returns the display character when room is cleared
-    pub fn cleared_icon(&self) -> char {
-        '.'
-    }
-
     /// Returns a pool of narration lines for entering this room type.
     pub fn narration(&self) -> &'static [&'static str] {
         match self {
@@ -119,10 +98,6 @@ impl Room {
             connections: [false; 4],
         }
     }
-
-    pub fn is_accessible(&self) -> bool {
-        matches!(self.state, RoomState::Revealed | RoomState::Cleared)
-    }
 }
 
 /// Direction indices for room connections
@@ -143,9 +118,9 @@ pub enum DungeonSize {
     Medium,
     /// 9x9 grid, 25-30 rooms
     Large,
-    /// 11x11 grid, 35-45 rooms (Prestige 4+)
+    /// 11x11 grid, 35-45 rooms
     Epic,
-    /// 13x13 grid, 50-65 rooms (Prestige 6+)
+    /// 13x13 grid, 50-65 rooms
     Legendary,
 }
 
@@ -239,18 +214,16 @@ impl DungeonSize {
 
         let final_tier = (expected_tier as i32 + variation).max(0) as u32;
 
-        match final_tier {
-            0 => DungeonSize::Small,
-            1 => DungeonSize::Medium,
-            2 => DungeonSize::Large,
-            3 => DungeonSize::Epic,
-            _ => DungeonSize::Legendary,
-        }
+        Self::from_tier(final_tier)
     }
 
-    /// Determines dungeon size (deterministic, for testing)
+    /// The expected size, without the ±1 roll
+    #[cfg(test)]
     pub fn from_progression(level: u32, prestige_rank: u64) -> Self {
-        let tier = Self::base_tier(level, prestige_rank);
+        Self::from_tier(Self::base_tier(level, prestige_rank))
+    }
+
+    fn from_tier(tier: u32) -> Self {
         match tier {
             0 => DungeonSize::Small,
             1 => DungeonSize::Medium,
@@ -334,12 +307,6 @@ impl Dungeon {
         self.get_room(x, y)
     }
 
-    /// Get the current room mutably
-    pub fn current_room_mut(&mut self) -> Option<&mut Room> {
-        let (x, y) = self.player_position;
-        self.get_room_mut(x, y)
-    }
-
     /// Count total rooms in the dungeon
     pub fn room_count(&self) -> usize {
         self.grid
@@ -347,11 +314,6 @@ impl Dungeon {
             .flat_map(|row| row.iter())
             .filter(|r| r.is_some())
             .count()
-    }
-
-    /// Check if the boss room is unlocked (player has key)
-    pub fn is_boss_unlocked(&self) -> bool {
-        self.has_key
     }
 
     /// Get adjacent room positions that exist and are connected
@@ -437,55 +399,12 @@ mod tests {
     }
 
     #[test]
-    fn test_room_type_icons() {
-        assert_eq!(RoomType::Entrance.icon(), 'E');
-        assert_eq!(RoomType::Combat.icon(), 'C');
-        assert_eq!(RoomType::Treasure.icon(), 'T');
-        assert_eq!(RoomType::Elite.icon(), 'K');
-        assert_eq!(RoomType::Boss.icon(), 'B');
-    }
-
-    #[test]
-    fn test_cleared_icon_always_dot() {
-        let types = [
-            RoomType::Entrance,
-            RoomType::Combat,
-            RoomType::Treasure,
-            RoomType::Elite,
-            RoomType::Boss,
-        ];
-        for rt in types {
-            assert_eq!(rt.cleared_icon(), '.');
-        }
-    }
-
-    #[test]
     fn test_room_starts_hidden() {
         let room = Room::new(RoomType::Combat, (3, 4));
         assert_eq!(room.state, RoomState::Hidden);
         assert_eq!(room.position, (3, 4));
         assert_eq!(room.room_type, RoomType::Combat);
         assert_eq!(room.connections, [false; 4]);
-    }
-
-    #[test]
-    fn test_room_is_accessible() {
-        let mut room = Room::new(RoomType::Combat, (0, 0));
-
-        // Hidden is not accessible
-        assert!(!room.is_accessible());
-
-        // Revealed is accessible
-        room.state = RoomState::Revealed;
-        assert!(room.is_accessible());
-
-        // Current is not accessible (player is already there)
-        room.state = RoomState::Current;
-        assert!(!room.is_accessible());
-
-        // Cleared is accessible (can revisit)
-        room.state = RoomState::Cleared;
-        assert!(room.is_accessible());
     }
 
     #[test]
@@ -585,15 +504,6 @@ mod tests {
     }
 
     #[test]
-    fn test_dungeon_is_boss_unlocked() {
-        let mut dungeon = Dungeon::new(DungeonSize::Small);
-        assert!(!dungeon.is_boss_unlocked());
-
-        dungeon.has_key = true;
-        assert!(dungeon.is_boss_unlocked());
-    }
-
-    #[test]
     fn test_dungeon_current_room() {
         let mut dungeon = Dungeon::new(DungeonSize::Small);
         dungeon.player_position = (2, 3);
@@ -606,17 +516,6 @@ mod tests {
         let room = dungeon.current_room().unwrap();
         assert_eq!(room.room_type, RoomType::Combat);
         assert_eq!(room.position, (2, 3));
-    }
-
-    #[test]
-    fn test_dungeon_current_room_mut() {
-        let mut dungeon = Dungeon::new(DungeonSize::Small);
-        dungeon.player_position = (1, 1);
-        dungeon.grid[1][1] = Some(Room::new(RoomType::Treasure, (1, 1)));
-
-        // Mutate the room state
-        dungeon.current_room_mut().unwrap().state = RoomState::Cleared;
-        assert_eq!(dungeon.current_room().unwrap().state, RoomState::Cleared);
     }
 
     #[test]
