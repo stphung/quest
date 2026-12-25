@@ -15,6 +15,7 @@ pub use super::tiers::{
 mod tests {
     use super::*;
     use crate::character::attributes::AttributeType;
+    use crate::core::clock;
     use crate::core::game_state::GameState;
 
     #[test]
@@ -229,12 +230,9 @@ mod tests {
     #[test]
     fn test_equipment_cleared_on_prestige() {
         use crate::items::{AttributeBonuses, EquipmentSlot, Item, Rarity};
-        use chrono::Utc;
 
-        let mut game_state = crate::core::game_state::GameState::new(
-            "Test Hero".to_string(),
-            Utc::now().timestamp(),
-        );
+        let mut game_state =
+            crate::core::game_state::GameState::new("Test Hero".to_string(), clock::now_secs());
 
         // Equip an item
         let weapon = Item {
@@ -274,12 +272,9 @@ mod tests {
     #[test]
     fn test_prestige_with_vault_preserves_items() {
         use crate::items::{AttributeBonuses, EquipmentSlot, Item, Rarity};
-        use chrono::Utc;
 
-        let mut game_state = crate::core::game_state::GameState::new(
-            "Test Hero".to_string(),
-            Utc::now().timestamp(),
-        );
+        let mut game_state =
+            crate::core::game_state::GameState::new("Test Hero".to_string(), clock::now_secs());
 
         // Equip a weapon and armor
         let weapon = Item {
@@ -338,12 +333,9 @@ mod tests {
     #[test]
     fn test_dungeon_cleared_on_prestige() {
         use crate::dungeon::{Dungeon, DungeonSize};
-        use chrono::Utc;
 
-        let mut game_state = crate::core::game_state::GameState::new(
-            "Test Hero".to_string(),
-            Utc::now().timestamp(),
-        );
+        let mut game_state =
+            crate::core::game_state::GameState::new("Test Hero".to_string(), clock::now_secs());
 
         // Set up an active dungeon
         game_state.active_dungeon = Some(Dungeon::new(DungeonSize::Small));
@@ -360,12 +352,8 @@ mod tests {
 
     #[test]
     fn test_combat_state_reset_on_prestige() {
-        use chrono::Utc;
-
-        let mut game_state = crate::core::game_state::GameState::new(
-            "Test Hero".to_string(),
-            Utc::now().timestamp(),
-        );
+        let mut game_state =
+            crate::core::game_state::GameState::new("Test Hero".to_string(), clock::now_secs());
 
         // Modify combat state
         game_state.combat_state.player_current_hp = 10; // Damaged
@@ -387,12 +375,9 @@ mod tests {
     #[test]
     fn test_fishing_preserved_on_prestige() {
         use crate::fishing::{CaughtFish, FishRarity, FishingPhase, FishingSession};
-        use chrono::Utc;
 
-        let mut state = crate::core::game_state::GameState::new(
-            "Test Hero".to_string(),
-            Utc::now().timestamp(),
-        );
+        let mut state =
+            crate::core::game_state::GameState::new("Test Hero".to_string(), clock::now_secs());
 
         // Set up fishing progress
         state.fishing.rank = 10;
@@ -432,12 +417,8 @@ mod tests {
 
     #[test]
     fn test_zone_progression_reset_on_prestige() {
-        use chrono::Utc;
-
-        let mut state = crate::core::game_state::GameState::new(
-            "Test Hero".to_string(),
-            Utc::now().timestamp(),
-        );
+        let mut state =
+            crate::core::game_state::GameState::new("Test Hero".to_string(), clock::now_secs());
 
         // Advance zone progression
         state.zone_progression.current_zone_id = 3;

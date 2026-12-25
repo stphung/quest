@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 use crate::achievements::Achievements;
+use crate::core::clock::UtcTime;
 use crate::core::game_state::GameState;
 use crate::deep::types::{DeepState, DeepUiState};
 use crate::enhancement::EnhancementProgress;
@@ -37,11 +38,11 @@ pub struct GameContext<'a> {
 /// part of the core mutable game state.
 pub struct OverlayExtras<'a> {
     pub last_save_instant: Option<Instant>,
-    pub last_save_time: Option<chrono::DateTime<chrono::Local>>,
+    pub last_save_time: Option<UtcTime>,
     pub last_commit_instant: Option<Instant>,
-    pub last_commit_time: Option<chrono::DateTime<chrono::Local>>,
+    pub last_commit_time: Option<UtcTime>,
     pub last_push_instant: Option<Instant>,
-    pub last_push_time: Option<chrono::DateTime<chrono::Local>>,
+    pub last_push_time: Option<UtcTime>,
     pub has_history_repo: bool,
     pub has_cloud_config: bool,
     /// Whether to send the player to the Time Vault, which says why.

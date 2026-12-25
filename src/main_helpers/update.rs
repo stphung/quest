@@ -3,6 +3,7 @@
 use crate::achievements;
 use crate::character::input::{process_select_input, SelectInput, SelectResult};
 use crate::character::manager::{CharacterInfo, CharacterManager};
+use crate::core::clock::{self, UtcTime};
 use crate::core::constants::{UPDATE_CHECK_INTERVAL_SECONDS, UPDATE_CHECK_JITTER_SECONDS};
 use crate::core::game_state::GameState;
 use crate::enhancement;
@@ -18,7 +19,6 @@ use crate::ui::throbber::block_spinner_char;
 use crate::ui::time_vault_scene::{BrowserMode, TimeVaultState};
 use crate::ui::title_browser_scene::TitleBrowserState;
 use crate::utils::updater::UpdateInfoStatus;
-use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use rand::RngExt;
 use ratatui::crossterm::event::{self, KeyCode, KeyEvent, KeyEventKind};
 use ratatui::style::{Color, Modifier, Style};
@@ -49,17 +49,14 @@ pub fn jittered_update_interval() -> Duration {
     Duration::from_secs(interval)
 }
 
-fn parse_timestamp_utc(timestamp: &str) -> Option<DateTime<Utc>> {
-    if let Ok(dt) = DateTime::parse_from_rfc3339(timestamp) {
-        return Some(dt.with_timezone(&Utc));
-    }
-
-    let date = NaiveDate::parse_from_str(timestamp, "%Y-%m-%d").ok()?;
-    let naive = date.and_hms_opt(0, 0, 0)?;
-    Some(Utc.from_utc_datetime(&naive))
+fn parse_timestamp_utc(timestamp: &str) -> Option<UtcTime> {
+    timestamp
+        .parse()
+        .ok()
+        .or_else(|| UtcTime::from_date(timestamp))
 }
 
-fn compact_relative_label(timestamp: &str, sign: char, now: &DateTime<Utc>) -> Option<String> {
+fn compact_relative_label(timestamp: &str, sign: char, now: UtcTime) -> Option<String> {
     const MINUTE: i64 = 60;
     const HOUR: i64 = 60 * MINUTE;
     const DAY: i64 = 24 * HOUR;
@@ -68,7 +65,7 @@ fn compact_relative_label(timestamp: &str, sign: char, now: &DateTime<Utc>) -> O
     const YEAR: i64 = 365 * DAY;
 
     let then = parse_timestamp_utc(timestamp)?;
-    let seconds = now.signed_duration_since(then).num_seconds().abs();
+    let seconds = (now - then).as_secs().abs();
     let (value, unit) = if seconds >= YEAR {
         (seconds / YEAR, "y")
     } else if seconds >= MONTH {
@@ -86,12 +83,7 @@ fn compact_relative_label(timestamp: &str, sign: char, now: &DateTime<Utc>) -> O
     Some(format!("[{}{}{}]", sign, value, unit))
 }
 
-fn with_relative_prefix(
-    item: &str,
-    timestamp: Option<&str>,
-    sign: char,
-    now: &DateTime<Utc>,
-) -> String {
+fn with_relative_prefix(item: &str, timestamp: Option<&str>, sign: char, now: UtcTime) -> String {
     if let Some(label) = timestamp.and_then(|ts| compact_relative_label(ts, sign, now)) {
         format!("{} {}", label, item)
     } else {
@@ -114,7 +106,7 @@ fn build_startup_splash_text(
     vault_needs_attention: bool,
 ) -> Vec<Line<'static>> {
     use crate::utils::build_info::{BUILD_COMMIT, BUILD_DATE};
-    let now = Utc::now();
+    let now = UtcTime::now();
 
     let q = Style::default()
         .fg(Color::Rgb(78, 217, 255))
@@ -471,7 +463,7 @@ fn build_startup_splash_text(
                             item,
                             info.changelog_times.get(idx).and_then(|s| s.as_deref()),
                             '-',
-                            &now,
+                            now,
                         );
                         text.push(Line::from(vec![
                             Span::styled("  \u{2502} ", rail),
@@ -574,7 +566,7 @@ fn build_startup_splash_text(
                             .get(idx)
                             .and_then(|s| s.as_deref()),
                         '-',
-                        &now,
+                        now,
                     );
                     text.push(Line::from(vec![
                         Span::styled("  \u{2502} ", rail),
@@ -603,7 +595,7 @@ fn build_startup_splash_text(
                             .get(idx)
                             .and_then(|s| s.as_deref()),
                         '-',
-                        &now,
+                        now,
                     );
                     text.push(Line::from(vec![
                         Span::styled("  \u{2502} ", rail),
@@ -1789,7 +1781,7 @@ fn load_character_for_game(
             log_synced_achievements(&mut state, global_achievements);
 
             // Process offline progression
-            let current_time = chrono::Utc::now().timestamp();
+            let current_time = clock::now_secs();
             let elapsed_seconds = current_time - state.last_save_time;
 
             let mut offline_report = if elapsed_seconds > 60 {
@@ -1815,7 +1807,7 @@ fn load_character_for_game(
             }
 
             // Always sync last_save_time on load
-            state.last_save_time = chrono::Utc::now().timestamp();
+            state.last_save_time = clock::now_secs();
 
             Some((Box::new(state), offline_report))
         }

@@ -12,10 +12,10 @@
 //!
 //! Conventions:
 //!   - Seeded `ChaCha8Rng` for all randomness.
-//!   - Fixed `DateTime<Utc>` anchors — no dependency on system clock.
+//!   - Fixed `UtcTime` anchors — no dependency on system clock.
 //!   - Time is advanced by setting `pool_refreshed_at` to a past value.
 
-use chrono::{DateTime, Duration, TimeZone, Utc};
+use quest::core::clock::{SignedDuration, UtcTime};
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 
@@ -31,8 +31,8 @@ fn seeded_rng(seed: u64) -> ChaCha8Rng {
 }
 
 /// Fixed anchor time: 2024-03-01 10:00:00 UTC.
-fn t0() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2024, 3, 1, 10, 0, 0).unwrap()
+fn t0() -> UtcTime {
+    "2024-03-01T10:00:00Z".parse::<UtcTime>().unwrap()
 }
 
 /// Force-discover The Deep and return the ready state.
@@ -60,17 +60,17 @@ fn test_discovery_sets_pool_refreshed_at() {
 
 #[test]
 fn test_discovery_timestamp_is_recent() {
-    let before = Utc::now();
+    let before = UtcTime::now();
     let mut deep = DeepState::new();
     force_discover(&mut deep);
-    let after = Utc::now();
+    let after = UtcTime::now();
 
     let ts = deep
         .session
         .pool_refreshed_at
         .expect("must be Some after discovery");
     assert!(
-        ts >= before && ts <= after + chrono::Duration::seconds(2),
+        ts >= before && ts <= after + SignedDuration::from_secs(2),
         "pool_refreshed_at ({}) must be within the discovery window [{}, {}]",
         ts,
         before,
@@ -188,7 +188,7 @@ fn test_non_empty_pool_does_not_refresh_before_interval() {
     force_discover(&mut deep);
 
     // Set pool_refreshed_at to 1 hour ago — should not refresh (1h < 6h).
-    let one_hour_ago = t0() - Duration::hours(1);
+    let one_hour_ago = t0() - SignedDuration::from_hours(1);
     deep.session.pool_refreshed_at = Some(one_hour_ago);
     let pool_before: Vec<_> = deep
         .session
@@ -228,7 +228,7 @@ fn test_pool_refreshes_after_six_hours() {
 
     let interval_hours = POOL_REFRESH_INTERVAL_SECS / 3600;
     // Simulate pool refreshed exactly 6 hours ago.
-    let six_hours_ago = t0() - Duration::seconds(POOL_REFRESH_INTERVAL_SECS);
+    let six_hours_ago = t0() - SignedDuration::from_secs(POOL_REFRESH_INTERVAL_SECS);
     deep.session.pool_refreshed_at = Some(six_hours_ago);
     // Manually set pool as non-empty (old content).
     let old_missions = generate_mission_pool(
@@ -264,7 +264,7 @@ fn test_pool_does_not_refresh_at_five_hours_fifty_nine_minutes() {
 
     // Just under 6 hours — should not refresh.
     let almost_six_hours =
-        t0() - Duration::seconds(POOL_REFRESH_INTERVAL_SECS) + Duration::minutes(1);
+        t0() - SignedDuration::from_secs(POOL_REFRESH_INTERVAL_SECS) + SignedDuration::from_mins(1);
     deep.session.pool_refreshed_at = Some(almost_six_hours);
     // Pool must be non-empty for this to test the timer correctly.
     deep.session.available_missions = generate_mission_pool(
@@ -308,7 +308,7 @@ fn test_pool_refresh_updates_timestamp() {
     let mut deep = DeepState::new();
     force_discover(&mut deep);
 
-    let refresh_time = t0() + Duration::hours(7);
+    let refresh_time = t0() + SignedDuration::from_hours(7);
     deep.session.pool_refreshed_at = None;
     deep.session.available_missions.clear(); // force empty
 
@@ -465,7 +465,7 @@ fn test_pool_refresh_after_offline_8_hours() {
     force_discover(&mut deep);
 
     // Simulate pool refreshed 8 hours ago (game was closed for 8 hours).
-    let eight_hours_ago = t0() - Duration::hours(8);
+    let eight_hours_ago = t0() - SignedDuration::from_hours(8);
     deep.session.pool_refreshed_at = Some(eight_hours_ago);
     deep.session.available_missions = generate_mission_pool(
         &deep.persistent,
@@ -497,7 +497,7 @@ fn test_pool_not_refreshed_after_offline_3_hours() {
     force_discover(&mut deep);
 
     // Simulate pool refreshed 3 hours ago (within refresh window).
-    let three_hours_ago = t0() - Duration::hours(3);
+    let three_hours_ago = t0() - SignedDuration::from_hours(3);
     deep.session.pool_refreshed_at = Some(three_hours_ago);
     deep.session.available_missions = generate_mission_pool(
         &deep.persistent,
@@ -603,7 +603,7 @@ fn test_pool_normal_refresh_still_works_after_prestige() {
 
     // Normal time-based refresh still works (advance time past refresh interval).
     let mut rng = seeded_rng(63);
-    let later = t0() + Duration::hours(25); // well past any refresh interval
+    let later = t0() + SignedDuration::from_hours(25); // well past any refresh interval
     let refreshed =
         maybe_refresh_mission_pool(&mut deep.session, &deep.persistent, later, &mut rng);
 
@@ -699,8 +699,12 @@ fn test_pool_none_on_old_save_triggers_refresh() {
 
     // On load, apply refresh — None should trigger a refresh.
     let mut rng = seeded_rng(81);
-    let refreshed =
-        maybe_refresh_mission_pool(&mut deep.session, &deep.persistent, Utc::now(), &mut rng);
+    let refreshed = maybe_refresh_mission_pool(
+        &mut deep.session,
+        &deep.persistent,
+        UtcTime::now(),
+        &mut rng,
+    );
 
     assert!(
         refreshed,
@@ -717,7 +721,7 @@ fn test_pool_refreshed_at_roundtrip() {
     let mut deep = DeepState::new();
     force_discover(&mut deep);
 
-    let expected_ts = Utc.with_ymd_and_hms(2024, 6, 15, 14, 30, 0).unwrap();
+    let expected_ts = "2024-06-15T14:30:00Z".parse::<UtcTime>().unwrap();
     deep.session.pool_refreshed_at = Some(expected_ts);
 
     let json = serde_json::to_string_pretty(&deep).unwrap();
@@ -729,7 +733,7 @@ fn test_pool_refreshed_at_roundtrip() {
         .expect("pool_refreshed_at must survive roundtrip as Some");
 
     // Timestamps are serialized at second precision in RFC3339.
-    let diff = (loaded_ts - expected_ts).num_seconds().abs();
+    let diff = (loaded_ts - expected_ts).as_secs().abs();
     assert!(
         diff <= 1,
         "pool_refreshed_at must survive serde roundtrip (diff: {}s)",
@@ -756,7 +760,7 @@ fn test_pool_refreshed_at_preserved_across_full_state_roundtrip() {
     let mut deep = DeepState::new();
     force_discover(&mut deep);
 
-    let ts = t0() + Duration::hours(3);
+    let ts = t0() + SignedDuration::from_hours(3);
     deep.session.pool_refreshed_at = Some(ts);
     deep.session.available_missions = generate_mission_pool(
         &deep.persistent,
@@ -771,7 +775,7 @@ fn test_pool_refreshed_at_preserved_across_full_state_roundtrip() {
         .session
         .pool_refreshed_at
         .expect("pool_refreshed_at must be Some after roundtrip");
-    let diff = (loaded_ts - ts).num_seconds().abs();
+    let diff = (loaded_ts - ts).as_secs().abs();
     assert!(
         diff <= 1,
         "pool_refreshed_at must be preserved in full DeepState roundtrip"
@@ -807,7 +811,7 @@ fn test_higher_rank_pool_has_more_missions() {
     maybe_refresh_mission_pool(
         &mut deep.session,
         &deep.persistent,
-        t0() + Duration::hours(7),
+        t0() + SignedDuration::from_hours(7),
         &mut rng5,
     );
     let rank5_count = deep.session.available_missions.len();
@@ -833,7 +837,7 @@ fn test_pool_always_contains_supply_run_after_refresh() {
         maybe_refresh_mission_pool(
             &mut deep.session,
             &deep.persistent,
-            t0() + Duration::hours(i as i64 * 7),
+            t0() + SignedDuration::from_hours(i as i64 * 7),
             &mut rng,
         );
 

@@ -715,7 +715,7 @@ fn auto_build_loom(loom: &mut LoomState, ascension_level: u32, verbose: bool, ti
 
 /// Inject pattern completions to compensate for the Loom's wall-clock time model.
 ///
-/// The Loom uses `chrono::Utc::now()` for production rates and pattern sustain timers,
+/// The Loom uses `UtcTime::now()` for production rates and pattern sustain timers,
 /// which means it barely progresses in a headless simulator where ticks run at CPU speed.
 /// This function directly completes patterns at a pace derived from each pattern's
 /// sustain duration, compressed into tick intervals.

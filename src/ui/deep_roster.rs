@@ -1,7 +1,7 @@
 //! The Deep — Roster and Recruit sub-view rendering.
 
+use crate::core::clock::{SignedDuration, UtcTime};
 use crate::deep::{DeepState, DeepUiState, MercArchetype, Mercenary};
-use chrono::Utc;
 use ratatui::style::Color;
 
 use super::deep_missions::archetype_color;
@@ -58,11 +58,8 @@ fn archetype_role_desc(archetype: MercArchetype) -> (&'static str, &'static str)
 
 /// Injury status label with remaining recovery time (e.g. "Injured 3h 42m")
 /// and a color that eases from red toward yellow as recovery approaches.
-pub(super) fn injury_status_display(
-    recover_at: chrono::DateTime<Utc>,
-    now: chrono::DateTime<Utc>,
-) -> (String, Color) {
-    let remaining = (recover_at - now).num_seconds().max(0);
+pub(super) fn injury_status_display(recover_at: UtcTime, now: UtcTime) -> (String, Color) {
+    let remaining = (recover_at - now).as_secs().max(0);
     if remaining == 0 {
         return ("Recovering".to_string(), Color::Yellow);
     }
@@ -116,8 +113,8 @@ pub(super) fn render_recruit(
 
     // ── Summary header ──
     let now = super::clock::now_utc();
-    let refresh_secs = (pool.refreshed_at + chrono::Duration::hours(24) - now)
-        .num_seconds()
+    let refresh_secs = (pool.refreshed_at + SignedDuration::from_hours(24) - now)
+        .as_secs()
         .max(0);
     let capacity_color = if roster_count < max_roster {
         Color::Green

@@ -21,7 +21,7 @@ use super::souls::{
     CREW,
 };
 use super::weather::{self, WeatherKind, WeatherObj};
-use chrono::{DateTime, Utc};
+use crate::core::clock::{SignedDuration, UtcTime};
 use serde::{Deserialize, Serialize};
 
 // ── Constants (first pass; spec 2 table) ────────────────────────────────────
@@ -89,14 +89,14 @@ pub fn time_scale() -> f64 {
 /// The real (wall-clock) duration in which `game_minutes` of the crossing
 /// pass, under the active [`time_scale`]. Fixtures and tests use this to
 /// place a voyage "N game-days in" regardless of the scale.
-pub fn real_duration_for_game_minutes(game_minutes: i64) -> chrono::Duration {
+pub fn real_duration_for_game_minutes(game_minutes: i64) -> SignedDuration {
     let real_secs = (game_minutes as f64) * 60.0 / time_scale();
-    chrono::Duration::milliseconds((real_secs * 1000.0).round() as i64)
+    SignedDuration::from_millis((real_secs * 1000.0).round() as i64)
 }
 
 /// Whole game minutes elapsed since launch at wall time `now`.
-fn elapsed_game_minutes(launched_at: DateTime<Utc>, now: DateTime<Utc>) -> u64 {
-    let real_ms = (now - launched_at).num_milliseconds().max(0) as f64;
+fn elapsed_game_minutes(launched_at: UtcTime, now: UtcTime) -> u64 {
+    let real_ms = (now - launched_at).as_millis().max(0) as f64;
     (real_ms * time_scale() / 60_000.0).floor() as u64
 }
 
@@ -346,7 +346,7 @@ pub struct VoyageState {
     pub character_id: String,
     /// Seed for the Underway spec's determinism (weather, nights, templates).
     pub voyage_seed: u64,
-    pub launched_at: DateTime<Utc>,
+    pub launched_at: UtcTime,
     /// Game minutes since launch already simulated (the lazy-tick cursor).
     pub processed_minutes: u64,
     pub phase: VoyagePhase,
@@ -496,7 +496,7 @@ pub enum DepartError {
 impl VoyageState {
     /// `voyage::begin` — a new crossing at the Last Harbor with a full hold,
     /// three souls aboard, and everything ahead.
-    pub fn begin(character_id: String, voyage_seed: u64, now: DateTime<Utc>) -> Self {
+    pub fn begin(character_id: String, voyage_seed: u64, now: UtcTime) -> Self {
         VoyageState {
             character_id,
             voyage_seed,
@@ -559,7 +559,7 @@ impl VoyageState {
     pub fn begin_ferry(
         character_id: String,
         voyage_seed: u64,
-        now: DateTime<Utc>,
+        now: UtcTime,
         colony: &crate::vessel::colony::ColonyState,
         crew: Vec<SoulState>,
         charge: f64,
@@ -750,7 +750,7 @@ impl VoyageState {
     /// Idempotent and chunking-invariant: `tick(t2)` equals
     /// `tick(t1); tick(t2)` exactly, which is the offline covenant's
     /// load-bearing property.
-    pub fn tick(&mut self, now: DateTime<Utc>) {
+    pub fn tick(&mut self, now: UtcTime) {
         let target = elapsed_game_minutes(self.launched_at, now);
         while self.processed_minutes < target {
             self.step_minute();
@@ -1892,15 +1892,14 @@ impl VoyageState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Duration;
 
-    fn t0() -> DateTime<Utc> {
+    fn t0() -> UtcTime {
         "2026-07-03T12:00:00Z".parse().unwrap()
     }
 
     /// Real duration in which `h` *game*-hours pass (scale-aware) — for
     /// tests that assert exact points in game time.
-    fn gh(h: i64) -> Duration {
+    fn gh(h: i64) -> SignedDuration {
         real_duration_for_game_minutes(h * 60)
     }
 
@@ -1913,11 +1912,11 @@ mod tests {
     /// Sail the spine to the first junction (W0 -> W1 -> W2, the Shoal
     /// Markets), scenes played, ready to choose. Returns the state and the
     /// wall time it was last ticked at.
-    fn at_first_junction() -> (VoyageState, DateTime<Utc>) {
+    fn at_first_junction() -> (VoyageState, UtcTime) {
         let mut v = started();
         v.depart(route::roads_from(ROUTE_START).next().unwrap().id)
             .unwrap();
-        let mut now = t0() + Duration::days(2);
+        let mut now = t0() + SignedDuration::from_hours(2 * 24);
         v.tick(now);
         v.play_arrival_scene().expect("arrived at W1");
         // W1 is Maren's recruit site; the ask blocks departure until
@@ -1925,7 +1924,7 @@ mod tests {
         assert!(v.accept_ask(), "Maren's ask should be pending at W1");
         v.depart(route::roads_from(WaypointId(1)).next().unwrap().id)
             .unwrap();
-        now += Duration::days(2);
+        now += SignedDuration::from_hours(2 * 24);
         v.tick(now);
         v.play_arrival_scene().expect("arrived at W2");
         assert_eq!(v.current_waypoint(), Some(WaypointId(2)));
@@ -2149,9 +2148,9 @@ mod tests {
         let mut offline = build();
 
         for hour in 1..=72 {
-            live.tick(t0() + Duration::hours(hour));
+            live.tick(t0() + SignedDuration::from_hours(hour));
         }
-        offline.tick(t0() + Duration::hours(72));
+        offline.tick(t0() + SignedDuration::from_hours(72));
 
         assert_eq!(live.phase, offline.phase);
         assert_eq!(live.provisions.to_bits(), offline.provisions.to_bits());

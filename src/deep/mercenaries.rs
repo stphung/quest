@@ -13,7 +13,7 @@
 //! Follows the Haven bonus injection pattern: no global state, all context passed as params.
 
 use super::types::{DeepSession, GuildRank, MercArchetype, MercStatus, Mercenary, RecruitPool};
-use chrono::Utc;
+use crate::core::clock::{SignedDuration, UtcTime};
 use rand::{Rng, RngExt};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -569,7 +569,7 @@ pub fn generate_recruit_pool(
 
     RecruitPool {
         candidates,
-        refreshed_at: Utc::now(),
+        refreshed_at: UtcTime::now(),
         recruit_costs,
     }
 }
@@ -753,12 +753,12 @@ pub fn roll_injury_recovery_secs(severity: InjurySeverity, rng: &mut impl Rng) -
 pub fn injure_merc(
     merc: &mut Mercenary,
     severity: InjurySeverity,
-    now: chrono::DateTime<Utc>,
+    now: UtcTime,
     rng: &mut impl Rng,
 ) {
     let recovery_secs = roll_injury_recovery_secs(severity, rng);
     merc.status = MercStatus::Injured {
-        recover_at: now + chrono::Duration::seconds(recovery_secs as i64),
+        recover_at: now + SignedDuration::from_secs(recovery_secs as i64),
     };
 }
 
@@ -771,10 +771,7 @@ pub fn mark_merc_lost(merc: &mut Mercenary) {
 /// Heal every injured merc whose wall-clock recovery time has elapsed.
 /// Call each game tick and on load (offline catch-up).
 /// Returns the number of mercs that recovered.
-pub fn check_injury_recovery(
-    roster: &mut HashMap<u64, Mercenary>,
-    now: chrono::DateTime<Utc>,
-) -> u32 {
+pub fn check_injury_recovery(roster: &mut HashMap<u64, Mercenary>, now: UtcTime) -> u32 {
     let mut recovered = 0;
     for merc in roster.values_mut() {
         if let MercStatus::Injured { recover_at } = merc.status {
@@ -1252,7 +1249,7 @@ mod tests {
     #[test]
     fn test_injure_merc_sets_injured_status() {
         let mut rng = seeded_rng(201);
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut merc =
             generate_mercenary(1, MercArchetype::Vanguard, MercQuality::Common, &mut rng);
         injure_merc(&mut merc, InjurySeverity::Moderate, now, &mut rng);
@@ -1266,14 +1263,14 @@ mod tests {
     #[test]
     fn test_injure_merc_recovery_within_severity_range() {
         let mut rng = seeded_rng(205);
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut merc = generate_mercenary(1, MercArchetype::Scout, MercQuality::Common, &mut rng);
         injure_merc(&mut merc, InjurySeverity::Severe, now, &mut rng);
         let MercStatus::Injured { recover_at } = merc.status else {
             panic!("Merc should be Injured");
         };
         let (min, max) = InjurySeverity::Severe.recovery_secs();
-        let secs = (recover_at - now).num_seconds();
+        let secs = (recover_at - now).as_secs();
         assert!(
             (min as i64..=max as i64).contains(&secs),
             "Severe recovery {}s should be in [{}, {}]",
@@ -1286,10 +1283,10 @@ mod tests {
     #[test]
     fn test_check_injury_recovery_heals_elapsed_injuries() {
         let mut rng = seeded_rng(202);
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut merc = generate_mercenary(1, MercArchetype::Medic, MercQuality::Common, &mut rng);
         merc.status = MercStatus::Injured {
-            recover_at: now - chrono::Duration::seconds(1),
+            recover_at: now - SignedDuration::from_secs(1),
         };
         let mut roster: HashMap<u64, Mercenary> = vec![(1, merc)].into_iter().collect();
         let recovered = check_injury_recovery(&mut roster, now);
@@ -1300,9 +1297,9 @@ mod tests {
     #[test]
     fn test_check_injury_recovery_leaves_pending_injuries() {
         let mut rng = seeded_rng(203);
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut merc = generate_mercenary(1, MercArchetype::Scout, MercQuality::Common, &mut rng);
-        let recover_at = now + chrono::Duration::hours(3);
+        let recover_at = now + SignedDuration::from_hours(3);
         merc.status = MercStatus::Injured { recover_at };
         let mut roster: HashMap<u64, Mercenary> = vec![(1, merc)].into_iter().collect();
         let recovered = check_injury_recovery(&mut roster, now);
@@ -1352,7 +1349,7 @@ mod tests {
         let merc3 = generate_mercenary(3, MercArchetype::Medic, MercQuality::Common, &mut rng);
         merc1.status = MercStatus::OnMission(42);
         merc2.status = MercStatus::Injured {
-            recover_at: Utc::now() + chrono::Duration::hours(6),
+            recover_at: UtcTime::now() + SignedDuration::from_hours(6),
         };
         let roster: HashMap<u64, Mercenary> = vec![(1, merc1), (2, merc2), (3, merc3)]
             .into_iter()
@@ -1958,7 +1955,7 @@ mod tests {
     #[test]
     fn test_injure_merc_light_severity() {
         let mut rng = seeded_rng(500);
-        let now = Utc::now();
+        let now = UtcTime::now();
         let mut merc =
             generate_mercenary(1, MercArchetype::Saboteur, MercQuality::Common, &mut rng);
         injure_merc(&mut merc, InjurySeverity::Light, now, &mut rng);
@@ -1966,7 +1963,7 @@ mod tests {
             panic!("Merc should be Injured");
         };
         let (min, max) = InjurySeverity::Light.recovery_secs();
-        let secs = (recover_at - now).num_seconds();
+        let secs = (recover_at - now).as_secs();
         assert!(
             (min as i64..=max as i64).contains(&secs),
             "Light recovery {}s should be in [{}, {}]",

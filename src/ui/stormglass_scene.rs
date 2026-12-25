@@ -10,7 +10,6 @@ use crate::stormglass::types::{
     ChronoSurgeState, ChronoSurgeSummary, ExchangePhase, ExchangeUiState, CHRONO_SURGE_OPTIONS,
     INVOKE_TRIAL_COST, STORM_LURE_COST,
 };
-use chrono::Datelike;
 use ratatui::{
     layout::{Alignment, Rect},
     style::{Color, Modifier, Style},
@@ -1887,7 +1886,7 @@ fn sigil_grade_color(grade: crate::stormglass::sigils::SigilGrade) -> Color {
 
 /// Today's sigil rotation, read through the UI clock so tests can freeze it.
 fn todays_sigil_pool() -> Vec<SigilEffectType> {
-    daily_sigil_pool_for_day(super::clock::now_utc().date_naive().num_days_from_ce())
+    daily_sigil_pool_for_day(super::clock::now_utc().day_number())
 }
 
 /// Render the sigils list screen with 5 slots.
@@ -2065,13 +2064,10 @@ fn render_sigils_list(
 
         // Countdown to next rotation (midnight UTC)
         let now = super::clock::now_utc();
-        let tomorrow = (now.date_naive() + chrono::Duration::days(1))
-            .and_hms_opt(0, 0, 0)
-            .unwrap();
-        let remaining = tomorrow - now.naive_utc();
-        let hours = remaining.num_hours();
-        let minutes = remaining.num_minutes() % 60;
-        let seconds = remaining.num_seconds() % 60;
+        let remaining = now.next_midnight() - now;
+        let hours = remaining.as_hours();
+        let minutes = remaining.as_mins() % 60;
+        let seconds = remaining.as_secs() % 60;
         let countdown = format!("\u{29d6} {hours}h {minutes:02}m {seconds:02}s until rotation");
         put_text_centered(&mut buffer, 11, w, &countdown, Color::DarkGray);
     }

@@ -15,6 +15,7 @@
 //! These tests follow the same patterns as haven/soulforge discovery tests in
 //! tick_stage_coverage_test.rs and game_loop_orchestration_test.rs.
 
+use quest::core::clock::{SignedDuration, UtcTime};
 use quest::deep::{
     CheckInEvent, DeepPersistent, DeepSession, DeepState, DeepUiState, DeepView, EventChoice,
     GuildRank, Infrastructure, Layer, LayerTier, MercArchetype, MercQuality, MercStatus, Mercenary,
@@ -316,7 +317,7 @@ fn test_mercenary_availability() {
 
     let injured = Mercenary {
         status: MercStatus::Injured {
-            recover_at: chrono::Utc::now() + chrono::Duration::hours(6),
+            recover_at: UtcTime::now() + SignedDuration::from_hours(6),
         },
         ..base.clone()
     };
@@ -679,7 +680,7 @@ fn test_session_available_merc_count() {
         Mercenary {
             id: 3,
             status: MercStatus::Injured {
-                recover_at: chrono::Utc::now() + chrono::Duration::hours(6),
+                recover_at: UtcTime::now() + SignedDuration::from_hours(6),
             },
             ..base.clone()
         },
@@ -726,7 +727,7 @@ fn test_checkin_event_auto_resolve_fallback() {
         ],
         auto_resolve_choice: 0,
         archetype_bonus: Some(MercArchetype::Saboteur),
-        fired_at: chrono::Utc::now(),
+        fired_at: UtcTime::now(),
         resolved_choice: None,
     };
 
@@ -764,7 +765,7 @@ fn test_checkin_event_player_resolution() {
         ],
         auto_resolve_choice: 0,
         archetype_bonus: Some(MercArchetype::Saboteur),
-        fired_at: chrono::Utc::now(),
+        fired_at: UtcTime::now(),
         resolved_choice: None,
     };
 
@@ -799,7 +800,7 @@ fn test_checkin_event_auto_resolve_is_safe() {
         ],
         auto_resolve_choice: 0,
         archetype_bonus: None,
-        fired_at: chrono::Utc::now(),
+        fired_at: UtcTime::now(),
         resolved_choice: None,
     };
 
@@ -847,7 +848,7 @@ fn test_deep_state_serde_roundtrip() {
 /// Mercenary struct should survive JSON roundtrip.
 #[test]
 fn test_mercenary_serde_roundtrip() {
-    let recover_at = chrono::Utc::now() + chrono::Duration::hours(6);
+    let recover_at = UtcTime::now() + SignedDuration::from_hours(6);
     let merc = Mercenary {
         id: 42,
         name: "Rodgar".to_string(),
@@ -1050,7 +1051,7 @@ fn test_supply_runs_are_always_safe() {
             &mut deep.session,
             &mut deep.persistent,
             false,
-            chrono::Utc::now() - chrono::Duration::hours(24),
+            UtcTime::now() - SignedDuration::from_hours(24),
             &mut rng,
         );
 
@@ -1058,7 +1059,7 @@ fn test_supply_runs_are_always_safe() {
             &mut mission,
             &mut deep.session,
             &mut deep.persistent,
-            chrono::Utc::now(),
+            UtcTime::now(),
             &mut rng,
         );
 
@@ -1140,7 +1141,7 @@ fn test_concurrent_mission_cap() {
         &mut deep.session,
         &mut deep.persistent,
         false,
-        chrono::Utc::now(),
+        UtcTime::now(),
         &mut rng,
     );
     deep.session.active_missions.push(mission);

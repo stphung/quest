@@ -149,7 +149,7 @@ Key functions:
 pub enum MercStatus {
     Available,
     OnMission(u64),          // holds mission id
-    Injured { recover_at: DateTime<Utc> },  // wall-clock recovery time
+    Injured { recover_at: UtcTime },  // wall-clock recovery time
     Lost,
 }
 ```
@@ -202,7 +202,7 @@ pub enum MissionType {
 Offers cover the frontier layer and the two layers before it. Note: `Construction` carries the infrastructure type being built as a payload.
 
 ### `Mission` (`types.rs`)
-An active mission in `DeepSession::active_missions`. Uses wall-clock `DateTime<Utc>` for `started_at` / `ends_at`.
+An active mission in `DeepSession::active_missions`. Uses wall-clock `UtcTime` for `started_at` / `ends_at`.
 
 Key methods:
 - `progress(now)` — Fraction elapsed 0.0-1.0
@@ -323,7 +323,7 @@ On discovery, `complete_discovery()` sets `deep.persistent.discovered = true`, c
 
 ## Wall-Clock Time Model
 
-Missions use `DateTime<Utc>` from chrono. The game tick does **not** simulate mission progress. Each tick that reaches stage 11c compares `Utc::now()` with every mission's `ends_at` and resolves the missions that are due, whether or not the Deep overlay is open. The result then waits in `pending_results` until the player collects it.
+Missions use `UtcTime` from `core/clock.rs`. The game tick does **not** simulate mission progress. Each tick that reaches stage 11c compares `UtcTime::now()` with every mission's `ends_at` and resolves the missions that are due, whether or not the Deep overlay is open. The result then waits in `pending_results` until the player collects it.
 
 On load, `resolve_deep_offline()` runs the same `tick_all_missions()` once with the current time, then refreshes offers and recruits. Injuries from those missions start at load time, not when the mission ended.
 
@@ -477,6 +477,6 @@ Events are not connected: a new template will not show up in the game until the 
 - **`GuildRank(0)` is invalid** — Methods index into `GUILD_RANK_STATS` with `self.0 - 1`, which panics for rank 0. Always use `GuildRank::MIN` (rank 1) as the minimum.
 - **`frontier_layer()` when all layers cleared** — Returns `deepest_layer_reached + 1`, not 1.
 - **`layer_record(0)` returns `None`** — Layers are 1-based throughout. Index 0 is explicitly handled.
-- **Serde for `DateTime<Utc>`** — Requires the `serde` feature in the `chrono` dependency (`Cargo.toml`).
+- **Saved times** — `UtcTime` writes itself in a fixed form that older versions can read. Don't change it.
 - **Recruit cost rounding** — All Warband Marks costs for recruits are rounded to the nearest 5 for cleaner display.
-- **Injury recovery is wall-clock** — Injuries store a `recover_at: DateTime<Utc>` and heal via `check_injury_recovery()` each tick and on load, even when no missions run. Legacy `missions_remaining` counters migrate on deserialization (6h per mission).
+- **Injury recovery is wall-clock** — Injuries store a `recover_at: UtcTime` and heal via `check_injury_recovery()` each tick and on load, even when no missions run. Legacy `missions_remaining` counters migrate on deserialization (6h per mission).

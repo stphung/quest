@@ -1,6 +1,6 @@
 use super::mercenaries::{generate_recruit_pool, generate_starter_roster};
 use super::types::DeepState;
-use chrono::Utc;
+use crate::core::clock::UtcTime;
 use rand::Rng;
 
 /// Complete The Deep discovery. Called when the trigger condition is met.
@@ -27,7 +27,7 @@ pub fn complete_discovery<R: Rng>(deep: &mut DeepState, rng: &mut R) {
         || deep.persistent.next_merc_id(),
         rng,
     );
-    deep.session.pool_refreshed_at = Some(Utc::now());
+    deep.session.pool_refreshed_at = Some(UtcTime::now());
     deep.session.warband_marks = match deep.persistent.guild_rank.0 {
         1 => 50,
         2 => 100,

@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 use crate::achievements::Achievements;
+use crate::core::clock::UtcTime;
 use crate::deep::DeepState;
 use rand::Rng;
 
@@ -30,7 +31,7 @@ pub fn tick_deep_facade<R: Rng>(
         return result;
     }
 
-    let now = chrono::Utc::now();
+    let now = UtcTime::now();
     let summary =
         crate::deep::missions::tick_all_missions(&mut deep.session, &mut deep.persistent, now, rng);
 
@@ -62,9 +63,9 @@ pub fn tick_deep_facade<R: Rng>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::clock::SignedDuration;
     use crate::deep::mercenaries::MercQuality;
     use crate::deep::types::{MercStatus, Mercenary, Mission, MissionStatus, MissionType};
-    use chrono::{Duration, Utc};
     use rand::SeedableRng;
     use rand_chacha::ChaCha8Rng;
 
@@ -84,14 +85,14 @@ mod tests {
     }
 
     fn make_mission(id: u64, mission_type: MissionType, layer: u32, squad: Vec<u64>) -> Mission {
-        let now = Utc::now();
+        let now = UtcTime::now();
         Mission {
             id,
             mission_type,
             layer,
             squad,
-            started_at: now - Duration::hours(1),
-            ends_at: now - Duration::minutes(1),
+            started_at: now - SignedDuration::from_hours(1),
+            ends_at: now - SignedDuration::from_mins(1),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,

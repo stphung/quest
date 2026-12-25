@@ -28,8 +28,8 @@ mod utils;
 mod vessel;
 mod zones;
 
+use crate::core::clock::{self, UtcTime};
 use character::manager::CharacterManager;
-use chrono::{Local, Utc};
 use core::constants::*;
 use core::game_state::*;
 use input::{GameOverlay, HavenUiState, SoulforgeUiState};
@@ -473,11 +473,11 @@ fn main() -> io::Result<()> {
 
                     // Save indicator state (for non-debug mode)
                     let mut last_save_instant: Option<Instant> = None;
-                    let mut last_save_time: Option<chrono::DateTime<chrono::Local>> = None;
+                    let mut last_save_time: Option<UtcTime> = None;
                     let mut last_commit_instant: Option<Instant> = None;
-                    let mut last_commit_time: Option<chrono::DateTime<chrono::Local>> = None;
+                    let mut last_commit_time: Option<UtcTime> = None;
                     let mut last_push_instant: Option<Instant> = None;
-                    let mut last_push_time: Option<chrono::DateTime<chrono::Local>> = None;
+                    let mut last_push_time: Option<UtcTime> = None;
                     // Deferred commit: save completes first, commit fires next tick
                     // so the save indicator resolves before the commit spinner starts.
                     // Every commit also triggers a cloud push (if configured).
@@ -497,7 +497,7 @@ fn main() -> io::Result<()> {
                     let mut colony: Option<vessel::colony::ColonyState> = None;
                     let mut voyage_ui = vessel::VoyageUiState::default();
                     let mut launch_transition = vessel::transition::LaunchTransitionState {
-                        beat_started_ms: Utc::now().timestamp_millis() as u128,
+                        beat_started_ms: clock::now_millis() as u128,
                         ..Default::default()
                     };
 
@@ -530,7 +530,7 @@ fn main() -> io::Result<()> {
                         ) {
                             if cloud_result.pushed {
                                 last_push_instant = Some(Instant::now());
-                                last_push_time = Some(Local::now());
+                                last_push_time = Some(UtcTime::now());
                             }
                             if cloud_result.account_state_reloaded {
                                 // The voyage branch loads these again from disk.
@@ -548,7 +548,7 @@ fn main() -> io::Result<()> {
                                 &mut exchange_ui,
                                 &mut chrono_surge,
                                 &mut chrono_summary,
-                                Utc::now().timestamp(),
+                                clock::now_secs(),
                             ) {
                                 break 'game_loop;
                             }
@@ -589,7 +589,7 @@ fn main() -> io::Result<()> {
                                                 && launch_transition.advance() =>
                                         {
                                             launch_transition.beat_started_ms =
-                                                Utc::now().timestamp_millis() as u128;
+                                                clock::now_millis() as u128;
                                             state.vessel_transition_played = true;
                                             if !debug_mode {
                                                 save_files(
@@ -615,8 +615,8 @@ fn main() -> io::Result<()> {
                                         .unwrap_or_else(|| {
                                             vessel::voyage::VoyageState::begin(
                                                 state.character_id.clone(),
-                                                Utc::now().timestamp_millis() as u64,
-                                                Utc::now(),
+                                                clock::now_millis(),
+                                                UtcTime::now(),
                                             )
                                         }),
                                 );
@@ -627,7 +627,7 @@ fn main() -> io::Result<()> {
                                 terminal.clear()?;
                             }
                             let v = voyage.as_mut().expect("voyage initialized above");
-                            v.tick(Utc::now());
+                            v.tick(UtcTime::now());
                             // Collection achievements observe the live
                             // crossing each frame (idempotent bit math —
                             // per-crossing sets reset at departure, the
@@ -818,7 +818,7 @@ fn main() -> io::Result<()> {
                                     // an instant next crossing — Riftglass
                                     // charges from here until a jump is
                                     // committed.
-                                    col.dock(Utc::now());
+                                    col.dock(UtcTime::now());
                                 }
                                 voyage_ui.scene_play =
                                     Some(vessel::ScenePlay { playback, index: 0 });
@@ -956,7 +956,7 @@ fn main() -> io::Result<()> {
                                                 // (design.md Decision 4).
                                                 if let Some(col) = &mut colony {
                                                     if !col.era_over() {
-                                                        let now = Utc::now();
+                                                        let now = UtcTime::now();
                                                         let charge = col.riftglass_charge(now);
                                                         col.undock();
                                                         let crew = v.souls.clone();
@@ -1071,7 +1071,7 @@ fn main() -> io::Result<()> {
                                     last_save_instant = None;
                                     if commit_save(&state, &event, repo) {
                                         last_commit_instant = Some(Instant::now());
-                                        last_commit_time = Some(Local::now());
+                                        last_commit_time = Some(UtcTime::now());
                                     }
                                     if !cloud.op_in_flight {
                                         if let Some(ref config) = cloud.config {
@@ -1281,7 +1281,7 @@ fn main() -> io::Result<()> {
                                                 &loom_state,
                                             );
                                             last_save_instant = Some(Instant::now());
-                                            last_save_time = Some(Local::now());
+                                            last_save_time = Some(UtcTime::now());
                                             pending_commit = Some(surge_event);
                                         }
                                     }
@@ -1374,7 +1374,7 @@ fn main() -> io::Result<()> {
                                             &mut exchange_ui,
                                             &mut chrono_surge,
                                             &mut chrono_summary,
-                                            Utc::now().timestamp(),
+                                            clock::now_secs(),
                                         );
                                         continue;
                                     }
@@ -1432,7 +1432,7 @@ fn main() -> io::Result<()> {
                                         &mut exchange_ui,
                                         &mut chrono_surge,
                                         &mut chrono_summary,
-                                        Utc::now().timestamp(),
+                                        clock::now_secs(),
                                     ) {
                                         break 'game_loop;
                                     }
@@ -1531,7 +1531,7 @@ fn main() -> io::Result<()> {
                         // Autosave runs every 30s and syncs last_save_time, so a gap
                         // > 60s means the process was suspended.
                         {
-                            let elapsed_since_save = Utc::now().timestamp() - state.last_save_time;
+                            let elapsed_since_save = clock::now_secs() - state.last_save_time;
                             if elapsed_since_save > 60
                                 && !matches!(
                                     overlay,
@@ -1558,7 +1558,7 @@ fn main() -> io::Result<()> {
                                         &loom_state,
                                     );
                                     last_save_instant = Some(Instant::now());
-                                    last_save_time = Some(Local::now());
+                                    last_save_time = Some(UtcTime::now());
                                 }
                             }
                         }
@@ -1606,7 +1606,7 @@ fn main() -> io::Result<()> {
                                         &loom_state,
                                     );
                                     last_save_instant = Some(Instant::now());
-                                    last_save_time = Some(Local::now());
+                                    last_save_time = Some(UtcTime::now());
                                     pending_commit = Some(surge_event);
                                 }
                             }
@@ -1675,7 +1675,7 @@ fn main() -> io::Result<()> {
                                         &loom_state,
                                     );
                                     last_save_instant = Some(Instant::now());
-                                    last_save_time = Some(Local::now());
+                                    last_save_time = Some(UtcTime::now());
                                     if let Some(event) = save_event {
                                         pending_commit = Some(event);
                                     }
@@ -1785,7 +1785,7 @@ fn main() -> io::Result<()> {
                                                     &loom_state,
                                                 );
                                                 last_save_instant = Some(Instant::now());
-                                                last_save_time = Some(Local::now());
+                                                last_save_time = Some(UtcTime::now());
                                                 pending_commit = Some(event);
                                             }
                                         }
@@ -1810,9 +1810,9 @@ fn main() -> io::Result<()> {
                         {
                             // Sync in-memory last_save_time so suspension detection
                             // only counts actual suspension time, not active play time
-                            state.last_save_time = Utc::now().timestamp();
+                            state.last_save_time = clock::now_secs();
                             last_autosave = Instant::now();
-                            last_save_time = Some(Local::now());
+                            last_save_time = Some(UtcTime::now());
 
                             // Skip file I/O in debug mode
                             if !debug_mode {

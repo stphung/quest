@@ -4,7 +4,7 @@
 //! Uses in-memory serde roundtrips for persistence tests where possible;
 //! file I/O tests write to a temp directory that is cleaned up automatically.
 
-use chrono::{Duration, Utc};
+use quest::core::clock::{SignedDuration, UtcTime};
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 
@@ -47,7 +47,7 @@ fn force_discover(deep: &mut DeepState) -> ChaCha8Rng {
 
 /// Build a minimal `Mission` whose timer has already elapsed (completed in the past).
 fn make_elapsed_supply_run(deep: &mut DeepState) -> Mission {
-    let now = Utc::now();
+    let now = UtcTime::now();
     let id = deep.persistent.next_mission_id();
     let merc_id = deep
         .session
@@ -61,8 +61,8 @@ fn make_elapsed_supply_run(deep: &mut DeepState) -> Mission {
         mission_type: MissionType::SupplyRun,
         layer: 1,
         squad: vec![merc_id],
-        started_at: now - Duration::hours(5),
-        ends_at: now - Duration::minutes(1), // ended 1 minute ago
+        started_at: now - SignedDuration::from_hours(5),
+        ends_at: now - SignedDuration::from_mins(1), // ended 1 minute ago
         events: vec![],
         pending_event_index: 0,
         status: MissionStatus::Active,
@@ -73,7 +73,7 @@ fn make_elapsed_supply_run(deep: &mut DeepState) -> Mission {
 
 /// Build a `Mission` that is still in progress (ends in the future).
 fn make_active_supply_run(deep: &mut DeepState) -> Mission {
-    let now = Utc::now();
+    let now = UtcTime::now();
     let id = deep.persistent.next_mission_id();
     let merc_id = deep
         .session
@@ -87,8 +87,8 @@ fn make_active_supply_run(deep: &mut DeepState) -> Mission {
         mission_type: MissionType::SupplyRun,
         layer: 1,
         squad: vec![merc_id],
-        started_at: now - Duration::hours(1),
-        ends_at: now + Duration::hours(2), // still running
+        started_at: now - SignedDuration::from_hours(1),
+        ends_at: now + SignedDuration::from_hours(2), // still running
         events: vec![],
         pending_event_index: 0,
         status: MissionStatus::Active,

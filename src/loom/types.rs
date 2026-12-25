@@ -1,4 +1,5 @@
 #![allow(dead_code)]
+use crate::core::clock::UtcTime;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::collections::VecDeque;
@@ -428,7 +429,7 @@ pub struct LoomState {
     /// Wall-clock timestamp of the last Loom tick, for computing real elapsed time.
     /// Transient — initialized on first tick after load.
     #[serde(skip)]
-    pub last_tick_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub last_tick_at: Option<UtcTime>,
     /// Reusable per-tick scratch buffer for shuttle consumer counts.
     /// Cleared and refilled by `tick_shuttle_pull` each tick to avoid a
     /// fresh HashMap allocation 10x/sec (transient, not serialized).

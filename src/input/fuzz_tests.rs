@@ -12,6 +12,7 @@
 //! failure prints the scenario and seed needed to reproduce it deterministically.
 
 use super::harness::InputHarness;
+use crate::core::clock::UtcTime;
 use crate::fixtures;
 use rand::{RngExt, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -159,7 +160,7 @@ fn scenario_fishing(seed: u64) -> InputHarness {
 /// most likely to reach deep, rarely-scripted overlay navigation code.
 fn scenario_discovered(seed: u64) -> InputHarness {
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
-    let now = chrono::DateTime::from_timestamp(1_750_000_000, 0).unwrap();
+    let now = UtcTime::from_secs(1_750_000_000).unwrap();
     let mut h = InputHarness::new(fixtures::endgame("Fuzz", FROZEN_CREATED_AT, &mut rng));
 
     h.haven = fixtures::haven_built();
@@ -259,11 +260,10 @@ fn fuzz_voyage_input_never_panics() {
     use crate::input::voyage_input::handle_voyage_input;
     use crate::ui::responsive::LayoutContext;
     use crate::vessel::{VoyageUiState, VoyageView};
-    use chrono::TimeZone;
     use ratatui::{backend::TestBackend, Terminal};
 
     type VoyageBuilder = Box<dyn Fn() -> crate::vessel::voyage::VoyageState>;
-    let now = chrono::Utc.timestamp_millis_opt(1_750_000_000_123).unwrap();
+    let now = UtcTime::from_millis(1_750_000_000_123).unwrap();
     let scenarios: Vec<(&str, VoyageBuilder)> = vec![
         ("mid-leg", Box::new(move || fixtures::voyage_mid_leg(now))),
         (

@@ -12,7 +12,7 @@
 //! See `openspec/specs/vessel-act2/spec.md`.
 
 use super::route::{WaypointId, ROUTE_SINK, ROUTE_START, WAYPOINTS};
-use chrono::{DateTime, Utc};
+use crate::core::clock::UtcTime;
 use serde::{Deserialize, Serialize};
 
 /// Souls in the dying world at the first launch. The whole era spends
@@ -273,7 +273,7 @@ pub struct CrossingDelivery {
 /// on long absences, mirroring `weather.rs`'s pure-function style.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DockState {
-    pub docked_at: DateTime<Utc>,
+    pub docked_at: UtcTime,
 }
 
 /// The persistent side of Act 2's loop. Population is exactly
@@ -434,17 +434,17 @@ impl ColonyState {
     /// `dock.docked_at`, identical whether queried once after a long
     /// absence or repeatedly across many short intervals. `0.0` if not
     /// currently docked.
-    pub fn riftglass_charge(&self, now: DateTime<Utc>) -> f64 {
+    pub fn riftglass_charge(&self, now: UtcTime) -> f64 {
         let Some(dock) = &self.dock else {
             return 0.0;
         };
-        let elapsed_hours = (now - dock.docked_at).num_seconds() as f64 / 3600.0;
+        let elapsed_hours = (now - dock.docked_at).as_secs() as f64 / 3600.0;
         (elapsed_hours / self.riftglass_hours_to_full()).clamp(0.0, 1.0)
     }
 
     /// Enter the Dock phase — called the moment a crossing's arrival
     /// delivers to the Colony.
-    pub fn dock(&mut self, now: DateTime<Utc>) {
+    pub fn dock(&mut self, now: UtcTime) {
         self.dock = Some(DockState { docked_at: now });
     }
 
@@ -697,6 +697,7 @@ fn hash_id(id: &str) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::clock::SignedDuration;
 
     #[test]
     fn districts_unlock_in_order_by_population() {
@@ -1015,31 +1016,29 @@ mod tests {
     #[test]
     fn riftglass_charge_is_zero_when_not_docked() {
         let c = ColonyState::found("t".into());
-        assert_eq!(c.riftglass_charge(chrono::Utc::now()), 0.0);
+        assert_eq!(c.riftglass_charge(UtcTime::now()), 0.0);
     }
 
     #[test]
     fn riftglass_charges_linearly_from_the_dock_anchor() {
         let mut c = ColonyState::found("t".into());
-        let t0 = chrono::DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
-            .unwrap()
-            .with_timezone(&chrono::Utc);
+        let t0 = "2026-01-01T00:00:00Z".parse::<UtcTime>().unwrap();
         c.dock(t0);
         assert_eq!(c.riftglass_charge(t0), 0.0, "no time has passed yet");
 
-        let half = t0 + chrono::Duration::hours((RIFTGLASS_BASE_HOURS_TO_FULL / 2.0) as i64);
+        let half = t0 + SignedDuration::from_hours((RIFTGLASS_BASE_HOURS_TO_FULL / 2.0) as i64);
         assert!(
             (c.riftglass_charge(half) - 0.5).abs() < 1e-6,
             "half the base hours ⇒ half charge at Drive 0"
         );
 
-        let full = t0 + chrono::Duration::hours(RIFTGLASS_BASE_HOURS_TO_FULL as i64);
+        let full = t0 + SignedDuration::from_hours(RIFTGLASS_BASE_HOURS_TO_FULL as i64);
         assert!(
             (c.riftglass_charge(full) - 1.0).abs() < 1e-6,
             "the base hours ⇒ full charge at Drive 0"
         );
 
-        let overshot = t0 + chrono::Duration::hours((RIFTGLASS_BASE_HOURS_TO_FULL * 3.0) as i64);
+        let overshot = t0 + SignedDuration::from_hours((RIFTGLASS_BASE_HOURS_TO_FULL * 3.0) as i64);
         assert_eq!(
             c.riftglass_charge(overshot),
             1.0,
@@ -1053,14 +1052,12 @@ mod tests {
         // the charge at any given `now` must be identical — it's a pure
         // function of the anchor and `now`, nothing is ticked/mutated.
         let mut c = ColonyState::found("t".into());
-        let t0 = chrono::DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
-            .unwrap()
-            .with_timezone(&chrono::Utc);
+        let t0 = "2026-01-01T00:00:00Z".parse::<UtcTime>().unwrap();
         c.dock(t0);
-        let later = t0 + chrono::Duration::hours(10);
+        let later = t0 + SignedDuration::from_hours(10);
         let long_gap = c.riftglass_charge(later);
         for hours in 0..10 {
-            let _ = c.riftglass_charge(t0 + chrono::Duration::hours(hours));
+            let _ = c.riftglass_charge(t0 + SignedDuration::from_hours(hours));
         }
         let after_many_short_queries = c.riftglass_charge(later);
         assert_eq!(long_gap, after_many_short_queries);
@@ -1071,12 +1068,10 @@ mod tests {
         let mut slow = ColonyState::found("t".into());
         let mut fast = ColonyState::found("t".into());
         fast.drive_level = 3;
-        let t0 = chrono::DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
-            .unwrap()
-            .with_timezone(&chrono::Utc);
+        let t0 = "2026-01-01T00:00:00Z".parse::<UtcTime>().unwrap();
         slow.dock(t0);
         fast.dock(t0);
-        let later = t0 + chrono::Duration::hours(6);
+        let later = t0 + SignedDuration::from_hours(6);
         assert!(
             fast.riftglass_charge(later) > slow.riftglass_charge(later),
             "a higher Drive level charges Riftglass faster for the same elapsed time"
@@ -1087,7 +1082,7 @@ mod tests {
     fn dock_and_undock_toggle_the_dock_phase() {
         let mut c = ColonyState::found("t".into());
         assert!(c.dock.is_none());
-        c.dock(chrono::Utc::now());
+        c.dock(UtcTime::now());
         assert!(c.dock.is_some());
         c.undock();
         assert!(c.dock.is_none());

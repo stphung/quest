@@ -5,7 +5,7 @@
 //! tests (in-memory states rendered against a `TestBackend`).
 //!
 //! Builders take the creation timestamp and RNG as parameters so callers
-//! control determinism: `mkstate` passes `Utc::now()` and `rand::rng()`,
+//! control determinism: `mkstate` passes `UtcTime::now()` and `rand::rng()`,
 //! tests pass a fixed timestamp and a seeded `ChaCha8Rng` so every generated
 //! item (tier, attributes, affixes, name) is reproducible.
 #![allow(dead_code)]
@@ -14,6 +14,7 @@ use crate::achievements::{Achievements, UnlockedAchievement};
 use crate::challenges::{ActiveMinigame, ChessDifficulty, ChessGame};
 use crate::character::{AttributeType, Attributes};
 use crate::combat::{CombatState, Enemy};
+use crate::core::clock::{SignedDuration, UtcTime};
 use crate::core::GameState;
 use crate::deep::{DeepState, Mission, MissionStatus, MissionType};
 use crate::haven::{Haven, HavenRoomId};
@@ -21,7 +22,6 @@ use crate::items::{generate_item_with_rng, EquipmentSlot, Rarity};
 use crate::loom::types::{LoomNodeRef, LoomState, NodeId, NodeNature, Resource, Shuttle};
 use crate::power_cores::ALL_POWER_CORES;
 use crate::zones::{get_zone, ZoneProgression};
-use chrono::{DateTime, Duration, Utc};
 use rand::Rng;
 
 /// Level 1 character at Zone 1, nothing discovered.
@@ -347,7 +347,7 @@ pub fn all_challenges(rng: &mut impl Rng) -> Vec<(&'static str, ActiveMinigame)>
 /// A discovered Deep with mid-game progress and one running expedition.
 /// `now` must be the frozen UI-clock instant in tests so the mission ETA
 /// and progress gauge render deterministically.
-pub fn deep_state_active(now: DateTime<Utc>) -> DeepState {
+pub fn deep_state_active(now: UtcTime) -> DeepState {
     let mut deep = DeepState::new();
     deep.persistent.discovered = true;
     deep.persistent.deepest_layer_reached = 12;
@@ -355,7 +355,7 @@ pub fn deep_state_active(now: DateTime<Utc>) -> DeepState {
     // it renders as ready — one gauge of each kind.
     deep.persistent.power_core_last_granted.insert(
         crate::achievements::AchievementId::PowerCoreI,
-        now.timestamp() - 6 * 3600,
+        now.as_secs() - 6 * 3600,
     );
     deep.session.warband_marks = 45;
     deep.session.active_missions.push(Mission {
@@ -363,8 +363,8 @@ pub fn deep_state_active(now: DateTime<Utc>) -> DeepState {
         mission_type: MissionType::Expedition,
         layer: 12,
         squad: Vec::new(),
-        started_at: now - Duration::hours(3),
-        ends_at: now + Duration::hours(2),
+        started_at: now - SignedDuration::from_hours(3),
+        ends_at: now + SignedDuration::from_hours(2),
         events: Vec::new(),
         pending_event_index: 0,
         status: MissionStatus::Active,
@@ -432,7 +432,7 @@ pub fn unlock_power_cores(achievements: &mut Achievements, count: usize, unlocke
 /// first junction), scene played, ready to chart a course. Offsets are in
 /// *game* time (converted through the voyage time scale) so the fixture is
 /// identical whatever the scale — and deterministic for tests.
-pub fn voyage_at_first_junction(now: DateTime<Utc>) -> crate::vessel::voyage::VoyageState {
+pub fn voyage_at_first_junction(now: UtcTime) -> crate::vessel::voyage::VoyageState {
     use crate::vessel::route::{roads_from, WaypointId, ROUTE_START};
     use crate::vessel::voyage::real_duration_for_game_minutes as game_min;
     let launched = now - game_min(6 * 1440);
@@ -462,7 +462,7 @@ pub fn voyage_at_first_junction(now: DateTime<Utc>) -> crate::vessel::voyage::Vo
 
 /// A voyage mid-leg on the Drowned Choir road (out of the first junction),
 /// roughly half way along, at Quiet trim.
-pub fn voyage_mid_leg(now: DateTime<Utc>) -> crate::vessel::voyage::VoyageState {
+pub fn voyage_mid_leg(now: UtcTime) -> crate::vessel::voyage::VoyageState {
     use crate::vessel::route::roads_from;
     use crate::vessel::voyage::real_duration_for_game_minutes as game_min;
     let mut v = voyage_at_first_junction(now - game_min(22 * 60));
@@ -482,7 +482,7 @@ pub fn voyage_holding_at(
     waypoint: crate::vessel::route::WaypointId,
     day: u64,
     provisions: f64,
-    now: DateTime<Utc>,
+    now: UtcTime,
 ) -> crate::vessel::voyage::VoyageState {
     use crate::vessel::route::{roads_from, ROUTE_START};
     use crate::vessel::voyage::{SceneState, VoyagePhase, VoyageState, MINUTES_PER_DAY};
@@ -614,10 +614,7 @@ pub fn colony_era_complete() -> crate::vessel::colony::ColonyState {
 /// the harbor screen's home state. The roster carries one of everything
 /// the manifest can show — souls ashore, a decline, a farewell, and a
 /// carved name — plus keepsakes, letters, a refit, and the Going-Dark.
-pub fn voyage_arrived(
-    character_id: String,
-    now: DateTime<Utc>,
-) -> crate::vessel::voyage::VoyageState {
+pub fn voyage_arrived(character_id: String, now: UtcTime) -> crate::vessel::voyage::VoyageState {
     use crate::vessel::refits::RefitId;
     use crate::vessel::route::{waypoint, RumorId, ROUTE_SINK};
     use crate::vessel::souls::{SoulId, Station};

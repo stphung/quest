@@ -13,7 +13,7 @@
 //! - `tick_mission_events()` checks triggers and applies auto-resolve on each tick.
 //! - `resolve_event_choice()` applies the player's explicit choice.
 
-use chrono::{DateTime, Duration, Utc};
+use crate::core::clock::{SignedDuration, UtcTime};
 use rand::Rng;
 use rand::RngExt;
 
@@ -1228,7 +1228,7 @@ fn pick_tier_description(tier: LayerTier, index: usize) -> Option<&'static str> 
 fn template_to_check_in_event(
     template: &EventTemplate,
     layer: u32,
-    now: DateTime<Utc>,
+    now: UtcTime,
     squad_names: &[String],
 ) -> CheckInEvent {
     let (time_scale, mark_scale, _injury_scale) = void_scale(layer);
@@ -1312,7 +1312,7 @@ pub fn generate_mission_events_with_names(
 
     // Gateway Expedition uses fixed narrative events (not from tier pool).
     if mission_type == MissionType::GatewayExpedition {
-        let now = Utc::now();
+        let now = UtcTime::now();
         return GATEWAY_EVENTS
             .iter()
             .take(triggers.len())
@@ -1322,7 +1322,7 @@ pub fn generate_mission_events_with_names(
 
     let pool = tier_event_pool(tier);
     let is_breakthrough = mission_type == MissionType::Breakthrough;
-    let now = Utc::now();
+    let now = UtcTime::now();
 
     let mut events = Vec::with_capacity(triggers.len());
     let mut last_category: Option<EventCategory> = None;
@@ -1646,7 +1646,7 @@ pub struct EventTickResult {
 pub fn tick_mission_events(
     mission: &mut Mission,
     squad_archetypes: &[MercArchetype],
-    now: DateTime<Utc>,
+    now: UtcTime,
     rng: &mut impl Rng,
 ) -> EventTickResult {
     let progress = mission.progress(now);
@@ -1689,7 +1689,7 @@ pub fn tick_mission_events(
 
         // Event should fire now (or should have fired while offline).
         // If the event hasn't been given a fired_at time, set it.
-        // fired_at is set at creation to Utc::now() in template_to_check_in_event,
+        // fired_at is set at creation to UtcTime::now() in template_to_check_in_event,
         // but we need the actual trigger time. We set it here on first encounter.
         // Since fired_at is always set, check if it's the initial creation time
         // by seeing if resolved_choice is still None and status isn't EventPending.
@@ -1698,9 +1698,9 @@ pub fn tick_mission_events(
             // Compute the actual trigger time (not `now`) so offline/fast-forward
             // scenarios can immediately auto-resolve events that fired in the past.
             let total_duration_secs =
-                (mission.ends_at - mission.started_at).num_seconds().max(1) as f64;
+                (mission.ends_at - mission.started_at).as_secs().max(1) as f64;
             let trigger_time = mission.started_at
-                + Duration::seconds((trigger_progress * total_duration_secs) as i64);
+                + SignedDuration::from_secs((trigger_progress * total_duration_secs) as i64);
             // Use whichever is earlier: computed trigger time or now (can't fire in the future)
             let actual_fired_at = trigger_time.min(now);
             mission.events[mission.pending_event_index].fired_at = actual_fired_at;
@@ -1712,7 +1712,7 @@ pub fn tick_mission_events(
         // Event is already pending (or just fired) — check for auto-resolve timeout.
         let pending_since = mission.events[mission.pending_event_index].fired_at;
         let elapsed = now - pending_since;
-        if elapsed >= Duration::hours(AUTO_RESOLVE_TIMEOUT_HOURS) {
+        if elapsed >= SignedDuration::from_hours(AUTO_RESOLVE_TIMEOUT_HOURS) {
             // Auto-resolve.
             let event_mut = &mut mission.events[mission.pending_event_index];
             if let Some(resolution) = resolve_event(event_mut, None, squad_archetypes, rng) {
@@ -1900,7 +1900,7 @@ mod tests {
         let mut rng = seeded_rng();
         // Generate Flooded Passage which has a Scout-gated option at index 2.
         // We need an event where index 2 is gated.
-        let mut event = template_to_check_in_event(&FLOODED_PASSAGE, 1, Utc::now(), &[]);
+        let mut event = template_to_check_in_event(&FLOODED_PASSAGE, 1, UtcTime::now(), &[]);
         let gated_index = event
             .choices
             .iter()
@@ -1918,7 +1918,7 @@ mod tests {
     #[test]
     fn test_resolve_player_choice_gated_with_archetype_succeeds() {
         let mut rng = seeded_rng();
-        let mut event = template_to_check_in_event(&FLOODED_PASSAGE, 1, Utc::now(), &[]);
+        let mut event = template_to_check_in_event(&FLOODED_PASSAGE, 1, UtcTime::now(), &[]);
         let gated_index = event
             .choices
             .iter()
@@ -1941,7 +1941,7 @@ mod tests {
     #[test]
     fn test_resolve_out_of_bounds_returns_none() {
         let mut rng = seeded_rng();
-        let mut event = template_to_check_in_event(&FLOODED_PASSAGE, 1, Utc::now(), &[]);
+        let mut event = template_to_check_in_event(&FLOODED_PASSAGE, 1, UtcTime::now(), &[]);
         let res = resolve_event(&mut event, Some(999), &[], &mut rng);
         assert!(res.is_none());
     }
@@ -2107,7 +2107,7 @@ mod tests {
     fn make_mission(
         mission_type: MissionType,
         layer: u32,
-        started_at: DateTime<Utc>,
+        started_at: UtcTime,
         duration_secs: i64,
         events: Vec<CheckInEvent>,
     ) -> Mission {
@@ -2117,7 +2117,7 @@ mod tests {
             layer,
             squad: vec![],
             started_at,
-            ends_at: started_at + Duration::seconds(duration_secs),
+            ends_at: started_at + SignedDuration::from_secs(duration_secs),
             events,
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -2129,12 +2129,12 @@ mod tests {
     #[test]
     fn test_tick_mission_events_ignores_non_active_mission() {
         let mut rng = seeded_rng();
-        let now = Utc::now();
+        let now = UtcTime::now();
         let events = generate_mission_events(MissionType::Expedition, 1, &[], &mut rng);
         let mut mission = make_mission(
             MissionType::Expedition,
             1,
-            now - Duration::hours(10),
+            now - SignedDuration::from_hours(10),
             100_000,
             events,
         );
@@ -2147,7 +2147,7 @@ mod tests {
     #[test]
     fn test_tick_mission_events_no_fire_before_trigger() {
         let mut rng = seeded_rng();
-        let started_at = Utc::now();
+        let started_at = UtcTime::now();
         let events = generate_mission_events(MissionType::Expedition, 1, &[], &mut rng);
         let mut mission = make_mission(MissionType::Expedition, 1, started_at, 100_000, events);
         let result = tick_mission_events(&mut mission, &[], started_at, &mut rng);
@@ -2158,7 +2158,7 @@ mod tests {
     #[test]
     fn test_tick_mission_events_fires_event_at_trigger_and_stays_pending() {
         let mut rng = seeded_rng();
-        let started_at = Utc::now();
+        let started_at = UtcTime::now();
         let duration_secs = 100_000i64;
         let events = generate_mission_events(MissionType::Expedition, 1, &[], &mut rng);
         let mut mission = make_mission(
@@ -2168,7 +2168,8 @@ mod tests {
             duration_secs,
             events,
         );
-        let trigger1_time = started_at + Duration::seconds((0.33 * duration_secs as f64) as i64);
+        let trigger1_time =
+            started_at + SignedDuration::from_secs((0.33 * duration_secs as f64) as i64);
         let result = tick_mission_events(&mut mission, &[], trigger1_time, &mut rng);
         assert_eq!(result.newly_pending, vec![0]);
         assert!(result.auto_resolved.is_empty());
@@ -2179,7 +2180,7 @@ mod tests {
     #[test]
     fn test_tick_mission_events_auto_resolves_after_timeout_and_resumes() {
         let mut rng = seeded_rng();
-        let started_at = Utc::now();
+        let started_at = UtcTime::now();
         let duration_secs = 100_000i64;
         let events = generate_mission_events(MissionType::Expedition, 1, &[], &mut rng);
         let mut mission = make_mission(
@@ -2189,7 +2190,8 @@ mod tests {
             duration_secs,
             events,
         );
-        let trigger1_time = started_at + Duration::seconds((0.33 * duration_secs as f64) as i64);
+        let trigger1_time =
+            started_at + SignedDuration::from_secs((0.33 * duration_secs as f64) as i64);
 
         // First tick: event fires and becomes pending.
         tick_mission_events(&mut mission, &[], trigger1_time, &mut rng);
@@ -2197,7 +2199,7 @@ mod tests {
 
         // Second tick: 3 hours later — past the 2h auto-resolve timeout, but
         // before the second trigger point (0.66 * 100_000s = 66_000s).
-        let later = trigger1_time + Duration::hours(3);
+        let later = trigger1_time + SignedDuration::from_hours(3);
         let result = tick_mission_events(&mut mission, &[], later, &mut rng);
         assert_eq!(result.auto_resolved.len(), 1);
         assert_eq!(result.auto_resolved[0].0, 0);
@@ -2213,7 +2215,7 @@ mod tests {
     #[test]
     fn test_tick_mission_events_offline_fast_forward_resolves_all_events() {
         let mut rng = seeded_rng();
-        let started_at = Utc::now();
+        let started_at = UtcTime::now();
         let duration_secs = 100_000i64;
         let events = generate_mission_events(MissionType::Breakthrough, 1, &[], &mut rng);
         let expected_count = events.len();
@@ -2225,7 +2227,8 @@ mod tests {
             events,
         );
         // Simulate the game being closed for a long time — well past mission end.
-        let now = started_at + Duration::seconds(duration_secs) + Duration::hours(24);
+        let now =
+            started_at + SignedDuration::from_secs(duration_secs) + SignedDuration::from_hours(24);
         let result = tick_mission_events(&mut mission, &[], now, &mut rng);
         assert_eq!(result.auto_resolved.len(), expected_count);
         assert_eq!(mission.pending_event_index, expected_count);
@@ -2238,7 +2241,7 @@ mod tests {
         // the next tick should just advance pending_event_index past it instead of
         // re-processing or re-firing it.
         let mut rng = seeded_rng();
-        let started_at = Utc::now();
+        let started_at = UtcTime::now();
         let duration_secs = 100_000i64;
         let events = generate_mission_events(MissionType::Expedition, 1, &[], &mut rng);
         let mut mission = make_mission(
@@ -2248,7 +2251,8 @@ mod tests {
             duration_secs,
             events,
         );
-        let trigger1_time = started_at + Duration::seconds((0.33 * duration_secs as f64) as i64);
+        let trigger1_time =
+            started_at + SignedDuration::from_secs((0.33 * duration_secs as f64) as i64);
 
         // Fire the first event and have the player resolve it directly.
         tick_mission_events(&mut mission, &[], trigger1_time, &mut rng);
@@ -2276,7 +2280,7 @@ mod tests {
         let mut saw_failure = false;
         for seed in 0u64..200 {
             let mut rng = ChaCha8Rng::seed_from_u64(seed);
-            let mut event = template_to_check_in_event(&SUBTERRANEAN_NEST, 1, Utc::now(), &[]);
+            let mut event = template_to_check_in_event(&SUBTERRANEAN_NEST, 1, UtcTime::now(), &[]);
             let risky_index = event.choices.iter().position(|c| c.is_risky).unwrap();
             let res = resolve_event(&mut event, Some(risky_index), &[], &mut rng).unwrap();
             assert!(!res.was_auto_resolved);
@@ -2324,7 +2328,7 @@ mod tests {
             ],
             auto_resolve_choice: 0,
             archetype_bonus: None,
-            fired_at: Utc::now(),
+            fired_at: UtcTime::now(),
             resolved_choice: None,
         };
         let res = resolve_event(&mut event, Some(1), &[], &mut rng).unwrap();
@@ -2414,7 +2418,7 @@ mod tests {
         // which resolve_event should surface on the EventResolution (overriding the
         // default 1.0 computed for a non-risky choice).
         let mut rng = seeded_rng();
-        let mut event = template_to_check_in_event(&SHALLOWS_BOSS, 1, Utc::now(), &[]);
+        let mut event = template_to_check_in_event(&SHALLOWS_BOSS, 1, UtcTime::now(), &[]);
         let res = resolve_event(&mut event, Some(1), &[MercArchetype::Scout], &mut rng).unwrap();
         assert!(
             (res.power_modifier - 1.15).abs() < 1e-9,
@@ -2449,7 +2453,7 @@ mod tests {
         let mut saw_success = false;
         for seed in 0u64..200 {
             let mut rng = ChaCha8Rng::seed_from_u64(seed);
-            let mut event = template_to_check_in_event(&FORK_IN_PATH, 1, Utc::now(), &[]);
+            let mut event = template_to_check_in_event(&FORK_IN_PATH, 1, UtcTime::now(), &[]);
             let risky_index = event.choices.iter().position(|c| c.is_risky).unwrap();
             let res = resolve_event(&mut event, Some(risky_index), &[], &mut rng).unwrap();
             if !res.may_injure {
@@ -2476,7 +2480,7 @@ mod tests {
         let mut saw_failure = false;
         for seed in 0u64..200 {
             let mut rng = ChaCha8Rng::seed_from_u64(seed);
-            let mut event = template_to_check_in_event(&POISON_GAS_VENT, 1, Utc::now(), &[]);
+            let mut event = template_to_check_in_event(&POISON_GAS_VENT, 1, UtcTime::now(), &[]);
             let risky_index = event.choices.iter().position(|c| c.is_risky).unwrap();
             let res = resolve_event(&mut event, Some(risky_index), &[], &mut rng).unwrap();
             assert_eq!(res.chain_tag, Some(EventTag::TookRisk));

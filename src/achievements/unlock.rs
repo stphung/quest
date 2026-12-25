@@ -4,6 +4,7 @@
 //! `is_unlocked`, `unlock`, `unlock_with_name`, and `check_milestones`.
 
 use super::types::{AchievementId, Achievements, UnlockedAchievement};
+use crate::core::clock;
 
 impl Achievements {
     /// Check if an achievement is unlocked.
@@ -19,7 +20,7 @@ impl Achievements {
         self.unlocked.insert(
             id,
             UnlockedAchievement {
-                unlocked_at: chrono::Utc::now().timestamp(),
+                unlocked_at: clock::now_secs(),
                 character_name,
             },
         );

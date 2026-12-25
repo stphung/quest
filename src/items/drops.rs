@@ -145,7 +145,7 @@ pub fn roll_random_slot(rng: &mut impl Rng) -> EquipmentSlot {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Utc;
+    use crate::core::clock;
     use rand::SeedableRng;
     use rand_chacha::ChaCha8Rng;
 
@@ -259,7 +259,7 @@ mod tests {
 
     #[test]
     fn test_try_drop_from_mob_respects_zone_ilvl() {
-        let game_state = GameState::new("Test Hero".to_string(), Utc::now().timestamp());
+        let game_state = GameState::new("Test Hero".to_string(), clock::now_secs());
         let mut rng = ChaCha8Rng::seed_from_u64(300);
 
         // Try to get drops from different zones

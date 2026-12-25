@@ -2,6 +2,7 @@
 //! haven/bonus.rs discovery chance and maxed compute_bonuses.
 
 use quest::achievements::Achievements;
+use quest::core::clock;
 use quest::dungeon::{Dungeon, DungeonSize};
 use quest::haven::bonus::haven_discovery_chance;
 use quest::haven::types::{Haven, HavenBonuses};
@@ -464,7 +465,7 @@ fn test_on_treasure_room_entered_without_dungeon() {
     let mut rng = seeded_rng();
     use quest::core::GameState;
 
-    let mut state = GameState::new("TestHero".to_string(), chrono::Utc::now().timestamp());
+    let mut state = GameState::new("TestHero".to_string(), clock::now_secs());
     // No active dungeon
     assert!(state.active_dungeon.is_none());
 
@@ -480,7 +481,7 @@ fn test_on_treasure_room_entered_with_dungeon() {
     let mut rng = seeded_rng();
     use quest::core::GameState;
 
-    let mut state = GameState::new("TestHero".to_string(), chrono::Utc::now().timestamp());
+    let mut state = GameState::new("TestHero".to_string(), clock::now_secs());
     state.active_dungeon = Some(Dungeon::new(DungeonSize::Epic));
 
     let result = quest::dungeon::on_treasure_room_entered(&mut rng, &mut state, 0.0);
@@ -497,7 +498,7 @@ fn test_on_treasure_room_entered_with_dungeon() {
 fn test_add_dungeon_xp() {
     use quest::core::GameState;
 
-    let mut state = GameState::new("TestHero".to_string(), chrono::Utc::now().timestamp());
+    let mut state = GameState::new("TestHero".to_string(), clock::now_secs());
     state.active_dungeon = Some(Dungeon::new(DungeonSize::Small));
 
     quest::dungeon::add_dungeon_xp(&mut state, 500);
@@ -511,7 +512,7 @@ fn test_add_dungeon_xp() {
 fn test_add_dungeon_xp_without_dungeon_is_noop() {
     use quest::core::GameState;
 
-    let mut state = GameState::new("TestHero".to_string(), chrono::Utc::now().timestamp());
+    let mut state = GameState::new("TestHero".to_string(), clock::now_secs());
     assert!(state.active_dungeon.is_none());
 
     // Should not panic
@@ -523,7 +524,7 @@ fn test_on_treasure_room_entered_collects_items() {
     let mut rng = seeded_rng();
     use quest::core::GameState;
 
-    let mut state = GameState::new("TestHero".to_string(), chrono::Utc::now().timestamp());
+    let mut state = GameState::new("TestHero".to_string(), clock::now_secs());
     state.active_dungeon = Some(Dungeon::new(DungeonSize::Medium));
 
     // Enter multiple treasure rooms

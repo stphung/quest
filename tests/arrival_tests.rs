@@ -1,14 +1,14 @@
 //! Integration tests for The Arrival (spec 7): the staged finale, the
 //! manifest's memory, and the Act 3 gate.
 
-use chrono::{DateTime, Duration, Utc};
+use quest::core::clock::{SignedDuration, UtcTime};
 use quest::vessel::junction::current_junction_cards;
 use quest::vessel::route::{roads_from, WaypointId, ROUTE_SINK, ROUTE_START};
 use quest::vessel::scenes::{finale_carved_beat, scene_def, FINALE_HARBOR, FINALE_LAMP};
 use quest::vessel::souls::{soul, SoulId};
 use quest::vessel::voyage::{SoulStatus, VoyageState};
 
-fn t0() -> DateTime<Utc> {
+fn t0() -> UtcTime {
     "2026-07-03T12:00:00Z".parse().unwrap()
 }
 
@@ -38,7 +38,7 @@ fn cross() -> VoyageState {
                 v.depart(road).unwrap();
             }
         }
-        now += Duration::hours(6);
+        now += SignedDuration::from_hours(6);
         v.tick(now);
     }
     v
@@ -152,7 +152,7 @@ fn the_manifest_remembers_where_souls_left() {
     v.play_arrival_scene();
     v.depart(roads_from(ROUTE_START).next().unwrap().id)
         .unwrap();
-    v.tick(t0() + Duration::days(2)); // arrive W1 — Maren asks
+    v.tick(t0() + SignedDuration::from_hours(2 * 24)); // arrive W1 — Maren asks
     v.play_arrival_scene();
     let declined = v.decline_ask().expect("Maren's ask waits at W1");
     let s = v.soul_state(declined).unwrap();

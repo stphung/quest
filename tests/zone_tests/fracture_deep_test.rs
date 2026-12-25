@@ -1,5 +1,5 @@
-use chrono::{Duration, Utc};
 use quest::achievements::Achievements;
+use quest::core::clock::{SignedDuration, UtcTime};
 use quest::core::tick::{game_tick_with_context, TickEvent};
 use quest::core::tick_context::TickContext;
 use quest::deep::{
@@ -244,14 +244,14 @@ fn test_merc_with_power(id: u64, mission_id: u64, power: u32) -> Mercenary {
 
 /// Create a Breakthrough mission whose timer has already elapsed.
 fn elapsed_breakthrough(id: u64, layer: u32, squad: Vec<u64>) -> Mission {
-    let now = Utc::now();
+    let now = UtcTime::now();
     Mission {
         id,
         mission_type: MissionType::Breakthrough,
         layer,
         squad,
-        started_at: now - Duration::hours(25),
-        ends_at: now - Duration::hours(1),
+        started_at: now - SignedDuration::from_hours(25),
+        ends_at: now - SignedDuration::from_hours(1),
         events: vec![],
         pending_event_index: 0,
         status: MissionStatus::Active,

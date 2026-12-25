@@ -233,4 +233,4 @@ Haven bonuses are passed as explicit parameters rather than accessed globally. T
 
 ## Dependencies
 
-Ratatui 0.30, Serde (JSON), serde_json 1.0, Rand 0.10, Rand_chacha 0.10 (seeded RNG for simulator), Chrono, dirs 7.0, Chess-engine 0.1, ureq 3.6, flate2 1.1, zip 9.10, unicode-width 0.2, git2 0.22 (vendored-openssl), tar 0.4, uuid 1.30, petgraph 0.8 (Loom DAG), tempfile 3 (dev), criterion 0.8 (dev/bench), insta 1 (dev, UI snapshot tests)
+Ratatui 0.30, Serde (JSON), serde_json 1.0, Rand 0.10, Rand_chacha 0.10 (seeded RNG for simulator), Jiff 1.1 (dates and time zones, only used in `src/core/clock.rs`), dirs 7.0, Chess-engine 0.1, ureq 3.6, flate2 1.1, zip 9.10, unicode-width 0.2, git2 0.22 (vendored-openssl), tar 0.4, uuid 1.30, petgraph 0.8 (Loom DAG), tempfile 3 (dev), criterion 0.8 (dev/bench), insta 1 (dev, UI snapshot tests)

@@ -1,7 +1,7 @@
 //! Integration tests for the Underway layer (spec 5): weather, nights and
 //! the watch, pilgrims, and the determinism covenant with all of it live.
 
-use chrono::{DateTime, Duration, Utc};
+use quest::core::clock::{SignedDuration, UtcTime};
 use quest::vessel::nights::NightKind;
 use quest::vessel::pilgrims::{pilgrim_road, PILGRIMS};
 use quest::vessel::route::{roads_from, RoadId, ROUTE_START};
@@ -11,7 +11,7 @@ use quest::vessel::voyage::{
 };
 use quest::vessel::weather::{self, WeatherKind};
 
-fn t0() -> DateTime<Utc> {
+fn t0() -> UtcTime {
     "2026-07-03T12:00:00Z".parse().unwrap()
 }
 
@@ -42,7 +42,7 @@ fn nights_resolve_at_sea_and_write_the_log() {
     v.depart(roads_from(ROUTE_START).next().unwrap().id)
         .unwrap();
     let log_before = v.log.len();
-    v.tick(t0() + Duration::days(1) + Duration::hours(2));
+    v.tick(t0() + SignedDuration::from_hours(24) + SignedDuration::from_hours(2));
     // Day 0's night resolved (typed or quiet). Typed nights log; quiet
     // nights stay silent. Either way the sequence was consulted:
     let kind = v.night_kind(0);
@@ -71,7 +71,7 @@ fn a_watch_affine_stander_is_kinder_than_nobody() {
         }
         v.depart(roads_from(ROUTE_START).next().unwrap().id)
             .unwrap();
-        v.tick(t0() + Duration::days(1) + Duration::hours(6));
+        v.tick(t0() + SignedDuration::from_hours(24) + SignedDuration::from_hours(6));
         v.provisions
     };
     assert!(
@@ -114,7 +114,7 @@ fn a_squall_taxes_the_hold_and_shelter_halves_it() {
         let mut v = traveling_on(seed, road, hour * 60);
         v.set_trim(trim);
         let before = v.provisions;
-        v.tick(t0() + Duration::minutes((hour * 60 + 12 * 60) as i64));
+        v.tick(t0() + SignedDuration::from_mins((hour * 60 + 12 * 60) as i64));
         before - v.provisions
     };
     let cruise = burn_at(Trim::Cruise);
@@ -184,12 +184,12 @@ fn offline_equivalence_holds_with_the_whole_underway_layer() {
         v.assign_night(1, Some(SoulId(1)));
         v
     };
-    let horizon = t0() + Duration::days(11);
+    let horizon = t0() + SignedDuration::from_hours(11 * 24);
 
     let mut live = build();
     let mut now = t0();
     while now < horizon {
-        now += Duration::minutes(173);
+        now += SignedDuration::from_mins(173);
         live.tick(now.min(horizon));
     }
     let mut offline = build();
@@ -213,7 +213,7 @@ fn the_covenant_extends_to_travel() {
     let roster_before: Vec<_> = v.souls.iter().map(|s| (s.soul, s.status)).collect();
     v.depart(roads_from(ROUTE_START).next().unwrap().id)
         .unwrap();
-    v.tick(t0() + Duration::days(90));
+    v.tick(t0() + SignedDuration::from_hours(90 * 24));
     let roster_after: Vec<_> = v.souls.iter().map(|s| (s.soul, s.status)).collect();
     assert_eq!(roster_before, roster_after);
     assert!(v.carved_names().is_empty());

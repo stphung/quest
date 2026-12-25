@@ -14,8 +14,8 @@
 //! 11. Rapid ticks don't double-grant
 //! 12. Newly unlocked core starts from current time
 
-use chrono::Utc;
 use quest::achievements::{AchievementId, Achievements};
+use quest::core::clock;
 use quest::core::game_state::GameState;
 use quest::core::tick_types::{TickEvent, TickResult};
 use quest::deep::DeepState;
@@ -49,7 +49,7 @@ fn ach_all_cores() -> Achievements {
 }
 
 fn now() -> i64 {
-    Utc::now().timestamp()
+    clock::now_secs()
 }
 
 fn count_power_core_granted_events(events: &[TickEvent]) -> usize {

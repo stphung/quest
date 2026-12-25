@@ -7,7 +7,7 @@ use super::constants::*;
 use super::game_logic::{apply_tick_xp, xp_gain_per_tick};
 use super::game_state::GameState;
 use crate::character::attributes::AttributeType;
-use chrono::Utc;
+use crate::core::clock;
 use rand::Rng;
 
 /// Report of offline progression results
@@ -60,7 +60,7 @@ pub fn process_offline_progression<R: Rng>(
     state: &mut GameState,
     haven_offline_xp_percent: f64,
 ) -> OfflineReport {
-    let current_time = Utc::now().timestamp();
+    let current_time = clock::now_secs();
     let elapsed_seconds = current_time - state.last_save_time;
 
     if elapsed_seconds <= 0 {
@@ -186,13 +186,13 @@ mod tests {
         let mut state = GameState::new("Suspend Test".to_string(), 0);
 
         // Set last_save_time to 2 hours ago
-        let two_hours_ago = chrono::Utc::now().timestamp() - 7200;
+        let two_hours_ago = clock::now_secs() - 7200;
         state.last_save_time = two_hours_ago;
 
         let _report = process_offline_progression(&mut rng, &mut state, 0.0);
 
         // After processing, last_save_time should be updated to approximately now
-        let now = chrono::Utc::now().timestamp();
+        let now = clock::now_secs();
         assert!(
             (state.last_save_time - now).abs() <= 5,
             "last_save_time should be updated to current time after processing, \
@@ -211,7 +211,7 @@ mod tests {
         let mut state = GameState::new("Zero Elapsed Test".to_string(), 0);
 
         // Set last_save_time to the future to guarantee zero elapsed
-        state.last_save_time = chrono::Utc::now().timestamp() + 10;
+        state.last_save_time = clock::now_secs() + 10;
 
         let report = process_offline_progression(&mut rng, &mut state, 0.0);
 
@@ -231,7 +231,7 @@ mod tests {
         let mut state = GameState::new("Negative Elapsed Test".to_string(), 0);
 
         // Set last_save_time to the future (negative elapsed)
-        state.last_save_time = chrono::Utc::now().timestamp() + 3600;
+        state.last_save_time = clock::now_secs() + 3600;
 
         let report = process_offline_progression(&mut rng, &mut state, 0.0);
 
@@ -497,7 +497,7 @@ mod tests {
         let mut state = GameState::new("Offline Level Test".to_string(), 0);
 
         // Set last_save_time to 24 hours ago for significant XP gain
-        state.last_save_time = chrono::Utc::now().timestamp() - (24 * 3600);
+        state.last_save_time = clock::now_secs() - (24 * 3600);
 
         let report = process_offline_progression(&mut rng, &mut state, 0.0);
 
@@ -522,7 +522,7 @@ mod tests {
     fn test_offline_progression_report_fields_consistent() {
         let mut rng = seeded_rng();
         let mut state = GameState::new("Report Test".to_string(), 0);
-        state.last_save_time = chrono::Utc::now().timestamp() - 3600;
+        state.last_save_time = clock::now_secs() - 3600;
 
         let report = process_offline_progression(&mut rng, &mut state, 25.0);
 
@@ -577,7 +577,7 @@ mod tests {
         let mut state = GameState::new("Double Count Test".to_string(), 0);
 
         // Set last_save_time to 1 hour ago
-        state.last_save_time = chrono::Utc::now().timestamp() - 3600;
+        state.last_save_time = clock::now_secs() - 3600;
 
         // First call: should process the full hour of offline time
         let report1 = process_offline_progression(&mut rng, &mut state, 0.0);
@@ -588,7 +588,7 @@ mod tests {
 
         // Capture the updated last_save_time
         let updated_save_time = state.last_save_time;
-        let now = chrono::Utc::now().timestamp();
+        let now = clock::now_secs();
         assert!(
             (updated_save_time - now).abs() <= 2,
             "last_save_time should be synced to current time after first call"

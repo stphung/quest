@@ -2,13 +2,13 @@
 //! through the real route graph, and the offline-equivalence covenant across
 //! a save/load boundary.
 
-use chrono::{DateTime, Duration, Utc};
+use quest::core::clock::{SignedDuration, UtcTime};
 use quest::vessel::junction::current_junction_cards;
 use quest::vessel::persistence::{load_voyage_from_path, save_voyage_to_path};
 use quest::vessel::route::{self, ROUTE_SINK, ROUTE_START};
 use quest::vessel::voyage::{Trim, VoyagePhase, VoyageState};
 
-fn t0() -> DateTime<Utc> {
+fn t0() -> UtcTime {
     "2026-07-03T12:00:00Z".parse().unwrap()
 }
 
@@ -50,7 +50,7 @@ fn cross(mut pick: impl FnMut(&VoyageState) -> usize, trim: Trim) -> (VoyageStat
                 v.depart(selectable[choice].road.id).unwrap();
             }
         }
-        now += Duration::hours(6);
+        now += SignedDuration::from_hours(6);
         v.tick(now);
     }
     (v.clone(), v.day_index())
@@ -120,13 +120,13 @@ fn offline_equivalence_across_a_save_load_boundary() {
             .unwrap();
         v
     };
-    let horizon = t0() + Duration::days(7);
+    let horizon = t0() + SignedDuration::from_hours(7 * 24);
 
     // Live: ticked every 100 "game minutes" for a week.
     let mut live = build();
     let mut now = t0();
     while now < horizon {
-        now += Duration::minutes(100);
+        now += SignedDuration::from_mins(100);
         live.tick(now.min(horizon));
     }
 
@@ -150,7 +150,7 @@ fn a_week_away_never_harms_the_voyage_beyond_its_prices() {
     // nothing, and the ship still departs fine afterward.
     let mut v = VoyageState::begin("away".to_string(), 3, t0());
     v.play_arrival_scene();
-    v.tick(t0() + Duration::days(30));
+    v.tick(t0() + SignedDuration::from_hours(30 * 24));
     assert_eq!(
         v.provisions_display(),
         100,

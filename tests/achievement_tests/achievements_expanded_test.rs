@@ -9,6 +9,7 @@
 
 use quest::achievements::types::*;
 use quest::achievements::*;
+use quest::core::clock;
 use std::collections::HashMap;
 
 // =========================================================================
@@ -515,10 +516,10 @@ fn test_unlock_records_character_name_none() {
 
 #[test]
 fn test_unlock_records_timestamp() {
-    let before = chrono::Utc::now().timestamp();
+    let before = clock::now_secs();
     let mut ach = Achievements::default();
     ach.unlock(AchievementId::SlayerI, Some("Hero".to_string()));
-    let after = chrono::Utc::now().timestamp();
+    let after = clock::now_secs();
 
     let record = ach.unlocked.get(&AchievementId::SlayerI).unwrap();
     assert!(record.unlocked_at >= before);

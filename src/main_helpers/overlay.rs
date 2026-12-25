@@ -1,6 +1,7 @@
 //! Game overlay rendering.
 
 use crate::achievements;
+use crate::core::clock::UtcTime;
 use crate::core::game_state::GameState;
 use crate::deep::{DeepState, DeepUiState};
 use crate::enhancement;
@@ -102,7 +103,7 @@ pub fn draw_game_overlays(
     let debug_mode: bool = ctx.debug_mode;
     let debug_menu: &utils::debug_menu::DebugMenu = ctx.debug_menu;
     let last_save_instant: Option<Instant> = extras.last_save_instant;
-    let last_save_time: Option<chrono::DateTime<chrono::Local>> = extras.last_save_time;
+    let last_save_time: Option<UtcTime> = extras.last_save_time;
     let chrono_surge: Option<&ChronoSurgeState> = extras.chrono_surge;
     let chrono_summary: Option<&ChronoSurgeSummary> = extras.chrono_summary;
     let layout_ctx: &ui::responsive::LayoutContext = extras.layout_ctx;

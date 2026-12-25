@@ -50,7 +50,7 @@ pub(super) fn render_event_modal(
     };
 
     let now = super::clock::now_utc();
-    let seconds_since_fired = (now - event.fired_at).num_seconds().max(0) as u64;
+    let seconds_since_fired = (now - event.fired_at).as_secs().max(0) as u64;
     let remaining = AUTO_RESOLVE_SECS.saturating_sub(seconds_since_fired);
     let ratio = remaining as f64 / AUTO_RESOLVE_SECS as f64;
     let (urgency_label, base_urgency_color) = urgency_status(remaining);

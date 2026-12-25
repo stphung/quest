@@ -4,6 +4,7 @@ use crate::achievements::{
     get_achievements_by_category, get_title_text, AchievementCategory, AchievementId, Achievements,
 };
 use crate::character::prestige::get_prestige_tier;
+use crate::core::clock::UtcTime;
 use crate::enhancement::EnhancementProgress;
 use crate::fishing::types::fishing_tier_name;
 use crate::power_cores::get_power_core_def;
@@ -98,8 +99,8 @@ pub(super) fn render_achievement_detail(
     // Unlock status
     if is_unlocked {
         if let Some(record) = achievements.unlocked.get(&def.id) {
-            let timestamp = chrono::DateTime::from_timestamp(record.unlocked_at, 0)
-                .map(|dt| dt.format("%Y-%m-%d %H:%M").to_string())
+            let timestamp = UtcTime::from_secs(record.unlocked_at)
+                .map(|dt| dt.format_utc("%Y-%m-%d %H:%M"))
                 .unwrap_or_else(|| "Unknown".to_string());
 
             lines.push(Line::from(Span::styled(

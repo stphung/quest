@@ -952,7 +952,7 @@ fn render_active_missions_content(
             .enumerate()
             .map(|(i, m)| {
                 let has_event = m.has_pending_event();
-                let remaining = (m.ends_at - now).num_seconds().max(0) as u64;
+                let remaining = (m.ends_at - now).as_secs().max(0) as u64;
                 (i, has_event, remaining)
             })
             .collect();
@@ -969,8 +969,8 @@ fn render_active_missions_content(
             let type_name = mission_type_label(mission.mission_type);
             let callsign = mission_callsign(mission);
             let progress = mission.progress(now);
-            let total_secs = (mission.ends_at - mission.started_at).num_seconds().max(1) as u64;
-            let elapsed_secs = (now - mission.started_at).num_seconds().max(0) as u64;
+            let total_secs = (mission.ends_at - mission.started_at).as_secs().max(1) as u64;
+            let elapsed_secs = (now - mission.started_at).as_secs().max(0) as u64;
             let remaining_secs = total_secs.saturating_sub(elapsed_secs);
             let leader = lead_merc_name(deep, &mission.squad);
             let risk_tier = mission.mission_type.risk_tier();

@@ -15,7 +15,7 @@
 //!   iterates the mercenary `HashMap` via `.values()`, so display order is
 //!   nondeterministic. Snapshot them only after that iteration is sorted.
 //! - Character-select splash: rendered by `main_helpers::update` (bin-only
-//!   module) and reads `Utc::now()` directly; needs a clock-routing
+//!   module) and reads `UtcTime::now()` directly; needs a clock-routing
 //!   refactor first.
 //! - Stormglass rolling phases (`InvokeTrialRolling`/`SigilRolling`):
 //!   animate from `ExchangeUiState` wall-clock fields
@@ -31,6 +31,7 @@ use super::{
     clock, deep_scene, haven_scene, loom_scene, soulforge_scene, stormglass_scene, time_vault_scene,
 };
 use crate::achievements::Achievements;
+use crate::core::clock::UtcTime;
 use crate::deep::{DeepUiState, DeepView};
 use crate::enhancement::{
     AttemptCancelled, EnhancementProgress, EnhancementResult, SoulforgePhase, SoulforgeUiState,
@@ -49,8 +50,8 @@ use ratatui::{backend::TestBackend, Frame, Terminal};
 const FROZEN_MILLIS: u64 = 1_750_000_000_123;
 const CREATED_AT: i64 = 1_749_000_000;
 
-fn frozen_utc() -> chrono::DateTime<chrono::Utc> {
-    chrono::DateTime::from_timestamp_millis(FROZEN_MILLIS as i64).unwrap()
+fn frozen_utc() -> UtcTime {
+    UtcTime::from_millis(FROZEN_MILLIS as i64).unwrap()
 }
 
 /// Renders one overlay frame at XL (160x45) under a frozen clock.

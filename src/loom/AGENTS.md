@@ -205,7 +205,7 @@ When an Extractor is upgraded, it enters a lockout period:
 
 ## Wall-Clock Time Model
 
-The Loom uses **wall-clock time** (`chrono::Utc::now()`) rather than tick-based time for timers (construction, upgrade lockout, pattern sustain durations). Key implications:
+The Loom uses **wall-clock time** (`UtcTime::now()`) rather than tick-based time for timers (construction, upgrade lockout, pattern sustain durations). Key implications:
 
 - Each tick credits the real time since the previous one, at most 1 second; the first tick after a start credits 0.1 seconds.
 - `RateTracker` counts every tick as 100ms, while production uses the real time, so measured rates read slightly high when ticks take longer than 100ms.

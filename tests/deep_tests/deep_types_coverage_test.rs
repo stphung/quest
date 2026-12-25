@@ -24,15 +24,15 @@
 //!  - `RecruitPool::needs_refresh()`
 //!  - Serde round-trips for all major structs
 
-use chrono::{Duration, TimeZone, Utc};
+use quest::core::clock::{SignedDuration, UtcTime};
 use quest::deep::types::*;
 use quest::deep::MercQuality;
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
 /// Fixed wall-clock anchor so tests do not depend on the real system clock.
-fn t0() -> chrono::DateTime<chrono::Utc> {
-    Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, 0).unwrap()
+fn t0() -> UtcTime {
+    "2024-01-01T00:00:00Z".parse::<UtcTime>().unwrap()
 }
 
 fn make_merc(id: u64, archetype: MercArchetype, status: MercStatus) -> Mercenary {
@@ -53,7 +53,7 @@ fn make_merc(id: u64, archetype: MercArchetype, status: MercStatus) -> Mercenary
 
 fn make_active_mission(id: u64, mission_type: MissionType, layer: u32, squad: Vec<u64>) -> Mission {
     let start = t0();
-    let end = start + Duration::hours(2);
+    let end = start + SignedDuration::from_hours(2);
     Mission {
         id,
         mission_type,
@@ -384,7 +384,7 @@ fn test_mercenary_is_available_for_each_status() {
         3,
         MercArchetype::Medic,
         MercStatus::Injured {
-            recover_at: chrono::Utc::now() + chrono::Duration::hours(6),
+            recover_at: UtcTime::now() + SignedDuration::from_hours(6),
         },
     );
     assert!(!injured.is_available());
@@ -749,7 +749,7 @@ fn test_deep_session_available_merc_count_mixed_statuses() {
             4,
             MercArchetype::Arcanist,
             MercStatus::Injured {
-                recover_at: chrono::Utc::now() + chrono::Duration::hours(6),
+                recover_at: UtcTime::now() + SignedDuration::from_hours(6),
             },
         ),
         (5, MercArchetype::Saboteur, MercStatus::Lost),
@@ -861,7 +861,7 @@ fn test_deep_session_spend_marks_zero_always_succeeds() {
 #[test]
 fn test_mission_progress_at_start() {
     let start = t0();
-    let end = start + Duration::hours(4);
+    let end = start + SignedDuration::from_hours(4);
     let m = Mission {
         id: 1,
         mission_type: MissionType::Recon,
@@ -881,7 +881,7 @@ fn test_mission_progress_at_start() {
 #[test]
 fn test_mission_progress_at_midpoint() {
     let start = t0();
-    let end = start + Duration::hours(4);
+    let end = start + SignedDuration::from_hours(4);
     let m = Mission {
         id: 1,
         mission_type: MissionType::Recon,
@@ -895,7 +895,7 @@ fn test_mission_progress_at_midpoint() {
         result: None,
         is_first_orders: false,
     };
-    let midpoint = start + Duration::hours(2);
+    let midpoint = start + SignedDuration::from_hours(2);
     let progress = m.progress(midpoint);
     assert!((progress - 0.5).abs() < 1e-9);
 }
@@ -903,7 +903,7 @@ fn test_mission_progress_at_midpoint() {
 #[test]
 fn test_mission_progress_after_end_clamps_to_1() {
     let start = t0();
-    let end = start + Duration::hours(4);
+    let end = start + SignedDuration::from_hours(4);
     let m = Mission {
         id: 1,
         mission_type: MissionType::Expedition,
@@ -917,14 +917,14 @@ fn test_mission_progress_after_end_clamps_to_1() {
         result: None,
         is_first_orders: false,
     };
-    let after = end + Duration::hours(2);
+    let after = end + SignedDuration::from_hours(2);
     assert_eq!(m.progress(after), 1.0);
 }
 
 #[test]
 fn test_mission_is_time_elapsed_before_end() {
     let start = t0();
-    let end = start + Duration::hours(2);
+    let end = start + SignedDuration::from_hours(2);
     let m = Mission {
         id: 1,
         mission_type: MissionType::SupplyRun,
@@ -938,14 +938,14 @@ fn test_mission_is_time_elapsed_before_end() {
         result: None,
         is_first_orders: false,
     };
-    let now = start + Duration::hours(1);
+    let now = start + SignedDuration::from_hours(1);
     assert!(!m.is_time_elapsed(now));
 }
 
 #[test]
 fn test_mission_is_time_elapsed_at_end() {
     let start = t0();
-    let end = start + Duration::hours(2);
+    let end = start + SignedDuration::from_hours(2);
     let m = Mission {
         id: 1,
         mission_type: MissionType::SupplyRun,
@@ -965,7 +965,7 @@ fn test_mission_is_time_elapsed_at_end() {
 #[test]
 fn test_mission_is_time_elapsed_after_end() {
     let start = t0();
-    let end = start + Duration::hours(2);
+    let end = start + SignedDuration::from_hours(2);
     let m = Mission {
         id: 1,
         mission_type: MissionType::SupplyRun,
@@ -979,7 +979,7 @@ fn test_mission_is_time_elapsed_after_end() {
         result: None,
         is_first_orders: false,
     };
-    assert!(m.is_time_elapsed(end + Duration::seconds(1)));
+    assert!(m.is_time_elapsed(end + SignedDuration::from_secs(1)));
 }
 
 #[test]
@@ -1318,7 +1318,7 @@ fn test_recruit_pool_needs_refresh_false_when_fresh() {
         refreshed_at: t0(),
         recruit_costs: Vec::new(),
     };
-    let now = t0() + Duration::hours(23);
+    let now = t0() + SignedDuration::from_hours(23);
     assert!(!pool.needs_refresh(now));
 }
 
@@ -1329,7 +1329,7 @@ fn test_recruit_pool_needs_refresh_true_at_24_hours() {
         refreshed_at: t0(),
         recruit_costs: Vec::new(),
     };
-    let now = t0() + Duration::hours(24);
+    let now = t0() + SignedDuration::from_hours(24);
     assert!(pool.needs_refresh(now));
 }
 
@@ -1340,7 +1340,7 @@ fn test_recruit_pool_needs_refresh_true_after_24_hours() {
         refreshed_at: t0(),
         recruit_costs: Vec::new(),
     };
-    let now = t0() + Duration::hours(48);
+    let now = t0() + SignedDuration::from_hours(48);
     assert!(pool.needs_refresh(now));
 }
 

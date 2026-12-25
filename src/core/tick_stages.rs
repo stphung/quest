@@ -9,6 +9,7 @@ use crate::challenges::ActiveMinigame;
 use crate::combat::events::CombatBonuses;
 use crate::combat::logic::update_combat;
 use crate::combat::CombatEvent;
+use crate::core::clock::UtcTime;
 use crate::core::constants::{
     FINAL_ZONE_ID, HAVEN_MIN_PRESTIGE_RANK, STORMGLASS_MIN_PRESTIGE_RANK, TICKS_PER_SECOND,
 };
@@ -1003,7 +1004,7 @@ pub(super) fn tick_deep_missions(
         return;
     }
 
-    let now = chrono::Utc::now();
+    let now = UtcTime::now();
     let pending_before = deep.session.pending_results.len();
     let summary =
         crate::deep::missions::tick_all_missions(&mut deep.session, &mut deep.persistent, now, rng);
@@ -1109,10 +1110,10 @@ pub(super) fn tick_loom(
     }
 
     // Loom uses wall-clock time. Compute real elapsed seconds since last tick.
-    let now = chrono::Utc::now();
+    let now = UtcTime::now();
     let wall_delta = match loom.last_tick_at {
         Some(prev) => {
-            let elapsed = (now - prev).num_milliseconds().max(0) as f64 / 1000.0;
+            let elapsed = (now - prev).as_millis().max(0) as f64 / 1000.0;
             // Cap at 1 second to avoid huge jumps on resume/load.
             elapsed.min(1.0)
         }
@@ -1233,7 +1234,7 @@ pub(super) fn tick_loom(
         // Reuse the wall-clock reading taken at the top of this stage — the
         // sub-tick skew is irrelevant to elapsed-seconds bookkeeping and it
         // saves a second clock read per tick.
-        let now = now.timestamp();
+        let now = now.as_secs();
         if loom.persistent.wr_pr_last_granted_at == 0 || loom.persistent.wr_pr_last_granted_at > now
         {
             loom.persistent.wr_pr_last_granted_at = now;
@@ -1274,6 +1275,7 @@ mod tests {
     use super::*;
     use crate::achievements::AchievementId;
     use crate::combat::Enemy;
+    use crate::core::clock::{self, SignedDuration};
     use crate::haven::Haven;
     use rand::SeedableRng;
     use rand_chacha::ChaCha8Rng;
@@ -3115,7 +3117,6 @@ mod tests {
     #[test]
     fn running_construction_is_not_offered_again_and_does_not_save_every_tick() {
         use crate::deep::{Infrastructure, Mission, MissionStatus, MissionType};
-        use chrono::{Duration, Utc};
 
         let mut deep = deep_with_frontier(2);
         let outpost = MissionType::Construction(Infrastructure::Outpost);
@@ -3124,8 +3125,8 @@ mod tests {
             mission_type: outpost,
             layer: 1,
             squad: vec![],
-            started_at: Utc::now(),
-            ends_at: Utc::now() + Duration::hours(2),
+            started_at: UtcTime::now(),
+            ends_at: UtcTime::now() + SignedDuration::from_hours(2),
             events: vec![],
             pending_event_index: 0,
             status: MissionStatus::Active,
@@ -3184,7 +3185,6 @@ mod tests {
         use crate::deep::{
             MercArchetype, MercQuality, MercStatus, Mercenary, Mission, MissionStatus, MissionType,
         };
-        use chrono::{Duration, Utc};
 
         let mut succeeded = false;
         for seed in 0u64..20 {
@@ -3207,14 +3207,14 @@ mod tests {
             };
             deep.session.roster.insert(merc.id, merc);
 
-            let now = Utc::now();
+            let now = UtcTime::now();
             let mission = Mission {
                 id: 1,
                 mission_type: MissionType::Breakthrough,
                 layer: 3,
                 squad: vec![1],
-                started_at: now - Duration::hours(4),
-                ends_at: now - Duration::seconds(5),
+                started_at: now - SignedDuration::from_hours(4),
+                ends_at: now - SignedDuration::from_secs(5),
                 events: Vec::new(),
                 pending_event_index: 0,
                 status: MissionStatus::Active,
@@ -3261,7 +3261,6 @@ mod tests {
         use crate::deep::{
             MercArchetype, MercQuality, MercStatus, Mercenary, Mission, MissionStatus, MissionType,
         };
-        use chrono::{Duration, Utc};
 
         let mut succeeded = false;
         for seed in 0u64..20 {
@@ -3288,14 +3287,14 @@ mod tests {
             };
             deep.session.roster.insert(merc.id, merc);
 
-            let now = Utc::now();
+            let now = UtcTime::now();
             let mission = Mission {
                 id: 1,
                 mission_type: MissionType::Breakthrough,
                 layer: 3,
                 squad: vec![1],
-                started_at: now - Duration::hours(4),
-                ends_at: now - Duration::seconds(5),
+                started_at: now - SignedDuration::from_hours(4),
+                ends_at: now - SignedDuration::from_secs(5),
                 events: Vec::new(),
                 pending_event_index: 0,
                 status: MissionStatus::Active,
@@ -3339,7 +3338,6 @@ mod tests {
             GuildRank, MercArchetype, MercQuality, MercStatus, Mercenary, Mission, MissionStatus,
             MissionType, GATEWAY_LAYER,
         };
-        use chrono::{Duration, Utc};
 
         let mut succeeded = false;
         for seed in 0u64..20 {
@@ -3363,14 +3361,14 @@ mod tests {
             };
             deep.session.roster.insert(merc.id, merc);
 
-            let now = Utc::now();
+            let now = UtcTime::now();
             let mission = Mission {
                 id: 1,
                 mission_type: MissionType::GatewayExpedition,
                 layer: GATEWAY_LAYER,
                 squad: vec![1],
-                started_at: now - Duration::hours(72),
-                ends_at: now - Duration::seconds(5),
+                started_at: now - SignedDuration::from_hours(72),
+                ends_at: now - SignedDuration::from_secs(5),
                 events: Vec::new(),
                 pending_event_index: 0,
                 status: MissionStatus::Active,
@@ -3411,7 +3409,6 @@ mod tests {
         use crate::deep::{
             MercArchetype, MercQuality, MercStatus, Mercenary, Mission, MissionStatus, MissionType,
         };
-        use chrono::{Duration, Utc};
 
         // Layer 1 doesn't map to any FractureRegion (regions start at layer 3),
         // so `FractureRegion::from_layer(1)` returns `None` and the whole
@@ -3437,14 +3434,14 @@ mod tests {
             };
             deep.session.roster.insert(merc.id, merc);
 
-            let now = Utc::now();
+            let now = UtcTime::now();
             let mission = Mission {
                 id: 1,
                 mission_type: MissionType::Breakthrough,
                 layer: 1,
                 squad: vec![1],
-                started_at: now - Duration::hours(4),
-                ends_at: now - Duration::seconds(5),
+                started_at: now - SignedDuration::from_hours(4),
+                ends_at: now - SignedDuration::from_secs(5),
                 events: Vec::new(),
                 pending_event_index: 0,
                 status: MissionStatus::Active,
@@ -3487,7 +3484,6 @@ mod tests {
         use crate::deep::{
             MercArchetype, MercQuality, MercStatus, Mercenary, Mission, MissionStatus, MissionType,
         };
-        use chrono::{Duration, Utc};
 
         let mut saw_partial = false;
         let mut saw_failure = false;
@@ -3513,14 +3509,14 @@ mod tests {
             };
             deep.session.roster.insert(merc.id, merc);
 
-            let now = Utc::now();
+            let now = UtcTime::now();
             let mission = Mission {
                 id: 1,
                 mission_type: MissionType::Breakthrough,
                 layer: 7,
                 squad: vec![1],
-                started_at: now - Duration::hours(12),
-                ends_at: now - Duration::seconds(5),
+                started_at: now - SignedDuration::from_hours(12),
+                ends_at: now - SignedDuration::from_secs(5),
                 events: Vec::new(),
                 pending_event_index: 0,
                 status: MissionStatus::Active,
@@ -3670,7 +3666,7 @@ mod tests {
         }];
         // Force a real wall-clock delta so the sustain timer clearly exceeds the
         // tiny requirement duration on the very next tick.
-        loom.last_tick_at = Some(chrono::Utc::now() - chrono::Duration::seconds(1));
+        loom.last_tick_at = Some(UtcTime::now() - SignedDuration::from_secs(1));
 
         let mut state = GameState::new("Hero".to_string(), 0);
         let mut achievements = Achievements::default();
@@ -3711,9 +3707,9 @@ mod tests {
             .insert(crate::loom::Resource::WovenReality, tracker);
 
         // Last grant far enough in the past that `elapsed >= fill_secs` on this tick.
-        let now_ts = chrono::Utc::now().timestamp();
+        let now_ts = clock::now_secs();
         loom.persistent.wr_pr_last_granted_at = now_ts - 1000;
-        loom.last_tick_at = Some(chrono::Utc::now() - chrono::Duration::milliseconds(100));
+        loom.last_tick_at = Some(UtcTime::now() - SignedDuration::from_millis(100));
 
         let mut state = GameState::new("Hero".to_string(), 0);
         let prestige_before = state.prestige_rank;
@@ -3749,9 +3745,9 @@ mod tests {
         }];
         // No Woven Reality production has ever been recorded, so `wr_to_pr_per_hour`
         // resolves to 0 and the grant body (`if pr_per_hour > 0`) must be skipped.
-        let now_ts = chrono::Utc::now().timestamp();
+        let now_ts = clock::now_secs();
         loom.persistent.wr_pr_last_granted_at = now_ts - 1000;
-        loom.last_tick_at = Some(chrono::Utc::now() - chrono::Duration::milliseconds(100));
+        loom.last_tick_at = Some(UtcTime::now() - SignedDuration::from_millis(100));
 
         let mut state = GameState::new("Hero".to_string(), 0);
         let prestige_before = state.prestige_rank;
@@ -3919,7 +3915,7 @@ mod tests {
         loom.persistent.active_pattern = 3;
         // Force a real wall-clock delta so the sustain timer clearly exceeds the
         // tiny requirement duration on the very next tick.
-        loom.last_tick_at = Some(chrono::Utc::now() - chrono::Duration::seconds(1));
+        loom.last_tick_at = Some(UtcTime::now() - SignedDuration::from_secs(1));
 
         let mut state = GameState::new("Hero".to_string(), 0);
         let mut achievements = Achievements::default();

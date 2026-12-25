@@ -10,6 +10,7 @@ use super::cloud_ops::{
 use super::persistence::{finish_background_save, snapshot_current};
 use crate::achievements::Achievements;
 use crate::character::manager::CharacterManager;
+use crate::core::clock;
 use crate::core::game_state::GameState;
 use crate::deep::DeepState;
 use crate::enhancement;
@@ -20,7 +21,6 @@ use crate::history::HistoryError;
 use crate::input::{GameOverlay, InputResult};
 use crate::loom::LoomState;
 use crate::ui::time_vault_scene::TimeVaultState;
-use chrono::Utc;
 
 /// All cloud sync runtime state, previously scattered as locals in main.rs.
 pub struct CloudSyncState {
@@ -481,7 +481,7 @@ fn reload_character(
     if let Ok(mut reloaded) = character_manager.load_character(&filename) {
         reloaded.recalculate_derived_stats(&enhancement.levels);
         reloaded.recalculate_prestige_bonuses();
-        reloaded.last_save_time = Utc::now().timestamp();
+        reloaded.last_save_time = clock::now_secs();
         Some(reloaded)
     } else {
         None

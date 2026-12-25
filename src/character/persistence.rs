@@ -6,7 +6,7 @@
 use std::fs;
 use std::io;
 
-use chrono::Utc;
+use crate::core::clock;
 
 use super::manager::{CharacterHeader, CharacterInfo, CharacterManager, CharacterSaveData};
 use super::name_validation::{sanitize_name, validate_name};
@@ -26,7 +26,7 @@ impl CharacterManager {
             attributes: state.attributes,
             prestige_rank: state.prestige_rank,
             total_prestige_count: state.total_prestige_count,
-            last_save_time: Utc::now().timestamp(),
+            last_save_time: clock::now_secs(),
             play_time_seconds: state.play_time_seconds,
             combat_state: state.combat_state.clone(),
             equipment: state.equipment.clone(),

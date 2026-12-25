@@ -10,6 +10,7 @@ use super::tick_context::TickContext;
 use super::tick_stages;
 pub use super::tick_types::{TickEvent, TickResult};
 use crate::achievements::Achievements;
+use crate::core::clock;
 use crate::core::constants::TICK_INTERVAL_MS;
 use crate::core::game_logic::spawn_enemy_if_needed;
 use crate::core::game_state::GameState;
@@ -430,10 +431,9 @@ mod tests {
         achievements.unlock(AchievementId::PowerCoreI, None);
         achievements.take_newly_unlocked();
         let fill = fill_duration_secs(2);
-        deep.persistent.power_core_last_granted.insert(
-            AchievementId::PowerCoreI,
-            chrono::Utc::now().timestamp() - fill - 1,
-        );
+        deep.persistent
+            .power_core_last_granted
+            .insert(AchievementId::PowerCoreI, clock::now_secs() - fill - 1);
 
         let mut ctx = TickContext {
             state: &mut state,

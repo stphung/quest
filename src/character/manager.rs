@@ -222,7 +222,7 @@ mod tests {
         manager.save_character(&char2).unwrap();
 
         // Set deterministic timestamps to avoid timing-dependent ordering.
-        // save_character() uses Utc::now() which can produce equal timestamps
+        // save_character() uses UtcTime::now() which can produce equal timestamps
         // when both saves happen within the same second.
         let path1 = dir.path().join("listtest1.json");
         let mut json1: serde_json::Value =

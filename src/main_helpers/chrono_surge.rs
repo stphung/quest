@@ -1,6 +1,6 @@
 //! Chrono Surge batched tick execution.
 
-use chrono::Duration;
+use crate::core::clock::SignedDuration;
 
 use crate::achievements::Achievements;
 use crate::core::game_state::GameState;
@@ -83,7 +83,7 @@ pub fn run_chrono_surge_batch(
 
     // Accelerate Deep mission timers by the wall-clock equivalent of this batch.
     if deep_state.persistent.discovered {
-        let acceleration = Duration::milliseconds((batch as i64) * 100);
+        let acceleration = SignedDuration::from_millis((batch as i64) * 100);
         let missions_done =
             crate::deep::missions::accelerate_missions(&mut deep_state.session, acceleration);
         if missions_done > 0 {

@@ -361,7 +361,7 @@ fn render_status_summary(
             .session
             .active_missions
             .iter()
-            .map(|m| (m.ends_at - now).num_seconds().max(0) as u64)
+            .map(|m| (m.ends_at - now).as_secs().max(0) as u64)
             .min()
             .unwrap_or(0);
         if min_remaining == 0 {
