@@ -4,6 +4,7 @@
 use super::cloud_sync::CloudActionResult;
 use crate::history::cloud::{self, CloudConfig, CloudOpResult, CloudStatus, ConflictChoice};
 use crate::history::{HistoryError, HistoryRepo};
+use crate::stormglass::types::{ChronoSurgeState, ChronoSurgeSummary, ExchangeUiState};
 use crate::ui::time_vault_scene::{BrowserMode, TimeVaultState};
 
 /// Spawn a background thread to push all branches to cloud.
@@ -318,6 +319,9 @@ pub fn reload_account_state(
 /// - Restarts the WR→PR and Power Core clocks at `now`. An older snapshot
 ///   carries older grant times, which would otherwise pay out PR as offline
 ///   progress. Zero means a clock has not started and is left alone.
+/// - Drops what the replaced hero bought with Stormglass, because the new hero
+///   didn't pay for it (#864): closes the Exchange with any roll in it, stops a
+///   Chrono Surge, and closes the summary of one that just ended.
 ///
 /// Not used on the start screen, where loading a character applies offline
 /// progress normally.
@@ -325,8 +329,14 @@ pub fn finish_in_game_reload(
     state: &mut crate::core::game_state::GameState,
     deep: &mut crate::deep::DeepState,
     loom: &mut crate::loom::LoomState,
+    exchange_ui: &mut ExchangeUiState,
+    chrono_surge: &mut Option<ChronoSurgeState>,
+    chrono_summary: &mut Option<ChronoSurgeSummary>,
     now: i64,
 ) {
+    exchange_ui.close();
+    *chrono_surge = None;
+    *chrono_summary = None;
     state.derived_stats_dirty = true;
     if loom.persistent.wr_pr_last_granted_at != 0 {
         loom.persistent.wr_pr_last_granted_at = now;
@@ -353,6 +363,9 @@ pub fn apply_cloud_action(
     global_achievements: &mut crate::achievements::types::Achievements,
     deep: &mut crate::deep::DeepState,
     loom: &mut crate::loom::LoomState,
+    exchange_ui: &mut ExchangeUiState,
+    chrono_surge: &mut Option<ChronoSurgeState>,
+    chrono_summary: &mut Option<ChronoSurgeSummary>,
     now: i64,
 ) -> bool {
     if !action.account_state_reloaded {
@@ -363,7 +376,15 @@ pub fn apply_cloud_action(
         return false;
     };
     *state = reloaded;
-    finish_in_game_reload(state, deep, loom, now);
+    finish_in_game_reload(
+        state,
+        deep,
+        loom,
+        exchange_ui,
+        chrono_surge,
+        chrono_summary,
+        now,
+    );
     state.last_save_time = now;
     true
 }
@@ -380,15 +401,22 @@ mod tests {
     use crate::fixtures;
     use crate::haven::Haven;
     use crate::history::{HistoryError, SaveEvent};
-    use crate::input::{GameOverlay, InputResult};
+    use crate::input::harness::InputHarness;
+    use crate::input::{check_sigil_animation_timeout, GameOverlay, InputResult};
     use crate::loom::LoomState;
+    use crate::main_helpers::chrono_surge::run_chrono_surge_batch;
     use crate::main_helpers::cloud_sync::{
         apply_cloud_resolve, dispatch_cloud_action, poll_cloud_result, CloudSyncState,
     };
-    use crate::main_helpers::input_routing::{dispatch_time_vault_action, TimeVaultAction};
+    use crate::main_helpers::input_routing::{
+        dispatch_chrono_surge, dispatch_time_vault_action, TimeVaultAction,
+    };
     use crate::main_helpers::persistence::{
         commit_save, save_files, snapshot_current, snapshot_files, spawn_background_save,
     };
+    use crate::stormglass::sigils::ETCH_COST;
+    use crate::stormglass::types::{ExchangePhase, CHRONO_SURGE_OPTIONS, INVOKE_TRIAL_COST};
+    use crate::ui::clock::freeze_at_millis;
     use chrono::Utc;
     use std::collections::BTreeMap;
     use std::thread::JoinHandle;
@@ -443,6 +471,9 @@ mod tests {
         deep: DeepState,
         loom: LoomState,
         overlay: GameOverlay,
+        exchange_ui: ExchangeUiState,
+        chrono_surge: Option<ChronoSurgeState>,
+        chrono_summary: Option<ChronoSurgeSummary>,
     }
 
     impl Game {
@@ -460,6 +491,9 @@ mod tests {
                 deep: DeepState::new(),
                 loom: LoomState::new(),
                 overlay: GameOverlay::None,
+                exchange_ui: ExchangeUiState::new(),
+                chrono_surge: None,
+                chrono_summary: None,
             }
         }
 
@@ -489,7 +523,15 @@ mod tests {
             };
             self.reload();
             self.state = *reloaded;
-            finish_in_game_reload(&mut self.state, &mut self.deep, &mut self.loom, now);
+            finish_in_game_reload(
+                &mut self.state,
+                &mut self.deep,
+                &mut self.loom,
+                &mut self.exchange_ui,
+                &mut self.chrono_surge,
+                &mut self.chrono_summary,
+                now,
+            );
         }
 
         /// Without a cloud: the game uploads every snapshot in the background,
@@ -735,7 +777,70 @@ mod tests {
                 &mut self.achievements,
                 &mut self.deep,
                 &mut self.loom,
+                &mut self.exchange_ui,
+                &mut self.chrono_surge,
+                &mut self.chrono_summary,
                 Utc::now().timestamp(),
+            )
+        }
+
+        /// Press keys in the running game, with the Exchange as it was left.
+        fn press(&mut self, script: &str) -> InputResult {
+            let mut h = InputHarness::new(self.state.clone());
+            h.exchange_ui = self.exchange_ui.clone();
+            let result = h.replay(script);
+            self.state = h.state;
+            self.exchange_ui = h.exchange_ui;
+            result
+        }
+
+        /// Pay for the shortest Chrono Surge and run its first batch.
+        fn start_surge(&mut self) {
+            let result = self.press("g Down Enter Enter");
+            self.chrono_surge = dispatch_chrono_surge(&result, &mut self.state);
+            assert!(self.chrono_surge.is_some());
+            self.state.chrono_surge_active = true;
+            self.surge_frame();
+        }
+
+        /// What the main loop does with a surge in one frame, if one runs.
+        fn surge_frame(&mut self) {
+            let Some(surge) = &mut self.chrono_surge else {
+                return;
+            };
+            let batch = run_chrono_surge_batch(
+                surge,
+                &mut self.state,
+                &mut 0,
+                &mut self.haven,
+                &mut self.enhancement,
+                &mut self.deep,
+                &mut self.achievements,
+                &mut self.loom,
+                false,
+            );
+            if let Some((summary, _)) = batch.completed {
+                self.state.chrono_surge_active = false;
+                self.chrono_surge = None;
+                self.chrono_summary = Some(summary);
+            }
+        }
+
+        /// More frames than any surge takes.
+        fn finish_surge(&mut self) {
+            for _ in 0..200 {
+                self.surge_frame();
+            }
+        }
+
+        /// What a surge changes, or pays with.
+        fn hero(&self) -> (u64, u32, u64, u64) {
+            let hero = &self.state;
+            (
+                hero.stormglass,
+                hero.character_level,
+                hero.character_xp,
+                hero.play_time_seconds,
             )
         }
 
@@ -966,6 +1071,127 @@ mod tests {
             assert!(matches!(cloud.status, CloudStatus::Linked));
             game.assert_progress_survives_save(9);
         }
+    }
+
+    /// A linked game whose hero has `stormglass` to spend and one empty sigil
+    /// slot, in the last snapshot too.
+    fn exchange_game(stormglass: u64) -> (Game, tempfile::TempDir, CloudSyncState) {
+        let mut game = Game::new();
+        game.state.stormglass_discovered = true;
+        game.state.stormglass = stormglass;
+        game.state.storm_sigils.slots_unlocked = 1;
+        game.set_progress(1);
+        game.snapshot();
+        let (remote, cloud) = game.link_cloud();
+        (game, remote, cloud)
+    }
+
+    const ETCH: &str = "g Down Down Enter Enter y";
+    const INVOKE: &str = "g Enter y";
+
+    /// Pay for a roll and let it end by itself: the choices are on screen.
+    fn roll(game: &mut Game, script: &str) {
+        game.press(script);
+        assert_eq!(game.state.stormglass, 0, "{script} should be paid for");
+        game.save();
+        let later = Utc::now().timestamp_millis() as u64 + 60_000;
+        let _clock = freeze_at_millis(later);
+        check_sigil_animation_timeout(&mut game.exchange_ui);
+        assert!(matches!(
+            game.exchange_ui.phase,
+            ExchangePhase::SigilPick | ExchangePhase::InvokeTrial
+        ));
+    }
+
+    /// #864: the pull brings the Stormglass back, so what it paid for must go.
+    /// The choices used to stay on screen, and picking one was free.
+    #[test]
+    fn a_pull_takes_back_what_the_exchange_was_paid_for() {
+        for (cost, script) in [(ETCH_COST, ETCH), (INVOKE_TRIAL_COST, INVOKE)] {
+            let (mut game, _remote, mut cloud) = exchange_game(cost);
+            game.play_elsewhere(9);
+            game.open_vault();
+            game.start_pull(&mut cloud);
+            roll(&mut game, script);
+
+            assert!(game.poll(&mut cloud, &mut None));
+            assert_eq!(game.asked_about(), Some("main"));
+            assert!(game.exchange_ui.open, "still paid for: {script}");
+
+            game.resolve(ConflictChoice::UseCloud, "main", &mut cloud);
+            game.assert_progress(9);
+            assert_eq!(game.state.stormglass, cost, "{script}");
+            assert!(!game.exchange_ui.open, "{script}");
+
+            game.press("Enter");
+            assert!(game.state.storm_sigils.sigils[0].is_none(), "{script}");
+            assert!(game.state.challenge_menu.challenges.is_empty(), "{script}");
+        }
+    }
+
+    /// Nothing was replaced, so the roll is still paid for.
+    #[test]
+    fn a_pull_with_nothing_new_leaves_a_paid_roll_open() {
+        for (cost, script) in [(ETCH_COST, ETCH), (INVOKE_TRIAL_COST, INVOKE)] {
+            let (mut game, _remote, mut cloud) = exchange_game(cost);
+            game.start_pull(&mut cloud);
+            roll(&mut game, script);
+
+            assert!(game.poll(&mut cloud, &mut None));
+            assert!(matches!(cloud.status, CloudStatus::Linked));
+            assert_eq!(game.state.stormglass, 0, "{script}");
+
+            game.press("Enter");
+            let etched = game.state.storm_sigils.sigils[0].is_some();
+            let invoked = game.state.challenge_menu.challenges.len() == 1;
+            assert_eq!((etched, invoked), (script == ETCH, script == INVOKE));
+        }
+    }
+
+    /// #864, for the purchase that goes on after the Exchange has closed. The
+    /// summary would show levels that the pulled hero doesn't have.
+    #[test]
+    fn a_pull_stops_a_surge_and_closes_its_summary() {
+        let (ticks, cost, _) = CHRONO_SURGE_OPTIONS[0];
+        for finished in [false, true] {
+            let (mut game, _remote, mut cloud) = exchange_game(cost);
+            let pulled = game.hero();
+            game.play_elsewhere(9);
+            game.open_vault();
+            game.start_pull(&mut cloud);
+            game.start_surge();
+            if finished {
+                game.finish_surge();
+            }
+            assert_ne!(game.hero(), pulled);
+
+            assert!(game.poll(&mut cloud, &mut None));
+            assert_eq!(game.asked_about(), Some("main"));
+            assert_eq!(game.chrono_summary.is_some(), finished);
+            assert_eq!(game.chrono_surge.is_some(), !finished, "still paid for");
+
+            game.resolve(ConflictChoice::UseCloud, "main", &mut cloud);
+            game.assert_progress(9);
+            assert!(!game.state.chrono_surge_active);
+            game.finish_surge();
+            assert_eq!(game.hero(), pulled, "{ticks} ticks, {finished}");
+            assert!(game.chrono_summary.is_none(), "finished: {finished}");
+        }
+    }
+
+    #[test]
+    fn a_pull_with_nothing_new_leaves_a_surge_running() {
+        let (ticks, cost, _) = CHRONO_SURGE_OPTIONS[0];
+        let (mut game, _remote, mut cloud) = exchange_game(cost);
+        game.start_pull(&mut cloud);
+        game.start_surge();
+
+        assert!(game.poll(&mut cloud, &mut None));
+        assert!(matches!(cloud.status, CloudStatus::Linked));
+        assert!(game.state.chrono_surge_active);
+        game.finish_surge();
+        assert_eq!(game.chrono_summary.unwrap().ticks_completed, ticks);
+        assert_eq!(game.state.stormglass, 0);
     }
 
     /// The autosave runs on its own thread, with progress from a moment ago. It
@@ -1960,7 +2186,15 @@ mod tests {
     fn finishing_a_reload_leaves_an_unstarted_loom_conversion_alone() {
         let mut state = fixtures::fresh("Hero", 0);
         let mut loom = LoomState::new();
-        finish_in_game_reload(&mut state, &mut DeepState::new(), &mut loom, 1_000);
+        finish_in_game_reload(
+            &mut state,
+            &mut DeepState::new(),
+            &mut loom,
+            &mut ExchangeUiState::new(),
+            &mut None,
+            &mut None,
+            1_000,
+        );
         assert_eq!(loom.persistent.wr_pr_last_granted_at, 0);
     }
 }
