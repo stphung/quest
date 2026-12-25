@@ -1,4 +1,4 @@
-use super::types::{EquipmentSlot, Item};
+use super::types::{AffixType, EquipmentSlot, Item};
 use serde::{Deserialize, Serialize};
 
 /// Player equipment slots.
@@ -65,6 +65,31 @@ impl Equipment {
         ]
         .into_iter()
         .filter_map(|item| item.as_ref())
+    }
+
+    /// Brings items from old saves to today's numbers. Call it on every load.
+    ///
+    /// Before items had levels, a Crit Multiplier was stored in percent (5 to 50),
+    /// where today's items store what it adds to the 2.0x (0.05 to 0.50 for the same
+    /// bonus). Items without a level load as level 10, and no item of that level
+    /// rolls above 0.35 today, so the size of the value tells the two apart.
+    pub(crate) fn upgrade_old_items(&mut self) {
+        let slots = [
+            &mut self.weapon,
+            &mut self.armor,
+            &mut self.helmet,
+            &mut self.gloves,
+            &mut self.boots,
+            &mut self.amulet,
+            &mut self.ring,
+        ];
+        for item in slots.into_iter().flatten().filter(|item| item.ilvl == 10) {
+            for affix in &mut item.affixes {
+                if affix.affix_type == AffixType::CritMultiplier && affix.value >= 1.0 {
+                    affix.value /= 100.0;
+                }
+            }
+        }
     }
 }
 

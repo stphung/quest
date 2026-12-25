@@ -22,7 +22,7 @@ The system SHALL generate every item through one generation routine driven by a 
 
 ### Requirement: Scale Item Level From Zone
 
-The system SHALL set an item's level (ilvl) to the number of the hero's current zone multiplied by 10, so Zone 1 yields ilvl 10, Zone 10 yields ilvl 100, and Zone 50 yields ilvl 500. The same rule SHALL apply to every source of items. Item level SHALL contribute an ilvl multiplier of `1.0 + (ilvl − 10) / 30.0`, giving 1.0× at ilvl 10, ~2.33× at ilvl 50, 4.0× at ilvl 100, and ~17.33× at ilvl 500. An item level below 10 SHALL count as 10. Items from saves older than item levels SHALL load as ilvl 10.
+The system SHALL set an item's level (ilvl) to the number of the hero's current zone multiplied by 10, so Zone 1 yields ilvl 10, Zone 10 yields ilvl 100, and Zone 50 yields ilvl 500. The same rule SHALL apply to every source of items. Item level SHALL contribute an ilvl multiplier of `1.0 + (ilvl − 10) / 30.0`, giving 1.0× at ilvl 10, ~2.33× at ilvl 50, 4.0× at ilvl 100, and ~17.33× at ilvl 500. An item level below 10 SHALL count as 10. Items from saves older than item levels SHALL load as ilvl 10. Those saves hold Crit Multiplier affixes in percent (5 to 50), and they SHALL load as the same bonus in today's numbers (0.05 to 0.50).
 
 #### Scenario: Zone determines item level
 
@@ -34,6 +34,11 @@ The system SHALL set an item's level (ilvl) to the number of the hero's current 
 
 - **WHEN** an item drops in Zone 50
 - **THEN** the item's ilvl is 500, the highest any drop can have
+
+#### Scenario: Crit Multiplier from a save without item levels
+
+- **WHEN** an old save holds a weapon without an item level and with a Crit Multiplier affix of 30
+- **THEN** it loads as ilvl 10 with a Crit Multiplier affix of 0.30, and the hero's critical hits deal 2.30× damage
 
 #### Scenario: Higher item level yields stronger items on average
 
@@ -278,10 +283,7 @@ Every equipped item SHALL add its attributes to the hero's own attributes before
 
 Wisdom and Charisma on items SHALL raise experience in the same way as the hero's own. Affix types that were removed from the game SHALL stay on items from old saves and do nothing.
 
-Known gaps: two of these rules do not hold today.
-
-- A Crit Multiplier affix adds only one hundredth of its value, so the best roll in Zone 10 raises the multiplier from 2.0× to 2.014×.
-- XP Gain affixes, and Wisdom and Charisma on items, change nothing. Experience depends only on the hero's own attributes.
+Known gap: XP Gain affixes, and Wisdom and Charisma on items, change nothing today. Experience depends only on the hero's own attributes.
 
 #### Scenario: Item attributes count in combat
 

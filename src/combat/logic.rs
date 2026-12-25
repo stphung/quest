@@ -1134,7 +1134,7 @@ mod tests {
             .attributes
             .set(crate::character::attributes::AttributeType::Dexterity, 210);
 
-        // Add weapon with +100% crit multiplier (2.0 -> 3.0x)
+        // Add weapon with +1.0 crit multiplier (2.0 -> 3.0x)
         let weapon = Item {
             slot: EquipmentSlot::Weapon,
             rarity: Rarity::Legendary,
@@ -1145,7 +1145,7 @@ mod tests {
             attributes: AttributeBonuses::new(),
             affixes: vec![Affix {
                 affix_type: AffixType::CritMultiplier,
-                value: 100.0,
+                value: 1.0,
             }],
             god_item_id: None,
         };
@@ -1154,7 +1154,7 @@ mod tests {
         let derived =
             DerivedStats::calculate_derived_stats(&state.attributes, &state.equipment, &[0; 7]);
         let base_damage = derived.total_damage();
-        let expected_crit_damage = (base_damage as f64 * 3.0) as u64; // 3x with +100%
+        let expected_crit_damage = (base_damage as f64 * 3.0) as u64; // 3x with +1.0
 
         state.combat_state.current_enemy = Some(Enemy::new("Dummy".to_string(), 10000, 0));
         state.combat_state.player_attack_timer = ATTACK_INTERVAL_SECONDS;

@@ -239,7 +239,7 @@ fn test_calc_affix_crit_chance_adds_to_crit() {
 
 #[test]
 fn test_calc_affix_crit_multiplier_adds_to_crit_mult() {
-    // CritMultiplier 50.0 → crit_multiplier = 2.0 + 50/100 = 2.5
+    // CritMultiplier 0.5 → crit_multiplier = 2.0 + 0.5 = 2.5
     let attrs = make_attrs_all_ten();
     let mut equipment = make_equipment();
     equipment.set(
@@ -247,7 +247,7 @@ fn test_calc_affix_crit_multiplier_adds_to_crit_mult() {
         Some(item_with_affix(
             EquipmentSlot::Weapon,
             AffixType::CritMultiplier,
-            50.0,
+            0.5,
         )),
     );
 
@@ -750,7 +750,7 @@ fn test_calc_all_affix_types_simultaneously() {
         Some(item_with_affix(
             EquipmentSlot::Ring,
             AffixType::CritMultiplier,
-            100.0,
+            1.0,
         )),
     );
 
@@ -769,7 +769,7 @@ fn test_calc_all_affix_types_simultaneously() {
     assert!((stats.hp_regen_multiplier - 2.0).abs() < 1e-9);
     // xp_multiplier = 1.0 * (1+50/100) = 1.5 (XPGain 50)
     assert!((stats.xp_multiplier - 1.5).abs() < 1e-9);
-    // crit_multiplier = 2.0 + 100/100 = 3.0 (CritMultiplier 100)
+    // crit_multiplier = 2.0 + 1.0 = 3.0 (CritMultiplier 1.0)
     assert!((stats.crit_multiplier - 3.0).abs() < 1e-9);
 }
 

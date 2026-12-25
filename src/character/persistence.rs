@@ -80,8 +80,9 @@ impl CharacterManager {
         let filepath = self.quest_dir.join(filename);
         let json_content = fs::read_to_string(filepath)?;
 
-        let save_data: CharacterSaveData = serde_json::from_str(&json_content)
+        let mut save_data: CharacterSaveData = serde_json::from_str(&json_content)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        save_data.equipment.upgrade_old_items();
 
         Ok(crate::core::game_state::GameState {
             character_id: save_data.character_id,
