@@ -16,7 +16,7 @@ pub struct PrestigeCombatBonuses {
 }
 
 impl PrestigeCombatBonuses {
-    pub fn from_rank(rank: u32) -> Self {
+    pub fn from_rank(rank: u64) -> Self {
         if rank == 0 {
             return Self::default();
         }

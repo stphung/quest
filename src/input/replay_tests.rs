@@ -1150,7 +1150,7 @@ fn vessel_hotkey_stays_inert_while_act2_is_dark_shipped() {
 /// Fully qualify a harness state for the launch burn: signal, Ascension X,
 /// the PR, and all 28 Woven Patterns.
 #[cfg(test)]
-fn qualify_for_launch(h: &mut InputHarness, pr_headroom: u32) {
+fn qualify_for_launch(h: &mut InputHarness, pr_headroom: u64) {
     h.state.vessel_signal_discovered = true;
     h.state.ascension_level = 10;
     h.state.prestige_rank = crate::vessel::LAUNCH_PR_COST + pr_headroom;

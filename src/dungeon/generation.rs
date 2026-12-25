@@ -14,7 +14,7 @@ use rand::{Rng, RngExt};
 /// `zone_id` is the zone where the dungeon was discovered, used for enemy scaling.
 pub fn generate_dungeon(
     level: u32,
-    prestige_rank: u32,
+    prestige_rank: u64,
     zone_id: u32,
     rng: &mut impl Rng,
 ) -> Dungeon {

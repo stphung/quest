@@ -410,7 +410,7 @@ fn test_soul_tithe_high_tier_prices_track_expected_gamble_cost() {
         let p = success_rate(target);
         let penalty = fail_penalty(target);
         // Cheapest re-climb after a failure: tithe back each lost level.
-        let reclimb: u32 = (target - penalty..target)
+        let reclimb: u64 = (target - penalty..target)
             .map(|lvl| soul_tithe_cost(lvl).expect("tithe available for re-climb levels"))
             .sum();
         let expected_gamble_cost =
@@ -460,7 +460,7 @@ fn test_enhancement_cost_out_of_range_returns_zero() {
 
 #[test]
 fn test_total_cost_from_zero_to_max_is_25_pr() {
-    let total: u32 = (1..=MAX_ENHANCEMENT_LEVEL).map(enhancement_cost).sum();
+    let total: u64 = (1..=MAX_ENHANCEMENT_LEVEL).map(enhancement_cost).sum();
     assert_eq!(
         total, 25,
         "total cost +0 to +10 should be 25 PR, got {}",

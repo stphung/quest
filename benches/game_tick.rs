@@ -14,7 +14,7 @@ use rand_chacha::ChaCha8Rng;
 /// Create a game state at a given level and prestige rank.
 fn make_state(
     level: u32,
-    prestige: u32,
+    prestige: u64,
 ) -> (
     GameState,
     Haven,

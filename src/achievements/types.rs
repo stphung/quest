@@ -615,7 +615,7 @@ pub struct Achievements {
     pub total_fish_caught: u64,
     pub total_dungeons_completed: u64,
     pub total_minigame_wins: u64,
-    pub highest_prestige_rank: u32,
+    pub highest_prestige_rank: u64,
     pub highest_level: u32,
     pub highest_fishing_rank: u32,
     pub zones_fully_cleared: u32,

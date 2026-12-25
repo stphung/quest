@@ -5,14 +5,14 @@ use crate::core::constants::*;
 /// Represents a prestige tier with its properties
 #[derive(Debug, Clone)]
 pub struct PrestigeTier {
-    pub rank: u32,
+    pub rank: u64,
     pub name: &'static str,
-    pub required_level: u32,
+    pub required_level: u64,
     pub multiplier: f64,
 }
 
 /// Gets the name for a prestige rank
-fn get_prestige_name(rank: u32) -> &'static str {
+fn get_prestige_name(rank: u64) -> &'static str {
     match rank {
         0 => "None",
         // Metals (1-4)
@@ -60,7 +60,7 @@ fn get_prestige_name(rank: u32) -> &'static str {
 /// - Cycles get progressively longer, creating the "wall" feeling
 ///
 /// See openspec/specs/character-progression/spec.md for the prestige bonus rules.
-pub fn get_prestige_tier(rank: u32) -> PrestigeTier {
+pub fn get_prestige_tier(rank: u64) -> PrestigeTier {
     // Diminishing returns formula: 1 + BASE_FACTOR * rank^EXPONENT
     // P1: 1.5x, P5: 2.5x, P10: 3.5x, P20: 5.1x, P30: 6.4x
     let multiplier = 1.0 + PRESTIGE_MULT_BASE_FACTOR * (rank as f64).powf(PRESTIGE_MULT_EXPONENT);
@@ -87,10 +87,9 @@ pub fn get_prestige_tier(rank: u32) -> PrestigeTier {
         18 => 210,
         19 => PRESTIGE_HIGH_RANK_BASE_LEVEL,
         // 20+: continues at +PRESTIGE_HIGH_RANK_LEVEL_STEP per rank
-        _ => {
-            PRESTIGE_HIGH_RANK_BASE_LEVEL
-                + (rank - PRESTIGE_HIGH_RANK_THRESHOLD) * PRESTIGE_HIGH_RANK_LEVEL_STEP
-        }
+        _ => (rank - PRESTIGE_HIGH_RANK_THRESHOLD)
+            .saturating_mul(PRESTIGE_HIGH_RANK_LEVEL_STEP)
+            .saturating_add(PRESTIGE_HIGH_RANK_BASE_LEVEL),
     };
 
     PrestigeTier {
@@ -108,8 +107,8 @@ pub fn get_prestige_tier(rank: u32) -> PrestigeTier {
 ///
 /// # Returns
 /// The PrestigeTier for the next rank
-pub fn get_next_prestige_tier(current_rank: u32) -> PrestigeTier {
-    get_prestige_tier(current_rank + 1)
+pub fn get_next_prestige_tier(current_rank: u64) -> PrestigeTier {
+    get_prestige_tier(current_rank.saturating_add(1))
 }
 
 /// Gets the adventurer rank based on average level

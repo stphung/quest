@@ -41,7 +41,7 @@ pub struct GameState {
     pub character_level: u32,
     pub character_xp: u64,
     pub attributes: Attributes,        // 6 RPG attributes
-    pub prestige_rank: u32,
+    pub prestige_rank: u64,
     pub total_prestige_count: u64,
     pub last_save_time: i64,           // Unix timestamp for offline XP
     pub play_time_seconds: u64,
@@ -125,7 +125,7 @@ pub struct OfflineReport {
     pub level_after: u32,
     pub offline_rate_percent: f64,
     pub haven_bonus_percent: f64,      // Hearthstone + Storm Sigils
-    pub power_core_pr: u32,            // Prestige ranks granted by Power Cores while offline (0 if none)
+    pub power_core_pr: u64,            // Prestige ranks granted by Power Cores while offline (0 if none)
 }
 ```
 
@@ -241,7 +241,8 @@ The old `game_tick()` function with individual parameters is `#[deprecated]` —
 | Function | Signature | Purpose |
 |----------|-----------|---------|
 | `xp_for_next_level` | `(level: u32) -> u64` | XP curve: `100 * level^1.5` |
-| `prestige_multiplier` | `(rank: u32, cha_modifier: i64) -> f64` | Base from prestige tier + CHA bonus (0.1 per modifier point) |
+| `xp_between_levels` | `(from: u64, to: u64) -> f64` | Estimate of the XP between two levels, for ETAs on screen |
+| `prestige_multiplier` | `(rank: u64, cha_modifier: i64) -> f64` | Base from prestige tier + CHA bonus (0.1 per modifier point) |
 | `xp_gain_per_tick` | `(prestige_rank, xp_multiplier, cha_mod) -> f64` | `1.0 * prestige_mult * xp_multiplier`. Take the last two from `DerivedStats`, so that equipment counts |
 | `apply_tick_xp` | `(rng: &mut R, state, xp: f64) -> (levelups, attrs)` | Applies XP, processes level-ups in a loop, distributes +3 attribute points per level |
 | `distribute_level_up_points` | `(rng: &mut R, state) -> Vec<AttributeType>` | Randomly distributes 3 points among non-capped attributes |

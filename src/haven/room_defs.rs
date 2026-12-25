@@ -170,7 +170,7 @@ impl HavenRoomId {
 /// Get the prestige rank cost for a specific tier and room.
 /// Costs scale with depth: root is cheapest, capstones are most expensive.
 /// Special rooms have unique costs.
-pub fn tier_cost(room: HavenRoomId, tier: u8) -> u32 {
+pub fn tier_cost(room: HavenRoomId, tier: u8) -> u64 {
     // Special room costs
     match room {
         HavenRoomId::StormForge => {

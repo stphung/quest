@@ -4,7 +4,7 @@ use crate::core::constants::*;
 use crate::core::game_state::GameState;
 use rand::{Rng, RngExt};
 
-pub fn drop_chance_for_prestige(prestige_rank: u32) -> f64 {
+pub fn drop_chance_for_prestige(prestige_rank: u64) -> f64 {
     let chance = ITEM_DROP_BASE_CHANCE + (prestige_rank as f64 * ITEM_DROP_PRESTIGE_BONUS);
     chance.min(ITEM_DROP_MAX_CHANCE)
 }
@@ -64,7 +64,7 @@ pub fn try_drop_from_boss(zone_id: usize, is_final_zone: bool, rng: &mut impl Rn
 /// Prestige gives a flat bonus (shifts Common → Rare/Epic).
 /// Haven Workshop bonus is multiplicative on non-Common rates.
 pub fn roll_rarity_for_mob(
-    prestige_rank: u32,
+    prestige_rank: u64,
     haven_rarity_percent: f64,
     rng: &mut impl Rng,
 ) -> Rarity {

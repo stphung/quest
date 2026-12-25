@@ -34,7 +34,7 @@ use stats::{SimStats, TickProfile};
 pub struct SimConfig {
     pub ticks: u64,
     pub seed: u64,
-    pub prestige: u32,
+    pub prestige: u64,
     pub runs: u32,
     pub verbose: bool,
     pub csv_path: Option<String>,
@@ -155,9 +155,9 @@ fn print_usage() {
 /// Returns the (room, new_tier, cost) if a room was built this tick.
 fn auto_build_haven(
     haven: &mut Haven,
-    prestige_rank: &mut u32,
+    prestige_rank: &mut u64,
     priority: &[HavenRoomId],
-) -> Option<(HavenRoomId, u8, u32)> {
+) -> Option<(HavenRoomId, u8, u64)> {
     for &room in priority {
         if haven.room_tier(room) >= room.max_tier() {
             continue;
@@ -253,7 +253,7 @@ fn run_simulation(config: &SimConfig, seed: u64) -> (SimStats, GameState, Option
         };
 
         // A tick only ever gains ranks (Power Cores, the Weave Rate)
-        injection_state.pr_earned += u64::from(state.prestige_rank.saturating_sub(pr_before));
+        injection_state.pr_earned += state.prestige_rank.saturating_sub(pr_before);
 
         // Detect zone changes
         let zone_before = prev_zone;
@@ -276,7 +276,7 @@ fn run_simulation(config: &SimConfig, seed: u64) -> (SimStats, GameState, Option
                     state.invalidate_derived_stats();
                     stats.haven_rooms_built += 1;
                     stats.haven_prestige_spent += cost;
-                    injection_state.pr_spent += u64::from(cost);
+                    injection_state.pr_spent += cost;
                     if config.verbose {
                         println!(
                             "[t={tick:>6}] Haven: {} upgraded to T{new_tier} (cost {cost} PR)",

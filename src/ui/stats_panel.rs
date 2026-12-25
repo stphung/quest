@@ -9,6 +9,7 @@ use crate::character::derived_stats::DerivedStats;
 use crate::character::prestige::{get_adventurer_rank, get_prestige_tier};
 use crate::core::game_logic::xp_for_next_level;
 use crate::core::game_state::GameState;
+use crate::core::xp::xp_between_levels;
 use crate::deep::DeepState;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -24,12 +25,12 @@ pub(super) use super::stats_equipment::enhancement_style;
 /// Cached map of prestige rank → unlocked feature/zone names.
 /// Built once from zone data + hardcoded feature unlocks, avoids
 /// scanning all zones every frame.
-fn prestige_unlock_names(rank: u32) -> &'static [&'static str] {
+fn prestige_unlock_names(rank: u64) -> &'static [&'static str] {
     use std::collections::HashMap;
     use std::sync::LazyLock;
 
-    static MAP: LazyLock<HashMap<u32, Vec<&'static str>>> = LazyLock::new(|| {
-        let mut m: HashMap<u32, Vec<&'static str>> = HashMap::new();
+    static MAP: LazyLock<HashMap<u64, Vec<&'static str>>> = LazyLock::new(|| {
+        let mut m: HashMap<u64, Vec<&'static str>> = HashMap::new();
         for zone in crate::zones::get_all_zones() {
             // Zone 11 opens at any rank, when the boss of Zone 10 falls.
             if zone.prestige_requirement > 0 && zone.id != crate::core::constants::EXPANSE_ZONE_ID {
@@ -415,18 +416,16 @@ fn draw_hero_panel(
     frame.render_widget(Paragraph::new(prestige_lines), chunks[2]);
 
     // Prestige gauge
+    let character_level = u64::from(game_state.character_level);
     let prestige_ratio =
         (game_state.character_level as f64 / next_prestige.required_level as f64).min(1.0);
     let prestige_eta = match game_state.xp_per_hour() {
-        Some(rate) if rate > 0 && game_state.character_level < next_prestige.required_level => {
+        Some(rate) if rate > 0 && character_level < next_prestige.required_level => {
             let xp_remaining_current = xp_for_next_level(game_state.character_level)
                 .saturating_sub(game_state.character_xp);
-            let xp_future_levels: u64 = (game_state.character_level + 1
-                ..next_prestige.required_level)
-                .map(xp_for_next_level)
-                .sum();
-            let total_xp = xp_remaining_current + xp_future_levels;
-            let seconds = (total_xp as f64 / rate as f64 * 3600.0) as u64;
+            let total_xp = xp_remaining_current as f64
+                + xp_between_levels(character_level + 1, next_prestige.required_level);
+            let seconds = (total_xp / rate as f64 * 3600.0) as u64;
             format!(" ({})", format_eta(seconds))
         }
         _ => String::new(),
@@ -439,7 +438,7 @@ fn draw_hero_panel(
         next_prestige.rank,
         prestige_eta
     );
-    let prestige_ready = game_state.character_level >= next_prestige.required_level;
+    let prestige_ready = character_level >= next_prestige.required_level;
     let prestige_gauge = Gauge::default()
         .gauge_style(if prestige_ready {
             prestige_ready_gauge_style()
@@ -688,7 +687,7 @@ pub(super) fn draw_zone_info(
 }
 
 /// Build a gate hint string for the first zone the player can't enter.
-fn zone_gate_hint(zone_id: u32, prestige_rank: u32, ascension_level: u32) -> Option<String> {
+fn zone_gate_hint(zone_id: u32, prestige_rank: u64, ascension_level: u32) -> Option<String> {
     let zone = crate::zones::get_zone(zone_id)?;
     let mut reasons: Vec<String> = Vec::new();
 

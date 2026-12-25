@@ -8,8 +8,22 @@ pub fn xp_for_next_level(level: u32) -> u64 {
     (XP_CURVE_BASE * f64::powf(level as f64, XP_CURVE_EXPONENT)) as u64
 }
 
+/// About how much XP it takes to get from level `from` to level `to`.
+///
+/// For estimates on screen. High prestige ranks need millions of levels, too many
+/// to add up one by one on every frame, and the total doesn't fit in a `u64`.
+/// This is the area under the XP curve, within a fraction of a percent of the sum.
+pub fn xp_between_levels(from: u64, to: u64) -> f64 {
+    if to <= from {
+        return 0.0;
+    }
+    let exponent = XP_CURVE_EXPONENT + 1.0;
+    let area = |level: u64| (level as f64 - 0.5).max(0.0).powf(exponent);
+    XP_CURVE_BASE / exponent * (area(to) - area(from))
+}
+
 /// Calculates the prestige multiplier for XP gains including CHA bonus
-pub fn prestige_multiplier(rank: u32, cha_modifier: i64) -> f64 {
+pub fn prestige_multiplier(rank: u64, cha_modifier: i64) -> f64 {
     let base = crate::character::prestige::get_prestige_tier(rank).multiplier;
     base + (cha_modifier as f64 * PRESTIGE_MULT_PER_CHA_MODIFIER)
 }
@@ -18,7 +32,7 @@ pub fn prestige_multiplier(rank: u32, cha_modifier: i64) -> f64 {
 ///
 /// `xp_multiplier` (WIS and XP Gain affixes) and `cha_modifier` come from the
 /// hero's `DerivedStats`, so that equipment counts.
-pub fn xp_gain_per_tick(prestige_rank: u32, xp_multiplier: f64, cha_modifier: i64) -> f64 {
+pub fn xp_gain_per_tick(prestige_rank: u64, xp_multiplier: f64, cha_modifier: i64) -> f64 {
     BASE_XP_PER_TICK * prestige_multiplier(prestige_rank, cha_modifier) * xp_multiplier
 }
 
@@ -121,6 +135,19 @@ mod tests {
         assert_eq!(xp_for_next_level(1), 100);
         assert_eq!(xp_for_next_level(2), 282);
         assert_eq!(xp_for_next_level(10), 3162);
+    }
+
+    #[test]
+    fn xp_between_levels_is_close_to_the_sum() {
+        for (from, to) in [(1, 10), (9, 10), (50, 220), (2, 3_700), (3_000, 60_000)] {
+            let sum: u64 = (from..to).map(xp_for_next_level).sum();
+            let estimate = xp_between_levels(u64::from(from), u64::from(to));
+            let error = (estimate - sum as f64).abs() / sum as f64;
+            assert!(error < 0.005, "{from}..{to}: {estimate} vs {sum}");
+        }
+        assert_eq!(xp_between_levels(10, 10), 0.0);
+        assert_eq!(xp_between_levels(11, 10), 0.0);
+        assert!(xp_between_levels(1, u64::MAX).is_finite());
     }
 
     #[test]

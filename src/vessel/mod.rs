@@ -131,7 +131,7 @@ pub fn on_voyage(state: &GameState) -> bool {
 }
 
 /// Prestige rank cost of launching the Vessel, burned in one action.
-pub const LAUNCH_PR_COST: u32 = 250_000;
+pub const LAUNCH_PR_COST: u64 = 250_000;
 
 /// Woven Patterns required to launch (the complete Loom becomes the hull).
 pub const LAUNCH_REQUIRED_PATTERNS: usize = 28;

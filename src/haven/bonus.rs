@@ -210,7 +210,7 @@ impl Haven {
 
 /// Discovery chance per tick. Scales with prestige rank.
 /// Base: HAVEN_DISCOVERY_BASE_CHANCE (~2hr at P10), +HAVEN_DISCOVERY_RANK_BONUS per rank above min.
-pub fn haven_discovery_chance(prestige_rank: u32) -> f64 {
+pub fn haven_discovery_chance(prestige_rank: u64) -> f64 {
     use crate::core::constants::{
         HAVEN_DISCOVERY_BASE_CHANCE, HAVEN_DISCOVERY_RANK_BONUS, HAVEN_MIN_PRESTIGE_RANK,
     };

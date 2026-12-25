@@ -99,13 +99,13 @@ impl Achievements {
     /// the passed rank: PR is also a spendable currency (Ascension, Haven,
     /// enhancement), so the current rank can drop below a milestone the
     /// player already reached.
-    pub fn on_prestige(&mut self, new_rank: u32, character_name: Option<&str>) {
+    pub fn on_prestige(&mut self, new_rank: u64, character_name: Option<&str>) {
         if new_rank > self.highest_prestige_rank {
             self.highest_prestige_rank = new_rank;
         }
 
         self.check_milestones(
-            self.highest_prestige_rank as u64,
+            self.highest_prestige_rank,
             PRESTIGE_MILESTONES,
             character_name,
         );
@@ -644,7 +644,7 @@ impl Achievements {
     pub fn sync_from_game_state(
         &mut self,
         level: u32,
-        prestige_rank: u32,
+        prestige_rank: u64,
         fishing_rank: u32,
         total_fish_caught: u32,
         defeated_bosses: &std::collections::BTreeSet<(u32, u32)>,

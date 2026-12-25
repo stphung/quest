@@ -19,7 +19,7 @@ pub fn calculate_boss_xp_reward<R: Rng>(rng: &mut R, size: DungeonSize) -> u64 {
 /// Haven Workshop bonus applies to base rarity before dungeon size boost.
 pub fn generate_treasure_item<R: Rng>(
     rng: &mut R,
-    prestige_rank: u32,
+    prestige_rank: u64,
     zone_id: usize,
     rarity_boost: u32,
     haven_rarity_percent: f64,

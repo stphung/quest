@@ -805,7 +805,7 @@ fn test_all_fracture_zones_do_not_require_weapon() {
 fn test_fracture_zones_prestige_req_increases_by_chapter() {
     // Ch.1 (12-14): P50, Ch.2 (15-17): P75, Ch.3 (18-20): P100,
     // Ch.4 (21-23): P150, Ch.5 (24-26): P200, Ch.6 (27-30): P300
-    let chapters: &[(u32, u32, u32)] = &[
+    let chapters: &[(u32, u32, u64)] = &[
         (12, 14, 50),
         (15, 17, 75),
         (18, 20, 100),

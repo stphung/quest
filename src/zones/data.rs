@@ -11,7 +11,7 @@ pub struct Zone {
     #[allow(dead_code)] // no screen shows it
     pub description: &'static str,
     pub subzones: Vec<Subzone>,
-    pub prestige_requirement: u32,
+    pub prestige_requirement: u64,
     #[allow(dead_code)] // the game has no level gates
     pub min_level: u32,
     #[allow(dead_code)]
@@ -3267,7 +3267,7 @@ mod tests {
 
     #[test]
     fn test_fracture_zones_prestige_requirements() {
-        let expected: &[(std::ops::RangeInclusive<u32>, u32)] = &[
+        let expected: &[(std::ops::RangeInclusive<u32>, u64)] = &[
             (12..=14, 50),
             (15..=17, 75),
             (18..=20, 100),

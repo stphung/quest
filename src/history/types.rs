@@ -12,7 +12,7 @@ pub enum SaveEvent {
     /// The game never sends this; tests use it as a sample event.
     #[allow(dead_code)]
     LevelUp(u32),
-    PrestigeRank(u32),
+    PrestigeRank(u64),
     ZoneBossDefeated(String),
     DungeonCompleted,
     StormLeviathanCaught,
@@ -99,7 +99,7 @@ impl SaveEvent {
     pub fn commit_message(
         &self,
         level: u32,
-        prestige: u32,
+        prestige: u64,
         zone_id: u32,
         subzone_id: u32,
         play_time_seconds: u64,
@@ -124,7 +124,7 @@ impl SaveEvent {
 /// Time is formatted as `{h}h{mm}m` (e.g. "2h15m", "45h10m").
 pub fn format_suffix(
     level: u32,
-    prestige: u32,
+    prestige: u64,
     zone_id: u32,
     subzone_id: u32,
     play_time_seconds: u64,
@@ -148,7 +148,7 @@ pub struct CommitMetadata {
     /// Character level at the time of the save.
     pub level: u32,
     /// Prestige rank at the time of the save.
-    pub prestige: u32,
+    pub prestige: u64,
     /// Current zone id at the time of the save.
     pub zone_id: u32,
     /// Current subzone id at the time of the save.
@@ -173,7 +173,7 @@ pub struct CommitInfo {
     /// Character level at time of commit.
     pub level: u32,
     /// Prestige rank at time of commit.
-    pub prestige: u32,
+    pub prestige: u64,
     /// Zone id at time of commit.
     pub zone: u32,
     /// Total play time in seconds at time of commit.

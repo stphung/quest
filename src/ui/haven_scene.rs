@@ -193,7 +193,7 @@ pub fn render_haven_tree(
     haven: &Haven,
     selected_room: usize,
     open_elapsed_ms: Option<u128>,
-    prestige_rank: u32,
+    prestige_rank: u64,
     achievements: &crate::achievements::Achievements,
     _ctx: &super::responsive::LayoutContext,
 ) {
@@ -372,7 +372,7 @@ pub fn render_build_confirmation(
     area: Rect,
     room: HavenRoomId,
     haven: &Haven,
-    prestige_rank: u32,
+    prestige_rank: u64,
     _ctx: &super::responsive::LayoutContext,
 ) {
     // Center the modal
@@ -445,7 +445,7 @@ pub fn render_forge_confirmation(
     frame: &mut Frame,
     area: Rect,
     achievements: &crate::achievements::Achievements,
-    prestige_rank: u32,
+    prestige_rank: u64,
     _ctx: &super::responsive::LayoutContext,
 ) {
     // Center the modal

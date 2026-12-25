@@ -661,7 +661,7 @@ pub(super) fn process_zone_achievements(
 pub(super) fn track_passive_prestige_gain(
     state: &GameState,
     achievements: &mut Achievements,
-    prestige_before: u32,
+    prestige_before: u64,
 ) {
     if state.prestige_rank > prestige_before {
         achievements.on_prestige(state.prestige_rank, Some(&state.character_name));
@@ -1119,7 +1119,7 @@ pub(super) fn tick_loom(
                     .max(now - crate::core::constants::MAX_OFFLINE_SECONDS);
                 let elapsed = now - last;
                 if elapsed >= fill_secs {
-                    let completed_cycles = (elapsed / fill_secs) as u32;
+                    let completed_cycles = (elapsed / fill_secs) as u64;
                     state.prestige_rank = state.prestige_rank.saturating_add(completed_cycles);
                     state.recalculate_prestige_bonuses();
                     state.derived_stats_dirty = true;
@@ -3903,14 +3903,14 @@ mod tests {
 
     /// Tick once with a finished Loom after `away` seconds without a tick.
     /// Returns the Prestige Ranks that this tick and the next ten pay.
-    fn ranks_after(loom: &mut crate::loom::LoomState, away: i64) -> u32 {
+    fn ranks_after(loom: &mut crate::loom::LoomState, away: i64) -> u64 {
         let now = UtcTime::now();
         loom.persistent.advanced_to_ms = now.as_millis() - away * 1000;
         loom.persistent.wr_pr_last_granted_at = now.as_secs() - away;
         ranks_from_ticks(loom)
     }
 
-    fn ranks_from_ticks(loom: &mut crate::loom::LoomState) -> u32 {
+    fn ranks_from_ticks(loom: &mut crate::loom::LoomState) -> u64 {
         let deep = crate::deep::DeepState::new();
         let mut state = GameState::new("Hero".to_string(), 0);
         for _ in 0..11 {

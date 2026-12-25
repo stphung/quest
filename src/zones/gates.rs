@@ -39,7 +39,7 @@ impl ZoneProgression {
     }
 
     /// Checks if a zone can be unlocked based on prestige rank.
-    pub fn can_unlock_zone(&self, zone: &Zone, prestige_rank: u32) -> bool {
+    pub fn can_unlock_zone(&self, zone: &Zone, prestige_rank: u64) -> bool {
         // Check prestige requirement
         if prestige_rank < zone.prestige_requirement {
             return false;

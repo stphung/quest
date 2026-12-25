@@ -51,7 +51,7 @@ impl GoDifficulty {
         }
     }
 
-    pub fn reward_prestige(&self) -> u32 {
+    pub fn reward_prestige(&self) -> u64 {
         match self {
             Self::Novice => 1,
             Self::Apprentice => 2,

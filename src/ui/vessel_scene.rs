@@ -206,8 +206,8 @@ fn render_construction_lines(
         "Fuel for the transformation",
         &format!(
             "P{} / {}",
-            format_number(u64::from(state.prestige_rank)),
-            format_number(u64::from(vessel::LAUNCH_PR_COST))
+            format_number(state.prestige_rank),
+            format_number(vessel::LAUNCH_PR_COST)
         ),
     ));
     lines.push(Line::from(""));
@@ -244,7 +244,7 @@ fn render_launched_lines(lines: &mut Vec<Line<'_>>, state: &GameState) {
     lines.push(Line::from(Span::styled(
         format!(
             "The burn is complete. {} Prestige Ranks became a hull.",
-            format_number(u64::from(vessel::LAUNCH_PR_COST))
+            format_number(vessel::LAUNCH_PR_COST)
         ),
         Style::default().fg(GOLD),
     )));
@@ -252,7 +252,7 @@ fn render_launched_lines(lines: &mut Vec<Line<'_>>, state: &GameState) {
     lines.push(Line::from(Span::styled(
         format!(
             "What remains of you: P{}",
-            format_number(u64::from(state.prestige_rank))
+            format_number(state.prestige_rank)
         ),
         Style::default().fg(Color::Gray),
     )));
@@ -300,12 +300,12 @@ fn render_launch_confirm_modal(frame: &mut Frame, area: Rect, state: &GameState)
         Line::from(""),
         Line::from(vec![
             Span::styled(
-                format!("P{}", format_number(u64::from(state.prestige_rank))),
+                format!("P{}", format_number(state.prestige_rank)),
                 Style::default().fg(GOLD).add_modifier(Modifier::BOLD),
             ),
             Span::styled("  \u{2192}  ", Style::default().fg(Color::DarkGray)),
             Span::styled(
-                format!("P{}", format_number(u64::from(after))),
+                format!("P{}", format_number(after)),
                 Style::default()
                     .fg(Color::White)
                     .add_modifier(Modifier::BOLD),
@@ -315,7 +315,7 @@ fn render_launch_confirm_modal(frame: &mut Frame, area: Rect, state: &GameState)
         Line::from(Span::styled(
             format!(
                 "{} Prestige Ranks are burned in one breath.",
-                format_number(u64::from(vessel::LAUNCH_PR_COST))
+                format_number(vessel::LAUNCH_PR_COST)
             ),
             Style::default().fg(Color::Gray),
         )),
@@ -363,7 +363,7 @@ fn requirement_line(met: bool, label: &str, detail: &str) -> Line<'static> {
     ])
 }
 
-fn progress_bar_line(prestige_rank: u32) -> Line<'static> {
+fn progress_bar_line(prestige_rank: u64) -> Line<'static> {
     const BAR_WIDTH: usize = 46;
     let ratio = (prestige_rank as f64 / vessel::LAUNCH_PR_COST as f64).min(1.0);
     let filled = (ratio * BAR_WIDTH as f64).round() as usize;
@@ -394,8 +394,8 @@ fn income_line(state: &GameState, loom: &LoomState) -> Line<'static> {
         .map(|t| t.rate_per_hour())
         .unwrap_or(0.0);
     let pr_per_hour = crate::loom::wr_to_pr_per_hour(wr_rate);
-    let pr_per_day = pr_per_hour as u64 * 24;
-    let remaining = vessel::LAUNCH_PR_COST.saturating_sub(state.prestige_rank) as u64;
+    let pr_per_day = pr_per_hour * 24;
+    let remaining = vessel::LAUNCH_PR_COST.saturating_sub(state.prestige_rank);
 
     let text = if remaining == 0 {
         "The weave is ready. The beacon holds steady.".to_string()

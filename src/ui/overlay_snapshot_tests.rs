@@ -438,7 +438,7 @@ fn snapshot_stormglass_overlay_lure_after_encounters() {
 
 #[test]
 fn snapshot_time_vault_overlay() {
-    fn commit(id: &str, message: &str, age_secs: i64, level: u32, prestige: u32) -> CommitInfo {
+    fn commit(id: &str, message: &str, age_secs: i64, level: u32, prestige: u64) -> CommitInfo {
         CommitInfo {
             id: id.to_string(),
             message: message.to_string(),
