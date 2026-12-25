@@ -3225,26 +3225,7 @@ pub fn render_stormglass_discovery_modal(
     area: Rect,
     _ctx: &super::responsive::LayoutContext,
 ) {
-    let modal_width = 52u16.min(area.width.saturating_sub(4));
-    let modal_height = 10u16.min(area.height.saturating_sub(4));
-    let x = area.x + (area.width.saturating_sub(modal_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(modal_height)) / 2;
-    let modal_area = Rect::new(x, y, modal_width, modal_height);
-
-    frame.render_widget(Clear, modal_area);
-
-    let block = Block::default()
-        .title(" \u{25b6} New System Unlocked \u{25c0} ")
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(Color::Yellow)));
-
-    let inner = super::render_themed_block(
-        frame,
-        modal_area,
-        block,
-        Color::Yellow,
-        super::BorderFxContext,
-    );
+    let inner = super::open_discovery_modal(frame, area, 52, 10, Color::Yellow);
 
     let text = Paragraph::new(vec![
         Line::from(""),

@@ -869,31 +869,13 @@ fn render_help_panel(
 
 /// Render The Deep discovery modal (shown once on discovery).
 pub fn render_deep_discovery_modal(frame: &mut Frame, area: Rect, _ctx: &LayoutContext) {
-    let modal_width = 56u16.min(area.width.saturating_sub(4));
-    let modal_height = 14u16.min(area.height.saturating_sub(4));
-    let x = area.x + (area.width.saturating_sub(modal_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(modal_height)) / 2;
-    let modal_area = Rect::new(x, y, modal_width, modal_height);
-
-    frame.render_widget(Clear, modal_area);
-
     use ratatui::{
         style::Modifier,
         text::{Line, Span},
         widgets::Paragraph,
     };
 
-    let block = Block::default()
-        .title(" \u{25b6} New System Unlocked \u{25c0} ")
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(Color::Yellow)));
-    let inner = super::render_themed_block(
-        frame,
-        modal_area,
-        block,
-        Color::Yellow,
-        super::BorderFxContext,
-    );
+    let inner = super::open_discovery_modal(frame, area, 56, 14, Color::Yellow);
 
     let text = Paragraph::new(vec![
         Line::from(""),
