@@ -32,7 +32,7 @@ use crate::core::clock::{self, UtcTime};
 use character::manager::CharacterManager;
 use core::constants::*;
 use input::{GameOverlay, HavenUiState, SoulforgeUiState};
-use main_helpers::achievements::track_input_achievements;
+use main_helpers::achievements::{show_achievements_at_sea, track_input_achievements};
 use main_helpers::character_screens::{
     handle_creation_frame, handle_delete_frame, handle_rename_frame, ScreenTransition,
 };
@@ -46,7 +46,8 @@ use main_helpers::messages::open_next_message;
 use main_helpers::offline::{apply_offline_xp, TimeAsleep};
 use main_helpers::overlay::draw_game_overlays;
 use main_helpers::persistence::{
-    commit_save, extract_save_event, finish_background_save, save_files, spawn_background_save,
+    commit_save, extract_save_event, finish_background_save, name_next_commit, save_files,
+    spawn_background_save,
 };
 use main_helpers::scene::{current_scene_kind, is_realtime_minigame, is_wide_scene};
 use main_helpers::update::{
@@ -776,22 +777,12 @@ fn main() -> io::Result<()> {
                             // Achievements unlocked at sea (launch/arrival/
                             // ferry tiers) have no Act 1 modal to land in —
                             // surface them as voyage moments instead.
-                            if global_achievements.is_modal_ready() {
-                                for id in global_achievements.take_modal_queue() {
-                                    if let Some(def) = crate::achievements::get_achievement_def(id)
-                                    {
-                                        v.pages.waiting.push_back(vessel::SceneModal {
-                                            title: format!("Achievement: {}", def.name),
-                                            body: def.description.to_string(),
-                                        });
-                                    }
-                                }
-                                // The unlock may be on disk already, so its
-                                // page has to be too.
-                                if !debug_mode {
-                                    let _ = vessel::persistence::save_voyage(v);
-                                }
-                            }
+                            show_achievements_at_sea(
+                                &mut global_achievements,
+                                &mut pending_overlays,
+                                v,
+                                debug_mode,
+                            );
                             // Ports the ship made on her own while the
                             // ferryman was away (auto-sail): read them one
                             // at a time, oldest first, whenever the screen
@@ -1142,7 +1133,7 @@ fn main() -> io::Result<()> {
                                             );
                                             last_save_instant = Some(Instant::now());
                                             last_save_time = Some(UtcTime::now());
-                                            pending_commit = Some(surge_event);
+                                            name_next_commit(&mut pending_commit, surge_event);
                                         }
                                     }
                                     continue;
@@ -1333,7 +1324,7 @@ fn main() -> io::Result<()> {
                                         break 'game_loop;
                                     }
                                     InputAction::DeferCommit(event) => {
-                                        pending_commit = Some(event);
+                                        name_next_commit(&mut pending_commit, event);
                                     }
                                     InputAction::Continue => {}
                                 }
@@ -1472,7 +1463,7 @@ fn main() -> io::Result<()> {
                                     );
                                     last_save_instant = Some(Instant::now());
                                     last_save_time = Some(UtcTime::now());
-                                    pending_commit = Some(surge_event);
+                                    name_next_commit(&mut pending_commit, surge_event);
                                 }
                             }
 
@@ -1542,7 +1533,7 @@ fn main() -> io::Result<()> {
                                     last_save_instant = Some(Instant::now());
                                     last_save_time = Some(UtcTime::now());
                                     if let Some(event) = save_event {
-                                        pending_commit = Some(event);
+                                        name_next_commit(&mut pending_commit, event);
                                     }
                                 }
 
@@ -1632,7 +1623,7 @@ fn main() -> io::Result<()> {
                                                 );
                                                 last_save_instant = Some(Instant::now());
                                                 last_save_time = Some(UtcTime::now());
-                                                pending_commit = Some(event);
+                                                name_next_commit(&mut pending_commit, event);
                                             }
                                         }
                                     }

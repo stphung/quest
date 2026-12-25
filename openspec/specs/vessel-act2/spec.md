@@ -99,7 +99,7 @@ The Woven Patterns are shared by every hero of the account (see `loom`); the oth
 
 ### Requirement: The Vessel screen and the launch confirmation
 
-While Act 2 is on, `[V]` SHALL open the Vessel screen for a hero that has discovered the signal. The screen SHALL list the four needs (28 Woven Patterns, Ascension X, Zone 50 cleared, 250,000 Prestige Ranks), mark each as met or not, and show how much of the 250,000 is held.
+While Act 2 is on, `[V]` SHALL open the Vessel screen for a hero that has discovered the signal, also from the window that announces it. Messages that wait behind that window SHALL follow when the screen is closed. The screen SHALL list the four needs (28 Woven Patterns, Ascension X, Zone 50 cleared, 250,000 Prestige Ranks), mark each as met or not, and show how much of the 250,000 is held.
 
 While ranks are missing, the screen SHALL estimate the days left from what the Loom earns at that moment: its Prestige Ranks per hour, rounded down, times 24. The days are rounded up. Power Cores and other sources are not counted. When the Loom earns nothing, the screen shows the missing ranks without an estimate.
 
@@ -934,7 +934,7 @@ The Act 2 files of every hero (its crossing and its colony; persistence has thei
 
 ### Requirement: Voyage State Is Observed For Collection Milestones
 
-The voyage loop SHALL surface crossing and era state to the achievement layer by idempotent observation — the voyage engine itself SHALL carry no achievement coupling. Each voyage frame SHALL report the live crossing's docked-waypoint set, hailed-pilgrim set, known-rumor count, and taken-refit count; each landfall SHALL additionally report the delivery's carried count, sea-day duration, and filled crew berths. Observations SHALL be safe to repeat (monotone within a crossing; unlock checks are one-time by the permanent-unlock contract) and SHALL occur only inside the voyage loop, preserving the invariant that no achievement path executes while the Act 2 kill-switch is off. An achievement unlocked at sea SHALL be shown as a message of the Voyage.
+The voyage loop SHALL surface crossing and era state to the achievement layer by idempotent observation — the voyage engine itself SHALL carry no achievement coupling. Each voyage frame SHALL report the live crossing's docked-waypoint set, hailed-pilgrim set, known-rumor count, and taken-refit count; each landfall SHALL additionally report the delivery's carried count, sea-day duration, and filled crew berths. Observations SHALL be safe to repeat (monotone within a crossing; unlock checks are one-time by the permanent-unlock contract) and SHALL occur only inside the voyage loop, preserving the invariant that no achievement path executes while the Act 2 kill-switch is off. An achievement unlocked at sea SHALL be shown as a message of the Voyage. When the game is killed, the message SHALL NOT come a second time. An achievement whose Act 1 message was still waiting at the launch SHALL be shown there too.
 
 #### Scenario: Per-frame observation is idempotent
 
