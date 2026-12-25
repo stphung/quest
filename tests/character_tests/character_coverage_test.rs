@@ -24,7 +24,7 @@ use super::helpers::*;
 
 // ── Helper ─────────────────────────────────────────────────────────
 
-fn make_item(slot: EquipmentSlot, cha_bonus: u32) -> Item {
+fn make_item(slot: EquipmentSlot, cha_bonus: u64) -> Item {
     Item {
         slot,
         rarity: Rarity::Rare,

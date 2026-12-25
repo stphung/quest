@@ -9,7 +9,7 @@ pub fn xp_for_next_level(level: u32) -> u64 {
 }
 
 /// Calculates the prestige multiplier for XP gains including CHA bonus
-pub fn prestige_multiplier(rank: u32, cha_modifier: i32) -> f64 {
+pub fn prestige_multiplier(rank: u32, cha_modifier: i64) -> f64 {
     let base = crate::character::prestige::get_prestige_tier(rank).multiplier;
     base + (cha_modifier as f64 * PRESTIGE_MULT_PER_CHA_MODIFIER)
 }
@@ -18,7 +18,7 @@ pub fn prestige_multiplier(rank: u32, cha_modifier: i32) -> f64 {
 ///
 /// `xp_multiplier` (WIS and XP Gain affixes) and `cha_modifier` come from the
 /// hero's `DerivedStats`, so that equipment counts.
-pub fn xp_gain_per_tick(prestige_rank: u32, xp_multiplier: f64, cha_modifier: i32) -> f64 {
+pub fn xp_gain_per_tick(prestige_rank: u32, xp_multiplier: f64, cha_modifier: i64) -> f64 {
     BASE_XP_PER_TICK * prestige_multiplier(prestige_rank, cha_modifier) * xp_multiplier
 }
 

@@ -41,7 +41,7 @@ const GOD_ITEMS: [GodItemId; 3] = [
     GodItemId::Megingjord,
 ];
 
-fn item(rarity: Rarity, ilvl: u32, tier: u8, attrs: &[u32], affixes: &[(AffixType, f64)]) -> Item {
+fn item(rarity: Rarity, ilvl: u32, tier: u8, attrs: &[u64], affixes: &[(AffixType, f64)]) -> Item {
     let attr = |i: usize| attrs.get(i).copied().unwrap_or(0);
     Item {
         slot: EquipmentSlot::Weapon,
@@ -71,7 +71,7 @@ fn item(rarity: Rarity, ilvl: u32, tier: u8, attrs: &[u32], affixes: &[(AffixTyp
 #[test]
 fn reference_items_score_as_designed() {
     use AffixType::*;
-    let legendary = |ilvl, tier, attrs: &[u32], affixes: &[(AffixType, f64)]| {
+    let legendary = |ilvl, tier, attrs: &[u64], affixes: &[(AffixType, f64)]| {
         item(Rarity::Legendary, ilvl, tier, attrs, affixes).power()
     };
 
@@ -250,7 +250,7 @@ fn values_beyond_todays_ranges_count_as_perfect_rolls() {
         Rarity::Epic,
         10,
         9,
-        &[u32::MAX; 6],
+        &[u64::from(u32::MAX); 6],
         &[(AffixType::DamagePercent, f64::MAX); 9],
     );
     assert_eq!(oversized.power(), perfect.power());

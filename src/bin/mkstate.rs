@@ -72,7 +72,7 @@ struct Overrides {
     level: Option<u32>,
     prestige: Option<u32>,
     ascension: Option<u32>,
-    attrs: Option<u32>,
+    attrs: Option<u64>,
     zone: Option<u32>,
     subzone: Option<u32>,
     gear: Option<Rarity>,

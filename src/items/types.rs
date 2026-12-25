@@ -71,12 +71,12 @@ impl Rarity {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AttributeBonuses {
-    pub str: u32,
-    pub dex: u32,
-    pub con: u32,
-    pub int: u32,
-    pub wis: u32,
-    pub cha: u32,
+    pub str: u64,
+    pub dex: u64,
+    pub con: u64,
+    pub int: u64,
+    pub wis: u64,
+    pub cha: u64,
 }
 
 impl AttributeBonuses {
@@ -92,12 +92,12 @@ impl AttributeBonuses {
     }
 
     #[allow(dead_code)] // Used by integration tests
-    pub fn total(&self) -> u32 {
-        self.str + self.dex + self.con + self.int + self.wis + self.cha
+    pub fn total(&self) -> u64 {
+        self.as_array().into_iter().fold(0, u64::saturating_add)
     }
 
     /// Returns all six attribute values as an array in order: STR, DEX, CON, INT, WIS, CHA.
-    pub fn as_array(&self) -> [u32; 6] {
+    pub fn as_array(&self) -> [u64; 6] {
         [self.str, self.dex, self.con, self.int, self.wis, self.cha]
     }
 

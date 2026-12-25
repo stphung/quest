@@ -1927,12 +1927,12 @@ fn test_level_up_through_enemy_died_distributes_attributes() {
     );
 
     // Attributes should have increased from level-up distributions
-    let total_attrs: u32 = quest::character::attributes::AttributeType::all()
+    let total_attrs: u64 = quest::character::attributes::AttributeType::all()
         .iter()
         .map(|a| state.attributes.get(*a))
         .sum();
     // Starting total: 6 * 10 = 60, each level gives +3 points
-    let expected_min = 60 + (state.character_level - 1) * 3;
+    let expected_min = 60 + u64::from(state.character_level - 1) * 3;
     assert!(
         total_attrs >= expected_min,
         "Attribute total {} should be at least {} (level {})",

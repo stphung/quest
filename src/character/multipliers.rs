@@ -17,11 +17,10 @@ pub fn prestige_multiplier_with_equipment(
     equipment: &Equipment,
 ) -> f64 {
     // Sum equipment charisma bonuses
-    let total_cha: u32 = attrs.get(AttributeType::Charisma)
-        + equipment
-            .iter_equipped()
-            .map(|i| i.attributes.cha)
-            .sum::<u32>();
+    let total_cha = equipment
+        .iter_equipped()
+        .map(|i| i.attributes.cha)
+        .fold(attrs.get(AttributeType::Charisma), u64::saturating_add);
 
     let mut temp_attrs = *attrs;
     temp_attrs.set(AttributeType::Charisma, total_cha);

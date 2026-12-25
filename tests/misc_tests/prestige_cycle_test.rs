@@ -71,7 +71,7 @@ fn test_complete_prestige_cycle_first_prestige() {
     let pre_prestige_xp = state.character_xp;
 
     // Verify attributes have increased from base
-    let total_attrs: u32 = AttributeType::all()
+    let total_attrs: u64 = AttributeType::all()
         .iter()
         .map(|a| state.attributes.get(*a))
         .sum();
@@ -319,7 +319,7 @@ fn test_combat_to_prestige_full_loop() {
     );
 
     // Verify attributes increased from level-ups
-    let total_attrs: u32 = AttributeType::all()
+    let total_attrs: u64 = AttributeType::all()
         .iter()
         .map(|a| state.attributes.get(*a))
         .sum();

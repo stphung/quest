@@ -236,9 +236,9 @@ impl GameState {
         Some((sum as f64 / self.xp_rate_samples.len() as f64 * 3600.0) as u64)
     }
 
-    pub fn get_attribute_cap(&self) -> u32 {
+    pub fn get_attribute_cap(&self) -> u64 {
         crate::core::constants::BASE_ATTRIBUTE_CAP
-            + (self.prestige_rank * crate::core::constants::ATTRIBUTE_CAP_PER_PRESTIGE)
+            + u64::from(self.prestige_rank) * crate::core::constants::ATTRIBUTE_CAP_PER_PRESTIGE
     }
 
     /// True while the current fight is against a subzone boss. During a dungeon
@@ -471,6 +471,10 @@ mod tests {
         // Prestige 20: cap should be 20 + (20 * 5) = 120
         game_state.prestige_rank = 20;
         assert_eq!(game_state.get_attribute_cap(), 120);
+
+        // The highest rank there is: the cap no longer fits in 32 bits
+        game_state.prestige_rank = u32::MAX;
+        assert_eq!(game_state.get_attribute_cap(), 21_474_836_495);
     }
 
     #[test]

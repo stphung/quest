@@ -782,7 +782,7 @@ pub(crate) fn boosted_max_hp(
     // Apply flat HP bonus from prestige
     let prestige_combat = state.cached_prestige_bonuses;
     if prestige_combat.flat_hp > 0 {
-        max_hp += prestige_combat.flat_hp;
+        max_hp = max_hp.saturating_add(prestige_combat.flat_hp);
     }
 
     // Apply Ascension multiplier (computed once per tick in `game_tick_with_context`)

@@ -281,8 +281,8 @@ mod tests {
         let items: Vec<&Item> = eq.iter_equipped().collect();
         assert_eq!(items.len(), 2);
 
-        let total_str: u32 = items.iter().map(|i| i.attributes.str).sum();
-        let total_con: u32 = items.iter().map(|i| i.attributes.con).sum();
+        let total_str: u64 = items.iter().map(|i| i.attributes.str).sum();
+        let total_con: u64 = items.iter().map(|i| i.attributes.con).sum();
         assert_eq!(total_str, 5);
         assert_eq!(total_con, 8);
     }

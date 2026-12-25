@@ -72,7 +72,7 @@ pub fn boss(name: &str, created_at: i64, rng: &mut impl Rng) -> GameState {
 }
 
 /// Sets all six attributes to `value`.
-pub fn set_attributes(state: &mut GameState, value: u32) {
+pub fn set_attributes(state: &mut GameState, value: u64) {
     let mut attrs = Attributes::new();
     for attr in AttributeType::all() {
         attrs.set(attr, value);
