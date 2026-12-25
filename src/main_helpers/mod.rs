@@ -12,4 +12,5 @@ pub mod overlay;
 pub mod persistence;
 pub mod scene;
 pub mod soulforge;
+pub mod start_sync;
 pub mod update;

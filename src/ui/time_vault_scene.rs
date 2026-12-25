@@ -3,6 +3,7 @@
 //! Displays a two-panel overlay for browsing save branches
 //! and their snapshots. Players can restore, fork, and manage saves.
 
+use crate::history::cloud::HeroSummary;
 use crate::history::types::{CommitInfo, TimelineInfo};
 use crate::ui::responsive::LayoutContext;
 use ratatui::{
@@ -14,7 +15,7 @@ use ratatui::{
 };
 
 use super::scene_fx::{
-    current_millis, hash2d, lerp_rgb, put_cell, put_text, render_buffer, SceneCell,
+    current_millis, display_width, hash2d, lerp_rgb, put_cell, put_text, render_buffer, SceneCell,
 };
 
 /// Temporal backdrop: dark navy top.
@@ -111,6 +112,9 @@ pub struct TimeVaultState {
     pub cloud_divergence: Option<crate::history::cloud::BranchDivergence>,
     /// A conflict came up while another dialog was open. Ask once it is closed.
     pub conflict_waiting: bool,
+    /// A cloud operation is running. A conflict can't be settled meanwhile,
+    /// because the versions may be about to change.
+    pub cloud_busy: bool,
     /// When the conflict dialog last opened or ignored a key.
     pub conflict_keys_since: u128,
     /// Name of the currently linked repo (for highlighting in the picker).
@@ -144,6 +148,7 @@ impl TimeVaultState {
             cloud_new_repo_private: true,
             cloud_divergence: None,
             conflict_waiting: false,
+            cloud_busy: false,
             conflict_keys_since: 0,
             cloud_current_repo: None,
             github_menu_selected: 0,
@@ -597,20 +602,151 @@ fn paint_snapshot_panel(
     }
 }
 
-/// Describe one side of a conflict.
+/// Describe one side of a conflict, one row for each hero.
 ///
-/// Some snapshots don't say what they hold, for example the ones older versions
-/// of the game took on the start screen. No hero is level 0, so don't show them
-/// as if there were nothing to lose.
-fn describe_version(level: u32, prestige: u32, playtime: u64) -> String {
-    if level == 0 {
-        return "progress not recorded".to_string();
+/// The player can discard this version, so leave none out: a new hero must not
+/// hide the one they have played for weeks. If there are more than `max_rows`,
+/// the last row says how many are missing.
+fn describe_version(label: &str, heroes: &[HeroSummary], max_rows: usize) -> Vec<String> {
+    if heroes.is_empty() {
+        return vec![format!("{label}no heroes")];
     }
-    format!(
-        "Lv{level} \u{00b7} P{prestige} \u{00b7} {}h {:02}m",
-        playtime / 3600,
-        (playtime % 3600) / 60
-    )
+    let row = |hero: &HeroSummary| {
+        format!(
+            "{} \u{00b7} Lv{} \u{00b7} P{} \u{00b7} {}h {:02}m",
+            hero.character_name,
+            hero.character_level,
+            hero.prestige_rank,
+            hero.play_time_seconds / 3600,
+            (hero.play_time_seconds % 3600) / 60,
+        )
+    };
+    let mut rows: Vec<String> = heroes.iter().map(row).collect();
+    if rows.len() > max_rows {
+        rows.truncate(max_rows.saturating_sub(1));
+        rows.push(match heroes.len() - rows.len() {
+            all if all == heroes.len() => format!("{all} heroes"),
+            missing => format!("+{missing} more"),
+        });
+    }
+    let indent = " ".repeat(label.len());
+    let labels = std::iter::once(label).chain(std::iter::repeat(indent.as_str()));
+    labels
+        .zip(rows)
+        .map(|(l, row)| format!("{l}{row}"))
+        .collect()
+}
+
+/// A row of a dialog: pieces of text, each with its color.
+type DialogRow = Vec<(String, Color)>;
+
+/// The rows inside the border of the conflict dialog.
+///
+/// Uses the first layout that fits into a scene of `scene_h` rows. The answers
+/// are always there, because one of them can discard a timeline.
+fn conflict_rows(state: &TimeVaultState, text_w: usize, scene_h: usize) -> Vec<DialogRow> {
+    let Some(conflict) = &state.cloud_divergence else {
+        return Vec::new();
+    };
+    let row = |text: String, color| vec![(text, color)];
+    let versions = |local_rows, cloud_rows| -> Vec<DialogRow> {
+        let local = describe_version("Local:  ", &conflict.local, local_rows);
+        let cloud = describe_version("Cloud:  ", &conflict.cloud, cloud_rows);
+        let local = local.into_iter().map(|text| row(text, Color::White));
+        let cloud = cloud.into_iter().map(|text| row(text, Color::Cyan));
+        local.chain(cloud).collect()
+    };
+    // Only Esc works while something else runs.
+    let answer = |key: &str, text: &str| {
+        let color = if state.cloud_busy && key != "[Esc]" {
+            Color::DarkGray
+        } else {
+            Color::Cyan
+        };
+        vec![
+            (key.to_string(), color),
+            (format!(" {text}"), Color::DarkGray),
+        ]
+    };
+    let title = if state.cloud_busy {
+        "Saves have diverged. Syncing, please wait."
+    } else {
+        "Saves have diverged from cloud"
+    };
+    let title = row(title.to_string(), Color::Yellow);
+    let branch = row(format!("Branch: {}", conflict.branch_name), Color::White);
+    let answers = [
+        answer("[K]", "Keep my saves, upload to cloud"),
+        answer("[C]", "Use cloud saves, discard mine"),
+        answer("[B]", "Keep both (create backup branch)"),
+        answer("[Esc]", "Cancel"),
+    ];
+
+    let all = versions(usize::MAX, usize::MAX);
+    for gap in [&[Vec::new()][..], &[]] {
+        let mut rows = vec![Vec::new(), title.clone()];
+        rows.extend_from_slice(gap);
+        rows.push(branch.clone());
+        rows.extend_from_slice(&all);
+        rows.extend_from_slice(gap);
+        rows.extend_from_slice(&answers);
+        if rows.len() + 4 <= scene_h {
+            return rows; // with a border, and a row of the vault around it
+        }
+    }
+
+    // A small window: short answers, side by side.
+    let title = if state.cloud_busy {
+        "Syncing, please wait."
+    } else {
+        "Keep which saves?"
+    };
+    let mut answers: Vec<DialogRow> = Vec::new();
+    for (key, text) in [
+        ("[K]", "Mine"),
+        ("[C]", "Cloud"),
+        ("[B]", "Both"),
+        ("[Esc]", "Cancel"),
+    ] {
+        let next = answer(key, text);
+        match answers.last_mut() {
+            Some(last) if row_width(last) + 2 + row_width(&next) <= text_w => {
+                last.push(("  ".to_string(), Color::DarkGray));
+                last.extend(next);
+            }
+            _ => answers.push(next),
+        }
+    }
+    let room = scene_h.saturating_sub(2 + 2 + answers.len());
+    let local_rows = (room / 2).max(room.saturating_sub(conflict.cloud.len().max(1)));
+    let local_rows = local_rows.min(conflict.local.len().max(1));
+    let mut rows = vec![row(title.to_string(), Color::Yellow), branch];
+    rows.extend(versions(local_rows, room - local_rows.min(room)));
+    rows.truncate(2 + room);
+    rows.extend(answers);
+    rows
+}
+
+/// `text`, with an ellipsis if it is wider than `max_w`.
+fn shorten(text: &str, max_w: usize) -> String {
+    if display_width(text) <= max_w {
+        return text.to_string();
+    }
+    let mut short = String::new();
+    for ch in text.chars() {
+        if display_width(&short) + display_width(&ch.to_string()) >= max_w {
+            break;
+        }
+        short.push(ch);
+    }
+    if max_w > 0 {
+        short.push('\u{2026}');
+    }
+    short
+}
+
+fn row_width(row: &DialogRow) -> usize {
+    row.iter().map(|(text, _)| display_width(text)).sum()
 }
 
 /// Paint a centered confirmation dialog into the scene buffer.
@@ -636,7 +772,17 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
     } else {
         44usize
     };
-    let dialog_w = base_w.min(buf_w.saturating_sub(4));
+    let max_w = buf_w.saturating_sub(4);
+    let is_conflict = state.mode == BrowserMode::DivergenceResolution;
+    let conflict = if is_conflict {
+        conflict_rows(state, base_w.min(max_w).saturating_sub(6), buf_h)
+    } else {
+        Vec::new()
+    };
+    let conflict_w = conflict.iter().map(row_width).max();
+    let base_w = base_w.max(conflict_w.unwrap_or(0) + 6); // border + padding
+    let dialog_w = base_w.min(max_w);
+    let max_h = buf_h.saturating_sub(if is_conflict { 0 } else { 2 });
     let dialog_h = match &state.mode {
         BrowserMode::ConfirmRestore => 10usize,
         BrowserMode::ConfirmSwitch => 10,
@@ -673,10 +819,10 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
         }
         BrowserMode::ConfirmPush | BrowserMode::ConfirmPull | BrowserMode::ConfirmUnlink => 7,
         BrowserMode::GitHubMenu => 10,
-        BrowserMode::DivergenceResolution => 13,
+        BrowserMode::DivergenceResolution => conflict.len() + 2,
         BrowserMode::Browse => return,
     }
-    .min(buf_h.saturating_sub(2));
+    .min(max_h);
 
     // Center in buffer
     let dx = (buf_w.saturating_sub(dialog_w)) / 2;
@@ -1075,59 +1221,15 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
             put_text(buffer, cy + 3, cx + 23, "Cancel", Color::DarkGray);
         }
         BrowserMode::DivergenceResolution => {
-            put_text(
-                buffer,
-                cy,
-                cx,
-                "Saves have diverged from cloud",
-                Color::Yellow,
-            );
-
-            if let Some(div) = &state.cloud_divergence {
-                let branch = format!("Branch: {}", div.branch_name);
-                put_text(buffer, cy + 2, cx, &branch, Color::White);
-
-                let local =
-                    describe_version(div.local_level, div.local_prestige, div.local_playtime);
-                put_text(
-                    buffer,
-                    cy + 3,
-                    cx,
-                    &format!("Local:  {local}"),
-                    Color::White,
-                );
-
-                let cloud =
-                    describe_version(div.remote_level, div.remote_prestige, div.remote_playtime);
-                put_text(buffer, cy + 4, cx, &format!("Cloud:  {cloud}"), Color::Cyan);
+            for (y, row) in (top + 1..bottom).zip(&conflict) {
+                let mut x = cx;
+                for (text, color) in row {
+                    // Don't write over the border.
+                    let room = (right - 1 - x).max(0) as usize;
+                    put_text(buffer, y, x, &shorten(text, room), *color);
+                    x += display_width(text) as i32;
+                }
             }
-
-            put_text(buffer, cy + 6, cx, "[K]", Color::Cyan);
-            put_text(
-                buffer,
-                cy + 6,
-                cx + 4,
-                "Keep my saves, upload to cloud",
-                Color::DarkGray,
-            );
-            put_text(buffer, cy + 7, cx, "[C]", Color::Cyan);
-            put_text(
-                buffer,
-                cy + 7,
-                cx + 4,
-                "Use cloud saves, discard mine",
-                Color::DarkGray,
-            );
-            put_text(buffer, cy + 8, cx, "[B]", Color::Cyan);
-            put_text(
-                buffer,
-                cy + 8,
-                cx + 4,
-                "Keep both (create backup branch)",
-                Color::DarkGray,
-            );
-            put_text(buffer, cy + 9, cx, "[Esc]", Color::Cyan);
-            put_text(buffer, cy + 9, cx + 6, "Cancel", Color::DarkGray);
         }
         BrowserMode::GitHubMenu => {
             put_text(buffer, cy, cx, "GitHub", Color::White);
@@ -1288,15 +1390,6 @@ fn draw_controls(frame: &mut Frame, area: Rect, state: &TimeVaultState) {
 mod tests {
     use super::*;
     use ratatui::{backend::TestBackend, Terminal};
-
-    #[test]
-    fn a_version_without_details_is_not_shown_as_level_0() {
-        assert_eq!(
-            describe_version(45, 5, 30 * 3600 + 5 * 60),
-            "Lv45 \u{00b7} P5 \u{00b7} 30h 05m"
-        );
-        assert_eq!(describe_version(0, 0, 0), "progress not recorded");
-    }
 
     fn sample_commit() -> CommitInfo {
         CommitInfo {

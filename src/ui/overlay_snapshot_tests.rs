@@ -35,6 +35,7 @@ use crate::enhancement::{
     AttemptCancelled, EnhancementProgress, EnhancementResult, SoulforgePhase, SoulforgeUiState,
 };
 use crate::fixtures;
+use crate::history::cloud::{BranchDivergence, HeroSummary};
 use crate::history::types::{CommitInfo, TimelineInfo};
 use crate::loom::types::LoomUiState;
 use crate::stormglass::sigils::{Sigil, SigilEffectType, SigilGrade, StormSigils, MAX_SIGIL_SLOTS};
@@ -418,27 +419,108 @@ fn snapshot_time_vault_overlay() {
     });
 }
 
-/// The dialog names the timeline that conflicts (#856). Shown at the smallest
-/// supported size, with the longest name a player can give.
+/// The dialog names the timeline that conflicts (#856) and every hero in it.
+/// Shown at the smallest supported size, with the longest names a player can
+/// give, and with as many heroes as fit in one account.
 #[test]
 fn snapshot_time_vault_conflict_dialog() {
-    assert_overlay_snapshot("overlay_time_vault_conflict_80x24", || {
-        let mut vault = TimeVaultState::new(vec![], vec![]);
-        vault.ask_about(crate::history::cloud::BranchDivergence {
-            branch_name: "before-ascension".to_string(),
-            local_level: 45,
-            local_prestige: 5,
-            local_playtime: 60 * 60 * 30,
-            remote_level: 60,
-            remote_prestige: 5,
-            remote_playtime: 60 * 60 * 31,
+    let hero = |name: &str, level, prestige, hours: u64| HeroSummary {
+        character_name: name.to_string(),
+        character_level: level,
+        prestige_rank: prestige,
+        play_time_seconds: hours * 60 * 60,
+    };
+    let full = |level| {
+        vec![
+            hero("Ada", level, 5, 31),
+            hero("Longest Name 16c", 1234, 98_765, 10_000),
+            hero("Zoe", 1, 0, 0),
+        ]
+    };
+    let (small, large) = ((40, 16), (80, 24));
+    let (ours, theirs) = (vec![hero("Hero", 45, 5, 30)], vec![hero("Hero", 60, 5, 31)]);
+    for (name, (width, height), busy, local, cloud) in [
+        (
+            "overlay_time_vault_conflict_80x24",
+            large,
+            false,
+            ours.clone(),
+            theirs.clone(),
+        ),
+        (
+            "overlay_time_vault_conflict_busy_80x24",
+            large,
+            true,
+            ours.clone(),
+            theirs.clone(),
+        ),
+        (
+            "overlay_time_vault_conflict_full_80x24",
+            large,
+            false,
+            full(45),
+            full(60),
+        ),
+        (
+            "overlay_time_vault_conflict_empty_80x24",
+            large,
+            false,
+            vec![],
+            theirs.clone(),
+        ),
+        (
+            "overlay_time_vault_conflict_full_60x20",
+            (60, 20),
+            false,
+            full(45),
+            full(60),
+        ),
+        (
+            "overlay_time_vault_conflict_40x16",
+            small,
+            false,
+            ours,
+            theirs,
+        ),
+        (
+            "overlay_time_vault_conflict_full_40x16",
+            small,
+            true,
+            full(45),
+            full(60),
+        ),
+    ] {
+        assert_overlay_snapshot(name, || {
+            let mut vault = TimeVaultState::new(vec![], vec![]);
+            vault.ask_about(BranchDivergence {
+                branch_name: "before-ascension".to_string(),
+                local: local.clone(),
+                cloud: cloud.clone(),
+            });
+            vault.cloud_busy = busy;
+            render_overlay_sized(width, height, |f| {
+                let area = f.area();
+                let ctx = LayoutContext::from_frame(f);
+                time_vault_scene::draw_time_vault(f, area, &vault, &ctx);
+            })
         });
-        render_overlay_sized(80, 24, |f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            time_vault_scene::draw_time_vault(f, area, &vault, &ctx);
-        })
-    });
+    }
+}
+
+/// The start screen's note while it waits for the cloud (#861, #867).
+#[test]
+fn snapshot_sync_wait_note() {
+    for (name, quitting) in [
+        ("overlay_sync_wait_play_80x24", false),
+        ("overlay_sync_wait_quit_80x24", true),
+    ] {
+        assert_overlay_snapshot(name, || {
+            render_overlay_sized(80, 24, |f| {
+                let area = f.area();
+                super::character_select::draw_sync_wait(f, area, quitting);
+            })
+        });
+    }
 }
 
 /// Renders one overlay frame at an arbitrary size under a frozen clock
