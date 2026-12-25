@@ -37,8 +37,9 @@ The system SHALL keep everything it saves in the save directory, in these files:
 | `enhancement.json` | the Soulforge | all heroes | once the Soulforge is discovered |
 | `deep.json` | the Deep and the Power Cores | all heroes | once the Deep is discovered |
 | `loom.json` | the Loom | all heroes | once the Loom is discovered |
-| `voyage.json` | the current Act 2 crossing | only the hero that is on it | during a voyage |
-| `colony.json` | the Act 2 colony | only the hero that founded it | from the first arrival on |
+| `voyage-<hero ID>.json` | the current Act 2 crossing | only the hero that is on it | during a voyage |
+| `colony-<hero ID>.json` | the Act 2 colony | only the hero that founded it | from the first arrival on |
+| `voyage.json`, `colony.json` | the crossing and the colony of one hero, from an older version | only the hero whose ID is in them | never; see "Act 2 Voyage and Colony Files Are Character-Keyed" |
 | `.git`, `.gitignore` | the save history | the whole folder | see time-vault |
 | `.cloud.json` | the link to the cloud repository, with its access token | this computer | see time-vault |
 | `backups/` | copies of the save files, made before an update is installed | the whole folder | see self-update |
@@ -94,7 +95,7 @@ The system SHALL persist account-level progression — shared across all charact
 
 The system SHALL keep loading save files written by earlier versions of the game. New or changed serialized fields SHALL be made load-compatible with existing saves through serde defaults, field aliases, or explicit migration logic — never by editing or regenerating committed save files to match new code. A committed save corpus SHALL exist and SHALL be loaded through the game's real deserialization paths as a regression gate; a failure of that gate means existing player saves would break and MUST be fixed in code, not by touching the corpus. After an intentional, migration-backed format change, a NEW corpus generation SHALL be added while all older generations continue to load.
 
-The corpus (a set of saves kept from an earlier version) SHALL cover five heroes (a new one, one in mid-game, one in the endgame, one with a boss due, and one in a dungeon with Storm Sigils and a God Item), every shared save file, both Act 2 files, and one Loom from before save version 2.
+The corpus (a set of saves kept from an earlier version) SHALL cover five heroes (a new one, one in mid-game, one in the endgame, one with a boss due, and one in a dungeon with Storm Sigils and a God Item), every shared save file, both Act 2 files as older versions wrote them, the Act 2 files of two launched heroes, and one Loom from before save version 2.
 
 A field that the running version does not know SHALL be ignored on load; it is gone after the next save. A field that was added after a file was written SHALL take a default. Only the oldest parts of a hero file have no default, and a hero file without one of them is damaged: version, identifier, name, level, experience, attributes, prestige rank, lifetime prestige count, last-save time, play time, fight, and equipment.
 
@@ -257,16 +258,29 @@ When the game is started with `--debug`, the system SHALL NOT write any save fil
 
 ### Requirement: Act 2 Voyage and Colony Files Are Character-Keyed
 
-The system SHALL persist Act 2 crossing state in `voyage.json` and colony state in `colony.json`, each stamped with the owning character's id. A load SHALL return the stored state only when its character id matches the requesting character; a mismatched id, a missing file, or unreadable JSON SHALL all resolve to "no crossing / found no colony" so that a different character never inherits another character's Act 2 progress.
+The system SHALL keep the Act 2 crossing of each hero in `voyage-<hero ID>.json` and its colony in `colony-<hero ID>.json`. The ID is the one saved with the hero: it is unique and never changes, so a rename leaves these files alone, and heroes with similar names have separate ones. A lowercase letter, a digit, and a hyphen SHALL stand for themselves in the file name, and any other byte of an ID as `%` and its two-digit hexadecimal code. Saving a hero's crossing or colony SHALL leave those of every other hero as they are. Deleting a hero SHALL remove its two files, unless another hero file has the same ID.
 
-Known gap: the save directory has room for only one crossing and one colony today. When a second hero launches the Vessel, its crossing replaces the one of the first hero, and at its first arrival its colony does the same. The first hero then starts over with a new crossing.
+Each file SHALL also hold the ID of its hero. A load SHALL return the stored state only when that ID matches; a different ID, a missing file, or unreadable JSON SHALL all count as "no crossing" or "no colony", so that a hero never gets the Act 2 progress of another one.
+
+Older versions had one `voyage.json` and one `colony.json` for all heroes. The hero whose ID is in such a file SHALL own it. As long as that hero has no readable file of its own, the system SHALL load the old one for it, and never for another hero. Loading SHALL NOT move or change it. Once the hero's own file is written, the old one SHALL be removed. The system SHALL leave an old file alone when it belongs to another hero or cannot be read.
+
+#### Scenario: Two heroes on the Voyage
+
+- **WHEN** Astrid is on a crossing and has a colony, and Bjorn launches the Vessel and arrives at the Tree
+- **THEN** Astrid still has the same crossing and colony, and Bjorn has its own
 
 #### Scenario: Foreign voyage is not inherited
 
-- **WHEN** a character requests its voyage but `voyage.json` was written by a different character id
-- **THEN** the load returns nothing and the requesting character does not pick up the foreign crossing
+- **WHEN** a hero without a crossing is loaded, and `voyage.json` holds the ID of another hero
+- **THEN** the load returns nothing, and the file stays as it is for the hero it belongs to
+
+#### Scenario: Files of an older version
+
+- **WHEN** `voyage.json` and `colony.json` hold Astrid's ID, and Astrid goes on with the crossing and arrives at the Tree
+- **THEN** the crossing goes on where it was, and the arrival adds to the same colony
+- **AND** both are now in files with Astrid's ID in the name, and the two old files are gone
 
 #### Scenario: Missing or corrupt voyage means no crossing
 
-- **WHEN** `voyage.json` is absent or contains invalid JSON
+- **WHEN** a hero's voyage file is absent or contains invalid JSON, and there is no `voyage.json` with its ID
 - **THEN** the load returns nothing and the game treats it as no crossing in progress

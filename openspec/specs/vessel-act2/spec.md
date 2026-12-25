@@ -34,7 +34,7 @@ Two traces of Act 2 stay visible while it is off. Its achievements are listed as
 
 ### Requirement: Saves made with Act 2 on open with it off
 
-A hero saved with Act 2 on SHALL open when Act 2 is off, and nothing in the save SHALL be lost. A hero that has launched SHALL then play Act 1 as usual, with the Prestige Ranks that were left after the launch, and nothing of the Voyage shows. Playing Act 1 SHALL NOT change `voyage.json` or `colony.json`.
+A hero saved with Act 2 on SHALL open when Act 2 is off, and nothing in the save SHALL be lost. A hero that has launched SHALL then play Act 1 as usual, with the Prestige Ranks that were left after the launch, and nothing of the Voyage shows. Playing Act 1 SHALL NOT change the files of the crossing and the colony.
 
 When Act 2 is on again, the hero SHALL be back on the Voyage, and the crossing catches up with all the real time in between. Time docked at the Tree counts the same way.
 
@@ -920,12 +920,12 @@ Each chapter's single gateway waypoint SHALL append one authored chapter-close b
 
 ### Requirement: Act 2 State Participates In Time Vault Timelines
 
-The Act 2 account files (`voyage.json`, `colony.json`) SHALL be included in Time Vault snapshots and SHALL rewind with the timeline on restore — the vault rewinds the hero and the era together, like every other account file in the quest directory. Restoring to a commit from before the launch SHALL remove the in-progress crossing files (a later launch begins a fresh crossing); restoring back to a post-launch commit SHALL return them intact and loadable. A restored crossing SHALL catch up with the real time that has passed since it was saved. The Time Vault cannot be opened from the Voyage, but it can from the start screen and from the game of a hero that is not on the Voyage.
+The Act 2 files of every hero (its crossing and its colony; persistence has their names) SHALL be included in Time Vault snapshots and SHALL rewind with the timeline on restore — the vault rewinds the hero and the era together, like every other file in the save folder. A restore replaces the crossings and colonies of all heroes together. A snapshot from a version that had one voyage file for all heroes SHALL restore too, and its crossing SHALL go to the hero it belongs to. Restoring to a commit from before the launch SHALL remove the in-progress crossing files (a later launch begins a fresh crossing); restoring back to a post-launch commit SHALL return them intact and loadable. A restored crossing SHALL catch up with the real time that has passed since it was saved. The Time Vault cannot be opened from the Voyage, but it can from the start screen and from the game of a hero that is not on the Voyage.
 
 #### Scenario: A pre-launch restore rewinds the era
 
 - **WHEN** the timeline is restored to a commit that predates the launch
-- **THEN** `voyage.json` and `colony.json` from the later timeline are no longer present, and a subsequent launch begins a fresh crossing
+- **THEN** the hero's crossing and colony from the later timeline are no longer present, and a subsequent launch begins a fresh crossing
 
 #### Scenario: Restoring forward returns the crossing
 
@@ -959,10 +959,18 @@ At the Tree, `[N]` opens the Dock, `[M]` the manifest, `[K]` the keepsake chart,
 
 The Reckoning SHALL show the souls delivered and still waiting, the Salvage, each yard's level, next price, and next effect, the districts, and the records. Before the first landfall it only says that there is no colony yet.
 
+A page or window that is longer than the terminal SHALL still show the keys that work, down to 40x16. The up and down arrows scroll the log, the manifest, and the Reckoning. In a list to choose from, such as the roads or the souls, the chosen entry SHALL stay in view.
+
 #### Scenario: The Reckoning before the first landfall
 
 - **WHEN** the player presses `[L]` on the maiden voyage
 - **THEN** the page says that the colony is not yet founded, and nothing can be bought
+
+#### Scenario: The Reckoning on the smallest terminal
+
+- **WHEN** the player opens the Reckoning of a colony in a 40x16 terminal
+- **THEN** the page shows its keys and as much from the top as there is room for
+- **AND** the down arrow scrolls on to the districts and the records
 
 #### Scenario: The manifest remembers what was left
 

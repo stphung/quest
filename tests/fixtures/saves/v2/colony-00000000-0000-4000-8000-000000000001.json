@@ -1,0 +1,40 @@
+{
+  "character_id": "00000000-0000-4000-8000-000000000001",
+  "souls_delivered": 400,
+  "souls_remaining": 50000,
+  "drive_level": 10,
+  "cap_level": 10,
+  "ward_level": 0,
+  "days_last_crossing": 0,
+  "salvage": 30,
+  "crossings_completed": 16,
+  "records": {
+    "fastest_days": 8,
+    "most_carried": 4526,
+    "total_lightyears": 3200,
+    "total_nights": 260
+  },
+  "dimmed_ports": [
+    36,
+    17,
+    27,
+    30,
+    11,
+    5,
+    13,
+    16,
+    20,
+    33,
+    21,
+    32,
+    31,
+    9,
+    14,
+    26,
+    25,
+    35
+  ],
+  "era_seed": 613757747013599593,
+  "dock": null,
+  "era_end_shown": false
+}

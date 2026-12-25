@@ -78,7 +78,8 @@ mod tests {
                 }
             }
         }
-        let mut found = Vec::new();
+        // The files that all heroes shared in older versions are still read.
+        let mut found = vec!["voyage".to_string(), "colony".to_string()];
         scan(
             &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
             &mut found,

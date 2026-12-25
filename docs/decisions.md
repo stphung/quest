@@ -436,6 +436,26 @@ files, since two copies of the game rarely run at once.
 Two safeguards were planned and never built: a checksum, and writing a save to a temporary file
 first, so that a crash can't destroy the last good one. A save overwrites the old file in place.
 
+### Each hero has its own crossing and colony (2026-12-25)
+
+Act 2 keeps them in `voyage-<hero ID>.json` and `colony-<hero ID>.json` (#888). Before, one
+`voyage.json` and one `colony.json` served all heroes, so a second launch replaced the first
+crossing.
+
+An old file belongs to the hero whose ID is written in it. No guess is needed: every version of
+Act 2 wrote that ID. The game reads the file for that hero only, and removes it once the hero's own
+file is saved. If no hero has the ID, or the file is damaged, it stays where it is.
+
+**Why**: the ID never changes, so a rename moves nothing, and heroes with similar names can't meet
+in one file (#838). Loading changes nothing on disk, so debug mode and a game with Act 2 switched
+off leave old files alone. The files lie next to the others in the save folder, where the Time
+Vault, the cloud and the backups before an update already pick them up.
+
+**Turned down**: hero names in the file names, which must follow every rename. One file with all
+crossings, where one damaged spot loses them all. The crossing inside the hero's file, which would
+put a hero at risk whenever the format of the Voyage changes. Giving an old file without a known
+owner to the hero that is played next, which could hand it to the wrong one.
+
 ### Save history is a git repository
 
 The Time Vault commits the save files when something important happens. Players can look back,
