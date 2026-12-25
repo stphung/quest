@@ -203,23 +203,7 @@ fn draw_hero_panel(
 
     // Row 2: Play time + XP rate
     let play_time = format_play_time(game_state.play_time_seconds);
-    let rate_suffix = match game_state.xp_per_hour() {
-        Some(rate) => {
-            let xp_remaining = xp_needed.saturating_sub(game_state.character_xp);
-            let eta = if rate > 0 {
-                let seconds = (xp_remaining as f64 / rate as f64 * 3600.0) as u64;
-                format!(" ({})", format_eta(seconds))
-            } else {
-                String::new()
-            };
-            format!(
-                " | {}/hr{}",
-                super::game_common::format_number_short(rate),
-                eta
-            )
-        }
-        None => String::new(),
-    };
+    let rate_suffix = xp_rate_suffix(game_state, xp_needed);
     header_lines.push(Line::from(vec![
         Span::styled("\u{23f1}\u{fe0f} ", Style::default().fg(Color::Cyan)),
         Span::styled(play_time, Style::default().fg(Color::Cyan)),
@@ -849,6 +833,26 @@ pub(super) fn draw_attributes_single_line(frame: &mut Frame, area: Rect, game_st
     super::stats_attributes::draw_attributes_single_line(frame, area, game_state);
 }
 
+/// The XP rate and the time to the next level, as in " | 12.3K/hr (~5m)". Empty
+/// until there are enough samples for a rate.
+fn xp_rate_suffix(game_state: &GameState, xp_needed: u64) -> String {
+    let Some(rate) = game_state.xp_per_hour() else {
+        return String::new();
+    };
+    let eta = if rate > 0 {
+        let xp_remaining = xp_needed.saturating_sub(game_state.character_xp);
+        let seconds = (xp_remaining as f64 / rate as f64 * 3600.0) as u64;
+        format!(" ({})", format_eta(seconds))
+    } else {
+        String::new()
+    };
+    format!(
+        " | {}/hr{}",
+        super::game_common::format_number_short(rate),
+        eta
+    )
+}
+
 /// Draws a compact XP bar for M/S tier (borderless, single line).
 pub(super) fn draw_xp_bar_compact(frame: &mut Frame, area: Rect, game_state: &GameState) {
     let xp_needed = xp_for_next_level(game_state.character_level);
@@ -858,23 +862,7 @@ pub(super) fn draw_xp_bar_compact(frame: &mut Frame, area: Rect, game_state: &Ga
         0.0
     };
 
-    let rate_suffix = match game_state.xp_per_hour() {
-        Some(rate) => {
-            let xp_remaining = xp_needed.saturating_sub(game_state.character_xp);
-            let eta = if rate > 0 {
-                let seconds = (xp_remaining as f64 / rate as f64 * 3600.0) as u64;
-                format!(" ({})", format_eta(seconds))
-            } else {
-                String::new()
-            };
-            format!(
-                " | {}/hr{}",
-                super::game_common::format_number_short(rate),
-                eta
-            )
-        }
-        None => String::new(),
-    };
+    let rate_suffix = xp_rate_suffix(game_state, xp_needed);
     let xp_label = format!(
         "XP: {}/{} ({:.1}%){}",
         game_state.character_xp,
