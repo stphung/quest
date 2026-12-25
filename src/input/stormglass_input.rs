@@ -336,6 +336,18 @@ fn handle_sigil_unlock_confirm(
     }
 }
 
+/// Roll three sigils from today's pool and start the rolling animation.
+fn start_sigil_roll(exchange_ui: &mut ExchangeUiState) {
+    let mut rng = rand::rng();
+    let pool = crate::stormglass::sigils::daily_sigil_pool();
+    let choices = crate::stormglass::sigils::generate_sigil_choices(&mut rng, &pool);
+    exchange_ui.sigil_choices = choices.map(Some);
+    exchange_ui.sigil_pick_selected = 0;
+    exchange_ui.sigil_animation_start_ms = Some(now_millis());
+    exchange_ui.sigil_animation_skipped = false;
+    exchange_ui.set_phase(ExchangePhase::SigilRolling);
+}
+
 fn handle_sigil_etch_confirm(
     key: KeyEvent,
     exchange_ui: &mut ExchangeUiState,
@@ -345,14 +357,7 @@ fn handle_sigil_etch_confirm(
         KeyCode::Char('y') | KeyCode::Char('Y') => {
             if state.stormglass >= ETCH_COST {
                 state.stormglass -= ETCH_COST;
-                let mut rng = rand::rng();
-                let pool = crate::stormglass::sigils::daily_sigil_pool();
-                let choices = crate::stormglass::sigils::generate_sigil_choices(&mut rng, &pool);
-                exchange_ui.sigil_choices = choices.map(Some);
-                exchange_ui.sigil_pick_selected = 0;
-                exchange_ui.sigil_animation_start_ms = Some(now_millis());
-                exchange_ui.sigil_animation_skipped = false;
-                exchange_ui.set_phase(ExchangePhase::SigilRolling);
+                start_sigil_roll(exchange_ui);
                 return InputResult::NeedsSave;
             }
             InputResult::Continue
@@ -378,14 +383,7 @@ fn handle_sigil_reroll_confirm(
                 let slot = exchange_ui.sigil_target_slot;
                 state.storm_sigils.sigils[slot] = None;
                 state.invalidate_bonuses();
-                let mut rng = rand::rng();
-                let pool = crate::stormglass::sigils::daily_sigil_pool();
-                let choices = crate::stormglass::sigils::generate_sigil_choices(&mut rng, &pool);
-                exchange_ui.sigil_choices = choices.map(Some);
-                exchange_ui.sigil_pick_selected = 0;
-                exchange_ui.sigil_animation_start_ms = Some(now_millis());
-                exchange_ui.sigil_animation_skipped = false;
-                exchange_ui.set_phase(ExchangePhase::SigilRolling);
+                start_sigil_roll(exchange_ui);
                 return InputResult::NeedsSave;
             }
             InputResult::Continue
