@@ -4,10 +4,15 @@
 //! change by themselves. A page has room for [`HELP_ROWS`] lines of
 //! [`HELP_COLS`] characters in a 60x24 terminal; longer text would be cut.
 
+use crate::deep::squad::{
+    EXPERTISE_MARKS_PERCENT, FAST_CLASS_TIME_PERCENT, MEDIC_HARM_PERCENT, OVERPOWERED_TIME_PERCENT,
+    RECOMMENDED_CLASS_POWER_PERCENT, VANGUARD_HARM_PERCENT,
+};
+use crate::deep::types::EXTRA_SLOT_LAYER;
 use crate::deep::{
-    familiarity_gain, guild_upgrade_cost, mission_duration_secs, promotion_cost_range,
-    promotion_guild_rank_required, promotion_missions_required, DeepView, FamiliarityLevel,
-    GuildRank, Infrastructure, LayerTier, MercQuality, MissionType,
+    effective_concurrent_missions, familiarity_gain, guild_upgrade_cost, mission_duration_secs,
+    promotion_cost_range, promotion_guild_rank_required, promotion_missions_required, texts,
+    DeepView, FamiliarityLevel, GuildRank, Infrastructure, LayerTier, MercQuality, MissionType,
 };
 
 /// Characters per line in the narrowest panel.
@@ -64,7 +69,7 @@ fn active_page() -> Vec<String> {
             "{n} {:<12}{:>5} {:>4} {:>5} {:>5}",
             rank.display_name(),
             rank.max_roster(),
-            rank.concurrent_missions(),
+            runs(rank),
             or_dash(rank.required_breakthrough_layer()),
             or_dash(cost),
         )
@@ -84,13 +89,28 @@ fn active_page() -> Vec<String> {
             "GUILD RANK    MERCS RUNS LAYER MARKS",
         ])
         .rows(ranks)
+        .rows([format!(
+            "Rank 1: 2 runs once Layer {EXTRA_SLOT_LAYER} is clear"
+        )])
         .text(&[
             "Clear the Layer, pay the Marks, then",
             "press [G] on the Roster tab.",
-            "",
             "All of this survives a prestige.",
         ])
         .0
+}
+
+/// Missions at once, as a range where clearing a Layer adds one.
+fn runs(rank: GuildRank) -> String {
+    let (min, max) = (
+        effective_concurrent_missions(rank, 0),
+        effective_concurrent_missions(rank, EXTRA_SLOT_LAYER),
+    );
+    if min == max {
+        min.to_string()
+    } else {
+        format!("{min}-{max}")
+    }
 }
 
 fn deploy_page() -> Vec<String> {
@@ -124,19 +144,25 @@ fn deploy_page() -> Vec<String> {
         .rows(missions)
         .text(&[
             "Deeper Layers take longer.",
-            "",
             "Expedition earns the most Marks.",
             "Breakthrough opens the next Layer.",
-            "Gateway comes at Layer 30.",
+            "Gateway clears Layer 30 in 72 hours.",
             "",
-            "SQUAD POWER / RECOMMENDED",
-            "150% or more  95% success",
+        ])
+        .rows([
+            "SQUAD POWER / RECOMMENDED".to_string(),
+            format!("150% or more  95%, {OVERPOWERED_TIME_PERCENT}% less time"),
+        ])
+        .text(&[
             "100% to 149%  85-90% success",
             "75% to 99%    30% success, 20% fail",
             "Below 75%     no success, 50% fail",
             "The rest are partial successes.",
             "With no risk, a mission succeeds.",
         ])
+        .rows([format!(
+            "Recommended class adds {RECOMMENDED_CLASS_POWER_PERCENT}% Power"
+        )])
         .0
 }
 
@@ -158,17 +184,22 @@ fn roster_page() -> Vec<String> {
         .text(&[
             "MERCENARIES",
             "Power       Decides how missions end",
-            "Resilience  Lowers the risk of harm",
-            "Expertise   Changes no result",
-            "Medic       20% less harm to others",
+            "Resilience  Lowers the risk of harm,",
+        ])
+        .rows([
+            format!("            {}", texts::resilience_note()),
+            "Expertise   Best one in the squad:".to_string(),
+            format!("            +{EXPERTISE_MARKS_PERCENT}% Marks per point"),
+        ])
+        .text(&[
             "",
             "LEVELS",
             "Level 2 takes 5 missions in all, and",
             "each later level 2 missions more.",
             "+3 Power, +2 Resilience. No maximum.",
             "",
-            "INJURIES",
-            "Heal by themselves in 8-12 hours.",
+            "INJURIES heal in 8-12 hours, or in",
+            "12-16 if a Medic prevented a loss.",
             "",
             "PROMOTE TO   MISSIONS  RANK    MARKS",
         ])
@@ -210,10 +241,10 @@ fn layers_page() -> Vec<String> {
         .text(&[
             "               Layers, up to -30%",
             "",
-            "Construction missions build it, one",
-            "of each on a Layer, for good.",
-            "Only the two Layers before the",
-            "frontier can be built on.",
+            "Missions go to the frontier and the",
+            "two Layers before it. You can build",
+            "on those two, one of each. Farther",
+            "back only a Bridge still helps.",
         ])
         .0
 }
@@ -239,7 +270,6 @@ fn recruit_page() -> Vec<String> {
             "RECRUITING",
             "New recruits come every 24 hours, or",
             "when the last one is hired.",
-            "",
             "Higher guild ranks bring more and",
             "better recruits. Arcanists come from",
             "Rank 2, Saboteurs from Rank 3.",
@@ -247,16 +277,37 @@ fn recruit_page() -> Vec<String> {
             "QUALITY   STATS MAIN STATS     MARKS",
         ])
         .rows(qualities)
-        .text(&[
-            "",
-            "MAIN STATS",
-            "Vanguard    Power, Resilience",
-            "Scout       Resilience, Expertise",
-            "Medic       Resilience, Expertise",
-            "Arcanist    Expertise",
-            "Saboteur    Expertise",
+        .text(&["", "CLASS     MAIN STATS   SQUAD, ONCE"])
+        .rows([
+            class(
+                "Vanguard",
+                "Power, Res.",
+                &less(VANGUARD_HARM_PERCENT, "harm"),
+            ),
+            class(
+                "Scout",
+                "Res., Exp.",
+                &less(FAST_CLASS_TIME_PERCENT, "time"),
+            ),
+            class("Medic", "Res., Exp.", &less(MEDIC_HARM_PERCENT, "harm")),
+            class("Arcanist", "Expertise", "more Marks"),
+            class(
+                "Saboteur",
+                "Expertise",
+                &less(FAST_CLASS_TIME_PERCENT, "time"),
+            ),
         ])
+        .text(&["With a Medic, losses become injuries"])
         .0
+}
+
+/// One line per class: main stats, and what one of them does for a squad.
+fn class(name: &str, stats: &str, effect: &str) -> String {
+    format!("{name:<10}{stats:<13}{effect}")
+}
+
+fn less(percent: u32, of: &str) -> String {
+    format!("-{percent}% {of}")
 }
 
 fn quality_name(quality: MercQuality) -> &'static str {
@@ -317,7 +368,10 @@ mod tests {
     /// The numbers of the `deep` spec, as a player reads them.
     #[test]
     fn help_pages_match_the_spec() {
-        has_row(DeepView::Active, &["1", "Freelancers", "5", "1", "-", "-"]);
+        has_row(
+            DeepView::Active,
+            &["1", "Freelancers", "5", "1-2", "-", "-"],
+        );
         has_row(DeepView::Active, &["2", "Company", "7", "2", "3", "200"]);
         has_row(
             DeepView::Active,
