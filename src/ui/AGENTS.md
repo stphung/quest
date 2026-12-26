@@ -95,7 +95,8 @@ src/ui/
 ├── character_select.rs         # Selection state of the start screen, the cloud restore prompt, and the wait for a cloud download or upload; the hero list itself is drawn in `main_helpers/update.rs`
 ├── character_creation.rs       # Name input with real-time validation
 ├── character_delete.rs         # Delete confirmation (type name to confirm)
-└── character_rename.rs         # Rename with validation
+├── character_rename.rs         # Rename with validation
+└── character_panels.rs         # Hero details and text field of the rename and delete screens
 ```
 
 ## Responsive Layout (`responsive.rs`)
