@@ -1435,12 +1435,10 @@ fn render_bottom_panel_eternal(
             ),
         ]));
     } else {
+        // Said here and not on the gauge, which a small window cuts off.
         lines.push(Line::from(Span::styled(
-            format!(
-                " {} 0/hr  \u{2500}\u{2500}\u{25b6}  \u{29bf} 0 PR/hr",
-                wr_emoji
-            ),
-            Style::default().fg(Color::Rgb(80, 70, 100)),
+            format!(" {wr_emoji} 0/hr  The time is paid when weaving resumes (up to 7 days)"),
+            Style::default().fg(Color::Rgb(150, 135, 180)),
         )));
     }
 
@@ -1463,7 +1461,7 @@ fn render_bottom_panel_eternal(
             1,
         );
         let gauge_label = if pr_per_hour == 0 {
-            "paused, the time is paid when weaving resumes (up to 7 days)".to_string()
+            "paused".to_string()
         } else if !settled {
             "measuring the weave rate".to_string()
         } else {
