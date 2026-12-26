@@ -3,6 +3,7 @@
 use super::game_common::{
     create_game_layout, render_forfeit_status_bar, render_game_over_overlay,
     render_info_panel_frame, render_minigame_too_small, render_status_bar, GameResultType,
+    RewardTerms,
 };
 use crate::challenges::menu::DifficultyInfo;
 use crate::challenges::minesweeper::{Cell, MinesweeperGame, MinesweeperResult};
@@ -21,11 +22,11 @@ pub fn render_minesweeper(
     game: &MinesweeperGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     // Game over overlay
     if game.game_result.is_some() {
-        render_minesweeper_game_over(frame, area, game, show_dismiss_hint, stormglass_discovered);
+        render_minesweeper_game_over(frame, area, game, show_dismiss_hint, terms);
         return;
     }
 
@@ -222,7 +223,7 @@ fn render_minesweeper_game_over(
     area: Rect,
     game: &MinesweeperGame,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     let result = game.game_result.as_ref().unwrap();
 
@@ -231,7 +232,7 @@ fn render_minesweeper_game_over(
             GameResultType::Win,
             ":: AREA SECURED! ::",
             "You detected all the traps!",
-            game.difficulty.reward().description(stormglass_discovered),
+            terms.describe(game.difficulty.reward()),
         ),
         MinesweeperResult::Loss if game.forfeit_pending => (
             GameResultType::Forfeit,

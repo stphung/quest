@@ -9,6 +9,8 @@ use ratatui::{
     Frame,
 };
 
+pub use crate::challenges::menu::RewardTerms;
+
 use super::responsive::{LayoutContext, SizeTier};
 
 /// Layout areas returned by `create_game_layout`.

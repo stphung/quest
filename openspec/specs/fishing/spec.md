@@ -189,7 +189,7 @@ Each hero SHALL start at rank 1 and keep rank and progress through prestige (see
 
 ### Requirement: Raise the rank cap with the Fishing Dock
 
-The maximum fishing rank SHALL be 30 until the Haven's Tier 4 Fishing Dock raises it by 10 to 40. Neither catches nor challenge rewards can raise the hero above the current limit. A rank awarded by [`challenges`](../challenges/spec.md) SHALL leave fish progress unchanged.
+The maximum fishing rank SHALL be 30 until the Haven's Tier 4 Fishing Dock raises it by 10 to 40. Neither catches nor challenge rewards can raise the hero above the current limit. A rank awarded by [`challenges`](../challenges/spec.md) SHALL leave fish progress unchanged. Awarded ranks over the limit pay Stormglass instead.
 
 #### Scenario: Capped at 30 without the Haven bonus
 
@@ -242,7 +242,7 @@ The first cast SHALL always use its full duration. Waiting, Reeling and every la
 
 ### Requirement: Resolve both fish on a double catch
 
-Each reel SHALL have the Fishing Dock's chance to land two fish (see [`haven`](../haven/spec.md)). Each fish rolls rarity, XP, loot and any eligible Leviathan chance separately. Both SHALL use the fishing rank when Reeling ends. The first fish's encounter and lure changes apply to the second fish. The game checks rank advancement only after both fish.
+Each reel SHALL have the Fishing Dock's chance to land two fish (see [`haven`](../haven/spec.md)). Each fish rolls rarity, XP, loot and any eligible Leviathan chance separately. Both SHALL use the fishing rank when Reeling ends. The first fish's encounter and lure changes apply to the second fish. The game checks rank advancement only after both fish. Both count toward the fish the spot holds.
 
 #### Scenario: Double catch on one reel
 
@@ -345,12 +345,12 @@ A Leviathan encounter SHALL queue a notice showing encounters out of 10. A faile
 
 ### Requirement: Show fishing rank and session progress
 
-Below rank 40 the fishing screen SHALL show rank and progress toward the next rank. At 80×30 or larger a separate strip SHALL show the rank name, number caught out of the quota and the current phase even during the hunt. Smaller layouts omit that strip.
+Below rank 40 the fishing screen SHALL show rank and progress toward the next rank. At the current cap it SHALL say what raises the cap instead. At 80×30 or larger a separate strip SHALL show the rank name, number caught out of the quota and the current phase even during the hunt. Smaller layouts omit that strip.
 
 #### Scenario: A hero at the initial cap
 
 - **WHEN** a hero fishes at rank 30 without a Tier 4 Fishing Dock
-- **THEN** the gauge still shows the next rank and its 2,000-fish requirement, but further catches add no progress
+- **THEN** the gauge says that Tier 4 of the Fishing Dock raises the limit to 40, and names no next rank or fish count
 
 ### Requirement: Show the Leviathan hunt and trophy
 

@@ -70,7 +70,7 @@ Most games change only when the player presses a key. The others are ticked from
 ### Forfeit Flow
 1. First Esc: `handle_forfeit()` sets `forfeit_pending = true`
 2. Second Esc: `handle_forfeit()` sets the result to `Loss` (there is no separate Forfeit variant)
-3. Any other key: `cancel_forfeit_if_pending()`, and nothing else happens. Check this before the opening page of a real-time game and before the game's own keys
+3. Any other key: `cancel_forfeit_if_pending()`, and nothing else happens. Check this before the opening page of a real-time game and before the game's own keys. In JezzBall and Sigil Surge the aim keys work on that page, so the order matters
 4. Show the question with `render_forfeit_status_bar`
 5. `forfeit_pending` stays `true` after a confirmed forfeit, so the result screen can tell a forfeit from a defeat
 
@@ -82,11 +82,11 @@ When the player quits the game while challenges are pending, a confirmation dial
 ChallengeReward {
     prestige_ranks: 1,     // Direct prestige gain
     stormglass: 4_000,     // Stormglass currency (XP fallback if not yet discovered)
-    fishing_ranks: 0,      // Fishing rank gain
+    fishing_ranks: 0,      // Fishing rank gain; 1,000 Stormglass for each one over the hero's limit
 }
 ```
 
-All challenges award Stormglass currency, and higher difficulties give more. If the player has not yet discovered Stormglass, the reward falls back to XP. Each game's `DifficultyInfo` implementation holds its rewards; [the challenges spec](../../openspec/specs/challenges/spec.md) lists them all.
+All challenges award Stormglass currency, and higher difficulties give more. If the player has not yet discovered Stormglass, the reward falls back to XP. `ChallengeReward::within_fishing_limit()` turns fishing ranks over the hero's limit into Stormglass (`STORMGLASS_PER_LOST_FISHING_RANK`). The payment uses it, and so does `RewardTerms::describe()`, which gives the menu and every result screen their text. Don't show `description()` directly: it doesn't know the hero. Each game's `DifficultyInfo` implementation holds its rewards; [the challenges spec](../../openspec/specs/challenges/spec.md) lists them all.
 
 ## Discovery Weights
 
@@ -122,9 +122,9 @@ Haven's Library raises the discovery chance.
 | Gomoku | 15x15 | Minimax depth 2-5 (`ai.rs`) | Win line detection |
 | Minesweeper | Variable | N/A (puzzle) | Flood fill reveal, flags |
 | Rune | 3-5 slots | N/A (puzzle) | Mastermind-style feedback |
-| Go | 9x9 | MCTS | Captures, ko rule, territory scoring |
+| Go | 9x9 | MCTS | Captures, ko rule, territory scoring, `WHITE_HEAD_START` (6 points). `scoring_rules()` and `score_line()` are the texts on screen |
 | Snake (Serpent's Path) | 26×26 grid | N/A (action) | Real-time ~60 FPS, direction-based movement, Novice 10 food/200ms, Master 25 food/90ms |
-| Flappy Bird (Skyward Gauntlet) | 50×18 area | N/A (action) | Real-time ~60 FPS, gravity/flap physics, pipe obstacles with gap sizes (7→4 rows), 3 lives |
+| Flappy Bird (Skyward Gauntlet) | 50×18 area | N/A (action) | Real-time ~60 FPS, gravity/flap physics, pipe obstacles with `pipe_gap` 7→4 (drawn and shown as 8/6/6/4 rows, see `drawn_gap()`), 3 lives |
 | JezzBall (Containment Breach) | 34×22 grid | N/A (action) | Real-time ~60 FPS, ball physics, wall-building to capture area, 3 lives, 2-5 balls (Novice→Master), target 60-84% |
 | Sigil Surge (Runic Shift) | 6×12 grid | N/A (action-puzzle) | Real-time ~60 FPS, panel-matching with 5 rune colors, 3 lives, rising blocks (7000-3000ms interval), chain combos |
 | Sudoku (Sigil Matrix) | 9×9 grid | N/A (puzzle) | Classic Sudoku, cursor navigation |

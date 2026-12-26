@@ -1005,6 +1005,7 @@ fn main() -> io::Result<()> {
                                 update_check_completed,
                                 update_check_failed,
                                 haven.discovered,
+                                fishing::rank::get_max_fishing_rank(haven.fishing_rank_bonus()),
                                 enhancement.discovered,
                                 state.stormglass_discovered,
                                 &deep_state,

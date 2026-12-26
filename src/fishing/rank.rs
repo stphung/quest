@@ -2,12 +2,26 @@
 
 use super::types::FishingState;
 use crate::core::constants::{BASE_MAX_FISHING_RANK, MAX_FISHING_RANK};
+use crate::haven::HavenRoomId;
 
 /// Returns the effective maximum fishing rank based on Haven bonus.
 ///
 /// Base max is 30, but FishingDock T4 adds +10 for a total of 40.
 pub fn get_max_fishing_rank(fishing_rank_bonus: u32) -> u32 {
     (BASE_MAX_FISHING_RANK + fishing_rank_bonus).min(MAX_FISHING_RANK)
+}
+
+/// What raises the limit, for a hero whose fish don't count any more because of
+/// it. `None` below the limit, and at the last rank, which nothing raises.
+pub fn rank_limit_hint(rank: u32, max_rank: u32) -> Option<String> {
+    let dock = HavenRoomId::FishingDock;
+    (rank >= max_rank && rank < MAX_FISHING_RANK).then(|| {
+        format!(
+            "{} T{} raises the limit to {MAX_FISHING_RANK}",
+            dock.name(),
+            dock.max_tier()
+        )
+    })
 }
 
 /// Checks if the player should rank up in fishing.

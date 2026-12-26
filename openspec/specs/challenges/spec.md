@@ -146,17 +146,22 @@ A discovered challenge SHALL wait in the menu with no time limit. It SHALL stay 
 
 ### Requirement: Grant the winning tier's rewards
 
-A win SHALL pay the amounts in its game's difficulty table. Missing reward types pay zero. Prestige Ranks add to the hero's current rank with no reset. Fishing Ranks stop at the hero's current cap (see [`fishing`](../fishing/spec.md)). A loss, draw or forfeit consumes only the challenge and pays nothing.
+A win SHALL pay the amounts in its game's difficulty table. Missing reward types pay zero. Prestige Ranks add to the hero's current rank with no reset. Fishing Ranks stop at the hero's current cap (see [`fishing`](../fishing/spec.md)), and each rank over it SHALL pay 1,000 Stormglass instead. A loss, draw or forfeit consumes only the challenge and pays nothing.
 
 #### Scenario: Win grants the difficulty's reward
 
 - **WHEN** a hero who has discovered Stormglass closes a winning result at a given difficulty
 - **THEN** the Prestige Ranks, Stormglass, and Fishing Ranks defined for that difficulty are added to the character
 
-#### Scenario: Fishing rank reward respects the cap
+#### Scenario: Fishing rank reward at the cap
 
-- **WHEN** a winning reward includes Fishing Ranks and the character is already at the maximum fishing rank
-- **THEN** the fishing rank is not increased beyond the maximum
+- **WHEN** a hero who has discovered Stormglass, at fishing rank 30 without a Tier 4 Fishing Dock, wins Nine Men's Morris at Master for 1 Fishing Rank and 10,000 Stormglass
+- **THEN** the fishing rank stays 30 and the win pays 11,000 Stormglass
+
+#### Scenario: Only one of two Fishing Ranks fits
+
+- **WHEN** the same hero wins Rune Deciphering at Master for 2 Fishing Ranks and 4,000 Stormglass at fishing rank 29
+- **THEN** the fishing rank becomes 30 and the win pays 5,000 Stormglass
 
 #### Scenario: Fishing rank reward above rank 30
 
@@ -170,7 +175,7 @@ A win SHALL pay the amounts in its game's difficulty table. Missing reward types
 
 ### Requirement: Convert Stormglass to XP before discovery
 
-The menu SHALL show the currency reward as level XP until the hero discovers Stormglass. At payout, a hero who has discovered it receives the listed Stormglass. Otherwise the hero SHALL receive `(Stormglass / 10)%` of the full XP requirement for the next level, using the current level and rounding down. See [`character-progression`](../character-progression/spec.md) for when level-ups take effect.
+The menu SHALL show the currency reward, including the part paid for Fishing Ranks over the cap, as level XP until the hero discovers Stormglass. At payout, a hero who has discovered it receives the listed Stormglass. Otherwise the hero SHALL receive `(Stormglass / 10)%` of the full XP requirement for the next level, using the current level and rounding down. See [`character-progression`](../character-progression/spec.md) for when level-ups take effect.
 
 #### Scenario: Stormglass falls back to experience before discovery
 
@@ -184,7 +189,7 @@ The menu SHALL show the currency reward as level XP until the hero discovers Sto
 
 ### Requirement: Explain the outcome on the result screen
 
-A win SHALL show the selected tier's reward, with the currency portion shown as a percentage of level XP until the hero discovers Stormglass and as Stormglass thereafter. A result that names the cause of a defeat SHALL distinguish giving up from losing in play. A score of zero alone SHALL NOT count as a forfeit.
+A win SHALL show the reward the hero gets, with Stormglass in place of Fishing Ranks over the cap, as the menu does, and with the currency portion shown as a percentage of level XP until the hero discovers Stormglass and as Stormglass thereafter. A result that names the cause of a defeat SHALL distinguish giving up from losing in play. A score of zero alone SHALL NOT count as a forfeit.
 
 #### Scenario: The same win before and after discovery
 
@@ -266,6 +271,17 @@ Skyward Gauntlet, Serpent's Path, Containment Breach and Sigil Surge SHALL run i
 
 - **WHEN** the player accepts Serpent's Path and presses nothing for 5 minutes
 - **THEN** the snake has not moved
+
+#### Scenario: Aiming before the start
+
+- **WHEN** the player presses arrow keys, or X in Containment Breach, on the opening page of Containment Breach or Sigil Surge
+- **THEN** the cursor moves or the wall turns, and the game still waits for its start key
+- **AND** the start key keeps that aim and only starts the game
+
+#### Scenario: Aiming while asked about giving up
+
+- **WHEN** the player presses Esc and then an arrow key on the opening page
+- **THEN** the question is gone, the cursor has not moved and the game still waits
 
 #### Scenario: Asking to give up pauses the run
 
@@ -488,12 +504,13 @@ The player SHALL move first as Black on a 9 by 9 board. Enter places a stone and
 
 ### Requirement: Score Go after two consecutive passes
 
-Two passes in a row SHALL end Go. Each side SHALL score one point per stone still on the board and per empty point in areas touching only its own stones. All remaining stones count as alive, so the player must capture lost stones before passing. Captured stones score nothing. White, the computer, SHALL get 6 extra points for moving second. The higher score wins and a tie draws.
+Two passes in a row SHALL end Go. Each side SHALL score one point per stone still on the board and per empty point in areas touching only its own stones. All remaining stones count as alive, so the player must capture lost stones before passing. Captured stones score nothing. White, the computer, SHALL get 6 extra points for moving second. The higher score wins and a tie draws. The game SHALL state these rules.
 
 #### Scenario: Six points for White decide the game
 
 - **WHEN** both sides pass with 43 points for Black and 38 for White before the extra points
 - **THEN** White wins with 44 and the player loses
+- **AND** the result shows 43 against 38 + 6
 
 #### Scenario: Equal scores
 
@@ -517,19 +534,17 @@ The bird SHALL stay in one column on a field 50 columns wide and 18 rows high as
 
 ### Requirement: Match the flight controls and pipe openings to difficulty
 
-Flight SHALL advance in 16 ms steps. A flap sets upward speed before gravity applies. Gravity increases downward speed to a maximum of 0.35 rows per step. The opening page SHALL state how many rows are safe to fly through.
-
-Known gap: The opening page understates how many rows pass the collision check. At Novice it lists 7 rows, but the bird passes safely through 9.
+Flight SHALL advance in 16 ms steps. A flap sets upward speed before gravity applies. Gravity increases downward speed to a maximum of 0.35 rows per step. The game SHALL state how many rows the drawn opening has on a field shown in full. The bird may also overlap the pipe below by one row.
 
 #### Scenario: Set up a flight
 
 - **WHEN** the player chooses a Skyward Gauntlet tier
-- **THEN** the tier sets the flight, pipe layout, target and rewards, with the stated and actual openings shown separately below
+- **THEN** the tier sets the flight, pipe layout, target and rewards, with the drawn opening and the safe rows shown separately below
 
 | | Novice | Apprentice | Journeyman | Master |
 |---|---|---|---|---|
 | Pipes to pass | 10 | 15 | 20 | 30 |
-| Opening stated on screen (rows) | 7 | 6 | 5 | 4 |
+| Opening drawn and stated on screen (rows) | 8 | 6 | 6 | 4 |
 | Rows in which the character passes safely | 9 | 7 | 7 | 5 |
 | Gravity added each step (rows per step) | 0.005 | 0.006 | 0.007 | 0.008 |
 | Upward speed set by a flap (rows per step) | 0.18 | 0.19 | 0.20 | 0.22 |
@@ -609,7 +624,7 @@ A 6 by 12 well SHALL start partly filled with 5 kinds of sigils and no matches. 
 
 ### Requirement: Raise the stack in Sigil Surge
 
-Each new row SHALL push the stack up one row. The cursor follows until it reaches the top. The timer pauses while sigils move or clear. Otherwise R raises a row immediately and restarts the timer. If the top row holds any sigil when a row rises, the player SHALL lose one of 3 lives and wait to start a fresh board. The third overflow SHALL lose the game.
+Each new row SHALL push the stack up one row. The cursor follows until it reaches the top. The timer pauses while sigils move or clear. Otherwise R raises a row immediately and restarts the timer, but does nothing on the opening page. If the top row holds any sigil when a row rises, the player SHALL lose one of 3 lives and wait to start a fresh board. The third overflow SHALL lose the game.
 
 #### Scenario: Set the pace in Sigil Surge
 
@@ -650,7 +665,7 @@ Sigil Matrix SHALL use a 9 by 9 Sudoku grid with digits 1 to 9 appearing once in
 
 ### Requirement: Keep one solution in Sigil Matrix
 
-The game SHALL remove a given digit only if the remaining grid still has exactly one solution. A puzzle may keep more givens than its target. This is common at Master, where almost half the grids have 25 or more.
+The game SHALL remove a given digit only if the remaining grid still has exactly one solution. A puzzle may keep more givens than its target. This is common at Master, where almost half the grids have 25 or more and a few have 28. The challenge menu SHALL show the range of givens the player really gets, not the target.
 
 #### Scenario: Set a target for the number of givens
 
@@ -660,6 +675,7 @@ The game SHALL remove a given digit only if the remaining grid still has exactly
 | | Novice | Apprentice | Journeyman | Master |
 |---|---|---|---|---|
 | Given cells aimed for | 38 to 42 | 30 to 34 | 26 to 28 | 22 to 24 |
+| Given cells in the menu | 38 to 42 | 30 to 34 | 26 to 28 | 22 to 28 |
 | Prestige Ranks | 0 | 0 | 1 | 2 |
 | Stormglass | 400 | 1,200 | 3,000 | 6,000 |
 

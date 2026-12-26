@@ -3,6 +3,7 @@
 use super::game_common::{
     create_game_layout, render_forfeit_status_bar, render_game_over_overlay,
     render_info_panel_frame, render_minigame_too_small, render_status_bar, GameResultType,
+    RewardTerms,
 };
 use crate::challenges::menu::DifficultyInfo;
 use crate::challenges::sudoku::{filled_count, given_count, SudokuGame, SudokuResult};
@@ -30,10 +31,10 @@ pub fn render_sudoku(
     game: &SudokuGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     if game.game_result.is_some() {
-        render_sudoku_game_over(frame, area, game, show_dismiss_hint, stormglass_discovered);
+        render_sudoku_game_over(frame, area, game, show_dismiss_hint, terms);
         return;
     }
 
@@ -234,7 +235,7 @@ fn render_sudoku_game_over(
     area: Rect,
     game: &SudokuGame,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     let result = game.game_result.as_ref().unwrap();
 
@@ -243,7 +244,7 @@ fn render_sudoku_game_over(
             GameResultType::Win,
             ":: MATRIX COMPLETE! ::",
             "The sigil matrix hums with power!".to_string(),
-            game.difficulty.reward().description(stormglass_discovered),
+            terms.describe(game.difficulty.reward()),
         ),
         SudokuResult::Loss => (
             GameResultType::Loss,

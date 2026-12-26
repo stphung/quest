@@ -3,6 +3,7 @@
 use super::game_common::{
     create_game_layout, render_forfeit_status_bar, render_game_over_overlay,
     render_info_panel_frame, render_minigame_too_small, render_status_bar, GameResultType,
+    RewardTerms,
 };
 use crate::challenges::runic_lights::{RunicLightsGame, RunicLightsResult};
 use ratatui::{
@@ -20,11 +21,11 @@ pub fn render_runic_lights(
     game: &RunicLightsGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     // Game over overlay
     if game.game_result.is_some() {
-        render_game_over(frame, area, game, show_dismiss_hint, stormglass_discovered);
+        render_game_over(frame, area, game, show_dismiss_hint, terms);
         return;
     }
 
@@ -181,7 +182,7 @@ fn render_game_over(
     area: Rect,
     game: &RunicLightsGame,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     use crate::challenges::menu::DifficultyInfo;
 
@@ -196,7 +197,7 @@ fn render_game_over(
                 GameResultType::Win,
                 "ALL RUNES EXTINGUISHED!".to_string(),
                 msg,
-                game.difficulty.reward().description(stormglass_discovered),
+                terms.describe(game.difficulty.reward()),
             )
         }
         _ if game.forfeit_pending => (

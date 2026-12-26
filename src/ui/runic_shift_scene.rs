@@ -3,6 +3,7 @@
 use super::game_common::{
     create_game_layout, render_forfeit_status_bar, render_game_over_overlay,
     render_info_panel_frame, render_minigame_too_small, render_status_bar, GameResultType,
+    RewardTerms,
 };
 use crate::challenges::menu::DifficultyInfo;
 use crate::challenges::runic_shift::types::{
@@ -46,10 +47,10 @@ pub fn render_runic_shift_scene(
     game: &RunicShiftGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     if game.game_result.is_some() {
-        render_runic_shift_game_over(frame, area, game, show_dismiss_hint, stormglass_discovered);
+        render_runic_shift_game_over(frame, area, game, show_dismiss_hint, terms);
         return;
     }
 
@@ -546,7 +547,7 @@ fn render_runic_shift_game_over(
     area: Rect,
     game: &RunicShiftGame,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     let Some(result) = game.game_result else {
         return;
@@ -582,7 +583,7 @@ fn render_runic_shift_game_over(
     };
 
     let reward_text = if result == RunicShiftResult::Win {
-        game.difficulty.reward().description(stormglass_discovered)
+        terms.describe(game.difficulty.reward())
     } else {
         "No reward".to_string()
     };

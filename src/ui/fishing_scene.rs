@@ -9,6 +9,7 @@ use super::stats_prestige::{
 };
 use crate::achievements::Achievements;
 use crate::core::game_state::GameState;
+use crate::fishing::rank::rank_limit_hint;
 use crate::fishing::types::{FishingSession, FishingState, RANK_NAMES};
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -32,7 +33,7 @@ pub fn render_fishing_scene(
     session: &FishingSession,
     game_state: &GameState,
     achievements: &Achievements,
-    _ctx: &super::responsive::LayoutContext,
+    max_rank: u32,
 ) {
     // 3-part layout: header (2 rows) + divider (1 row) + water animation
     let chunks = Layout::default()
@@ -45,7 +46,7 @@ pub fn render_fishing_scene(
         .split(area);
 
     // Draw header with rank and progress gauge
-    draw_header(frame, chunks[0], session, game_state, achievements);
+    draw_header(frame, chunks[0], game_state, achievements, max_rank);
 
     // Draw horizontal divider matching the outer panel style
     let divider_char = super::panel_border_chars().h;
@@ -65,9 +66,9 @@ pub fn render_fishing_scene(
 fn draw_header(
     frame: &mut Frame,
     area: Rect,
-    _session: &FishingSession,
     game_state: &GameState,
     achievements: &Achievements,
+    max_rank: u32,
 ) {
     use crate::achievements::AchievementId;
 
@@ -128,8 +129,12 @@ fn draw_header(
             frame.render_widget(Paragraph::new(trophy_line), inner_chunks[1]);
         } else {
             frame.render_widget(Paragraph::new(rank_line), inner_chunks[0]);
+            let limit_hint = rank_limit_hint(fishing.rank, max_rank);
+            let at_limit = is_max_rank || limit_hint.is_some();
             let fish_label = if is_max_rank {
                 "Max Rank".to_string()
+            } else if let Some(hint) = limit_hint {
+                hint
             } else {
                 let next_rank = fishing.rank + 1;
                 let next_rank_name = RANK_NAMES[next_rank as usize - 1];
@@ -138,7 +143,7 @@ fn draw_header(
                     fish_progress, fish_required, next_rank_name, next_rank
                 )
             };
-            let ratio = if is_max_rank { 1.0 } else { fish_ratio };
+            let ratio = if at_limit { 1.0 } else { fish_ratio };
             let fish_gauge = Gauge::default()
                 .gauge_style(
                     Style::default()

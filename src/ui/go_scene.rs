@@ -3,7 +3,7 @@
 use super::game_common::{
     create_game_layout, render_forfeit_status_bar, render_game_over_banner,
     render_info_panel_frame, render_minigame_too_small, render_status_bar,
-    render_thinking_status_bar, GameResultType,
+    render_thinking_status_bar, GameResultType, RewardTerms,
 };
 use crate::challenges::go::logic::{score_line, scoring_rules};
 use crate::challenges::go::{GoGame, GoMove, GoResult, Stone, BOARD_SIZE};
@@ -23,18 +23,11 @@ pub fn render_go_scene(
     game: &GoGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     // Game over overlay
     if game.game_result.is_some() {
-        render_go_game_over(
-            frame,
-            area,
-            game,
-            ctx,
-            show_dismiss_hint,
-            stormglass_discovered,
-        );
+        render_go_game_over(frame, area, game, ctx, show_dismiss_hint, terms);
         return;
     }
 
@@ -256,7 +249,7 @@ fn render_go_game_over(
     game: &GoGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     // First render the board showing final territory
     let layout = create_game_layout(frame, area, " Go ", Color::Green, 11, 26, ctx);
@@ -282,10 +275,8 @@ fn render_go_game_over(
     };
 
     let reward = match result {
-        GoResult::Win => game
-            .difficulty
-            .reward()
-            .description(stormglass_discovered)
+        GoResult::Win => terms
+            .describe(game.difficulty.reward())
             .replace("Win: ", ""),
         _ => String::new(),
     };

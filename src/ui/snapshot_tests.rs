@@ -14,6 +14,7 @@
 use super::{clock, draw_ui_with_update};
 use crate::achievements::{AchievementId, Achievements};
 use crate::core::clock::UtcTime;
+use crate::core::constants::MAX_FISHING_RANK;
 use crate::core::GameState;
 use crate::deep::DeepState;
 use crate::fixtures;
@@ -50,6 +51,7 @@ struct Scene<'a> {
     achievements: Achievements,
     enhancement_levels: [u8; 7],
     haven_discovered: bool,
+    max_fishing_rank: u32,
     soulforge_discovered: bool,
     loom_discovered: bool,
     update: Option<UpdateInfo>,
@@ -63,6 +65,7 @@ impl<'a> Scene<'a> {
             achievements: Achievements::default(),
             enhancement_levels: [0; 7],
             haven_discovered: false,
+            max_fishing_rank: MAX_FISHING_RANK,
             soulforge_discovered: false,
             loom_discovered: false,
             update: None,
@@ -123,6 +126,7 @@ fn render_buffer(scene: &Scene, width: u16, height: u16) -> Buffer {
                 false, // update_check_completed
                 false, // update_check_failed
                 scene.haven_discovered,
+                scene.max_fishing_rank,
                 scene.soulforge_discovered,
                 scene.state.stormglass_discovered,
                 &scene.deep,
@@ -348,6 +352,26 @@ fn snapshot_fishing_active() {
     fixtures::active_fishing_session(&mut state);
     assert_frame_snapshot("fishing_active_xl_160x45", &state, 160, 45);
     assert_frame_snapshot("fishing_active_l_80x30", &state, 80, 30);
+}
+
+/// At the rank limit the bar says what raises it. Below it, it counts fish.
+#[test]
+fn the_fishing_bar_says_what_raises_the_rank_limit() {
+    let mut state = fixtures::midgame("Fishing", CREATED_AT, &mut gear_rng());
+    fixtures::active_fishing_session(&mut state);
+    for (rank, max_fishing_rank, at_limit) in [(29, 30, false), (30, 30, true), (30, 40, false)] {
+        state.fishing.rank = rank;
+        let mut scene = Scene::new(&state);
+        scene.max_fishing_rank = max_fishing_rank;
+        for (width, height) in [(160, 45), (80, 30), (60, 24), (40, 16)] {
+            let screen = render_rows(&scene, width, height).join("\n");
+            assert_eq!(
+                screen.contains("raises the limit to 40"),
+                at_limit,
+                "rank {rank} of {max_fishing_rank} at {width}x{height}\n{screen}"
+            );
+        }
+    }
 }
 
 /// Ranks spent since the last prestige count for the locked zone that is named,

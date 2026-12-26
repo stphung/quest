@@ -3,7 +3,7 @@
 use super::game_common::{
     create_game_layout, render_forfeit_status_bar, render_game_over_banner,
     render_info_panel_frame, render_minigame_too_small, render_status_bar,
-    render_thinking_status_bar, GameResultType,
+    render_thinking_status_bar, GameResultType, RewardTerms,
 };
 use crate::challenges::gomoku::{GomokuGame, Player, BOARD_SIZE};
 use ratatui::{
@@ -21,18 +21,11 @@ pub fn render_gomoku_scene(
     game: &GomokuGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     // Game over overlay
     if game.game_result.is_some() {
-        render_gomoku_game_over(
-            frame,
-            area,
-            game,
-            ctx,
-            show_dismiss_hint,
-            stormglass_discovered,
-        );
+        render_gomoku_game_over(frame, area, game, ctx, show_dismiss_hint, terms);
         return;
     }
 
@@ -229,7 +222,7 @@ fn render_gomoku_game_over(
     game: &GomokuGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     use crate::challenges::menu::DifficultyInfo;
 
@@ -257,10 +250,8 @@ fn render_gomoku_game_over(
     };
 
     let reward = match result {
-        crate::challenges::gomoku::GomokuResult::Win => game
-            .difficulty
-            .reward()
-            .description(stormglass_discovered)
+        crate::challenges::gomoku::GomokuResult::Win => terms
+            .describe(game.difficulty.reward())
             .replace("Win: ", ""),
         _ => String::new(),
     };

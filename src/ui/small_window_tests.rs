@@ -1,12 +1,14 @@
 //! Lists and panels in windows of many sizes: the highlighted entry of a list
 //! is in sight wherever the cursor is, and no text runs into a frame.
 
+use super::game_common::RewardTerms;
 use super::responsive::LayoutContext;
 use super::time_vault_scene::TimeVaultState;
 use super::{challenge_menu_scene, clock, deep_scene, haven_scene, time_vault_scene};
 use crate::achievements::Achievements;
 use crate::challenges::menu::{create_challenge, ChallengeMenu, ChallengeType};
 use crate::core::clock::{SignedDuration, UtcTime};
+use crate::core::game_state::GameState;
 use crate::deep::types::LayerRecord;
 use crate::deep::{
     AvailableMission, DeepState, DeepUiState, DeepView, Infrastructure, MercArchetype, MercQuality,
@@ -155,11 +157,12 @@ fn challenge_menu_shows_the_selected_challenge() {
     ];
     let mut menu = ChallengeMenu::new();
     menu.challenges = types.iter().map(create_challenge).collect();
+    let terms = RewardTerms::for_hero(&GameState::new("Hero".to_string(), 0), 30);
     for height in [5, 8, 12, 16, 17, 24] {
         for (i, challenge) in menu.challenges.clone().iter().enumerate() {
             menu.selected_index = i;
             let screen = draw(40, height, |f, area, ctx| {
-                challenge_menu_scene::render_challenge_menu(f, area, &menu, ctx, true);
+                challenge_menu_scene::render_challenge_menu(f, area, &menu, ctx, terms);
             });
             assert_row(&screen, &["> ", &challenge.title], "challenges");
         }

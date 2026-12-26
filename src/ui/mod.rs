@@ -428,6 +428,7 @@ pub fn draw_ui_with_update(
     update_check_completed: bool,
     update_check_failed: bool,
     haven_discovered: bool,
+    max_fishing_rank: u32,
     soulforge_discovered: bool,
     stormglass_discovered: bool,
     deep_state: &crate::deep::DeepState,
@@ -476,10 +477,25 @@ pub fn draw_ui_with_update(
                 achievements,
                 enhancement_levels,
                 deep_for_cores,
+                max_fishing_rank,
             );
         }
-        SizeTier::M => draw_m_layout(frame, &ctx, game_state, &hints, achievements),
-        SizeTier::S => draw_s_layout(frame, &ctx, game_state, &hints, achievements),
+        SizeTier::M => draw_m_layout(
+            frame,
+            &ctx,
+            game_state,
+            &hints,
+            achievements,
+            max_fishing_rank,
+        ),
+        SizeTier::S => draw_s_layout(
+            frame,
+            &ctx,
+            game_state,
+            &hints,
+            achievements,
+            max_fishing_rank,
+        ),
         SizeTier::TooSmall => {
             // Already handled above
         }
@@ -487,6 +503,7 @@ pub fn draw_ui_with_update(
 }
 
 /// XL/L two-column layout.
+#[allow(clippy::too_many_arguments)]
 fn draw_xl_l_layout(
     frame: &mut Frame,
     ctx: &LayoutContext,
@@ -495,6 +512,7 @@ fn draw_xl_l_layout(
     achievements: &crate::achievements::Achievements,
     enhancement_levels: &[u8; 7],
     deep_for_cores: &crate::deep::DeepState,
+    max_fishing_rank: u32,
 ) {
     let size = frame.area();
 
@@ -564,7 +582,14 @@ fn draw_xl_l_layout(
     key_hints::draw(frame, footer_area, game_state, hints, true);
 
     // Draw right panel with stable layout: zone info + content + info panel
-    draw_right_panel(frame, chunks[1], game_state, achievements, ctx);
+    draw_right_panel(
+        frame,
+        chunks[1],
+        game_state,
+        achievements,
+        ctx,
+        max_fishing_rank,
+    );
 }
 
 /// M tier stacked single-column layout.
@@ -575,6 +600,7 @@ fn draw_m_layout(
     game_state: &GameState,
     hints: &key_hints::HintContext,
     achievements: &crate::achievements::Achievements,
+    max_fishing_rank: u32,
 ) {
     let area = frame.area();
     let show_attrs = ctx.rows >= 26;
@@ -619,7 +645,14 @@ fn draw_m_layout(
     idx += 1;
 
     // Activity area - dispatched by current activity
-    draw_right_content(frame, chunks[idx], game_state, achievements, ctx);
+    draw_right_content(
+        frame,
+        chunks[idx],
+        game_state,
+        achievements,
+        ctx,
+        max_fishing_rank,
+    );
     idx += 1;
 
     // Event ticker
@@ -644,6 +677,7 @@ fn draw_s_layout(
     game_state: &GameState,
     hints: &key_hints::HintContext,
     achievements: &crate::achievements::Achievements,
+    max_fishing_rank: u32,
 ) {
     let area = frame.area();
 
@@ -665,7 +699,14 @@ fn draw_s_layout(
             .split(area);
 
         stats_panel::draw_compact_stats_bar(frame, chunks[0], game_state, ctx, achievements);
-        draw_right_content(frame, chunks[1], game_state, achievements, ctx);
+        draw_right_content(
+            frame,
+            chunks[1],
+            game_state,
+            achievements,
+            ctx,
+            max_fishing_rank,
+        );
         key_hints::draw_minimal(frame, chunks[2], game_state, hints);
         return;
     }
@@ -861,6 +902,7 @@ fn draw_right_panel(
     game_state: &GameState,
     achievements: &crate::achievements::Achievements,
     ctx: &LayoutContext,
+    max_fishing_rank: u32,
 ) {
     // Skip border wrapping for minigames — they have their own frames
     if game_state.active_minigame.is_some() {
@@ -869,7 +911,14 @@ fn draw_right_panel(
             .constraints([Constraint::Length(3), Constraint::Min(10)])
             .split(area);
         stats_panel::draw_zone_info(frame, chunks[0], game_state, achievements, ctx);
-        draw_right_content(frame, chunks[1], game_state, achievements, ctx);
+        draw_right_content(
+            frame,
+            chunks[1],
+            game_state,
+            achievements,
+            ctx,
+            max_fishing_rank,
+        );
         return;
     }
 
@@ -913,7 +962,14 @@ fn draw_right_panel(
     frame.render_widget(divider.clone(), chunks[1]);
     frame.render_widget(divider, chunks[3]);
 
-    draw_right_content(frame, chunks[2], game_state, achievements, ctx);
+    draw_right_content(
+        frame,
+        chunks[2],
+        game_state,
+        achievements,
+        ctx,
+        max_fishing_rank,
+    );
     draw_status_strip(frame, chunks[4], game_state);
 }
 
@@ -1219,90 +1275,42 @@ fn draw_right_content(
     game_state: &GameState,
     achievements: &crate::achievements::Achievements,
     ctx: &LayoutContext,
+    max_fishing_rank: u32,
 ) {
     // Show "[Press any key]" only after the game-over dismiss cooldown expires
     let show_dismiss_hint = game_state
         .game_over_shown_at
         .is_some_and(|t| clock::elapsed(t) >= std::time::Duration::from_secs(2));
 
-    let sg_discovered = game_state.stormglass_discovered;
+    let terms = game_common::RewardTerms::for_hero(game_state, max_fishing_rank);
 
     match &game_state.active_minigame {
         Some(ActiveMinigame::Rune(game)) => {
-            rune_scene::render_rune(frame, area, game, ctx, show_dismiss_hint, sg_discovered);
+            rune_scene::render_rune(frame, area, game, ctx, show_dismiss_hint, terms);
         }
         Some(ActiveMinigame::Minesweeper(game)) => {
-            minesweeper_scene::render_minesweeper(
-                frame,
-                area,
-                game,
-                ctx,
-                show_dismiss_hint,
-                sg_discovered,
-            );
+            minesweeper_scene::render_minesweeper(frame, area, game, ctx, show_dismiss_hint, terms);
         }
         Some(ActiveMinigame::Gomoku(game)) => {
-            gomoku_scene::render_gomoku_scene(
-                frame,
-                area,
-                game,
-                ctx,
-                show_dismiss_hint,
-                sg_discovered,
-            );
+            gomoku_scene::render_gomoku_scene(frame, area, game, ctx, show_dismiss_hint, terms);
         }
         Some(ActiveMinigame::Morris(game)) => {
-            morris_scene::render_morris_scene(
-                frame,
-                area,
-                game,
-                ctx,
-                show_dismiss_hint,
-                sg_discovered,
-            );
+            morris_scene::render_morris_scene(frame, area, game, ctx, show_dismiss_hint, terms);
         }
         Some(ActiveMinigame::Chess(game)) => {
-            chess_scene::render_chess_scene(
-                frame,
-                area,
-                game,
-                ctx,
-                show_dismiss_hint,
-                sg_discovered,
-            );
+            chess_scene::render_chess_scene(frame, area, game, ctx, show_dismiss_hint, terms);
         }
         Some(ActiveMinigame::Go(game)) => {
-            go_scene::render_go_scene(frame, area, game, ctx, show_dismiss_hint, sg_discovered);
+            go_scene::render_go_scene(frame, area, game, ctx, show_dismiss_hint, terms);
         }
         Some(ActiveMinigame::FlappyBird(game)) => {
-            flappy_scene::render_flappy_scene(
-                frame,
-                area,
-                game,
-                ctx,
-                show_dismiss_hint,
-                sg_discovered,
-            );
+            flappy_scene::render_flappy_scene(frame, area, game, ctx, show_dismiss_hint, terms);
         }
         Some(ActiveMinigame::Jezzball(game)) => {
-            jezzball_scene::render_jezzball_scene(
-                frame,
-                area,
-                game,
-                ctx,
-                show_dismiss_hint,
-                sg_discovered,
-            );
+            jezzball_scene::render_jezzball_scene(frame, area, game, ctx, show_dismiss_hint, terms);
         }
         Some(ActiveMinigame::Snake(game)) => {
-            snake_scene::render_snake_scene(
-                frame,
-                area,
-                game,
-                ctx,
-                show_dismiss_hint,
-                sg_discovered,
-            );
+            snake_scene::render_snake_scene(frame, area, game, ctx, show_dismiss_hint, terms);
         }
         Some(ActiveMinigame::RunicShift(game)) => {
             runic_shift_scene::render_runic_shift_scene(
@@ -1311,11 +1319,11 @@ fn draw_right_content(
                 game,
                 ctx,
                 show_dismiss_hint,
-                sg_discovered,
+                terms,
             );
         }
         Some(ActiveMinigame::Sudoku(game)) => {
-            sudoku_scene::render_sudoku(frame, area, game, ctx, show_dismiss_hint, sg_discovered);
+            sudoku_scene::render_sudoku(frame, area, game, ctx, show_dismiss_hint, terms);
         }
         Some(ActiveMinigame::ShardFusion(game)) => {
             shard_fusion_scene::render_shard_fusion_scene(
@@ -1324,7 +1332,7 @@ fn draw_right_content(
                 game,
                 ctx,
                 show_dismiss_hint,
-                sg_discovered,
+                terms,
             );
         }
         Some(ActiveMinigame::RunicLights(game)) => {
@@ -1334,7 +1342,7 @@ fn draw_right_content(
                 game,
                 ctx,
                 show_dismiss_hint,
-                sg_discovered,
+                terms,
             );
         }
         Some(ActiveMinigame::VaultWarden(game)) => {
@@ -1344,7 +1352,7 @@ fn draw_right_content(
                 game,
                 ctx,
                 show_dismiss_hint,
-                sg_discovered,
+                terms,
             );
         }
         None => {
@@ -1354,7 +1362,7 @@ fn draw_right_content(
                     area,
                     &game_state.challenge_menu,
                     ctx,
-                    game_state.stormglass_discovered,
+                    terms,
                 );
             } else if let Some(ref session) = game_state.active_fishing {
                 fishing_scene::render_fishing_scene(
@@ -1363,7 +1371,7 @@ fn draw_right_content(
                     session,
                     game_state,
                     achievements,
-                    ctx,
+                    max_fishing_rank,
                 );
             } else if let Some(dungeon) = &game_state.active_dungeon {
                 if ctx.tier <= SizeTier::M {
