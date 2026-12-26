@@ -609,7 +609,7 @@ fn draw_m_layout(
 
     // Optional attributes line
     if show_attrs {
-        stats_panel::draw_attributes_single_line(frame, chunks[idx], game_state);
+        stats_attributes::draw_attributes_single_line(frame, chunks[idx], game_state);
         idx += 1;
     }
 
