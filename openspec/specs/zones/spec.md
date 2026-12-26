@@ -259,11 +259,11 @@ A victory over the final boss of Zone 10 SHALL unlock Storm's End and Zone 11, e
 
 ### Requirement: Fracture regions opened by the Deep
 
-Each listed Deep Layer breakthrough SHALL open an entire Fracture region for the account. The Fracture cap starts at Zone 11 and rises to the last zone of each open region. Prestige never lowers it. Each hero also needs the region's rank to unlock it. The last open zone SHALL cycle until the next becomes available. After Zone 30 that means unlocking Zone 31. Other subzone and combat rules still apply.
+Clearing each listed Deep Layer SHALL open an entire Fracture region for the account. The Fracture cap starts at Zone 11 and rises to the last zone of each open region. Prestige never lowers it. Each hero also needs the region's rank to unlock it. The last open zone SHALL cycle until the next becomes available. After Zone 30 that means unlocking Zone 31. Other subzone and combat rules still apply.
 
 #### Scenario: A breakthrough opens another region
 
-- **WHEN** the account completes one of these breakthroughs
+- **WHEN** the account clears one of these Layers
 - **THEN** heroes meeting the corresponding Prestige Rank can progress through the region
 
 | Deep Layer | Region | Zones | Minimum Prestige Rank |

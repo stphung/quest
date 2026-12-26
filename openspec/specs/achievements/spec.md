@@ -119,7 +119,7 @@ Each zone boss defeated SHALL count as a clear even when a gate or frontier back
 
 ### Requirement: Earn milestones in the Deep
 
-Across all heroes the game SHALL track completed missions, highest guild rank and deepest layer cleared by Breakthrough. Every completed mission counts regardless of outcome. It SHALL unlock every milestone at or below those values, including Power Cores.
+Across all heroes the game SHALL track completed missions, highest guild rank and deepest Layer cleared. Every completed mission counts regardless of outcome. It SHALL unlock every milestone at or below those values, including Power Cores.
 
 #### Scenario: The guild advances
 
