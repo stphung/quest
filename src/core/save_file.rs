@@ -1,5 +1,6 @@
 //! Writes save files so that a crash or a full disk never damages one.
 
+use serde::{de::DeserializeOwned, Serialize};
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -24,6 +25,22 @@ pub fn write_save_file(path: &Path, content: &str) -> io::Result<()> {
         return Ok(());
     }
     replace_file(path, |file| file.write_all(content.as_bytes()))
+}
+
+/// Write `value` to `path` as JSON, with [`write_save_file`].
+pub fn save_json<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
+    let json = serde_json::to_string_pretty(value)
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+    write_save_file(path, &json)
+}
+
+/// Read the JSON file at `path`. Gives the default if there is no path, or if
+/// the file is missing or damaged.
+pub fn load_json_or_default<T: DeserializeOwned + Default>(path: io::Result<PathBuf>) -> T {
+    path.and_then(fs::read_to_string)
+        .ok()
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default()
 }
 
 fn replace_file(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
