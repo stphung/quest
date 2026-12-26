@@ -201,7 +201,7 @@ Every built room SHALL grant the bonus for its current tier. Tier 0 grants nothi
 |------|-------|----|----|----|----|
 | Hearthstone | Offline XP | +25% | +50% | +100% | — |
 | Armory | Combat damage | +5% | +10% | +25% | — |
-| Training Yard | XP gain | +5% | +10% | +30% | — |
+| Training Yard | XP from kills | +5% | +10% | +30% | — |
 | Trophy Hall | Mob drop rate | +5% | +10% | +15% | — |
 | Watchtower | Crit chance | +5% | +10% | +20% | — |
 | Alchemy Lab | Speed of HP recovery after a kill | +25% | +50% | +100% | — |

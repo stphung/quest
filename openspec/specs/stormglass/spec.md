@@ -343,7 +343,7 @@ Choosing a sigil SHALL place it in the target slot and apply its bonus from the 
 
 ### Requirement: Sigil ranges and stacking
 
-The twelve effects SHALL have fixed ranges. XP gives 5–25%, Damage 3–15%, Damage Reduction 1–5%, Crit Chance 2–8%, Drop Rate 2–10%, Max HP 3–15%, Fishing Speed 5–25%, Offline XP 5–20%, Attack Speed 2–10%, Double Strike 1–5%, Regen Delay 2–10% and Chrono Overcharge 5–20%. For each effect, the bonus SHALL be the sum of its values across all currently etched sigils.
+The twelve effects SHALL have fixed ranges. Kill XP gives 5–25%, Damage 3–15%, Damage Reduction 1–5%, Crit Chance 2–8%, Drop Rate 2–10%, Max HP 3–15%, Fishing Time 5–25% less, Offline XP 5–20%, Attack Speed 2–10%, Double Strike 1–5%, Regen Delay 2–10% and Chrono Overcharge 5–20%. For each effect, the bonus SHALL be the sum of its values across all currently etched sigils.
 
 #### Scenario: Effect value ranges enforced
 
@@ -352,12 +352,17 @@ The twelve effects SHALL have fixed ranges. XP gives 5–25%, Damage 3–15%, Da
 
 #### Scenario: Same-effect sigils stack additively
 
-- **WHEN** two etched sigils grant XP bonuses of 10% and 15%
-- **THEN** the aggregated XP bonus is 25%
+- **WHEN** two etched sigils grant Kill XP bonuses of 10% and 15%
+- **THEN** the aggregated Kill XP bonus is 25%
 
 ### Requirement: Where each sigil effect applies
 
 Sigils SHALL affect only the activities listed for them and the hero’s Power Level, which counts most combat effects (see [`character-progression`](../character-progression/spec.md)). The named capability defines the calculation and the interaction with Haven rooms, God Items and gear.
+
+#### Scenario: Read what a Sigil of Overcharge does
+
+- **WHEN** a 12% Sigil of Overcharge is selected in the choice of three or in the slot list, or has just been etched
+- **THEN** the screen says that there is a 12.0% chance that a Chrono Surge runs 50% longer
 
 #### Scenario: Apply each effect to the correct activity
 
@@ -366,13 +371,13 @@ Sigils SHALL affect only the activities listed for them and the hero’s Power L
 
 | Sigil | Effect | What it changes | Calculation in |
 |-------|--------|-----------------|----------------|
-| Sigil of Wisdom | XP | Only XP from kills during play, including bosses | [`character-progression`](../character-progression/spec.md) |
+| Sigil of Wisdom | Kill XP | Only XP from kills during play, including bosses | [`character-progression`](../character-progression/spec.md) |
 | Sigil of Fury | Damage | The damage of the hero's attacks | [`combat`](../combat/spec.md) |
 | Sigil of the Bulwark | Damage Reduction | The damage the hero takes from a hit | [`combat`](../combat/spec.md) |
 | Sigil of Precision | Crit Chance | The critical-hit chance, in percentage points. Above 100% it adds to critical damage | [`combat`](../combat/spec.md) |
 | Sigil of Fortune | Drop Rate | The chance that an ordinary enemy drops an item, on top of the 25% that prestige gives | [`items`](../items/spec.md) |
 | Sigil of Vitality | Max HP | The hero's maximum HP | [`ascension`](../ascension/spec.md) |
-| Sigil of the Tide | Fishing Speed | Waiting, reeling and all casts after the first in each session | [`fishing`](../fishing/spec.md) |
+| Sigil of the Tide | Fishing Time (shorter) | Waiting, reeling and all casts after the first in each session | [`fishing`](../fishing/spec.md) |
 | Sigil of Echoes | Offline XP | XP for offline time | [`game-loop`](../game-loop/spec.md) |
 | Sigil of Swiftness | Attack Speed | The time between the hero's attacks | [`combat`](../combat/spec.md) |
 | Sigil of the Twin Strike | Double Strike | The chance that an attack strikes twice | [`combat`](../combat/spec.md) |

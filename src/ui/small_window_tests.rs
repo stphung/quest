@@ -108,6 +108,21 @@ fn haven_text_stays_inside_its_panels() {
     }
 }
 
+/// What the Fishing Dock gives is the longest bonus text.
+#[test]
+fn haven_shows_every_bonus_in_full_at_80_columns() {
+    for (i, room) in HavenRoomId::ALL.iter().enumerate() {
+        let screen = haven_screen(80, 30, &fixtures::haven_built(), i);
+        for tier in 1..=room.max_tier() {
+            assert_row(&screen, &[&room.format_bonus(tier)], "Haven");
+        }
+        let screen = draw(80, 24, |f, area, ctx| {
+            haven_scene::render_build_confirmation(f, area, *room, &Haven::new(), 5, ctx);
+        });
+        assert_row(&screen, &[&room.format_bonus(1)], "build question");
+    }
+}
+
 /// Room names stay whole down to 50 columns.
 #[test]
 fn haven_gives_up_the_indent_before_the_names() {

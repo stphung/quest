@@ -2,13 +2,13 @@
 
 use crate::core::game_state::GameState;
 use crate::fishing::generation::LEVIATHAN_MIN_RANK;
-use crate::stormglass::sigils::{daily_sigil_pool_for_day, SigilEffectType};
+use crate::stormglass::sigils::{daily_sigil_pool_for_day, Sigil, SigilEffectType};
 use crate::stormglass::spending::{
     available_trial_types, storm_lure_block, StormLureBlock, TRIAL_OPTION_COUNT,
 };
 use crate::stormglass::types::{
     ChronoSurgeState, ChronoSurgeSummary, ExchangePhase, ExchangeUiState, CHRONO_SURGE_OPTIONS,
-    INVOKE_TRIAL_COST, STORM_LURE_COST,
+    INVOKE_TRIAL_COST, OVERCHARGE_BONUS_PERCENT, STORM_LURE_COST,
 };
 use ratatui::{
     layout::{Alignment, Rect},
@@ -1413,9 +1413,9 @@ pub fn render_chrono_surge_time_warp(
 
             // Center text block
             let line1 = "\u{26A1}\u{26A1}\u{26A1} OVERCHARGE \u{26A1}\u{26A1}\u{26A1}";
-            let line2 = "+50% BONUS TICKS";
+            let line2 = format!("+{OVERCHARGE_BONUS_PERCENT}% BONUS TICKS");
             let w1 = display_width(line1) as u16;
-            let w2 = display_width(line2) as u16;
+            let w2 = display_width(&line2) as u16;
             let mid_y = area.y + area.height / 2;
 
             let x1 = area.x + (area.width.saturating_sub(w1)) / 2;
@@ -1684,7 +1684,7 @@ pub fn render_chrono_surge_summary(
         }
 
         // Compute base vs actual duration
-        let base_ticks = (summary.ticks_total as f64 / 1.5) as u64;
+        let base_ticks = summary.ticks_total * 100 / (100 + OVERCHARGE_BONUS_PERCENT);
         let bonus_ticks = summary.ticks_total - base_ticks;
         let base_mins = base_ticks / 600;
         let bonus_mins = bonus_ticks / 600;
@@ -1893,6 +1893,12 @@ fn render_sigils_list(
                 }
             }
         }
+    }
+
+    // What the selected sigil does, if its row can't say it (row 8)
+    let selected_sigil = sigils.sigils.get(exchange_ui.sigil_selected_slot);
+    if let Some(Some(sigil)) = selected_sigil {
+        put_sigil_explanation(&mut buffer, w, sigil);
     }
 
     // Daily rotation lines (rows 9-11) — show today's available sigils with countdown
@@ -2552,6 +2558,16 @@ fn render_sigil_choice_rows(
     }
 }
 
+/// The full sentence about a sigil whose short label doesn't explain itself,
+/// below the rows of sigils.
+fn put_sigil_explanation(buffer: &mut [Vec<SceneCell>], w: usize, sigil: &Sigil) {
+    let Some(text) = sigil.effect.explanation(sigil.value) else {
+        return;
+    };
+    clear_row_chars(buffer, 8);
+    put_text_centered(buffer, 8, w, &text, Color::Gray);
+}
+
 /// Render the pick-1-of-3 sigil selection screen.
 fn render_sigil_pick(frame: &mut Frame, area: Rect, exchange_ui: &ExchangeUiState) {
     let inner = open_panel(
@@ -2588,6 +2604,13 @@ fn render_sigil_pick(frame: &mut Frame, area: Rect, exchange_ui: &ExchangeUiStat
         exchange_ui,
         exchange_ui.sigil_pick_selected,
     );
+
+    if let Some(Some(sigil)) = exchange_ui
+        .sigil_choices
+        .get(exchange_ui.sigil_pick_selected)
+    {
+        put_sigil_explanation(&mut buffer, w, sigil);
+    }
 
     // Help row
     let help_row = (h as i32) - 1;
@@ -2736,7 +2759,10 @@ fn render_sigil_result(frame: &mut Frame, area: Rect, exchange_ui: &ExchangeUiSt
         put_text_centered(&mut buffer, 3, w, &name, grade_fg);
 
         // Value centered
-        let value_str = sigil.effect.format_value(sigil.value);
+        let value_str = sigil
+            .effect
+            .explanation(sigil.value)
+            .unwrap_or_else(|| sigil.effect.format_value(sigil.value));
         put_text_centered(&mut buffer, 5, w, &value_str, Color::White);
 
         // Grade centered with color

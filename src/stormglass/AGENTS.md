@@ -62,6 +62,8 @@ Up to 5 sigil slots that provide permanent percentage-based bonuses. Character-l
 | RegenDelayPercent | 2-10% | Sigil of Renewal |
 | ChronoOverchargePercent | 5-20% | Sigil of Overcharge |
 
+`format_value()` gives the short label with the value, `format_amount()` only the value with its sign (minus for Tide and Renewal, which shorten a time, and none for Overcharge, which is a chance). `explanation()` is a full sentence for an effect whose label needs one: only Overcharge, a chance that a Chrono Surge runs `OVERCHARGE_BONUS_PERCENT` longer.
+
 The table shows `sigil_name()`. Any row that also shows the value uses `short_name()` ("Wisdom", "Twin Strike"), because the full name doesn't fit beside it (#852).
 
 ### Sigil Grades

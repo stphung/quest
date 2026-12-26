@@ -139,7 +139,7 @@ fn render_summary_bar(buffer: &mut [Vec<SceneCell>], row: i32, haven: &Haven) {
 
     let bonus_types = [
         (HavenBonusType::DamagePercent, "+{}% DMG"),
-        (HavenBonusType::XpGainPercent, "+{}% XP"),
+        (HavenBonusType::XpGainPercent, "+{}% Kill XP"),
         (HavenBonusType::DropRatePercent, "+{}% Drops"),
         (HavenBonusType::CritChancePercent, "+{}% Crit"),
         (HavenBonusType::HpRegenPercent, "+{}% HP Regen"),

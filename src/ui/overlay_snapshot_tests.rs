@@ -583,6 +583,46 @@ fn snapshot_stormglass_overlay_etched_sigils() {
     });
 }
 
+/// The Sigil of Overcharge is the one whose short label needs a sentence: on
+/// the list, on the choice of three, and once it is etched.
+#[test]
+fn an_overcharge_sigil_is_explained_when_selected() {
+    let sigil = best_sigil(SigilEffectType::ChronoOverchargePercent);
+    let mut state = fixtures::fresh("Stormglass", CREATED_AT);
+    state.storm_sigils.slots_unlocked = 1;
+    state.storm_sigils.sigils[0] = Some(sigil.clone());
+    let mut ui = ExchangeUiState::new();
+    ui.open = true;
+    ui.sigil_choices[0] = Some(sigil.clone());
+    ui.sigil_result = Some(sigil);
+    for phase in [
+        ExchangePhase::SigilsList,
+        ExchangePhase::SigilPick,
+        ExchangePhase::SigilResult,
+    ] {
+        ui.phase = phase;
+        let _clock = clock::freeze_at_millis(FROZEN_MILLIS);
+        let mut terminal = Terminal::new(TestBackend::new(60, 20)).unwrap();
+        terminal
+            .draw(|f| {
+                let ctx = LayoutContext::from_frame(f);
+                stormglass_scene::render_stormglass_exchange(f, f.area(), &ui, &state, &ctx);
+            })
+            .unwrap();
+        let screen: String = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        assert!(
+            screen.contains("20.0% chance that a Chrono Surge runs 50% longer"),
+            "{phase:?}"
+        );
+    }
+}
+
 /// Every screen of the Exchange behind its main menu, one snapshot each.
 #[test]
 fn snapshot_stormglass_exchange_screens() {

@@ -838,17 +838,18 @@ fn test_sigil_effect_format_value_regen_delay_shows_minus() {
 }
 
 #[test]
-fn test_sigil_effect_format_value_all_non_regen_show_plus() {
+fn test_sigil_effect_format_value_sign_shows_the_direction() {
     for effect in SigilEffectType::ALL {
-        if effect == SigilEffectType::RegenDelayPercent {
-            continue;
-        }
         let formatted = effect.format_value(5.0);
+        let sign = match effect {
+            SigilEffectType::RegenDelayPercent | SigilEffectType::FishingSpeedPercent => "-5",
+            // A chance, not a gain: it says what happens, with no sign.
+            SigilEffectType::ChronoOverchargePercent => "5",
+            _ => "+5",
+        };
         assert!(
-            formatted.starts_with('+'),
-            "{:?} should show + sign, got '{}'",
-            effect,
-            formatted
+            formatted.starts_with(sign),
+            "{effect:?} should start with {sign}, got '{formatted}'"
         );
     }
 }

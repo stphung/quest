@@ -143,6 +143,8 @@ pub fn dispatch_chrono_surge(
         return None;
     };
 
+    use crate::stormglass::types::OVERCHARGE_BONUS_PERCENT;
+
     // Roll for overcharge proc from sigil bonus
     let overcharge_chance = crate::stormglass::sigils::SigilBonuses::compute(&state.storm_sigils)
         .chrono_overcharge_percent;
@@ -155,7 +157,7 @@ pub fn dispatch_chrono_surge(
         overcharge_chance > 0.0 && rng.random::<f64>() * 100.0 < overcharge_chance
     };
     let actual_ticks = if overcharged {
-        (ticks as f64 * 1.5) as u64
+        ticks + ticks * OVERCHARGE_BONUS_PERCENT / 100
     } else {
         ticks
     };
