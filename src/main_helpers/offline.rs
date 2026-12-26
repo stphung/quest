@@ -17,8 +17,6 @@ pub fn resolve_deep_offline(
     if !deep.persistent.discovered || crate::vessel::on_voyage(state) {
         return;
     }
-    let character_name = state.character_name.as_str();
-
     let mut rng = rand::rng();
 
     let now = UtcTime::now();
@@ -29,27 +27,12 @@ pub fn resolve_deep_offline(
         &mut rng,
     );
 
-    // Fire achievement handlers
-    for _ in 0..summary.missions_completed {
-        achievements.on_deep_mission_complete(Some(character_name));
-    }
-    for layer in &summary.breakthroughs {
-        achievements.on_deep_breakthrough(*layer, Some(character_name));
-        // Check if this breakthrough unlocks a fracture region (mirrors tick_stages.rs)
-        if let Some(region) = crate::zones::FractureRegion::from_layer(*layer) {
-            let new_cap = region.end_zone_id();
-            if new_cap > deep.persistent.fracture_zone_cap {
-                deep.persistent.fracture_zone_cap = new_cap;
-                deep.persistent.pending_fracture_region_unlock = Some(region);
-            }
-        }
-    }
-    for _ in 0..summary.mercs_lost {
-        achievements.on_deep_merc_lost(Some(character_name));
-    }
-    if summary.gateway_opened {
-        achievements.on_deep_gateway_opened(Some(character_name));
-    }
+    crate::core::tick_stages::credit_deep_missions(
+        &summary,
+        &mut deep.persistent,
+        achievements,
+        &state.character_name,
+    );
 
     // After offline resolution, refresh the mission pool if stale or empty.
     // This ensures players always have missions available when they return.
