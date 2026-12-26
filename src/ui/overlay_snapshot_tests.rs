@@ -243,6 +243,38 @@ fn snapshot_deep_layer_details() {
     }
 }
 
+/// An older guild may be past Layer 30 with the Gateway closed. Its frontier
+/// has no Breakthrough on offer, so none may show.
+#[test]
+fn a_frontier_behind_a_closed_gateway_shows_no_breakthrough() {
+    use crate::deep::mark_layer_cleared;
+
+    for (width, height) in [(80, 24), (160, 45)] {
+        for gateway_opened in [false, true] {
+            let mut deep = fixtures::deep_state_active(frozen_utc());
+            for layer in 1..=30 {
+                mark_layer_cleared(&mut deep.persistent, layer);
+            }
+            deep.persistent.layer_record_mut(31).familiarity = 5;
+            deep.persistent.gateway_opened = gateway_opened;
+            let mut ui = DeepUiState::new();
+            ui.open = true;
+            ui.view = DeepView::Infrastructure;
+            ui.selected_index = 30;
+            let screen = render_overlay_rows_sized(width, height, |f| {
+                let area = f.area();
+                let ctx = LayoutContext::from_frame(f);
+                deep_scene::render_deep_overlay(f, area, &deep, &ui, None, &ctx);
+            })
+            .join("\n");
+            assert!(screen.contains("Layer 31"), "{screen}");
+            let waits = screen.contains("Open the Gateway on Layer 30 first.");
+            assert_eq!(waits, !gateway_opened, "{screen}");
+            assert_eq!(screen.contains("Break"), gateway_opened, "{screen}");
+        }
+    }
+}
+
 /// The Recruit tab, with a full roster at the highest Guild Rank.
 #[test]
 fn snapshot_deep_recruit_details() {

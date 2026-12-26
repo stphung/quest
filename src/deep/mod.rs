@@ -69,7 +69,7 @@ pub use layers::{
     apply_familiarity_gain, build_infrastructure, clearing_mission, familiarity_gain,
     infrastructure_build_cost, is_frontier_layer, is_safe_layer, layer_gets_missions,
     layer_power_thresholds, mark_layer_cleared, mission_duration_secs, mission_power_threshold,
-    watchtower_auto_resolve_bonus, FamiliarityLevel, InfrastructureBuildError,
+    waits_for_gateway, watchtower_auto_resolve_bonus, FamiliarityLevel, InfrastructureBuildError,
 };
 #[allow(unused_imports)]
 pub use mercenaries::{

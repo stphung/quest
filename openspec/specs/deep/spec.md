@@ -443,7 +443,7 @@ Each cleared Layer SHALL support one Outpost, Supply Cache, Watchtower and Bridg
 
 ### Requirement: Infrastructure prices and benefits
 
-Infrastructure prices SHALL use the target Layer number L. An Outpost costs `85 + 6L` Marks and shortens missions there by 25%. A Supply Cache costs `110 + 7L` and adds 75% to Supply Run Marks there. A Watchtower costs `100 + 6L` and grants 40 familiarity on completion. A Bridge costs `140 + 7L` and shortens missions on deeper Layers by 2% per Bridge, capped at 30% for 15 Bridges. All of them stay for good, but only a Bridge is still of use after its Layer has left the offer window. The Layers tab and the Construction offer SHALL show which Layers a piece helps and until when.
+Prices SHALL use the Layer number L. An Outpost costs `85 + 6L` Marks and shortens missions there by 25%. A Supply Cache costs `110 + 7L` and adds 75% to Supply Run Marks there. A Watchtower costs `100 + 6L` and grants 40 familiarity at once. A Bridge costs `140 + 7L` and shortens missions on deeper Layers by 2%, up to 30% for 15 Bridges. All stay for good, but only a Bridge helps once its Layer gets no more offers. The Layers tab and the offer SHALL show what a piece does, where and until when.
 
 #### Scenario: Watchtower grants familiarity on build
 
@@ -454,6 +454,7 @@ Infrastructure prices SHALL use the target Layer number L. An Outpost costs `85 
 
 - **WHEN** a new Recon offer has 16 Bridges on shallower Layers
 - **THEN** the Bridges reduce its duration by 30%
+- **AND** the offer of another Bridge says that it is of no use
 
 ### Requirement: Choose an available squad
 
@@ -752,6 +753,7 @@ From frontier Layer 30 until the Gateway opens, the Gateway Expedition SHALL tak
 
 - **WHEN** a saved guild has frontier Layer 34 and a closed Gateway
 - **THEN** the Layer 30 Gateway Expedition stays on offer outside the ordinary three-Layer window
+- **AND** Layer 34 has no Breakthrough on offer, and the Layers tab says to open the Gateway first
 
 ### Requirement: Open the Gateway with a successful expedition
 

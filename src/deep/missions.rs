@@ -5797,6 +5797,75 @@ mod tests {
     }
 
     #[test]
+    fn medic_lowers_harm_by_a_fifth_for_everybody_but_medics() {
+        use MercArchetype::{Arcanist, Medic};
+        let harmed = |squad: &[MercArchetype]| casualties(squad).0 as f64;
+        let without = harmed(&[Arcanist, Arcanist]);
+        let medics = harmed(&[Medic, Medic]) / without;
+        assert!((0.97..1.03).contains(&medics), "{medics}");
+        // One of two gets 20% less.
+        let with_one = harmed(&[Arcanist, Medic]) / without;
+        assert!((0.87..0.93).contains(&with_one), "{with_one}");
+    }
+
+    #[test]
+    fn launching_costs_the_marks_and_takes_the_squad() {
+        let now = UtcTime::from_secs(1_700_000_000).unwrap();
+        let mut persistent = DeepPersistent::new();
+        let mercs = vec![
+            make_merc(1, MercArchetype::Scout, 10),
+            make_merc(2, MercArchetype::Medic, 10),
+        ];
+        let mut session = make_session_with_mercs(mercs);
+        session.available_missions = vec![generate_available_mission(
+            MissionType::Recon,
+            1,
+            &persistent,
+            &mut seeded_rng(),
+        )];
+        let cost = session.available_missions[0].marks_cost;
+        assert!(cost > 0);
+
+        session.warband_marks = cost - 1;
+        assert!(launch_mission(&mut session, &mut persistent, 0, &[1], now).is_err());
+        assert!(session.active_missions.is_empty());
+        assert_eq!(session.warband_marks, cost - 1);
+        assert_eq!(session.available_missions.len(), 1);
+
+        session.warband_marks = cost + 5;
+        let id = launch_mission(&mut session, &mut persistent, 0, &[1], now).unwrap();
+        assert_eq!(session.warband_marks, 5);
+        assert!(session.available_missions.is_empty());
+        assert_eq!(session.roster[&1].status, MercStatus::OnMission(id));
+        assert!(session.roster[&2].is_available());
+    }
+
+    #[test]
+    fn two_missions_that_clear_one_layer_count_once() {
+        let now = UtcTime::from_secs(1_700_000_000).unwrap();
+        let mercs = vec![
+            make_merc(1, MercArchetype::Scout, 10_000),
+            make_merc(2, MercArchetype::Scout, 10_000),
+        ];
+        let mut cleared_together = 0;
+        for seed in 0..20 {
+            let mut session = make_session_with_mercs(mercs.clone());
+            for id in [1, 2] {
+                let mut mission = finished_mission(MissionType::Breakthrough, 1, vec![id], now);
+                mission.id = id;
+                session.active_missions.push(mission);
+            }
+            let mut persistent = DeepPersistent::new();
+            let mut rng = seeded_rng_from(seed);
+            let summary = tick_all_missions(&mut session, &mut persistent, now, &mut rng);
+            assert_eq!(summary.missions_completed, 2);
+            assert!(summary.breakthroughs.len() <= 1, "seed {seed}");
+            cleared_together += summary.breakthroughs.len();
+        }
+        assert!(cleared_together > 10);
+    }
+
+    #[test]
     fn vanguard_lowers_harm_by_a_fifth_for_the_whole_squad_once() {
         use MercArchetype::{Arcanist, Vanguard};
         let harmed = |squad: &[MercArchetype]| casualties(squad).0 as f64;
@@ -5838,11 +5907,17 @@ mod tests {
         assert!(failures(Some(MercArchetype::Vanguard)) > 20);
         assert_eq!(failures(Some(MercArchetype::Scout)), 0);
 
-        let marks = |expertise| {
-            let mut merc = make_merc(1, MercArchetype::Scout, 10_000);
-            merc.expertise = expertise;
-            let mut session = make_session_with_mercs(vec![merc]);
-            let mut mission = finished_mission(MissionType::SupplyRun, 25, vec![1], now);
+        let marks = |expertise: &[u32]| {
+            let mercs: Vec<Mercenary> = (1..)
+                .zip(expertise)
+                .map(|(id, &expertise)| Mercenary {
+                    expertise,
+                    ..make_merc(id, MercArchetype::Scout, 10_000)
+                })
+                .collect();
+            let squad = mercs.iter().map(|m| m.id).collect();
+            let mut session = make_session_with_mercs(mercs);
+            let mut mission = finished_mission(MissionType::SupplyRun, 25, squad, now);
             let mut persistent = DeepPersistent::new();
             resolve_mission(
                 &mut mission,
@@ -5853,8 +5928,9 @@ mod tests {
             );
             mission.result.unwrap().marks_earned as f64
         };
-        let ratio = marks(40) / marks(0);
+        let ratio = marks(&[40]) / marks(&[0]);
         assert!((1.19..1.21).contains(&ratio), "40 points are 20%: {ratio}");
+        assert_eq!(marks(&[40, 30]), marks(&[40]), "only the best counts");
     }
 
     // ── The time a mission ended ─────────────────────────────────────────────

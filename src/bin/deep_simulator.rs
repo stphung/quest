@@ -512,12 +512,21 @@ fn mission_priority_score(mt: MissionType, strategy: DeepStrategy) -> usize {
     prio.iter().position(|&n| n == name).unwrap_or(prio.len())
 }
 
+/// What the company launched lately: mission type, Layer and time.
+type RecentLaunches = Vec<(&'static str, u32, UtcTime)>;
+
+/// How long a strategy other than `rush` prefers something else to the same
+/// type of mission on the same Layer. The offers refill after every launch, so
+/// without this a strategy would repeat its favorite forever.
+const VARIETY_HOURS: i64 = 6;
+
 /// Try to launch missions according to strategy priorities.
 #[allow(clippy::too_many_arguments)]
 fn ai_launch_missions(
     persistent: &mut DeepPersistent,
     session: &mut DeepSession,
     strategy: DeepStrategy,
+    recent: &mut RecentLaunches,
     stats: &mut DeepSimStats,
     now: UtcTime,
     rng: &mut ChaCha8Rng,
@@ -527,18 +536,30 @@ fn ai_launch_missions(
     let concurrent_limit =
         effective_concurrent_missions(persistent.guild_rank, persistent.deepest_layer_reached);
 
+    recent.retain(|&(.., at)| now - at < SignedDuration::from_hours(VARIETY_HOURS));
+
     loop {
         let active_count = session.active_mission_count() as u32;
         if active_count >= concurrent_limit {
             break;
         }
 
-        // Sort available missions by strategy priority.
-        let mut indexed: Vec<(usize, usize)> = session
+        // Sort available missions by strategy priority, repeats last.
+        let mut indexed: Vec<(usize, (bool, usize))> = session
             .available_missions
             .iter()
             .enumerate()
-            .map(|(i, m)| (i, mission_priority_score(m.mission_type, strategy)))
+            .map(|(i, m)| {
+                let name = mission_type_name(m.mission_type);
+                let repeat = strategy != DeepStrategy::Rush
+                    && recent
+                        .iter()
+                        .any(|&(type_name, layer, _)| (type_name, layer) == (name, m.layer));
+                (
+                    i,
+                    (repeat, mission_priority_score(m.mission_type, strategy)),
+                )
+            })
             .collect();
         indexed.sort_by_key(|&(_, score)| score);
 
@@ -565,6 +586,7 @@ fn ai_launch_missions(
             maybe_refresh_mission_pool(session, persistent, now, rng);
             let mission = session.active_missions.last().expect("just launched");
 
+            recent.push((mission_type_name(mission.mission_type), mission.layer, now));
             stats.total_missions_launched += 1;
             stats.record_mission_type(mission.mission_type);
             if cost > 0 {
@@ -608,6 +630,7 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
     let (mut persistent, mut session, mut rng) = initialize_state(config, seed, sim_start);
 
     let mut stats = DeepSimStats::default();
+    let mut recent = RecentLaunches::new();
     let mut now = sim_start;
     let mut last_snapshot_hour: i64 = -1;
     let mut stall_count: u32 = 0;
@@ -709,6 +732,7 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
             &mut persistent,
             &mut session,
             config.strategy,
+            &mut recent,
             &mut stats,
             now,
             &mut rng,
@@ -1085,6 +1109,35 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every way to play moves on, and all but `rush` try out the buildings.
+    #[test]
+    fn every_strategy_clears_layers_and_builds() {
+        for strategy in [
+            DeepStrategy::Rush,
+            DeepStrategy::Farm,
+            DeepStrategy::Balanced,
+            DeepStrategy::Infrastructure,
+        ] {
+            let config = DeepSimConfig {
+                hours: 1500,
+                strategy,
+                ..DeepSimConfig::default()
+            };
+            let stats = run_simulation(&config, 1);
+            let name = strategy.name();
+            assert!(
+                stats.layers_cleared >= 5,
+                "{name}: {}",
+                stats.layers_cleared
+            );
+            assert!(
+                stats.infrastructure_built >= 5 || strategy == DeepStrategy::Rush,
+                "{name}: {}",
+                stats.infrastructure_built
+            );
+        }
+    }
 
     /// Equally strong mercenaries turn up in some of these runs only, so
     /// several seeds and ways to play are needed.

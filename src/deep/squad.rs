@@ -285,6 +285,12 @@ mod tests {
         assert!(starred.has_recommended_class && starred.overpowered);
         assert_eq!(starred.success_chance, 0.95);
         assert_eq!(starred.duration_secs, 9 * HOURS * 9 / 10);
+
+        // Nothing where nothing can go wrong.
+        let supply_run = offer(MissionType::SupplyRun, 5, Some(Vanguard));
+        let safe = squad_forecast(&supply_run, &[1], &session, &deep);
+        assert_eq!(safe.power, 96);
+        assert!(!safe.has_recommended_class);
     }
 
     #[test]

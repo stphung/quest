@@ -342,11 +342,20 @@ pub fn clearing_mission(persistent: &DeepPersistent, layer: u32) -> Option<Missi
     let frontier = persistent.frontier_layer();
     if layer == GATEWAY_LAYER && frontier >= GATEWAY_LAYER && !persistent.gateway_opened {
         Some(MissionType::GatewayExpedition)
+    } else if waits_for_gateway(persistent, layer) {
+        None
     } else if layer == frontier && !is_safe_layer(persistent, layer) {
         Some(MissionType::Breakthrough)
     } else {
         None
     }
+}
+
+/// Whether this layer can't be cleared before the Gateway opens. Only an older
+/// guild can be past Layer 30 with the Gateway closed: its expedition is then on
+/// offer in place of the Breakthrough of the frontier.
+pub fn waits_for_gateway(persistent: &DeepPersistent, layer: u32) -> bool {
+    !persistent.gateway_opened && layer > GATEWAY_LAYER && layer == persistent.frontier_layer()
 }
 
 /// Return `true` if the given layer is the current frontier.

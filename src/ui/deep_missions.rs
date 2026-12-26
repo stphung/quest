@@ -1855,12 +1855,13 @@ fn put_building_reward(
     mut row: i32,
     left: i32,
     bottom: i32,
+    persistent: &crate::deep::DeepPersistent,
     building: crate::deep::Infrastructure,
     layer: u32,
 ) -> i32 {
     for line in [
         format!("  \u{25c6} {}", texts::building_effect(building)),
-        format!("    {}", texts::building_lasts(building, layer)),
+        format!("    {}", texts::building_lasts(persistent, building, layer)),
     ] {
         if row < bottom {
             put_text(buffer, row, left, &line, Color::DarkGray);
@@ -2157,6 +2158,7 @@ fn render_mission_detail_phase1(
                 row,
                 detail_inner_left,
                 content_bottom,
+                &deep.persistent,
                 building,
                 mission.layer,
             );
@@ -2384,6 +2386,7 @@ fn render_squad_summary_panel(
                 row,
                 detail_inner_left,
                 content_bottom - 3,
+                &deep.persistent,
                 building,
                 mission.layer,
             );

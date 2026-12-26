@@ -3,7 +3,8 @@
 use crate::deep::layers::{bridges_before, BRIDGE_MAX_COUNT, BRIDGE_TIME_PERCENT};
 use crate::deep::{
     clearing_mission, effective_duration_secs, layer_gets_missions, layer_power_thresholds, texts,
-    DeepState, DeepUiState, FamiliarityLevel, Infrastructure, LayerTier, MissionType,
+    waits_for_gateway, DeepState, DeepUiState, FamiliarityLevel, Infrastructure, LayerTier,
+    MissionType,
 };
 use ratatui::style::Color;
 
@@ -834,7 +835,8 @@ fn render_layers_split(
     }
 
     // Whether missions still come here, before the player builds on it.
-    if layer.cleared && row < content_bottom {
+    let waits = waits_for_gateway(&deep.persistent, layer.index);
+    if (layer.cleared || waits) && row < content_bottom {
         put_text(
             buffer,
             row,
@@ -908,7 +910,7 @@ fn render_layers_split(
             Some(MissionType::GatewayExpedition) => "Gateway:",
             _ => "Breakthrough:",
         };
-        let power_lines = [
+        let mut power_lines = vec![
             (
                 "Supply Run:",
                 thresholds.supply_run,
@@ -920,8 +922,10 @@ fn render_layers_split(
                 thresholds.expedition,
                 "higher Warband Marks, medium risk",
             ),
-            (clearing_label, thresholds.breakthrough, "clears this layer"),
         ];
+        if clearing.is_some() {
+            power_lines.push((clearing_label, thresholds.breakthrough, "clears this layer"));
+        }
         for (label, value, desc) in power_lines {
             if row >= content_bottom {
                 break;

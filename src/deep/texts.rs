@@ -4,8 +4,9 @@
 //! balance change. Colours and places are up to the screens in `src/ui`.
 
 use super::layers::{
-    layer_gets_missions, FamiliarityLevel, BRIDGE_MAX_COUNT, BRIDGE_TIME_PERCENT,
-    MISSION_LAYERS_BEHIND_FRONTIER, SUPPLY_CACHE_MARKS_PERCENT, WATCHTOWER_FAMILIARITY,
+    bridges_before, layer_gets_missions, waits_for_gateway, FamiliarityLevel, BRIDGE_MAX_COUNT,
+    BRIDGE_TIME_PERCENT, MISSION_LAYERS_BEHIND_FRONTIER, SUPPLY_CACHE_MARKS_PERCENT,
+    WATCHTOWER_FAMILIARITY,
 };
 use super::squad::{
     can_fail, failure_chance, squad_changes_time, SquadForecast, EXPERTISE_MARKS_PERCENT,
@@ -27,7 +28,7 @@ pub fn class_effect(class: MercArchetype) -> String {
             format!("{FAST_CLASS_TIME_PERCENT}% less time, once per squad")
         }
         MercArchetype::Arcanist => "Best Expertise, so more Marks".to_string(),
-        MercArchetype::Medic => format!("No losses, {MEDIC_HARM_PERCENT}% less harm to others"),
+        MercArchetype::Medic => format!("No losses, non-Medics -{MEDIC_HARM_PERCENT}% harm"),
     }
 }
 
@@ -59,7 +60,9 @@ pub fn mission_hint(mission_type: MissionType) -> &'static str {
         MissionType::Recon => "Quick scout: raises Familiarity efficiently to cut future times",
         MissionType::Expedition => "Deep push: best Familiarity per mission, with more risk",
         MissionType::Breakthrough => "Progression run: clears the frontier to open next layer",
-        MissionType::GatewayExpedition => "Opens the sealed Gateway, which clears Layer 30",
+        MissionType::GatewayExpedition => {
+            "Opens the sealed Gateway. Layer 30 needs no Breakthrough"
+        }
         MissionType::Construction(_) => "Builds infrastructure \u{2014} survives prestige",
     }
 }
@@ -141,17 +144,20 @@ pub fn building_effect(building: Infrastructure) -> String {
     }
 }
 
-/// How long a building on `layer` is of use.
-pub fn building_lasts(building: Infrastructure, layer: u32) -> String {
+/// How long a new building on `layer` would be of use.
+pub fn building_lasts(persistent: &DeepPersistent, building: Infrastructure, layer: u32) -> String {
     match building {
-        Infrastructure::Bridge => "Of use for good".to_string(),
+        Infrastructure::Bridge if bridges_before(persistent, u32::MAX) >= BRIDGE_MAX_COUNT => {
+            format!("No use: only {BRIDGE_MAX_COUNT} Bridges count")
+        }
+        Infrastructure::Bridge => format!("Of use for good, up to {BRIDGE_MAX_COUNT}"),
         _ => format!("Of use until Layer {} is cleared", last_clear(layer)),
     }
 }
 
 /// What Bridges on the Layers before `layer` do for missions here.
 pub fn bridges_effect(persistent: &DeepPersistent, layer: u32) -> Option<String> {
-    let bridges = super::layers::bridges_before(persistent, layer);
+    let bridges = bridges_before(persistent, layer);
     (bridges > 0).then(|| {
         format!(
             "-{}% time here from {bridges} earlier Bridge{}",
@@ -161,9 +167,12 @@ pub fn bridges_effect(persistent: &DeepPersistent, layer: u32) -> Option<String>
     })
 }
 
-/// Whether, and how long, a cleared Layer still gets missions.
+/// Whether, and how long, a cleared Layer still gets missions, or what the
+/// frontier waits for.
 pub fn layer_outlook(persistent: &DeepPersistent, layer: u32) -> String {
-    if layer_gets_missions(persistent, layer) {
+    if waits_for_gateway(persistent, layer) {
+        format!("Open the Gateway on Layer {GATEWAY_LAYER} first.")
+    } else if layer_gets_missions(persistent, layer) {
         format!(
             "Missions here end once Layer {} is cleared.",
             last_clear(layer)
@@ -174,7 +183,11 @@ pub fn layer_outlook(persistent: &DeepPersistent, layer: u32) -> String {
         .layer_record(layer)
         .is_some_and(|r| r.has_infrastructure(Infrastructure::Bridge))
     {
-        "No more missions here, but the Bridge helps.".to_string()
+        if bridges_before(persistent, u32::MAX) > BRIDGE_MAX_COUNT {
+            format!("No more missions here. Only {BRIDGE_MAX_COUNT} Bridges count.")
+        } else {
+            "No more missions here, but the Bridge helps.".to_string()
+        }
     } else {
         "No more missions here.".to_string()
     }
@@ -190,7 +203,7 @@ fn last_clear(layer: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::deep::{mark_layer_cleared, DeepState};
+    use crate::deep::{clearing_mission, mark_layer_cleared, DeepState};
 
     fn at_rank(rank: u8, deepest: u32) -> DeepPersistent {
         let mut persistent = DeepPersistent::new();
@@ -227,7 +240,7 @@ mod tests {
         }
         assert!(layer_gets_missions(&deep, 5));
         assert!(layer_outlook(&deep, 5).contains("Layer 7"));
-        assert!(building_lasts(Infrastructure::Outpost, 5).contains("Layer 7"));
+        assert!(building_lasts(&deep, Infrastructure::Outpost, 5).contains("Layer 7"));
         mark_layer_cleared(&mut deep, 7);
         assert!(!layer_gets_missions(&deep, 5));
         assert_eq!(layer_outlook(&deep, 5), "No more missions here.");
@@ -239,6 +252,52 @@ mod tests {
         // A Bridge helps the Layers after its own.
         assert_eq!(bridges_effect(&deep, 5), None);
         assert!(bridges_effect(&deep, 6).unwrap().starts_with("-2%"));
+    }
+
+    #[test]
+    fn a_bridge_beyond_the_fifteenth_is_not_sold_as_useful() {
+        let mut deep = DeepState::new().persistent;
+        for layer in 1..=17 {
+            mark_layer_cleared(&mut deep, layer);
+        }
+        let bridge = |deep: &mut DeepPersistent, layer| {
+            deep.layer_record_mut(layer)
+                .infrastructure
+                .push(Infrastructure::Bridge);
+        };
+        for layer in 1..=14 {
+            bridge(&mut deep, layer);
+        }
+        let offer = |deep: &DeepPersistent| building_lasts(deep, Infrastructure::Bridge, 17);
+        assert_eq!(offer(&deep), "Of use for good, up to 15");
+        bridge(&mut deep, 15);
+        assert_eq!(offer(&deep), "No use: only 15 Bridges count");
+        assert!(layer_outlook(&deep, 1).contains("the Bridge helps"));
+        bridge(&mut deep, 17);
+        assert!(layer_outlook(&deep, 1).contains("Only 15 Bridges count"));
+        assert!(bridges_effect(&deep, 18).unwrap().starts_with("-30%"));
+    }
+
+    /// An older guild may be past Layer 30 with the Gateway closed. The Gateway
+    /// Expedition is then on offer, and no Breakthrough.
+    #[test]
+    fn past_a_closed_gateway_the_frontier_names_the_gateway() {
+        let mut deep = DeepState::new().persistent;
+        for layer in 1..=30 {
+            mark_layer_cleared(&mut deep, layer);
+        }
+        assert_eq!(clearing_mission(&deep, 31), None);
+        assert_eq!(
+            clearing_mission(&deep, 30),
+            Some(MissionType::GatewayExpedition)
+        );
+        assert_eq!(
+            layer_outlook(&deep, 31),
+            "Open the Gateway on Layer 30 first."
+        );
+        deep.gateway_opened = true;
+        assert_eq!(clearing_mission(&deep, 31), Some(MissionType::Breakthrough));
+        assert!(!waits_for_gateway(&deep, 31));
     }
 
     /// Texts of a detail panel in a terminal of 80 columns.

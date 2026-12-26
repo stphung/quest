@@ -47,16 +47,19 @@ The screens show 327 PR/hr at the top, not 303, because ranks are paid at a whol
 | The recommended class adds Power | 10% | |
 | Expertise adds Marks | 0.5% a point, best member only | The whole squad would give 34% more Marks |
 | A Vanguard lowers harm | by a fifth | |
-| A Medic turns a loss into an injury | | |
+| A Medic turns a loss into an injury | | Medics still get no share of the 20% less harm, as before |
 
 A mission's time is worked out at launch, so listed offers follow new Outposts. Opening the Gateway clears Layer 30, also in saves where it was open already.
 
-The simulator now launches missions with the game's own code. All rules together, over 100 seeds with the game always open:
+The simulator now launches missions with the game's own code. All rules together, over 100 seeds with the game always open (Marks and losses after 54 days):
 
 | Strategy | Layer 30, before | After | Marks | Mercenaries lost |
 |---|---:|---:|---:|---|
-| Balanced | day 60.8 | day 54.8 | +24% | 2.32 → 0.96 |
-| Rush | day 112.5 | day 101.9 | +15% | 3.45 → 1.09 |
+| Balanced | day 60.2 | day 54.7 | +23% | 1.27 → 0.48 |
+| Infrastructure | day 64.7 | day 57.4 | +24% | 1.00 → 0.46 |
+| Rush | day 112.5 | day 101.9 | +30% | 1.28 → 0.38 |
+
+The offers refill after every launch, so every strategy but `rush` now puts off a mission it launched on the same Layer in the last 6 hours. Otherwise it would repeat its favorite forever.
 
 ## Stormglass for fishing ranks
 

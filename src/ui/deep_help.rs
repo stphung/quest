@@ -289,7 +289,7 @@ fn recruit_page() -> Vec<String> {
                 "Res., Exp.",
                 &less(FAST_CLASS_TIME_PERCENT, "time"),
             ),
-            class("Medic", "Res., Exp.", &less(MEDIC_HARM_PERCENT, "harm")),
+            class("Medic", "Res., Exp.", &less(MEDIC_HARM_PERCENT, "harm*")),
             class("Arcanist", "Expertise", "more Marks"),
             class(
                 "Saboteur",
@@ -297,7 +297,7 @@ fn recruit_page() -> Vec<String> {
                 &less(FAST_CLASS_TIME_PERCENT, "time"),
             ),
         ])
-        .text(&["With a Medic, losses become injuries"])
+        .text(&["* not Medics. Losses become injuries"])
         .0
 }
 
