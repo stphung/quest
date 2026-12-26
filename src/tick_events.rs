@@ -23,6 +23,56 @@ pub struct TickEventFlags {
     pub pattern_milestone_reached: Option<crate::loom::PatternMilestone>,
 }
 
+/// The ticker entry for a found item: rarity, tier, name, zone, power, and a
+/// hammer if the hero put it on.
+fn item_entry(
+    icon: &'static str,
+    item_name: &str,
+    rarity: Rarity,
+    tier: u8,
+    ilvl: u32,
+    power: u32,
+    equipped: bool,
+) -> TickerEntry {
+    let rc = rarity_color(rarity);
+    let tc = crate::ui::tier_color(tier);
+    let mut segs = vec![
+        TickerSegment {
+            text: format!("{} ", rarity.name()),
+            color: rc,
+        },
+        TickerSegment {
+            text: format!("T{}", tier),
+            color: tc,
+        },
+        TickerSegment {
+            text: format!(" {}", item_name),
+            color: rc,
+        },
+        TickerSegment {
+            text: format!(" Z{}", ilvl / 10),
+            color: Color::DarkGray,
+        },
+        TickerSegment {
+            text: format!(" \u{26A1}{}", power),
+            color: Color::Cyan,
+        },
+    ];
+    if equipped {
+        segs.push(TickerSegment {
+            text: " \u{1F528}".to_string(),
+            color: rc,
+        });
+    }
+    TickerEntry {
+        icon,
+        text: String::new(),
+        color: rc,
+        bold: tier >= 7 || matches!(rarity, Rarity::Epic | Rarity::Legendary | Rarity::Mythic),
+        segments: Some(segs),
+    }
+}
+
 /// Maps tick events to ticker messages and damage numbers.
 /// Returns flags indicating which discovery events were present.
 pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> TickEventFlags {
@@ -134,44 +184,9 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                 stats: _,
                 from_boss: _,
             } => {
-                let rc = rarity_color(*rarity);
-                let tc = crate::ui::tier_color(*tier);
-                let mut segs = vec![
-                    TickerSegment {
-                        text: format!("{} ", rarity.name()),
-                        color: rc,
-                    },
-                    TickerSegment {
-                        text: format!("T{}", tier),
-                        color: tc,
-                    },
-                    TickerSegment {
-                        text: format!(" {}", item_name),
-                        color: rc,
-                    },
-                    TickerSegment {
-                        text: format!(" Z{}", ilvl / 10),
-                        color: Color::DarkGray,
-                    },
-                    TickerSegment {
-                        text: format!(" \u{26A1}{}", power),
-                        color: Color::Cyan,
-                    },
-                ];
-                if *equipped {
-                    segs.push(TickerSegment {
-                        text: " \u{1F528}".to_string(),
-                        color: rc,
-                    });
-                }
-                game_state.ticker.push(TickerEntry {
-                    icon: "\u{2694}",
-                    text: String::new(),
-                    color: rc,
-                    bold: *tier >= 7
-                        || matches!(rarity, Rarity::Epic | Rarity::Legendary | Rarity::Mythic),
-                    segments: Some(segs),
-                });
+                game_state.ticker.push(item_entry(
+                    "\u{2694}", item_name, *rarity, *tier, *ilvl, *power, *equipped,
+                ));
             }
             TickEvent::SubzoneBossDefeated { result, .. } => {
                 // Push zone advancement to ticker
@@ -257,44 +272,15 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                 power,
                 equipped,
             } => {
-                let rc = rarity_color(*rarity);
-                let tc = crate::ui::tier_color(*tier);
-                let mut segs = vec![
-                    TickerSegment {
-                        text: format!("{} ", rarity.name()),
-                        color: rc,
-                    },
-                    TickerSegment {
-                        text: format!("T{}", tier),
-                        color: tc,
-                    },
-                    TickerSegment {
-                        text: format!(" {}", item_name),
-                        color: rc,
-                    },
-                    TickerSegment {
-                        text: format!(" Z{}", ilvl / 10),
-                        color: Color::DarkGray,
-                    },
-                    TickerSegment {
-                        text: format!(" \u{26A1}{}", power),
-                        color: Color::Cyan,
-                    },
-                ];
-                if *equipped {
-                    segs.push(TickerSegment {
-                        text: " \u{1F528}".to_string(),
-                        color: rc,
-                    });
-                }
-                game_state.ticker.push(TickerEntry {
-                    icon: "\u{1F48E}",
-                    text: String::new(),
-                    color: rc,
-                    bold: *tier >= 7
-                        || matches!(rarity, Rarity::Epic | Rarity::Legendary | Rarity::Mythic),
-                    segments: Some(segs),
-                });
+                game_state.ticker.push(item_entry(
+                    "\u{1F48E}",
+                    item_name,
+                    *rarity,
+                    *tier,
+                    *ilvl,
+                    *power,
+                    *equipped,
+                ));
             }
             TickEvent::DungeonKeyFound => {
                 game_state.ticker.push(TickerEntry {
@@ -640,7 +626,7 @@ mod tests {
 
     /// The only ticker entry after `event`: its icon, its base color, whether it
     /// is bold, and its segments.
-    fn item_entry(event: TickEvent) -> (&'static str, Color, bool, Vec<(String, Color)>) {
+    fn shown_item(event: TickEvent) -> (&'static str, Color, bool, Vec<(String, Color)>) {
         let mut state = GameState::new("Hero".to_string(), 0);
         apply_tick_events(&mut state, &[event]);
         assert_eq!(state.ticker.len(), 1);
@@ -698,10 +684,10 @@ mod tests {
                 segments.push((" \u{1F528}".to_string(), color));
             }
             assert_eq!(
-                item_entry(dropped),
+                shown_item(dropped),
                 ("\u{2694}", color, bold, segments.clone())
             );
-            assert_eq!(item_entry(treasure), ("\u{1F48E}", color, bold, segments));
+            assert_eq!(shown_item(treasure), ("\u{1F48E}", color, bold, segments));
         }
     }
 
