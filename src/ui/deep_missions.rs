@@ -1853,6 +1853,112 @@ fn mission_type_hint(mt: MissionType) -> &'static str {
     }
 }
 
+/// The Layer's narrative in quotes, on up to 3 lines from `row`. Returns the row
+/// after it.
+fn put_mission_narrative(
+    buffer: &mut [Vec<SceneCell>],
+    mut row: i32,
+    left: i32,
+    width: i32,
+    narrative: &str,
+) -> i32 {
+    let max_w = (width - 2).max(10) as usize; // -2 for quote marks
+    let quoted = format!("\u{201c}{}\u{201d}", narrative);
+    let words: Vec<&str> = quoted.split_whitespace().collect();
+    let mut line_buf = String::new();
+    let mut lines_rendered = 0;
+    for word in &words {
+        if lines_rendered >= 3 {
+            break;
+        }
+        if line_buf.len() + word.len() + 1 > max_w && !line_buf.is_empty() {
+            let prefix = if lines_rendered == 0 { "" } else { " " };
+            put_text(
+                buffer,
+                row,
+                left,
+                &format!("{}{}", prefix, line_buf),
+                Color::Rgb(80, 100, 130),
+            );
+            row += 1;
+            lines_rendered += 1;
+            line_buf.clear();
+        }
+        if !line_buf.is_empty() {
+            line_buf.push(' ');
+        }
+        line_buf.push_str(word);
+    }
+    if !line_buf.is_empty() && lines_rendered < 3 {
+        let prefix = if lines_rendered == 0 { "" } else { " " };
+        put_text(
+            buffer,
+            row,
+            left,
+            &format!("{}{}", prefix, line_buf),
+            Color::Rgb(80, 100, 130),
+        );
+        row += 1;
+    }
+    row
+}
+
+/// The tip for a kind of mission, on up to 2 lines above `action_row` but below
+/// `row`. Returns its first row.
+fn put_mission_tip(
+    buffer: &mut [Vec<SceneCell>],
+    row: i32,
+    action_row: i32,
+    left: i32,
+    width: i32,
+    mission_type: MissionType,
+) -> i32 {
+    let tip_text = format!(
+        "Tip: {} \u{2014} {}",
+        mission_type_label(mission_type),
+        mission_type_hint(mission_type)
+    );
+    let max_tip_w = (width - 1).max(10) as usize;
+
+    // Word-wrap the tip into up to 2 lines
+    let tip_words: Vec<&str> = tip_text.split_whitespace().collect();
+    let mut tip_lines: Vec<String> = Vec::new();
+    let mut tip_buf = String::new();
+    for word in &tip_words {
+        if tip_buf.len() + word.len() + 1 > max_tip_w && !tip_buf.is_empty() {
+            tip_lines.push(tip_buf.clone());
+            tip_buf.clear();
+            if tip_lines.len() >= 2 {
+                break;
+            }
+        }
+        if !tip_buf.is_empty() {
+            tip_buf.push(' ');
+        }
+        tip_buf.push_str(word);
+    }
+    if !tip_buf.is_empty() && tip_lines.len() < 2 {
+        tip_lines.push(tip_buf);
+    }
+
+    let tip_start = action_row - tip_lines.len() as i32 - 1;
+    let tip_start = tip_start.max(row + 1);
+    for (i, line) in tip_lines.iter().enumerate() {
+        let r = tip_start + i as i32;
+        if r < action_row {
+            let indent = if i > 0 { "  " } else { "" };
+            put_text(
+                buffer,
+                r,
+                left,
+                &format!("{}{}", indent, line),
+                Color::DarkGray,
+            );
+        }
+    }
+    tip_start
+}
+
 /// Phase 1 right panel: mission detail with description, affordability, archetype warnings.
 #[allow(clippy::too_many_arguments)]
 fn render_mission_detail_phase1(
@@ -1881,44 +1987,7 @@ fn render_mission_detail_phase1(
     // Layer narrative (word-wrapped, quoted)
     let narrative = crate::deep::narratives::layer_narrative(mission.layer, &mission.mission_type);
     if !narrative.is_empty() && row + 1 < content_bottom {
-        let max_w = (detail_inner_w - 2).max(10) as usize; // -2 for quote marks
-        let quoted = format!("\u{201c}{}\u{201d}", narrative);
-        let words: Vec<&str> = quoted.split_whitespace().collect();
-        let mut line_buf = String::new();
-        let mut lines_rendered = 0;
-        for word in &words {
-            if lines_rendered >= 3 {
-                break;
-            }
-            if line_buf.len() + word.len() + 1 > max_w && !line_buf.is_empty() {
-                let prefix = if lines_rendered == 0 { "" } else { " " };
-                put_text(
-                    buffer,
-                    row,
-                    detail_inner_left,
-                    &format!("{}{}", prefix, line_buf),
-                    Color::Rgb(80, 100, 130),
-                );
-                row += 1;
-                lines_rendered += 1;
-                line_buf.clear();
-            }
-            if !line_buf.is_empty() {
-                line_buf.push(' ');
-            }
-            line_buf.push_str(word);
-        }
-        if !line_buf.is_empty() && lines_rendered < 3 {
-            let prefix = if lines_rendered == 0 { "" } else { " " };
-            put_text(
-                buffer,
-                row,
-                detail_inner_left,
-                &format!("{}{}", prefix, line_buf),
-                Color::Rgb(80, 100, 130),
-            );
-            row += 1;
-        }
+        row = put_mission_narrative(buffer, row, detail_inner_left, detail_inner_w, narrative);
         row += 1; // blank line after narrative
     }
 
@@ -2100,50 +2169,15 @@ fn render_mission_detail_phase1(
 
     // ── Tip + Action at bottom ──
     // Reserve 3 rows from the bottom: tip (1-2 lines) + action hint
-    let tip_text = format!(
-        "Tip: {} \u{2014} {}",
-        mission_type_label(mission.mission_type),
-        mission_type_hint(mission.mission_type)
-    );
     let action_row = content_bottom - 1;
-    let max_tip_w = (detail_inner_w - 1).max(10) as usize;
-
-    // Word-wrap the tip into up to 2 lines
-    let tip_words: Vec<&str> = tip_text.split_whitespace().collect();
-    let mut tip_lines: Vec<String> = Vec::new();
-    let mut tip_buf = String::new();
-    for word in &tip_words {
-        if tip_buf.len() + word.len() + 1 > max_tip_w && !tip_buf.is_empty() {
-            tip_lines.push(tip_buf.clone());
-            tip_buf.clear();
-            if tip_lines.len() >= 2 {
-                break;
-            }
-        }
-        if !tip_buf.is_empty() {
-            tip_buf.push(' ');
-        }
-        tip_buf.push_str(word);
-    }
-    if !tip_buf.is_empty() && tip_lines.len() < 2 {
-        tip_lines.push(tip_buf);
-    }
-
-    let tip_start = action_row - tip_lines.len() as i32 - 1;
-    let tip_start = tip_start.max(row + 1);
-    for (i, line) in tip_lines.iter().enumerate() {
-        let r = tip_start + i as i32;
-        if r < action_row {
-            let indent = if i > 0 { "  " } else { "" };
-            put_text(
-                buffer,
-                r,
-                detail_inner_left,
-                &format!("{}{}", indent, line),
-                Color::DarkGray,
-            );
-        }
-    }
+    let tip_start = put_mission_tip(
+        buffer,
+        row,
+        action_row,
+        detail_inner_left,
+        detail_inner_w,
+        mission.mission_type,
+    );
 
     if action_row > tip_start {
         put_text(
@@ -2198,44 +2232,7 @@ fn render_squad_summary_panel(
     // Narrative text (word-wrapped, quoted)
     let narrative = crate::deep::narratives::layer_narrative(mission.layer, &mission.mission_type);
     if !narrative.is_empty() && row + 1 < content_bottom {
-        let max_w = (detail_inner_w - 2).max(10) as usize;
-        let quoted = format!("\u{201c}{}\u{201d}", narrative);
-        let words: Vec<&str> = quoted.split_whitespace().collect();
-        let mut line_buf = String::new();
-        let mut lines_rendered = 0;
-        for word in &words {
-            if lines_rendered >= 3 {
-                break;
-            }
-            if line_buf.len() + word.len() + 1 > max_w && !line_buf.is_empty() {
-                let prefix = if lines_rendered == 0 { "" } else { " " };
-                put_text(
-                    buffer,
-                    row,
-                    detail_inner_left,
-                    &format!("{}{}", prefix, line_buf),
-                    Color::Rgb(80, 100, 130),
-                );
-                row += 1;
-                lines_rendered += 1;
-                line_buf.clear();
-            }
-            if !line_buf.is_empty() {
-                line_buf.push(' ');
-            }
-            line_buf.push_str(word);
-        }
-        if !line_buf.is_empty() && lines_rendered < 3 {
-            let prefix = if lines_rendered == 0 { "" } else { " " };
-            put_text(
-                buffer,
-                row,
-                detail_inner_left,
-                &format!("{}{}", prefix, line_buf),
-                Color::Rgb(80, 100, 130),
-            );
-            row += 1;
-        }
+        row = put_mission_narrative(buffer, row, detail_inner_left, detail_inner_w, narrative);
     }
 
     // Compact operations line: ⏱ duration  Risk: X  Cost: X
@@ -2447,50 +2444,15 @@ fn render_squad_summary_panel(
     }
 
     // ── Tip + Launch at bottom ──
-    let tip_text = format!(
-        "Tip: {} \u{2014} {}",
-        mission_type_label(mission.mission_type),
-        mission_type_hint(mission.mission_type)
-    );
     let launch_row = content_bottom - 1;
-    let max_tip_w = (detail_inner_w - 1).max(10) as usize;
-
-    // Word-wrap the tip into up to 2 lines
-    let tip_words: Vec<&str> = tip_text.split_whitespace().collect();
-    let mut tip_lines: Vec<String> = Vec::new();
-    let mut tip_buf = String::new();
-    for word in &tip_words {
-        if tip_buf.len() + word.len() + 1 > max_tip_w && !tip_buf.is_empty() {
-            tip_lines.push(tip_buf.clone());
-            tip_buf.clear();
-            if tip_lines.len() >= 2 {
-                break;
-            }
-        }
-        if !tip_buf.is_empty() {
-            tip_buf.push(' ');
-        }
-        tip_buf.push_str(word);
-    }
-    if !tip_buf.is_empty() && tip_lines.len() < 2 {
-        tip_lines.push(tip_buf);
-    }
-
-    let tip_start = launch_row - tip_lines.len() as i32 - 1;
-    let tip_start = tip_start.max(row + 1);
-    for (i, line) in tip_lines.iter().enumerate() {
-        let r = tip_start + i as i32;
-        if r < launch_row {
-            let indent = if i > 0 { "  " } else { "" };
-            put_text(
-                buffer,
-                r,
-                detail_inner_left,
-                &format!("{}{}", indent, line),
-                Color::DarkGray,
-            );
-        }
-    }
+    let tip_start = put_mission_tip(
+        buffer,
+        row,
+        launch_row,
+        detail_inner_left,
+        detail_inner_w,
+        mission.mission_type,
+    );
 
     // Launch action
     if launch_row > tip_start {
