@@ -475,7 +475,13 @@ fn render_exchange_menu(
 
     render_buffer(frame, inner, &buffer);
 
-    render_exchange_flavor_text(frame, inner, h, millis);
+    render_flavor_text(
+        frame,
+        inner,
+        h,
+        millis,
+        "Each shard of Stormglass holds a tempest waiting to be unleashed.",
+    );
     render_exchange_description(frame, inner, h, exchange_ui, state);
 }
 
@@ -584,15 +590,15 @@ fn render_exchange_menu_items(
     }
 }
 
-/// Render the pulsing italic flavor text overlay (rows 1-2 inside the exchange panel).
-fn render_exchange_flavor_text(frame: &mut Frame, inner: Rect, h: usize, millis: u128) {
+/// Render the pulsing italic flavor text overlay (rows 1-2 inside a panel).
+fn render_flavor_text(frame: &mut Frame, inner: Rect, h: usize, millis: u128, text: &str) {
     let pulse_t = ((millis as f64 / 2000.0).sin() * 0.5 + 0.5).clamp(0.0, 1.0);
     let flavor_rgb = lerp_rgb((100, 140, 200), (150, 200, 255), pulse_t);
     let flavor_fg = Color::Rgb(flavor_rgb.0, flavor_rgb.1, flavor_rgb.2);
     if h > 2 {
         let flavor_area = Rect::new(inner.x, inner.y + 1, inner.width, 2);
         let flavor = Paragraph::new(Span::styled(
-            "Each shard of Stormglass holds a tempest waiting to be unleashed.",
+            text,
             Style::default()
                 .fg(flavor_fg)
                 .add_modifier(Modifier::ITALIC),
@@ -730,21 +736,13 @@ fn render_invoke_trial_confirm(frame: &mut Frame, area: Rect, state: &GameState)
     render_buffer(frame, inner, &buffer);
 
     // Flavor text overlay (rows 1-2)
-    let pulse_t = ((millis as f64 / 2000.0).sin() * 0.5 + 0.5).clamp(0.0, 1.0);
-    let flavor_rgb = lerp_rgb((100, 140, 200), (150, 200, 255), pulse_t);
-    let flavor_fg = Color::Rgb(flavor_rgb.0, flavor_rgb.1, flavor_rgb.2);
-    if h > 2 {
-        let flavor_area = Rect::new(inner.x, inner.y + 1, inner.width, 2);
-        let flavor = Paragraph::new(Span::styled(
-            "The storm fractures. Three trials will emerge.",
-            Style::default()
-                .fg(flavor_fg)
-                .add_modifier(Modifier::ITALIC),
-        ))
-        .alignment(Alignment::Center)
-        .wrap(ratatui::widgets::Wrap { trim: true });
-        frame.render_widget(flavor, flavor_area);
-    }
+    render_flavor_text(
+        frame,
+        inner,
+        h,
+        millis,
+        "The storm fractures. Three trials will emerge.",
+    );
 }
 
 fn render_invoke_trial_forfeit_confirm(frame: &mut Frame, area: Rect) {
@@ -1168,21 +1166,13 @@ fn render_chrono_surge_select(
     render_buffer(frame, inner, &buffer);
 
     // Flavor text overlay
-    let pulse_t = ((millis as f64 / 2000.0).sin() * 0.5 + 0.5).clamp(0.0, 1.0);
-    let flavor_rgb = lerp_rgb((100, 140, 200), (150, 200, 255), pulse_t);
-    let flavor_fg = Color::Rgb(flavor_rgb.0, flavor_rgb.1, flavor_rgb.2);
-    if h > 2 {
-        let flavor_area = Rect::new(inner.x, inner.y + 1, inner.width, 2);
-        let flavor = Paragraph::new(Span::styled(
-            "Bend time itself. Earn XP and loot, but no Stormglass.",
-            Style::default()
-                .fg(flavor_fg)
-                .add_modifier(Modifier::ITALIC),
-        ))
-        .alignment(Alignment::Center)
-        .wrap(ratatui::widgets::Wrap { trim: true });
-        frame.render_widget(flavor, flavor_area);
-    }
+    render_flavor_text(
+        frame,
+        inner,
+        h,
+        millis,
+        "Bend time itself. Earn XP and loot, but no Stormglass.",
+    );
 }
 
 fn draw_single_overlay_glyph(frame: &mut Frame, area: Rect, x: i32, y: i32, ch: char, fg: Color) {
@@ -2040,21 +2030,13 @@ fn render_sigil_unlock_confirm(frame: &mut Frame, area: Rect, state: &GameState)
     render_buffer(frame, inner, &buffer);
 
     // Flavor text
-    let pulse_t = ((millis as f64 / 2000.0).sin() * 0.5 + 0.5).clamp(0.0, 1.0);
-    let flavor_rgb = lerp_rgb((100, 140, 200), (150, 200, 255), pulse_t);
-    let flavor_fg = Color::Rgb(flavor_rgb.0, flavor_rgb.1, flavor_rgb.2);
-    if h > 2 {
-        let flavor_area = Rect::new(inner.x, inner.y + 1, inner.width, 2);
-        let flavor = Paragraph::new(Span::styled(
-            "A new sigil slot awaits within the storm.",
-            Style::default()
-                .fg(flavor_fg)
-                .add_modifier(Modifier::ITALIC),
-        ))
-        .alignment(Alignment::Center)
-        .wrap(ratatui::widgets::Wrap { trim: true });
-        frame.render_widget(flavor, flavor_area);
-    }
+    render_flavor_text(
+        frame,
+        inner,
+        h,
+        millis,
+        "A new sigil slot awaits within the storm.",
+    );
 }
 
 /// Render the etch confirmation dialog.
@@ -2159,21 +2141,13 @@ fn render_sigil_etch_confirm(frame: &mut Frame, area: Rect, state: &GameState) {
 
     render_buffer(frame, inner, &buffer);
 
-    let pulse_t = ((millis as f64 / 2000.0).sin() * 0.5 + 0.5).clamp(0.0, 1.0);
-    let flavor_rgb = lerp_rgb((100, 140, 200), (150, 200, 255), pulse_t);
-    let flavor_fg = Color::Rgb(flavor_rgb.0, flavor_rgb.1, flavor_rgb.2);
-    if h > 2 {
-        let flavor_area = Rect::new(inner.x, inner.y + 1, inner.width, 2);
-        let flavor = Paragraph::new(Span::styled(
-            "The storm fractures. Three sigils will emerge.",
-            Style::default()
-                .fg(flavor_fg)
-                .add_modifier(Modifier::ITALIC),
-        ))
-        .alignment(Alignment::Center)
-        .wrap(ratatui::widgets::Wrap { trim: true });
-        frame.render_widget(flavor, flavor_area);
-    }
+    render_flavor_text(
+        frame,
+        inner,
+        h,
+        millis,
+        "The storm fractures. Three sigils will emerge.",
+    );
 }
 
 /// Render the reroll confirmation dialog.
@@ -2278,21 +2252,13 @@ fn render_sigil_reroll_confirm(
 
     render_buffer(frame, inner, &buffer);
 
-    let pulse_t = ((millis as f64 / 2000.0).sin() * 0.5 + 0.5).clamp(0.0, 1.0);
-    let flavor_rgb = lerp_rgb((100, 140, 200), (150, 200, 255), pulse_t);
-    let flavor_fg = Color::Rgb(flavor_rgb.0, flavor_rgb.1, flavor_rgb.2);
-    if h > 2 {
-        let flavor_area = Rect::new(inner.x, inner.y + 1, inner.width, 2);
-        let flavor = Paragraph::new(Span::styled(
-            "The old sigil shatters as the storm reshapes.",
-            Style::default()
-                .fg(flavor_fg)
-                .add_modifier(Modifier::ITALIC),
-        ))
-        .alignment(Alignment::Center)
-        .wrap(ratatui::widgets::Wrap { trim: true });
-        frame.render_widget(flavor, flavor_area);
-    }
+    render_flavor_text(
+        frame,
+        inner,
+        h,
+        millis,
+        "The old sigil shatters as the storm reshapes.",
+    );
 }
 
 /// Render the sigil rolling animation (4 phases over 4 seconds).
@@ -2722,21 +2688,13 @@ fn render_sigil_pick(frame: &mut Frame, area: Rect, exchange_ui: &ExchangeUiStat
     render_buffer(frame, inner, &buffer);
 
     // Flavor text
-    let pulse_t = ((millis as f64 / 2000.0).sin() * 0.5 + 0.5).clamp(0.0, 1.0);
-    let flavor_rgb = lerp_rgb((100, 140, 200), (150, 200, 255), pulse_t);
-    let flavor_fg = Color::Rgb(flavor_rgb.0, flavor_rgb.1, flavor_rgb.2);
-    if h > 2 {
-        let flavor_area = Rect::new(inner.x, inner.y + 1, inner.width, 2);
-        let flavor = Paragraph::new(Span::styled(
-            "The storm fractures. Three sigils emerge.",
-            Style::default()
-                .fg(flavor_fg)
-                .add_modifier(Modifier::ITALIC),
-        ))
-        .alignment(Alignment::Center)
-        .wrap(ratatui::widgets::Wrap { trim: true });
-        frame.render_widget(flavor, flavor_area);
-    }
+    render_flavor_text(
+        frame,
+        inner,
+        h,
+        millis,
+        "The storm fractures. Three sigils emerge.",
+    );
 }
 
 /// Render the forfeit confirmation overlay (shown on top of pick screen).
@@ -2852,21 +2810,13 @@ fn render_storm_lure_confirm(frame: &mut Frame, area: Rect, state: &GameState) {
     render_buffer(frame, inner, &buffer);
 
     // Flavor text overlay (rows 1-2)
-    let pulse_t = ((millis as f64 / 2000.0).sin() * 0.5 + 0.5).clamp(0.0, 1.0);
-    let flavor_rgb = lerp_rgb((100, 140, 200), (150, 200, 255), pulse_t);
-    let flavor_fg = Color::Rgb(flavor_rgb.0, flavor_rgb.1, flavor_rgb.2);
-    if h > 2 {
-        let flavor_area = Rect::new(inner.x, inner.y + 1, inner.width, 2);
-        let flavor = Paragraph::new(Span::styled(
-            "Craft a Storm Lure to draw the Leviathan from the deep.",
-            Style::default()
-                .fg(flavor_fg)
-                .add_modifier(Modifier::ITALIC),
-        ))
-        .alignment(Alignment::Center)
-        .wrap(ratatui::widgets::Wrap { trim: true });
-        frame.render_widget(flavor, flavor_area);
-    }
+    render_flavor_text(
+        frame,
+        inner,
+        h,
+        millis,
+        "Craft a Storm Lure to draw the Leviathan from the deep.",
+    );
 }
 
 fn render_sigil_result(frame: &mut Frame, area: Rect, exchange_ui: &ExchangeUiState) {
