@@ -5,11 +5,10 @@
 //! Layers (infrastructure), EventResponse, and Recruit.
 
 use super::types::InputResult;
-use crate::core::clock::{SignedDuration, UtcTime};
+use crate::core::clock::UtcTime;
 use crate::core::game_state::GameState;
-use crate::deep::types::{
-    DeepState, DeepUiState, DeepView, MercStatus, MissionStatus, MissionType,
-};
+use crate::deep::types::{DeepState, DeepUiState, DeepView, MercStatus, MissionStatus};
+use crate::deep::SquadAssignmentError;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 /// Top-level dispatcher for The Deep overlay input.
@@ -545,59 +544,23 @@ fn handle_squad_assignment(
 
             if let Some(mission_idx) = deep_ui.staging_mission_index {
                 if mission_idx < deep_state.session.available_missions.len() {
-                    let available = deep_state.session.available_missions.remove(mission_idx);
-
-                    // Check and deduct cost.
-                    if available.marks_cost > 0
-                        && !deep_state.session.spend_marks(available.marks_cost)
-                    {
-                        // Can't afford — put mission back.
+                    let now = UtcTime::now();
+                    if let Err(SquadAssignmentError::InsufficientMarks {
+                        required,
+                        available,
+                    }) = crate::deep::launch_mission(
+                        &mut deep_state.session,
+                        &mut deep_state.persistent,
+                        mission_idx,
+                        &deep_ui.staged_squad,
+                        now,
+                    ) {
                         deep_ui.flash_message = Some(format!(
-                            "Not enough Marks! Need {} but have {}",
-                            available.marks_cost, deep_state.session.warband_marks
+                            "Not enough Marks! Need {required} but have {available}"
                         ));
-                        deep_state
-                            .session
-                            .available_missions
-                            .insert(mission_idx, available);
                         return InputResult::Continue;
                     }
 
-                    // Build mission with wall-clock timing.
-                    let now = UtcTime::now();
-                    let mut effective_duration_secs = available.duration_secs as i64;
-                    if available.mission_type == MissionType::SupplyRun && available.marks_cost == 0
-                    {
-                        // Free Supply Runs are intentionally slower fallback missions.
-                        effective_duration_secs = effective_duration_secs
-                            .max(crate::deep::missions::FREE_SUPPLY_RUN_MIN_DURATION_SECS as i64);
-                    }
-
-                    let mission_id = deep_state.persistent.next_mission_id();
-
-                    // Mark squad mercs as on-mission.
-                    for &merc_id in &deep_ui.staged_squad {
-                        if let Some(merc) = deep_state.session.find_merc_mut(merc_id) {
-                            merc.status = crate::deep::MercStatus::OnMission(mission_id);
-                        }
-                    }
-
-                    let mission = crate::deep::Mission {
-                        id: mission_id,
-                        mission_type: available.mission_type,
-                        layer: available.layer,
-                        squad: deep_ui.staged_squad.clone(),
-                        started_at: now,
-                        ends_at: now + SignedDuration::from_secs(effective_duration_secs),
-                        // Check-in events aren't connected yet, see src/deep/AGENTS.md.
-                        events: Vec::new(),
-                        pending_event_index: 0,
-                        status: MissionStatus::Active,
-                        result: None,
-                        is_first_orders: false,
-                    };
-
-                    deep_state.session.active_missions.push(mission);
                     // Rolling refill: keep mission roles balanced after each launch.
                     let mut refill_rng = rand::rng();
                     let _ = crate::deep::missions::maybe_refresh_mission_pool(
@@ -790,6 +753,7 @@ fn switch_view_with_deep(ui: &mut DeepUiState, target: DeepView, deep: &DeepStat
 mod tests {
     use super::*;
     use crate::achievements::{AchievementId, Achievements};
+    use crate::core::clock::SignedDuration;
     use crate::deep::{
         MercArchetype, MercStatus, Mercenary, Mission, MissionOutcome, MissionResult, MissionType,
     };

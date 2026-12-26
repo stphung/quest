@@ -4,7 +4,7 @@ An endgame (P15+) system where players recruit and manage a mercenary company, s
 
 All heroes share one company. Missions run while the game is closed, and finished ones wait for the player without a time limit.
 
-**Written but not connected.** `input/deep_input.rs` launches missions itself. It does not call `start_mission()` or `validate_squad_assignment()`, and it gives every mission an empty event list. In the running game there are therefore no check-in events, no minimum Power, and no required archetype (offers still carry `required_archetype`, but no screen shows it). The Deep simulator and the tests do use those functions, so what they show is not always what a player gets. Whether to finish or remove this is an open question in `docs/open-questions.md`.
+**Written but not connected.** The game and the Deep simulator launch missions with `launch_mission()`, which gives every mission an empty event list. `start_mission()` and `validate_squad_assignment()` are used only by the tests. In the running game there are therefore no check-in events, no minimum Power, and no required archetype (offers still carry `required_archetype`, but no screen shows it). Whether to finish or remove this is an open question in `docs/open-questions.md`.
 
 ## Module Structure
 
@@ -73,13 +73,14 @@ Each type can be built once per layer, and only while the layer is one of the tw
 ## Key Functions
 
 The game calls these in `missions.rs`:
+- `launch_mission()` — Take the price, take the offer off the list and add the running mission. The caller then refills the offers
 - `maybe_refresh_mission_pool()` — Every tick, on load, and after a launch: drop offers that no longer fit, add the missing ones, redraw all of them every 6 hours. If the player can afford no offer, one Supply Run becomes free
 - `run_softlock_safeguards()` — Refresh recruits (24 hours or empty), remove lost mercs once all results are collected, and give a stuck company a way out
 - `tick_all_missions()` — Heal injuries and resolve missions that are due
 - `resolve_mission()` — Outcome, Marks, casualties, levels, familiarity, clearing, infrastructure, Gateway
 - `accelerate_missions()` — Chrono Surge: move running missions closer to their end. Called after every batch of a surge, also when Esc skips the show
 
-Only the Deep simulator and the tests call `start_mission()`, `validate_squad_assignment()`, `tick_mission()`, `resolve_offline_missions()` and everything in `events.rs`. Only tests call `is_daily_supply_run_available()`: the game has no free daily run.
+Only the tests call `start_mission()`, `validate_squad_assignment()`, `tick_mission()`, `resolve_offline_missions()` and everything in `events.rs`. Only tests call `is_daily_supply_run_available()`: the game has no free daily run.
 
 ## Discovery
 
@@ -102,7 +103,7 @@ A tick returns before stage 11c while the hero is fishing, and the main loop doe
 - **`core/tick_types.rs`**: `TickEvent::DeepDiscovered` variant, `TickResult::deep_changed` flag
 - **`tick_events.rs`**: `TickFlags::deep_discovered` field on discovery
 - **`input/mod.rs`**: `[D]` keybind opens overlay when `deep.discovered`. Routes to `handle_deep()`.
-- **`input/deep_input.rs`**: Deep overlay input handler (navigation, mission selection, collecting results). Builds and launches missions itself, see "Written but not connected" above
+- **`input/deep_input.rs`**: Deep overlay input handler (navigation, mission selection, collecting results). Launches with `launch_mission()`
 - **`input/types.rs`**: `GameOverlay::DeepDiscovery` variant; the Deep overlay itself is tracked via `DeepUiState.open` (set by `open_at_frontier()`), not a `GameOverlay` variant
 - **`input/prestige_input.rs`**: Calls `deep.on_prestige()` after `perform_prestige()`
 - **`main.rs`**: Loads/saves Deep state alongside Haven and Enhancement. Passes the Deep state to `game_tick_with_context()` (through `TickContext`) and `save_all()`
@@ -147,7 +148,7 @@ When a breakthrough clears one of these layers, `DeepPersistent.fracture_zone_ca
 6. Update UI to display the new infrastructure type
 
 ### Adding a New Check-In Event Template
-Events are not connected: a new template will not show up in the game until the launch code in `input/deep_input.rs` generates events.
+Events are not connected: a new template will not show up in the game until `launch_mission()` generates events.
 
 1. Define event with title, description, and 2-3 `EventChoice` entries
 2. Set `auto_resolve_choice` to the safest non-gated choice (must not have `is_risky: true`)

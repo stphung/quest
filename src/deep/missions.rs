@@ -1176,6 +1176,64 @@ pub fn start_mission(
     }
 }
 
+/// Send `squad` on the offer at `offer_index`: pay for it, take it off the list
+/// and add the running mission. Returns the id of the mission.
+///
+/// This is how the game launches. A squad may be weaker than recommended, and
+/// there are no check-in events. The caller refills the offers afterwards with
+/// [`maybe_refresh_mission_pool`].
+///
+/// # Panics
+///
+/// Panics if there is no offer at `offer_index`.
+pub fn launch_mission(
+    session: &mut DeepSession,
+    persistent: &mut DeepPersistent,
+    offer_index: usize,
+    squad: &[u64],
+    now: UtcTime,
+) -> Result<u64, SquadAssignmentError> {
+    if squad.is_empty() {
+        return Err(SquadAssignmentError::EmptySquad);
+    }
+    let required = session.available_missions[offer_index].marks_cost;
+    if !session.spend_marks(required) {
+        return Err(SquadAssignmentError::InsufficientMarks {
+            required,
+            available: session.warband_marks,
+        });
+    }
+    let offer = session.available_missions.remove(offer_index);
+
+    let mut duration_secs = offer.duration_secs;
+    if offer.mission_type == MissionType::SupplyRun && offer.marks_cost == 0 {
+        // Free Supply Runs are intentionally slower fallback missions.
+        duration_secs = duration_secs.max(FREE_SUPPLY_RUN_MIN_DURATION_SECS);
+    }
+
+    let mission_id = persistent.next_mission_id();
+    for &id in squad {
+        if let Some(merc) = session.find_merc_mut(id) {
+            merc.status = MercStatus::OnMission(mission_id);
+        }
+    }
+    session.active_missions.push(Mission {
+        id: mission_id,
+        mission_type: offer.mission_type,
+        layer: offer.layer,
+        squad: squad.to_vec(),
+        started_at: now,
+        ends_at: now + SignedDuration::from_secs(duration_secs as i64),
+        // Check-in events aren't connected yet, see src/deep/AGENTS.md.
+        events: Vec::new(),
+        pending_event_index: 0,
+        status: MissionStatus::Active,
+        result: None,
+        is_first_orders: false,
+    });
+    Ok(mission_id)
+}
+
 // ── Mission Ticking ────────────────────────────────────────────────────────────
 
 /// Tick a single active mission: advance events, auto-resolve expired events.
