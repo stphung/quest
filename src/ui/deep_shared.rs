@@ -2,7 +2,7 @@
 
 use ratatui::style::Color;
 
-use super::scene_fx::{put_cell, put_text, SceneCell};
+use super::scene_fx::{put_cell, put_panel_border, put_text, SceneCell};
 
 /// Format seconds as a compact duration string (e.g., "2h", "30m", "1h 30m").
 /// Always shows at least "1m" for non-zero durations.
@@ -92,19 +92,7 @@ pub(super) fn draw_deep_card(
     }
 
     // Border (style-aware)
-    let glyphs = super::panel_border_chars();
-    for col in (left + 1)..right {
-        put_cell(buffer, top, col, glyphs.h, border_color);
-        put_cell(buffer, bottom, col, glyphs.h, border_color);
-    }
-    for row in (top + 1)..bottom {
-        put_cell(buffer, row, left, glyphs.v, border_color);
-        put_cell(buffer, row, right, glyphs.v, border_color);
-    }
-    put_cell(buffer, top, left, glyphs.tl, border_color);
-    put_cell(buffer, top, right, glyphs.tr, border_color);
-    put_cell(buffer, bottom, left, glyphs.bl, border_color);
-    put_cell(buffer, bottom, right, glyphs.br, border_color);
+    put_panel_border(buffer, left, top, right, bottom, border_color);
 
     // Optional title, clipped to interior width
     if let Some(title_text) = title {
