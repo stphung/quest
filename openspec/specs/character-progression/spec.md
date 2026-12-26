@@ -80,7 +80,7 @@ Power Level SHALL be the rounded square root of estimated damage per second time
 
 ### Requirement: Estimate offense for Power Level
 
-For Power Level, Quest SHALL start with the larger of physical and magic damage. Apply damage percentages, flat prestige damage and Ascension. Multiply by the average critical factor (total chance capped at 100%) and `1 + double strike chance`, using fractional chances. Divide by the 1.5-second interval adjusted for God Item and Storm Sigil speed. Exclude attack speed affixes and enemy defense. See [`terminal-interface`](../terminal-interface/spec.md) for the DPS beside a fight.
+For Power Level, Quest SHALL start with the larger of physical and magic damage. Apply damage percentages, flat prestige damage and Ascension. Multiply by the average critical factor (total chance up to 100%, with the excess in the critical multiplier as in [`combat`](../combat/spec.md)) and `1 + double strike chance`, using fractional chances. Divide by the 1.5-second interval adjusted for God Item and Storm Sigil speed. Exclude attack speed affixes and enemy defense. See [`terminal-interface`](../terminal-interface/spec.md) for the DPS beside a fight.
 
 #### Scenario: Fresh hero's Power Level
 

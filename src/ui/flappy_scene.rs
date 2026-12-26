@@ -6,7 +6,7 @@
 use super::game_common::{
     create_game_layout, render_forfeit_status_bar, render_game_over_overlay,
     render_info_panel_frame, render_minigame_too_small, render_start_prompt, render_status_bar,
-    GameResultType,
+    GameResultType, RewardTerms,
 };
 use super::scene_fx::{hash2d, lerp_channel, lerp_rgb, render_buffer, SceneCell};
 use crate::challenges::flappy::types::{
@@ -66,11 +66,11 @@ pub fn render_flappy_scene(
     game: &FlappyBirdGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     // Game over overlay takes priority
     if game.game_result.is_some() {
-        render_flappy_game_over(frame, area, game, show_dismiss_hint, stormglass_discovered);
+        render_flappy_game_over(frame, area, game, show_dismiss_hint, terms);
         return;
     }
 
@@ -341,10 +341,7 @@ fn render_pipes(
         let pipe_center_x = (pipe.x * x_scale).round() as i32;
         let pipe_half_w = ((PIPE_WIDTH as f64 * x_scale) / 2.0).round().max(1.0) as i32;
 
-        let gap_top = (pipe.gap_center as f64 - game.pipe_gap as f64 / 2.0) * y_scale;
-        let gap_bottom = (pipe.gap_center as f64 + game.pipe_gap as f64 / 2.0) * y_scale;
-        let gap_top_row = gap_top.floor() as usize;
-        let gap_bottom_row = gap_bottom.ceil() as usize;
+        let (gap_top_row, gap_bottom_row) = game.drawn_gap(pipe.gap_center, y_scale);
 
         for dx in -pipe_half_w..=pipe_half_w {
             let col = pipe_center_x + dx;
@@ -687,7 +684,7 @@ fn render_info_panel(frame: &mut Frame, area: Rect, game: &FlappyBirdGame) {
         Line::from(vec![
             Span::styled("Gap: ", Style::default().fg(Color::DarkGray)),
             Span::styled(
-                format!("{} rows", game.pipe_gap),
+                format!("{} rows", game.drawn_gap_rows()),
                 Style::default().fg(Color::White),
             ),
         ]),
@@ -728,13 +725,13 @@ fn render_flappy_game_over(
     area: Rect,
     game: &FlappyBirdGame,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     let result = game.game_result.as_ref().unwrap();
 
     let (result_type, title, message, reward) = match result {
         FlappyBirdResult::Win => {
-            let reward_text = game.difficulty.reward().description(stormglass_discovered);
+            let reward_text = terms.describe(game.difficulty.reward());
             (
                 GameResultType::Win,
                 ":: SKYWARD GAUNTLET CONQUERED! ::",

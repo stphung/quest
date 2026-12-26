@@ -214,9 +214,10 @@ Starts ~1:1 at low rates, scales superlinearly as WR increases:
 - 131.25 WR/hr → 304 PR/hr (×2.3) — the maximum: every extractor at L20 (262.5/hr), Void Essence and Memory each shared by two shuttles
 
 - `wr_to_pr_per_hour(wr_per_hour) -> u64` — calculates PR/hr from current weave rate
-- `wr_pr_multiplier(wr_per_hour) -> f64` — returns the multiplier (1 + WR/100) for UI display
+- `wr_pr_paid_per_hour(wr_per_hour) -> u64` — what is really paid after rounding (327 instead of 304 at the maximum). Screens show this one
+- `wr_pr_multiplier(wr_per_hour) -> f64` — returns the multiplier (1 + WR/100) in the formula
 - Activation condition: `all_patterns_complete()`, meaning all 28 patterns except the eternal one
-- `tick_loom()` grants 1 PR every `3600 / PR/hr` seconds, rounded down (minimum 1 second), at the rate measured at that moment, to the hero in play. `wr_pr_last_granted_at` holds the time of the last grant; what lies more than 7 days back is dropped when it pays
+- `tick_loom()` grants 1 PR every `3600 / PR/hr` seconds, rounded down (minimum 1 second), at the rate measured at that moment, to the hero in play. It waits until the measured rate is steady (`RateTracker::is_settled()`), so a pause, such as an Extractor upgrade, is paid in full at the new rate whether the game was open or closed. `wr_pr_last_granted_at` holds the time of the last grant; what lies more than 7 days back is dropped when it pays
 
 ## Integration Points
 

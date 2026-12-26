@@ -9,6 +9,8 @@ use ratatui::{
     Frame,
 };
 
+pub use crate::challenges::menu::RewardTerms;
+
 use super::responsive::{LayoutContext, SizeTier};
 
 /// Layout areas returned by `create_game_layout`.
@@ -94,13 +96,17 @@ pub fn create_game_layout(
 
 /// Render the "Press Space to Start" prompt centered on the play field.
 pub fn render_start_prompt(frame: &mut Frame, area: Rect) {
+    render_start_prompt_on_row(frame, area, area.y + area.height / 2);
+}
+
+/// [`render_start_prompt`] on row `y`, for games with something to see in the middle.
+pub fn render_start_prompt_on_row(frame: &mut Frame, area: Rect, y: u16) {
     if area.height < 5 || area.width < 20 {
         return;
     }
 
     let prompt = "[ Press Space to Start ]";
     let x = area.x + area.width.saturating_sub(prompt.len() as u16) / 2;
-    let y = area.y + area.height / 2;
 
     frame.render_widget(
         Paragraph::new(Line::from(Span::styled(
@@ -357,7 +363,9 @@ pub fn render_offline_welcome(
     let modal_width = 44u16;
     let has_levels = report.level_before < report.level_after;
     let has_power_cores = report.power_core_pr > 0;
-    let modal_height = 10 + if has_levels { 1 } else { 0 } + if has_power_cores { 1 } else { 0 };
+    let has_bonus = report.haven_bonus_percent > 0.0;
+    let modal_height =
+        9 + u16::from(has_bonus) + u16::from(has_levels) + u16::from(has_power_cores);
     let x = area.x + (area.width.saturating_sub(modal_width)) / 2;
     let y = area.y + (area.height.saturating_sub(modal_height)) / 2;
     let modal_area = Rect::new(x, y, modal_width, modal_height);
@@ -395,17 +403,6 @@ pub fn render_offline_welcome(
             format!("  Away for: {}", away_str),
             Style::default().fg(Color::White),
         )),
-        Line::from(Span::styled(
-            if report.haven_bonus_percent > 0.0 {
-                format!(
-                    "  Offline rate: {:.0}% (Haven: +{:.0}%)",
-                    report.offline_rate_percent, report.haven_bonus_percent
-                )
-            } else {
-                format!("  Offline rate: {:.0}%", report.offline_rate_percent)
-            },
-            Style::default().fg(Color::DarkGray),
-        )),
         Line::from(""),
         Line::from(Span::styled(
             format!(
@@ -415,6 +412,13 @@ pub fn render_offline_welcome(
             Style::default().fg(Color::Cyan),
         )),
     ];
+
+    if has_bonus {
+        lines.push(Line::from(Span::styled(
+            format!("  Offline XP bonus: +{:.0}%", report.haven_bonus_percent),
+            Style::default().fg(Color::DarkGray),
+        )));
+    }
 
     if report.level_before < report.level_after {
         lines.push(Line::from(Span::styled(

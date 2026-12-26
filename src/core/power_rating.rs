@@ -7,10 +7,17 @@
 
 use crate::character::derived_stats::DerivedStats;
 use crate::combat::events::CombatBonuses;
+use crate::combat::logic::{crit_stats, CritStats};
 use crate::core::constants::ATTACK_INTERVAL_SECONDS;
 use crate::core::game_state::GameState;
 use crate::core::tick_stages::{boosted_max_hp, combat_bonuses};
 use crate::items::Equipment;
+
+/// What critical hits multiply the damage by on average.
+fn average_crit_factor(derived: &DerivedStats, bonuses: &CombatBonuses) -> f64 {
+    let crit = crit_stats(derived, bonuses);
+    1.0 + (crit.chance_percent / 100.0) * (crit.multiplier - 1.0)
+}
 
 /// Compute the character's power rating from current stats and bonuses.
 ///
@@ -31,8 +38,7 @@ pub fn compute_power_rating(
     let after_asc = after_flat * bonuses.ascension_multiplier;
 
     // ── Effective crit factor ──
-    let total_crit = (derived.crit_chance_percent as f64 + bonuses.crit_chance_percent).min(100.0);
-    let crit_factor = 1.0 + (total_crit / 100.0) * (derived.crit_multiplier - 1.0);
+    let crit_factor = average_crit_factor(derived, bonuses);
 
     // ── Double strike factor ──
     let double_strike = 1.0 + bonuses.double_strike_chance / 100.0;
@@ -51,6 +57,13 @@ pub fn compute_power_rating(
 
     // ── Power = geometric mean of DPS and eHP ──
     (effective_dps * effective_hp).sqrt().round()
+}
+
+/// The critical hits of the hero in play, from every source, for the screens.
+pub fn hero_crit_stats(state: &GameState) -> CritStats {
+    let sigils = &state.cached_sigil_bonuses;
+    let bonuses = combat_bonuses(state, &state.cached_haven_bonuses, sigils, 1.0);
+    crit_stats(&state.cached_derived_stats, &bonuses)
 }
 
 /// How strong the hero fights with `equipment`: average damage over time × max HP.
@@ -73,9 +86,7 @@ pub fn fight_strength(state: &GameState, equipment: &Equipment) -> f64 {
         * (1.0 + bonuses.early_damage_percent / 100.0)
         * (1.0 + bonuses.damage_percent / 100.0)
         + bonuses.flat_damage as f64;
-    let crit_chance =
-        (derived.crit_chance_percent as f64 + bonuses.crit_chance_percent).min(100.0) / 100.0;
-    let crit_factor = 1.0 + crit_chance * (derived.crit_multiplier - 1.0);
+    let crit_factor = average_crit_factor(&derived, &bonuses);
     let attack_speed = derived.attack_speed_multiplier + bonuses.attack_speed_percent / 100.0;
     let max_hp = boosted_max_hp(state, derived.max_hp, sigils, ascension_mult);
 
@@ -85,6 +96,7 @@ pub fn fight_strength(state: &GameState, equipment: &Equipment) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::character::attributes::AttributeType;
 
     #[test]
     fn test_fresh_character_power() {
@@ -162,5 +174,28 @@ mod tests {
         let low_hp_power = compute_power_rating(&derived, &bonuses, 100);
         let high_hp_power = compute_power_rating(&derived, &bonuses, 500);
         assert!(high_hp_power > low_hp_power);
+    }
+
+    /// The Watchtower and prestige count in the heading, and in comparing gear.
+    #[test]
+    fn crit_from_bonuses_counts_above_100_percent() {
+        let mut state = GameState::new("Hero".to_string(), 0);
+        state.attributes.set(AttributeType::Dexterity, 400);
+        state.cached_derived_stats = DerivedStats::calculate_derived_stats(
+            &state.attributes,
+            &state.equipment,
+            &state.cached_enhancement_levels,
+        );
+        let own = hero_crit_stats(&state);
+        assert_eq!(own.multiplier, 2.0);
+        assert!(own.total_percent > 100.0);
+        let strength = fight_strength(&state, &state.equipment);
+
+        state.cached_haven_bonuses.crit_chance_percent = 20.0;
+        let with_watchtower = hero_crit_stats(&state);
+        assert_eq!(with_watchtower.total_percent, own.total_percent + 20.0);
+        assert!((with_watchtower.multiplier - 2.2).abs() < 1e-9);
+        let gain = fight_strength(&state, &state.equipment) / strength;
+        assert!((gain - 1.1).abs() < 1e-9, "{gain}");
     }
 }

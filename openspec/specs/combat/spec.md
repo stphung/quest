@@ -10,7 +10,7 @@ The hero fights automatically. Combat determines when each side attacks, how muc
 
 ### Requirement: Attack order on a combat tick
 
-When an enemy is present and the hero is ready to fight, each combat tick SHALL add 100 ms to both attack timers. Check the fight's time limit first, then resolve the hero's attack, then the surviving enemy's. Each side SHALL attack when its timer reaches its interval, resetting that timer to zero and discarding any excess. Both timers start at zero for a new enemy. In the overworld the next enemy appears as soon as regeneration or a retreat ends.
+When an enemy is present and the hero is ready to fight, each combat tick SHALL add 100 ms to both attack timers. Check the fight's time limit first, then resolve the hero's attack, then the surviving enemy's. Each side SHALL attack when its timer reaches its interval. The enemy's timer then restarts at zero, and the hero's keeps the excess. A new enemy starts at zero. In the overworld the next enemy appears as soon as regeneration or a retreat ends.
 
 #### Scenario: No enemy present
 
@@ -20,7 +20,7 @@ When an enemy is present and the hero is ready to fight, each combat tick SHALL 
 #### Scenario: Player timer reaches the interval
 
 - **WHEN** the player attack timer reaches or exceeds the effective player interval (1.5 seconds at the base attack speed)
-- **THEN** the player resolves an attack and the player attack timer resets to zero
+- **THEN** the player resolves an attack and the player attack timer starts again with what it had beyond the interval
 
 #### Scenario: A fight reaches its limit as an attack comes due
 
@@ -34,17 +34,17 @@ When an enemy is present and the hero is ready to fight, each combat tick SHALL 
 
 ### Requirement: The hero's attack interval
 
-The hero SHALL attack every `1.5 ÷ (1 + total attack speed bonus / 100)` seconds, rounded up to a whole number of ticks. Add the percentages from equipment affixes, Windborne and Storm Sigils. The [`terminal-interface`](../terminal-interface/spec.md) capability explains how the attack timer and damage per second use the interval before rounding.
+The hero SHALL attack every `1.5 ÷ (1 + total attack speed bonus / 100)` seconds on average. Add the percentages from equipment affixes, Windborne and Storm Sigils. Attacks happen on whole ticks, so an attack SHALL carry the unused part of its last tick over to the next one, also to the next enemy. The hero's death, a retreat and a boss enrage clear it.
 
 #### Scenario: Attack speed shortens the interval
 
 - **WHEN** the hero's attack-speed bonuses add up to +100%
-- **THEN** the interval is 0.75 seconds, and the hero attacks every 0.8 seconds because attacks happen on whole ticks
+- **THEN** the interval is 0.75 seconds, and in a long fight the hero attacks after 8 ticks and after 7 ticks in turn
 
-#### Scenario: Excess time does not carry over
+#### Scenario: A small bonus is never lost
 
-- **WHEN** the hero attacks after eight ticks at +100% attack speed
-- **THEN** the next attack takes another eight ticks, even though the previous attack ran 0.05 seconds past its interval
+- **WHEN** the hero has +10% attack speed, an interval of about 1.36 seconds, and one fight lasts 100 seconds
+- **THEN** the hero attacks 73 times, against 66 times without the bonus
 
 ### Requirement: Enemy attack intervals
 
@@ -102,7 +102,7 @@ Each unblocked attack SHALL have a chance of a second hit equal to the Haven War
 
 ### Requirement: Critical hits
 
-Each unblocked attack SHALL roll a whole number from 0 to 99. A roll below the combined critical chance succeeds. Add the hero's base chance (5% adjusted by Dexterity and gear), Haven Watchtower, Storm Sigils and prestige (up to 15 percentage points). A fractional total rounds up for this roll and 100% or more always succeeds. A critical hit SHALL multiply damage after defense by 2.0 plus any Crit Multiplier affixes (see [`items`](../items/spec.md)).
+Each unblocked attack SHALL roll a whole number from 0 to 99. A roll below the combined critical chance succeeds. Add the hero's own chance (5% adjusted by Dexterity and gear) and the bonuses: Haven Watchtower, Storm Sigils and prestige (up to 15 points). A fractional total rounds up and 100% or more always succeeds. A critical hit SHALL multiply damage after defense by 2.0 plus Crit Multiplier affixes ([`items`](../items/spec.md)), plus 0.01 per point the bonuses put above 100%.
 
 #### Scenario: Critical roll succeeds
 
@@ -118,6 +118,16 @@ Each unblocked attack SHALL roll a whole number from 0 to 99. A roll below the c
 
 - **WHEN** the hero has a 12% base chance, +20% from the Watchtower, +5% from Storm Sigils, and +10.5% from prestige
 - **THEN** the total is 47.5% and 48 of the 100 possible rolls are critical hits
+
+#### Scenario: Critical chance above 100% raises the damage
+
+- **WHEN** the hero has a 93% chance of their own, bonuses add 35 points, and no gear raises the critical multiplier
+- **THEN** the total is 128%, every hit is critical and deals 2.28× damage
+
+#### Scenario: Dexterity alone goes above 100%
+
+- **WHEN** the hero has a 400% chance of their own, bonuses add 35 points, and no gear raises the critical multiplier
+- **THEN** every hit is critical and deals 2.35× damage: the hero's own points above 100% add nothing
 
 ### Requirement: Damage taken by the hero
 
@@ -301,12 +311,12 @@ After every kill, including dungeon enemies and bosses, the game SHALL remove th
 
 ### Requirement: Regeneration time
 
-Regeneration SHALL take `2.5 seconds × (1 − Bedroom / 100) × (1 − delay reduction / 100) ÷ ((1 + gear regeneration / 100) × (1 + Alchemy Lab / 100))`. The Bedroom and Alchemy Lab percentages come from the Haven. Delay reduction adds Swiftstrider and Storm Sigil percentages. Regeneration ends on the first tick that reaches the duration.
+Regeneration SHALL take `2.5 seconds × (1 − Bedroom / 100) × (1 − delay reduction / 100) ÷ ((1 + gear regeneration / 100) × (1 + Alchemy Lab / 100))`. The Bedroom and Alchemy Lab percentages come from the Haven. Delay reduction adds Swiftstrider and Storm Sigil percentages. Regeneration ends on the first tick that reaches the duration, and the unused part of that tick SHALL count for the next recovery.
 
 #### Scenario: Haven rooms shorten regeneration
 
 - **WHEN** the Bedroom shortens regeneration by 50%, the Alchemy Lab speeds it up by 100%, and the hero has no other regeneration bonus
-- **THEN** the effective duration is 0.625 seconds, and the hero is at full HP on the 7th tick after the kill
+- **THEN** the effective duration is 0.625 seconds, and the hero is at full HP on the 7th tick after the kill, or on the 6th when an earlier recovery left enough time over
 
 #### Scenario: Full delay reduction
 

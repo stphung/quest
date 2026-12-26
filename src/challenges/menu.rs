@@ -152,6 +152,9 @@ fn decline_selected_challenge(state: &mut GameState) {
     }
 }
 
+/// Stormglass paid for each fishing rank that doesn't fit under the hero's limit.
+pub const STORMGLASS_PER_LOST_FISHING_RANK: u64 = 1_000;
+
 /// Structured reward for challenge victories - single source of truth
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ChallengeReward {
@@ -161,6 +164,21 @@ pub struct ChallengeReward {
 }
 
 impl ChallengeReward {
+    /// What a win really pays a hero with this fishing rank and limit: every
+    /// rank that doesn't fit becomes Stormglass. Both the payment and the texts
+    /// that announce it go through here.
+    #[must_use]
+    pub fn within_fishing_limit(self, fishing_rank: u32, max_fishing_rank: u32) -> Self {
+        let room = max_fishing_rank.saturating_sub(fishing_rank);
+        let fishing_ranks = self.fishing_ranks.min(room);
+        let lost_ranks = u64::from(self.fishing_ranks - fishing_ranks);
+        Self {
+            fishing_ranks,
+            stormglass: self.stormglass + lost_ranks * STORMGLASS_PER_LOST_FISHING_RANK,
+            ..self
+        }
+    }
+
     /// Generate display text from structured data
     /// Order: Prestige -> Fishing -> Stormglass/XP
     /// When `stormglass_discovered` is false, Stormglass amounts are shown as XP% instead.
@@ -196,6 +214,32 @@ impl ChallengeReward {
         } else {
             format!("Win: {}", parts.join(", "))
         }
+    }
+}
+
+/// What decides how a challenge reward is paid out to a hero.
+#[derive(Debug, Clone, Copy)]
+pub struct RewardTerms {
+    pub stormglass_discovered: bool,
+    pub fishing_rank: u32,
+    /// The hero's own limit, from `get_max_fishing_rank()`.
+    pub max_fishing_rank: u32,
+}
+
+impl RewardTerms {
+    pub fn for_hero(state: &GameState, max_fishing_rank: u32) -> Self {
+        Self {
+            stormglass_discovered: state.stormglass_discovered,
+            fishing_rank: state.fishing.rank,
+            max_fishing_rank,
+        }
+    }
+
+    /// The text for a reward as this hero really gets it.
+    pub fn describe(self, reward: ChallengeReward) -> String {
+        reward
+            .within_fishing_limit(self.fishing_rank, self.max_fishing_rank)
+            .description(self.stormglass_discovered)
     }
 }
 

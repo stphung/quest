@@ -14,7 +14,7 @@ Buffer {
         "│⚡ XP: 1.00x → 1.00x                  ││          Z3 locked — need P5         │", // hidden by multi-width symbols: [(2, " ")]
         "│🔓 +0.50x mult                        ││                                      │", // hidden by multi-width symbols: [(2, " ")]
         "│████    Lv 1/10 to Bronze (P1)        ││──────────────────────────────────────│",
-        "│───────────── Attributes ─────────────││                                      │",
+        "│──── Attributes · Crit 5% (×2.00) ────││                                      │",
         "│██STR 10/20 (+0)   ██INT 10/20 (+0)   ││                               ·      │",
         "│██DEX 10/20 (+0)   ██WIS 10/20 (+0)   ││                             .·●·.    │",
         "│██CON 10/20 (+0)   ██CHA 10/20 (+0)   ││                               ·      │",
@@ -149,8 +149,8 @@ Buffer {
         x: 40, y: 8, fg: Green, bg: Reset, underline: Reset, modifier: NONE,
         x: 0, y: 9, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 1, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 14, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: BOLD,
-        x: 26, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
+        x: 5, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: BOLD,
+        x: 35, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
         x: 39, y: 9, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 40, y: 9, fg: Green, bg: Reset, underline: Reset, modifier: NONE,
         x: 41, y: 9, fg: Reset, bg: Rgb(100, 160, 230), underline: Reset, modifier: NONE,

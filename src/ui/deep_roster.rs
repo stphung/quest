@@ -1,7 +1,7 @@
 //! The Deep — Roster and Recruit sub-view rendering.
 
 use crate::core::clock::{SignedDuration, UtcTime};
-use crate::deep::{DeepState, DeepUiState, MercArchetype, Mercenary};
+use crate::deep::{texts, DeepState, DeepUiState, MercArchetype, Mercenary};
 use ratatui::style::Color;
 
 use super::deep_missions::archetype_color;
@@ -30,30 +30,25 @@ fn quality_label(merc: &Mercenary) -> (&'static str, Color) {
     }
 }
 
-/// Archetype role tag and description.
-fn archetype_role_desc(archetype: MercArchetype) -> (&'static str, &'static str) {
+/// What a class is, in two or three words.
+fn archetype_role(archetype: MercArchetype) -> &'static str {
     match archetype {
-        MercArchetype::Vanguard => (
-            "Frontline tank",
-            "High Power + Resilience. Reduces casualties.",
-        ),
-        MercArchetype::Scout => (
-            "Recon specialist",
-            "High Expertise. Better auto-resolve, faster missions.",
-        ),
-        MercArchetype::Arcanist => (
-            "Elemental expert",
-            "Highest Expertise. Counters hazards. Fragile.",
-        ),
-        MercArchetype::Medic => (
-            "Squad healer",
-            "Highest Resilience. Prevents permanent loss.",
-        ),
-        MercArchetype::Saboteur => (
-            "Trap specialist",
-            "High Expertise. Speeds missions, alternate routes.",
-        ),
+        MercArchetype::Vanguard => "Frontline tank",
+        MercArchetype::Scout => "Recon specialist",
+        MercArchetype::Arcanist => "Elemental expert",
+        MercArchetype::Medic => "Squad healer",
+        MercArchetype::Saboteur => "Trap specialist",
     }
+}
+
+/// All stats of a merc in one number, to compare two of them. Resilience that
+/// no longer helps doesn't count.
+fn stat_total(merc: &Mercenary) -> u32 {
+    merc.effective_power()
+        + merc
+            .effective_resilience()
+            .min(crate::deep::squad::RESILIENCE_CAP)
+        + merc.expertise
 }
 
 /// Injury status label with remaining recovery time (e.g. "Injured 3h 42m")
@@ -338,7 +333,10 @@ fn render_recruit_compact(
             buffer,
             row,
             1,
-            "Roster full. Upgrade Guild Rank for more slots.",
+            &format!(
+                "Roster full. {}.",
+                texts::roster_full_advice(deep.persistent.guild_rank)
+            ),
             Color::LightRed,
         );
     }
@@ -497,12 +495,11 @@ fn render_recruit_split(
 
     // Role description
     row += 1;
-    let (role_tag, role_desc) = archetype_role_desc(candidate.archetype);
     put_text(
         buffer,
         row,
         detail_inner_left,
-        &format!("Role: {}", role_tag),
+        &format!("Role: {}", archetype_role(candidate.archetype)),
         Color::Cyan,
     );
     row += 1;
@@ -510,7 +507,7 @@ fn render_recruit_split(
         buffer,
         row,
         detail_inner_left,
-        &format!("  {}", role_desc),
+        &format!("  {}", texts::class_effect(candidate.archetype)),
         Color::DarkGray,
     );
     row += 1;
@@ -523,7 +520,7 @@ fn render_recruit_split(
         .roster
         .values()
         .filter(|m| m.archetype == candidate.archetype)
-        .max_by_key(|m| m.effective_power() + m.effective_resilience() + m.expertise);
+        .max_by_key(|m| stat_total(m));
 
     if let Some(best) = best_same_arch {
         let header = format!(
@@ -581,10 +578,8 @@ fn render_recruit_split(
 
         // Verdict summary
         if row < content_bottom {
-            let recruit_total = candidate.effective_power()
-                + candidate.effective_resilience()
-                + candidate.expertise;
-            let best_total = best.effective_power() + best.effective_resilience() + best.expertise;
+            let recruit_total = stat_total(candidate);
+            let best_total = stat_total(best);
             let verdict = if recruit_total > best_total + 5 {
                 ("Clear upgrade", Color::Green)
             } else if recruit_total >= best_total {
@@ -602,6 +597,16 @@ fn render_recruit_split(
                 detail_inner_left,
                 &format!("  Verdict: {}", verdict.0),
                 verdict.1,
+            );
+            row += 1;
+        }
+        if row < content_bottom {
+            put_text(
+                buffer,
+                row,
+                detail_inner_left,
+                &format!("  Resilience {}", texts::resilience_note()),
+                Color::DarkGray,
             );
             row += 1;
         }
@@ -630,8 +635,9 @@ fn render_recruit_split(
             row,
             detail_inner_left,
             &format!(
-                "  Resilience: {:3}  (injury resistance)",
-                candidate.effective_resilience()
+                "  Resilience: {:3}  ({})",
+                candidate.effective_resilience(),
+                texts::resilience_note()
             ),
             Color::White,
         );
@@ -640,42 +646,38 @@ fn render_recruit_split(
             buffer,
             row,
             detail_inner_left,
-            &format!("  Expertise:  {:3}  (event bonuses)", candidate.expertise),
+            &format!(
+                "  Expertise:  {:3}  ({})",
+                candidate.expertise,
+                texts::expertise_effect(candidate.expertise)
+            ),
             Color::White,
         );
         row += 1;
     }
 
-    // Cost section
+    // Cost
     row += 1;
-    put_text(buffer, row, detail_inner_left, "Cost:", Color::Cyan);
-    row += 1;
-    let cost_color = if can_afford {
-        Color::Green
+    let (missing, cost_color) = if can_afford {
+        (String::new(), Color::Green)
     } else {
-        Color::LightRed
-    };
-    put_text(
-        buffer,
-        row,
-        detail_inner_left,
-        &format!("  {} Warband Marks", cost),
-        cost_color,
-    );
-    row += 1;
-    if !can_afford {
-        put_text(
-            buffer,
-            row,
-            detail_inner_left,
-            &format!("  (Need {} more)", cost.saturating_sub(marks)),
+        (
+            format!(" (need {} more)", cost.saturating_sub(marks)),
             Color::LightRed,
-        );
+        )
+    };
+    if row < content_bottom {
+        let line = format!("Cost: {cost} Marks{missing}");
+        put_text(buffer, row, detail_inner_left, &line, cost_color);
+        put_text(buffer, row, detail_inner_left, "Cost:", Color::Cyan);
         row += 1;
     }
 
-    // Roster capacity
+    // Roster capacity. The line above the list says it too.
     row += 1;
+    if row >= content_bottom {
+        return;
+    }
     let cap_color = if roster_count < max_roster {
         Color::Green
     } else {
@@ -688,14 +690,35 @@ fn render_recruit_split(
         &format!("Roster: {}/{}", roster_count, max_roster),
         cap_color,
     );
-    if roster_count >= max_roster {
-        row += 1;
+    row += 1;
+    if roster_count >= max_roster && row < content_bottom {
         put_text(
             buffer,
             row,
             detail_inner_left,
-            "  Upgrade Guild Rank for more slots",
+            &format!(
+                "  {}",
+                texts::roster_full_advice(deep.persistent.guild_rank)
+            ),
             Color::DarkGray,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resilience_that_no_longer_helps_does_not_make_a_recruit_better() {
+        let quality = crate::deep::MercQuality::Common;
+        let mut rng = rand::rng();
+        let mut merc = crate::deep::generate_mercenary(1, MercArchetype::Medic, quality, &mut rng);
+        merc.resilience = 39;
+        let below = stat_total(&merc);
+        merc.resilience = 40;
+        let at_cap = stat_total(&merc);
+        merc.resilience = 90;
+        assert_eq!((at_cap - below, stat_total(&merc)), (1, at_cap));
     }
 }

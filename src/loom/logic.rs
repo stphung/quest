@@ -661,8 +661,23 @@ pub fn wr_to_pr_per_hour(wr_per_hour: f64) -> u64 {
     pr.round() as u64
 }
 
-/// Returns the multiplier applied to WR rate (for UI display).
-/// `multiplier = 1 + WR/100`
+/// Seconds between two Prestige Ranks at `pr_per_hour`, which must not be 0.
+/// Rounded down, so the Loom pays a little more than the formula says.
+pub fn wr_pr_grant_seconds(pr_per_hour: u64) -> i64 {
+    (3600 / pr_per_hour.max(1) as i64).max(1)
+}
+
+/// The Prestige Ranks per hour that the Loom really pays at this Weave Rate.
+/// Show this one to the player: at 131.25 WR/hr the formula gives 304, but a
+/// rank every 11 seconds is 327.
+pub fn wr_pr_paid_per_hour(wr_per_hour: f64) -> u64 {
+    match wr_to_pr_per_hour(wr_per_hour) {
+        0 => 0,
+        pr_per_hour => (3600.0 / wr_pr_grant_seconds(pr_per_hour) as f64).round() as u64,
+    }
+}
+
+/// The multiplier in the formula: `1 + WR/100`.
 pub fn wr_pr_multiplier(wr_per_hour: f64) -> f64 {
     1.0 + wr_per_hour / 100.0
 }

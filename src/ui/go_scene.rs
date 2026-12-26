@@ -3,17 +3,57 @@
 use super::game_common::{
     create_game_layout, render_forfeit_status_bar, render_game_over_banner,
     render_info_panel_frame, render_minigame_too_small, render_status_bar,
-    render_thinking_status_bar, GameResultType,
+    render_thinking_status_bar, GameLayout, GameResultType, RewardTerms,
 };
+use crate::challenges::go::logic::{score_line, scoring_rules, short_scoring_rules};
 use crate::challenges::go::{GoGame, GoMove, GoResult, Stone, BOARD_SIZE};
 use crate::challenges::menu::DifficultyInfo;
 use ratatui::{
     layout::Rect,
-    style::{Color, Modifier, Style},
+    style::{Color, Modifier, Style, Stylize},
     text::{Line, Span},
     widgets::Paragraph,
     Frame,
 };
+
+const BOARD_HEIGHT: u16 = BOARD_SIZE as u16;
+const BOARD_WIDTH: u16 = (BOARD_SIZE * 3 - 2) as u16; // "●──" format
+const INFO_WIDTH: u16 = 26;
+
+/// The layout, with the info panel only where it covers neither the board nor
+/// its own text.
+fn go_layout(frame: &mut Frame, area: Rect, ctx: &super::responsive::LayoutContext) -> GameLayout {
+    let room_for_panel = area.width >= BOARD_WIDTH + INFO_WIDTH + 2;
+    let info_width = if room_for_panel { INFO_WIDTH } else { 0 };
+    create_game_layout(frame, area, " Go ", Color::Green, 11, info_width, ctx)
+}
+
+/// The scoring rules, and the rest of the info panel where there is one.
+fn render_rules(frame: &mut Frame, layout: &GameLayout, game: &GoGame) {
+    if layout.info_panel.width > 0 {
+        render_info_panel(frame, layout.info_panel, game);
+        return;
+    }
+    // Without a panel, below the board, as many as fit.
+    let content = layout.content;
+    let below_board = board_top(content, false) + BOARD_HEIGHT;
+    let rules = short_scoring_rules().map(|text| Line::from(text).fg(Color::Gray));
+    frame.render_widget(
+        Paragraph::new(rules.to_vec()).centered(),
+        Rect {
+            y: below_board,
+            height: content.bottom().saturating_sub(below_board),
+            ..content
+        },
+    );
+}
+
+/// The first row of the board. It leaves room below for the rules if they
+/// have no panel.
+fn board_top(content: Rect, has_panel: bool) -> u16 {
+    let rules_height = if has_panel { 0 } else { 3 };
+    content.y + content.height.saturating_sub(BOARD_HEIGHT + rules_height) / 2
+}
 
 /// Render the Go game scene.
 pub fn render_go_scene(
@@ -22,18 +62,11 @@ pub fn render_go_scene(
     game: &GoGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     // Game over overlay
     if game.game_result.is_some() {
-        render_go_game_over(
-            frame,
-            area,
-            game,
-            ctx,
-            show_dismiss_hint,
-            stormglass_discovered,
-        );
+        render_go_game_over(frame, area, game, ctx, show_dismiss_hint, terms);
         return;
     }
 
@@ -44,19 +77,17 @@ pub fn render_go_scene(
         return;
     }
 
-    // Use shared layout - Go board needs width for box drawing chars
-    let layout = create_game_layout(frame, area, " Go ", Color::Green, 11, 26, ctx);
+    let layout = go_layout(frame, area, ctx);
 
-    render_board(frame, layout.content, game);
+    render_board(frame, &layout, game);
     render_status_bar_content(frame, layout.status_bar, game);
-    render_info_panel(frame, layout.info_panel, game);
+    render_rules(frame, &layout, game);
 }
 
-fn render_board(frame: &mut Frame, area: Rect, game: &GoGame) {
-    let board_height = BOARD_SIZE as u16;
-    let board_width = (BOARD_SIZE * 3 - 2) as u16; // "●──" format
-    let y_offset = area.y + (area.height.saturating_sub(board_height)) / 2;
-    let x_offset = area.x + (area.width.saturating_sub(board_width)) / 2;
+fn render_board(frame: &mut Frame, layout: &GameLayout, game: &GoGame) {
+    let area = layout.content;
+    let y_offset = board_top(area, layout.info_panel.width > 0);
+    let x_offset = area.x + (area.width.saturating_sub(BOARD_WIDTH)) / 2;
 
     let human_color = Color::White;
     let ai_color = Color::LightRed;
@@ -124,7 +155,7 @@ fn render_board(frame: &mut Frame, area: Rect, game: &GoGame) {
         let line = Paragraph::new(Line::from(spans));
         frame.render_widget(
             line,
-            Rect::new(x_offset, y_offset + row as u16, board_width, 1),
+            Rect::new(x_offset, y_offset + row as u16, BOARD_WIDTH, 1),
         );
     }
 }
@@ -161,7 +192,7 @@ fn render_status_bar_content(frame: &mut Frame, area: Rect, game: &GoGame) {
 
     // Show pass feedback when opponent passed
     let (status_text, status_color) = if game.last_move == Some(GoMove::Pass) {
-        ("Opponent passed - Your turn", Color::Yellow)
+        ("Foe passed - [P] ends the game", Color::Yellow)
     } else {
         ("Your turn", Color::White)
     };
@@ -183,16 +214,11 @@ fn render_status_bar_content(frame: &mut Frame, area: Rect, game: &GoGame) {
 fn render_info_panel(frame: &mut Frame, area: Rect, game: &GoGame) {
     let inner = render_info_panel_frame(frame, area);
 
-    let mut lines: Vec<Line> = vec![
-        // Minimal rules (2-rule style)
-        Line::from(Span::styled(
-            "Surround to capture",
-            Style::default().fg(Color::Gray),
-        )),
-        Line::from(Span::styled(
-            "Most territory wins",
-            Style::default().fg(Color::Gray),
-        )),
+    let rule = |text: String| Line::from(Span::styled(text, Style::default().fg(Color::Gray)));
+
+    let mut lines: Vec<Line> = vec![rule("Surround to capture".to_string())];
+    lines.extend(scoring_rules().map(rule));
+    lines.extend([
         Line::from(""),
         // Players
         Line::from(vec![
@@ -202,9 +228,7 @@ fn render_info_panel(frame: &mut Frame, area: Rect, game: &GoGame) {
                     .fg(Color::White)
                     .add_modifier(Modifier::BOLD),
             ),
-            Span::styled("You", Style::default().fg(Color::DarkGray)),
-        ]),
-        Line::from(vec![
+            Span::styled("You  ", Style::default().fg(Color::DarkGray)),
             Span::styled(
                 "○ ",
                 Style::default()
@@ -239,7 +263,7 @@ fn render_info_panel(frame: &mut Frame, area: Rect, game: &GoGame) {
             game.difficulty.name(),
             Style::default().fg(Color::Cyan),
         )]),
-    ];
+    ]);
 
     // Show pass indicator when opponent passed
     if game.last_move == Some(GoMove::Pass) {
@@ -262,22 +286,19 @@ fn render_go_game_over(
     game: &GoGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
-    use crate::challenges::go::logic::calculate_score;
-
     // First render the board showing final territory
-    let layout = create_game_layout(frame, area, " Go ", Color::Green, 11, 26, ctx);
+    let layout = go_layout(frame, area, ctx);
 
     // Render board and info panel (territory will be visible)
-    render_board(frame, layout.content, game);
-    render_info_panel(frame, layout.info_panel, game);
+    render_board(frame, &layout, game);
+    render_rules(frame, &layout, game);
 
     let result = game.game_result.as_ref().unwrap();
 
     // Get final scores for message (human=Black, AI=White)
-    let (black_score, white_score) = calculate_score(&game.board);
-    let score_msg = format!("You: {} vs AI: {}", black_score, white_score);
+    let score_msg = score_line(&game.board);
 
     let (result_type, title, message) = match result {
         GoResult::Win => (GameResultType::Win, "VICTORY!", score_msg),
@@ -291,10 +312,8 @@ fn render_go_game_over(
     };
 
     let reward = match result {
-        GoResult::Win => game
-            .difficulty
-            .reward()
-            .description(stormglass_discovered)
+        GoResult::Win => terms
+            .describe(game.difficulty.reward())
             .replace("Win: ", ""),
         _ => String::new(),
     };

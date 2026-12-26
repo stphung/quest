@@ -257,6 +257,7 @@ fn elapsed_breakthrough(id: u64, layer: u32, squad: Vec<u64>) -> Mission {
         status: MissionStatus::Active,
         result: None,
         is_first_orders: false,
+        recommended_archetype: None,
     }
 }
 

@@ -480,7 +480,10 @@ fn test_storm_sigils_serde_round_trip() {
 
 #[test]
 fn test_sigil_effect_format_value_all_types() {
-    assert_eq!(SigilEffectType::XpPercent.format_value(12.3), "+12.3% XP");
+    assert_eq!(
+        SigilEffectType::XpPercent.format_value(12.3),
+        "+12.3% Kill XP"
+    );
     assert_eq!(
         SigilEffectType::DamagePercent.format_value(8.0),
         "+8.0% Damage"
@@ -503,7 +506,7 @@ fn test_sigil_effect_format_value_all_types() {
     );
     assert_eq!(
         SigilEffectType::FishingSpeedPercent.format_value(17.4),
-        "+17.4% Fishing Speed"
+        "-17.4% Fishing Time"
     );
     assert_eq!(
         SigilEffectType::OfflineXpPercent.format_value(14.7),

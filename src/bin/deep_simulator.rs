@@ -4,6 +4,9 @@
 //! Instead of stepping through 100ms game ticks, it jumps forward in time
 //! to the next mission completion, with an AI agent making strategic decisions.
 //!
+//! Offers, launches, results and safeguards go through the same functions as in
+//! the game, so a rule changed there changes here too.
+//!
 //! Usage:
 //!   cargo run --release --bin deep_simulator -- [OPTIONS]
 //!
@@ -20,14 +23,13 @@
 //!   --quiet             Single summary line per run
 
 use quest::core::clock::{SignedDuration, UtcTime};
+use quest::deep::missions::run_softlock_safeguards;
 use quest::deep::{
-    check_injury_recovery, effective_concurrent_missions, effective_duration_secs,
-    generate_mercenary, generate_mission_pool, generate_recruit_pool, generate_starter_roster,
-    guild_upgrade_cost, mark_layer_cleared, mission_launch_cost, mission_power_threshold,
-    purge_lost_mercs, roster_has_capacity, start_mission, tick_all_missions,
-    try_upgrade_guild_rank, validate_squad_assignment, AvailableMission, DeepPersistent,
-    DeepSession, GuildRank, Infrastructure, LayerTier, MercArchetype, MercQuality, MercStatus,
-    MissionOutcome, MissionStatus, MissionType, RecruitPool,
+    effective_concurrent_missions, generate_mission_pool, generate_recruit_pool,
+    generate_starter_roster, guild_upgrade_cost, launch_mission, mark_layer_cleared,
+    maybe_refresh_mission_pool, roster_has_capacity, tick_all_missions, try_upgrade_guild_rank,
+    AvailableMission, DeepPersistent, DeepSession, GuildRank, MercStatus, MissionOutcome,
+    MissionStatus, MissionType, RecruitPool,
 };
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
@@ -415,22 +417,17 @@ fn ai_recruit(
     session: &mut DeepSession,
     strategy: DeepStrategy,
     stats: &mut DeepSimStats,
-    now: UtcTime,
-    rng: &mut ChaCha8Rng,
 ) {
-    // Refresh recruit pool if needed.
-    if session.recruit_pool.needs_refresh(now) {
-        session.recruit_pool =
-            generate_recruit_pool(persistent.guild_rank, || persistent.next_merc_id(), rng);
-        session.recruit_pool.refreshed_at = now;
-    }
-
     let concurrent =
         effective_concurrent_missions(persistent.guild_rank, persistent.deepest_layer_reached);
     let avail = session.available_merc_count();
     let roster_size = session.roster.len();
 
-    if !strategy.should_recruit(avail, roster_size, concurrent, session.warband_marks) {
+    // The game gives one away when nobody is left and none is affordable.
+    let free_recruit = session.recruit_pool.recruit_costs.contains(&0);
+    if !free_recruit
+        && !strategy.should_recruit(avail, roster_size, concurrent, session.warband_marks)
+    {
         return;
     }
 
@@ -464,7 +461,11 @@ fn find_best_recruit(session: &DeepSession) -> Option<usize> {
         .map(|(idx, _)| idx)
 }
 
-/// Pick a squad for a given available mission.
+/// Most mercenaries that the game lets into a squad.
+const MAX_SQUAD: usize = 5;
+
+/// Pick a squad for a given available mission: the strongest, up to the
+/// recommended Power. A mission that can fail waits until that is reached.
 fn pick_squad(available: &AvailableMission, session: &DeepSession) -> Option<Vec<u64>> {
     let mut candidates: Vec<_> = session
         .roster
@@ -472,27 +473,12 @@ fn pick_squad(available: &AvailableMission, session: &DeepSession) -> Option<Vec
         .filter(|m| m.is_available())
         .collect();
 
-    if candidates.is_empty() {
-        return None;
-    }
-
     // Strongest first. Equally strong mercs go by id.
     candidates.sort_by_key(|m| (std::cmp::Reverse(m.effective_power()), m.id));
 
     let mut squad: Vec<u64> = Vec::new();
     let mut total_power: u32 = 0;
-
-    // If required_archetype set, include one matching merc first.
-    if let Some(req_arch) = available.required_archetype {
-        if let Some(pos) = candidates.iter().position(|m| m.archetype == req_arch) {
-            let merc = candidates.remove(pos);
-            total_power += merc.effective_power();
-            squad.push(merc.id);
-        }
-    }
-
-    // Add highest-power mercs until min_squad_power is met.
-    for merc in &candidates {
+    for merc in candidates.iter().take(MAX_SQUAD) {
         if total_power >= available.min_squad_power && !squad.is_empty() {
             break;
         }
@@ -500,176 +486,11 @@ fn pick_squad(available: &AvailableMission, session: &DeepSession) -> Option<Vec
         total_power += merc.effective_power();
     }
 
-    if squad.is_empty() {
+    let safe = available.mission_type.risk_tier() == 0;
+    if squad.is_empty() || (total_power < available.min_squad_power && !safe) {
         return None;
     }
-
     Some(squad)
-}
-
-/// Ensure the mission pool includes a Breakthrough for the frontier layer.
-///
-/// Usually the pool already offers one. If not, this injects one by replacing
-/// the lowest-priority mission for the current strategy.
-fn ensure_breakthrough_in_pool(
-    persistent: &DeepPersistent,
-    session: &mut DeepSession,
-    strategy: DeepStrategy,
-) {
-    let frontier = persistent.frontier_layer();
-
-    // Don't inject if frontier is already cleared.
-    let frontier_cleared = persistent
-        .layer_record(frontier)
-        .map(|r| r.cleared)
-        .unwrap_or(false);
-    if frontier_cleared {
-        return;
-    }
-
-    // Don't inject if pool already has a Breakthrough.
-    if session
-        .available_missions
-        .iter()
-        .any(|m| matches!(m.mission_type, MissionType::Breakthrough))
-    {
-        return;
-    }
-
-    // Create a Breakthrough mission manually.
-    let tier = LayerTier::from_layer(frontier);
-    let duration_secs =
-        effective_duration_secs(tier, MissionType::Breakthrough, frontier, persistent);
-    let min_power = mission_power_threshold(frontier, MissionType::Breakthrough);
-    let cost = mission_launch_cost(MissionType::Breakthrough, frontier);
-
-    let breakthrough = AvailableMission {
-        mission_type: MissionType::Breakthrough,
-        layer: frontier,
-        duration_secs,
-        min_squad_power: min_power,
-        required_archetype: None,
-        recommended_archetype: None,
-        marks_cost: cost,
-        description: "Push deeper into the unknown.".to_string(),
-    };
-
-    // Replace the lowest-priority mission in the pool, but never replace a SupplyRun
-    // (it's the economic foundation — without it, post-prestige and low-mark scenarios deadlock).
-    if !session.available_missions.is_empty() {
-        let worst_idx = session
-            .available_missions
-            .iter()
-            .enumerate()
-            .filter(|(_, m)| !matches!(m.mission_type, MissionType::SupplyRun))
-            .max_by_key(|(_, m)| mission_priority_score(m.mission_type, strategy))
-            .map(|(i, _)| i);
-        if let Some(idx) = worst_idx {
-            session.available_missions[idx] = breakthrough;
-        } else {
-            // All missions are SupplyRuns — just append.
-            session.available_missions.push(breakthrough);
-        }
-    } else {
-        session.available_missions.push(breakthrough);
-    }
-}
-
-/// Ensure the pool includes a Construction mission when there are cleared layers
-/// with available infrastructure slots.
-fn ensure_construction_in_pool(
-    persistent: &DeepPersistent,
-    session: &mut DeepSession,
-    strategy: DeepStrategy,
-) {
-    // Only inject if strategy cares about construction.
-    if !strategy.mission_priority().contains(&"Construction") {
-        return;
-    }
-
-    // Don't inject if already present.
-    if session
-        .available_missions
-        .iter()
-        .any(|m| matches!(m.mission_type, MissionType::Construction(_)))
-    {
-        return;
-    }
-
-    // Find a cleared layer with buildable infrastructure.
-    let target = persistent
-        .layers
-        .iter()
-        .filter(|l| l.cleared && l.infrastructure.len() < Infrastructure::ALL.len())
-        .map(|l| l.index)
-        .next();
-
-    let Some(target_layer) = target else {
-        return;
-    };
-
-    // Pick an infrastructure type not yet built.
-    let built = &persistent
-        .layers
-        .iter()
-        .find(|l| l.index == target_layer)
-        .map(|l| l.infrastructure.clone())
-        .unwrap_or_default();
-    let available_infra: Vec<Infrastructure> = Infrastructure::ALL
-        .iter()
-        .filter(|&&i| !built.contains(&i))
-        .copied()
-        .collect();
-
-    if available_infra.is_empty() {
-        return;
-    }
-
-    let infra = available_infra[0]; // Pick deterministically.
-    let tier = LayerTier::from_layer(target_layer);
-    let duration_secs = effective_duration_secs(
-        tier,
-        MissionType::Construction(infra),
-        target_layer,
-        persistent,
-    );
-    let min_power = mission_power_threshold(target_layer, MissionType::Construction(infra));
-    let cost = mission_launch_cost(MissionType::Construction(infra), target_layer);
-
-    let construction = AvailableMission {
-        mission_type: MissionType::Construction(infra),
-        layer: target_layer,
-        duration_secs,
-        min_squad_power: min_power,
-        required_archetype: None,
-        recommended_archetype: None,
-        marks_cost: cost,
-        description: format!("Build {} on layer {}.", infra.display_name(), target_layer),
-    };
-
-    // Replace the lowest-priority mission, but never replace a Breakthrough or SupplyRun.
-    if !session.available_missions.is_empty() {
-        let worst_idx = session
-            .available_missions
-            .iter()
-            .enumerate()
-            .filter(|(_, m)| {
-                !matches!(
-                    m.mission_type,
-                    MissionType::Breakthrough | MissionType::SupplyRun
-                )
-            })
-            .max_by_key(|(_, m)| mission_priority_score(m.mission_type, strategy))
-            .map(|(i, _)| i);
-        if let Some(idx) = worst_idx {
-            session.available_missions[idx] = construction;
-        } else {
-            // All missions are Breakthroughs or SupplyRuns — just append.
-            session.available_missions.push(construction);
-        }
-    } else {
-        session.available_missions.push(construction);
-    }
 }
 
 /// Mission type name for priority matching.
@@ -678,8 +499,8 @@ fn mission_type_name(mt: MissionType) -> &'static str {
         MissionType::SupplyRun => "Supply Run",
         MissionType::Recon => "Recon",
         MissionType::Expedition => "Expedition",
-        MissionType::Breakthrough => "Breakthrough",
-        MissionType::GatewayExpedition => "Gateway Expedition",
+        // The Gateway Expedition stands in for the Breakthrough of Layer 30.
+        MissionType::Breakthrough | MissionType::GatewayExpedition => "Breakthrough",
         MissionType::Construction(_) => "Construction",
     }
 }
@@ -691,12 +512,21 @@ fn mission_priority_score(mt: MissionType, strategy: DeepStrategy) -> usize {
     prio.iter().position(|&n| n == name).unwrap_or(prio.len())
 }
 
+/// What the company launched lately: mission type, Layer and time.
+type RecentLaunches = Vec<(&'static str, u32, UtcTime)>;
+
+/// How long a strategy other than `rush` prefers something else to the same
+/// type of mission on the same Layer. The offers refill after every launch, so
+/// without this a strategy would repeat its favorite forever.
+const VARIETY_HOURS: i64 = 6;
+
 /// Try to launch missions according to strategy priorities.
 #[allow(clippy::too_many_arguments)]
 fn ai_launch_missions(
     persistent: &mut DeepPersistent,
     session: &mut DeepSession,
     strategy: DeepStrategy,
+    recent: &mut RecentLaunches,
     stats: &mut DeepSimStats,
     now: UtcTime,
     rng: &mut ChaCha8Rng,
@@ -706,18 +536,30 @@ fn ai_launch_missions(
     let concurrent_limit =
         effective_concurrent_missions(persistent.guild_rank, persistent.deepest_layer_reached);
 
+    recent.retain(|&(.., at)| now - at < SignedDuration::from_hours(VARIETY_HOURS));
+
     loop {
         let active_count = session.active_mission_count() as u32;
         if active_count >= concurrent_limit {
             break;
         }
 
-        // Sort available missions by strategy priority.
-        let mut indexed: Vec<(usize, usize)> = session
+        // Sort available missions by strategy priority, repeats last.
+        let mut indexed: Vec<(usize, (bool, usize))> = session
             .available_missions
             .iter()
             .enumerate()
-            .map(|(i, m)| (i, mission_priority_score(m.mission_type, strategy)))
+            .map(|(i, m)| {
+                let name = mission_type_name(m.mission_type);
+                let repeat = strategy != DeepStrategy::Rush
+                    && recent
+                        .iter()
+                        .any(|&(type_name, layer, _)| (type_name, layer) == (name, m.layer));
+                (
+                    i,
+                    (repeat, mission_priority_score(m.mission_type, strategy)),
+                )
+            })
             .collect();
         indexed.sort_by_key(|&(_, score)| score);
 
@@ -737,16 +579,14 @@ fn ai_launch_missions(
                 continue;
             };
 
-            // Validate.
-            if validate_squad_assignment(avail, &squad, session, persistent, false).is_err() {
+            let cost = avail.marks_cost;
+            if launch_mission(session, persistent, idx, &squad, now).is_err() {
                 continue;
             }
+            maybe_refresh_mission_pool(session, persistent, now, rng);
+            let mission = session.active_missions.last().expect("just launched");
 
-            let avail_clone = session.available_missions.remove(idx);
-            let cost = avail_clone.marks_cost;
-
-            let mission = start_mission(&avail_clone, &squad, session, persistent, false, now, rng);
-
+            recent.push((mission_type_name(mission.mission_type), mission.layer, now));
             stats.total_missions_launched += 1;
             stats.record_mission_type(mission.mission_type);
             if cost > 0 {
@@ -771,9 +611,6 @@ fn ai_launch_missions(
                 );
             }
 
-            // Add mission to active missions list so tick_all_missions can track it.
-            session.active_missions.push(mission);
-
             launched = true;
             break;
         }
@@ -793,6 +630,7 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
     let (mut persistent, mut session, mut rng) = initialize_state(config, seed, sim_start);
 
     let mut stats = DeepSimStats::default();
+    let mut recent = RecentLaunches::new();
     let mut now = sim_start;
     let mut last_snapshot_hour: i64 = -1;
     let mut stall_count: u32 = 0;
@@ -869,11 +707,10 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
             }
         }
 
-        // Heal injuries whose wall-clock recovery time has elapsed (simulated time).
-        check_injury_recovery(&mut session.roster, now);
-
-        // Purge lost mercs.
-        purge_lost_mercs(&mut session.roster);
+        // Offers and recruits are refreshed, lost mercs leave, and a stuck company
+        // gets a way out.
+        maybe_refresh_mission_pool(&mut session, &persistent, now, &mut rng);
+        run_softlock_safeguards(&mut session, &mut persistent, now, &mut rng);
 
         // ── Phase C: AI decisions ──
         let elapsed_hours = (now - sim_start).as_mins() as f64 / 60.0;
@@ -888,100 +725,20 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
         );
 
         // 2. Try recruit mercs.
-        ai_recruit(
-            &mut persistent,
-            &mut session,
-            config.strategy,
-            &mut stats,
-            now,
-            &mut rng,
-        );
+        ai_recruit(&mut persistent, &mut session, config.strategy, &mut stats);
 
-        // 2b. Emergency recruit: if roster is critically low (<=1 available merc)
-        // and we can't afford normal recruitment, grant a free Common recruit so
-        // the run doesn't permanently stall from early losses.
-        let available_count = session.available_merc_count();
-        if available_count <= 1
-            && session.active_mission_count() == 0
-            && roster_has_capacity(&session.roster, persistent.guild_rank)
-        {
-            let cheapest_recruit = 50; // Common minimum cost
-            if session.warband_marks < cheapest_recruit {
-                let id = persistent.next_merc_id();
-                let archetype = MercArchetype::Vanguard; // Reliable frontliner
-                let emergency = generate_mercenary(id, archetype, MercQuality::Common, &mut rng);
-                session.roster.insert(emergency.id, emergency);
-                if config.verbose {
-                    let elapsed_h = (now - sim_start).as_mins() as f64 / 60.0;
-                    println!(
-                        "  [{:6.1}h] Emergency recruit: free Vanguard (roster critically low)",
-                        elapsed_h,
-                    );
-                }
-            }
-        }
-
-        // 3. Regenerate mission pool if empty or stale.
-        if session.available_missions.is_empty() {
-            session.available_missions =
-                generate_mission_pool(&persistent, &session.active_missions, &mut rng);
-        }
-        ensure_breakthrough_in_pool(&persistent, &mut session, config.strategy);
-        ensure_construction_in_pool(&persistent, &mut session, config.strategy);
-
-        // 4. Try launch missions.
-        let launched_before = stats.total_missions_launched;
+        // 3. Try launch missions.
         ai_launch_missions(
             &mut persistent,
             &mut session,
             config.strategy,
+            &mut recent,
             &mut stats,
             now,
             &mut rng,
             config.verbose,
             sim_start,
         );
-        let launched_this_tick = stats.total_missions_launched - launched_before;
-
-        // If we couldn't launch anything and have no active missions,
-        // refresh the pool — the current pool may be unlaunchable.
-        if launched_this_tick == 0
-            && session.active_mission_count() == 0
-            && !session.available_missions.is_empty()
-        {
-            session.available_missions =
-                generate_mission_pool(&persistent, &session.active_missions, &mut rng);
-            ensure_breakthrough_in_pool(&persistent, &mut session, config.strategy);
-            ensure_construction_in_pool(&persistent, &mut session, config.strategy);
-
-            // Desperation fallback: if no mission in the pool is affordable, inject
-            // a guaranteed cheap Layer 1 SupplyRun so the economy can always restart.
-            let has_affordable = session.available_missions.iter().any(|m| {
-                m.marks_cost <= session.warband_marks
-                    && m.min_squad_power
-                        <= session
-                            .roster
-                            .values()
-                            .map(|r| r.effective_power())
-                            .sum::<u32>()
-            });
-            if !has_affordable {
-                let tier = LayerTier::from_layer(1);
-                let duration_secs =
-                    effective_duration_secs(tier, MissionType::SupplyRun, 1, &persistent);
-                let fallback = AvailableMission {
-                    mission_type: MissionType::SupplyRun,
-                    layer: 1,
-                    duration_secs,
-                    min_squad_power: 0, // Always launchable
-                    required_archetype: None,
-                    recommended_archetype: None,
-                    marks_cost: 0, // Free desperation supply run
-                    description: "Scavenge supplies from the shallowest tunnels.".to_string(),
-                };
-                session.available_missions.push(fallback);
-            }
-        }
 
         // Track layer progression.
         let cleared_count = persistent.layers.iter().filter(|l| l.cleared).count() as u32;
@@ -999,12 +756,10 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
         let next = next_event_time(&session, now, sim_end);
 
         if next <= now {
-            // Deadlock prevention: if all mercs injured and no missions active,
-            // advance by 6 hours so wall-clock injury recovery can catch up.
+            // Nothing is running and nothing can be launched: move on by hours.
             stall_count += 1;
             if stall_count > 10 {
                 now += SignedDuration::from_hours(6);
-                check_injury_recovery(&mut session.roster, now);
                 stall_count = 0;
                 continue;
             }
@@ -1354,6 +1109,35 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every way to play moves on, and all but `rush` try out the buildings.
+    #[test]
+    fn every_strategy_clears_layers_and_builds() {
+        for strategy in [
+            DeepStrategy::Rush,
+            DeepStrategy::Farm,
+            DeepStrategy::Balanced,
+            DeepStrategy::Infrastructure,
+        ] {
+            let config = DeepSimConfig {
+                hours: 1500,
+                strategy,
+                ..DeepSimConfig::default()
+            };
+            let stats = run_simulation(&config, 1);
+            let name = strategy.name();
+            assert!(
+                stats.layers_cleared >= 5,
+                "{name}: {}",
+                stats.layers_cleared
+            );
+            assert!(
+                stats.infrastructure_built >= 5 || strategy == DeepStrategy::Rush,
+                "{name}: {}",
+                stats.infrastructure_built
+            );
+        }
+    }
 
     /// Equally strong mercenaries turn up in some of these runs only, so
     /// several seeds and ways to play are needed.

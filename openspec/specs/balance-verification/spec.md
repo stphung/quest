@@ -238,7 +238,7 @@ For a given game build the progression and voyage checks SHALL reproduce their r
 
 ### Requirement: The simulation of the Deep is only a guide
 
-The Deep simulator SHALL run a company on a simulated clock for a chosen number of hours with `rush`, `farm`, `balanced` or `infrastructure`. By default it runs 168 hours with seed 42, the balanced strategy, a Rank 1 guild, 50 Warband Marks and no cleared Layers. It uses the game's mission results, injuries, recruits, costs and guild ranks but never promotes a mercenary. No progression gate depends on this simulation.
+The Deep simulator SHALL run a company on a simulated clock for a chosen number of hours with `rush`, `farm`, `balanced` or `infrastructure`. By default it runs 168 hours with seed 42, the balanced strategy, a Rank 1 guild, 50 Warband Marks and no cleared Layers. It uses the game's offers, launches, mission results, injuries, recruits, costs, guild ranks and safeguards but never promotes a mercenary. No progression gate depends on this simulation.
 
 #### Scenario: Where the simulation differs from play
 
@@ -247,13 +247,8 @@ The Deep simulator SHALL run a company on a simulated clock for a chosen number 
 
 | Rule | Simulation | Running game |
 |---|---|---|
-| Events during a mission | Check-ins resolve automatically. They can move the end of the mission and cost a Breakthrough up to 10% of its power | None |
-| Squad | Must meet recommended Power. A generated Breakthrough from Layer 8 needs a Medic. A replacement supplied by the simulator waives that rule. More than 5 may go | Any 1 to 5 available mercenaries |
-| Length of a mission | Worked out at the launch | Fixed when the mission is offered |
-| Offers | Restores the frontier Breakthrough and, except for rush, can add one Construction on the first cleared Layer with room to build. Redraws when empty or when idle and unable to launch | Every offer except a Construction comes back at once, and all are drawn up again every 6 hours. Construction is offered only on the two Layers before the frontier |
-| Layer 30 | A Breakthrough is on offer even while the Gateway is closed | The Gateway Expedition takes its place until the Gateway is open |
-| Free Supply Runs | Adds a Layer 1 run if no refreshed offer fits both the Marks and total roster Power | Only the one on the frontier Layer when nothing is affordable |
-| Free recruit | A Common Vanguard with room on the roster, at most one mercenary available, no active mission and fewer than 50 Marks | The cheapest recruit, when nobody is available, no mission runs, and no recruit is affordable |
+| Squad | The strongest available mercenaries until the recommended Power is met, at most 5. Without enough Power only a Supply Run or a Construction starts | Any 1 to 5 available mercenaries |
+| Reaction | Collects, upgrades, recruits and launches the moment a mission ends or an injury heals, day and night | When the player looks in |
 
 #### Scenario: A weak squad
 

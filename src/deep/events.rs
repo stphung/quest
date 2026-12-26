@@ -1,9 +1,8 @@
-#![allow(dead_code)] // Used only by the Deep simulator and the tests: see below
+#![allow(dead_code)] // Used only by the tests: see below
 //! Check-in event system for The Deep.
 //!
 //! Written but not connected: missions launched in the game carry no events.
-//! Only `start_mission()` generates them, and only the Deep simulator and the
-//! tests call it.
+//! Only `start_mission()` generates them, and only the tests call it.
 //!
 //! Events fire at progress milestones during missions, presenting the player with
 //! choices gated by squad archetype. Auto-resolve always picks the safest option
@@ -2092,6 +2091,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         }
     }
 

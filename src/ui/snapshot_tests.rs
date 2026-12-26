@@ -14,6 +14,7 @@
 use super::{clock, draw_ui_with_update};
 use crate::achievements::{AchievementId, Achievements};
 use crate::core::clock::UtcTime;
+use crate::core::constants::MAX_FISHING_RANK;
 use crate::core::GameState;
 use crate::deep::DeepState;
 use crate::fixtures;
@@ -50,6 +51,7 @@ struct Scene<'a> {
     achievements: Achievements,
     enhancement_levels: [u8; 7],
     haven_discovered: bool,
+    max_fishing_rank: u32,
     soulforge_discovered: bool,
     loom_discovered: bool,
     update: Option<UpdateInfo>,
@@ -63,6 +65,7 @@ impl<'a> Scene<'a> {
             achievements: Achievements::default(),
             enhancement_levels: [0; 7],
             haven_discovered: false,
+            max_fishing_rank: MAX_FISHING_RANK,
             soulforge_discovered: false,
             loom_discovered: false,
             update: None,
@@ -123,6 +126,7 @@ fn render_buffer(scene: &Scene, width: u16, height: u16) -> Buffer {
                 false, // update_check_completed
                 false, // update_check_failed
                 scene.haven_discovered,
+                scene.max_fishing_rank,
                 scene.soulforge_discovered,
                 scene.state.stormglass_discovered,
                 &scene.deep,
@@ -340,6 +344,61 @@ fn medium_layout_keeps_its_rows_for_a_minigame() {
     assert!(!frame.contains("Need"), "{frame}");
 }
 
+/// The whole board and what decides the winner, in every window that Go fits.
+#[test]
+fn go_shows_its_board_and_scoring_at_every_size() {
+    let mut state = fixtures::midgame("Go", CREATED_AT, &mut gear_rng());
+    let games = fixtures::all_challenges(&mut ChaCha8Rng::seed_from_u64(GEAR_SEED));
+    let (_, go) = games.into_iter().find(|(key, _)| *key == "go").unwrap();
+    state.active_minigame = Some(go);
+    for (width, height) in [(160, 45), (100, 30), (80, 30), (80, 24), (60, 24), (40, 20)] {
+        let screen = render_rows(&Scene::new(&state), width, height).join("\n");
+        let head_start = ["Foe's head start: 6", "Foe starts with 6."];
+        assert!(
+            head_start.iter().any(|text| screen.contains(text)),
+            "{width}x{height}\n{screen}"
+        );
+        for text in ["┌──┬──┬──┬──┬──┬──┬──┬──┐", "end the game"]
+        {
+            assert!(screen.contains(text), "{width}x{height}\n{screen}");
+        }
+    }
+}
+
+/// The player aims before starting, so the prompt must hide nothing on the
+/// field: neither the cursor nor an orb.
+#[test]
+fn containment_breach_shows_the_whole_field_before_the_start() {
+    use crate::challenges::ActiveMinigame;
+
+    let state = fixtures::midgame("Breach", CREATED_AT, &mut gear_rng());
+    let games = fixtures::all_challenges(&mut ChaCha8Rng::seed_from_u64(GEAR_SEED));
+    let (_, breach) = games
+        .into_iter()
+        .find(|(_, game)| matches!(game, ActiveMinigame::Jezzball(_)))
+        .unwrap();
+    let field = |waiting: bool| {
+        let mut breach = breach.clone();
+        if let ActiveMinigame::Jezzball(game) = &mut breach {
+            game.waiting_to_start = waiting;
+        }
+        let mut state = state.clone();
+        state.active_minigame = Some(breach);
+        let rows = render_rows(&Scene::new(&state), 160, 45);
+        let prompt = rows
+            .iter()
+            .any(|row| row.contains("[ Press Space to Start ]"));
+        assert_eq!(prompt, waiting, "{}", rows.join("\n"));
+        // The rows between the borders of the field, beside the hero's panel.
+        rows.iter()
+            .map(|row| row.chars().skip(78).take(50).collect::<String>())
+            .filter(|row| row.contains("│·"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(field(false).len(), 22);
+    assert_eq!(field(true), field(false));
+}
+
 /// An in-progress fishing session — one fish already landed, mid-reel on
 /// the next.
 #[test]
@@ -348,6 +407,41 @@ fn snapshot_fishing_active() {
     fixtures::active_fishing_session(&mut state);
     assert_frame_snapshot("fishing_active_xl_160x45", &state, 160, 45);
     assert_frame_snapshot("fishing_active_l_80x30", &state, 80, 30);
+}
+
+/// At the rank limit the bar says what raises it. Below it, it counts fish.
+#[test]
+fn the_fishing_bar_says_what_raises_the_rank_limit() {
+    let mut state = fixtures::midgame("Fishing", CREATED_AT, &mut gear_rng());
+    fixtures::active_fishing_session(&mut state);
+    for (rank, max_fishing_rank, at_limit) in [(29, 30, false), (30, 30, true), (30, 40, false)] {
+        state.fishing.rank = rank;
+        let mut scene = Scene::new(&state);
+        scene.max_fishing_rank = max_fishing_rank;
+        for (width, height) in [(160, 45), (80, 30), (60, 24), (40, 16)] {
+            let screen = render_rows(&scene, width, height).join("\n");
+            assert_eq!(
+                screen.contains("raises the limit to 40"),
+                at_limit,
+                "rank {rank} of {max_fishing_rank} at {width}x{height}\n{screen}"
+            );
+        }
+    }
+}
+
+/// Ranks spent since the last prestige count for the locked zone that is named,
+/// also when every zone up to the last open one was unlocked before.
+#[test]
+fn the_locked_zone_is_the_one_that_stops_the_hero_now() {
+    let mut state = fixtures::midgame("Spender", CREATED_AT, &mut gear_rng());
+    state.zone_progression.reset_for_prestige(60);
+    state.zone_progression.current_zone_id = 12;
+    state.prestige_rank = 25;
+    for fracture_zone_cap in [14, 17] {
+        state.cached_fracture_zone_cap = fracture_zone_cap;
+        let screen = render_rows(&Scene::new(&state), 160, 45).join("\n");
+        assert!(screen.contains("Z13 locked \u{2014} need P50"), "{screen}");
+    }
 }
 
 /// After 10 seconds of play the XP rate and the time to the next level show, in

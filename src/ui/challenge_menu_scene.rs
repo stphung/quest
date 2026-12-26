@@ -23,6 +23,7 @@ use ratatui::{
     Frame,
 };
 
+use super::game_common::RewardTerms;
 use super::list_scroll::{render_scroll_arrows, scroll_offset};
 
 /// Render the challenge menu (list view or detail view)
@@ -31,12 +32,12 @@ pub fn render_challenge_menu(
     area: Rect,
     menu: &ChallengeMenu,
     _ctx: &super::responsive::LayoutContext,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     frame.render_widget(Clear, area);
 
     if menu.viewing_detail && !menu.challenges.is_empty() {
-        render_detail_view(frame, area, menu, stormglass_discovered);
+        render_detail_view(frame, area, menu, terms);
     } else {
         render_list_view(frame, area, menu);
     }
@@ -107,12 +108,7 @@ fn render_list_view(frame: &mut Frame, area: Rect, menu: &ChallengeMenu) {
     }
 }
 
-fn render_detail_view(
-    frame: &mut Frame,
-    area: Rect,
-    menu: &ChallengeMenu,
-    stormglass_discovered: bool,
-) {
+fn render_detail_view(frame: &mut Frame, area: Rect, menu: &ChallengeMenu, terms: RewardTerms) {
     let challenge = &menu.challenges[menu.selected_index];
 
     let block = Block::default()
@@ -175,7 +171,7 @@ fn render_detail_view(
                 chunks[2],
                 &ChessDifficulty::ALL,
                 menu.selected_difficulty,
-                stormglass_discovered,
+                terms,
             );
         }
         ChallengeType::Morris => {
@@ -184,7 +180,7 @@ fn render_detail_view(
                 chunks[2],
                 &MorrisDifficulty::ALL,
                 menu.selected_difficulty,
-                stormglass_discovered,
+                terms,
             );
         }
         ChallengeType::Gomoku => {
@@ -193,7 +189,7 @@ fn render_detail_view(
                 chunks[2],
                 &GomokuDifficulty::ALL,
                 menu.selected_difficulty,
-                stormglass_discovered,
+                terms,
             );
         }
         ChallengeType::Minesweeper => {
@@ -202,7 +198,7 @@ fn render_detail_view(
                 chunks[2],
                 &MinesweeperDifficulty::ALL,
                 menu.selected_difficulty,
-                stormglass_discovered,
+                terms,
             );
         }
         ChallengeType::Rune => {
@@ -211,7 +207,7 @@ fn render_detail_view(
                 chunks[2],
                 &RuneDifficulty::ALL,
                 menu.selected_difficulty,
-                stormglass_discovered,
+                terms,
             );
         }
         ChallengeType::Go => {
@@ -220,7 +216,7 @@ fn render_detail_view(
                 chunks[2],
                 &GoDifficulty::ALL,
                 menu.selected_difficulty,
-                stormglass_discovered,
+                terms,
             );
         }
         ChallengeType::FlappyBird => {
@@ -229,7 +225,7 @@ fn render_detail_view(
                 chunks[2],
                 &FlappyBirdDifficulty::ALL,
                 menu.selected_difficulty,
-                stormglass_discovered,
+                terms,
             );
         }
         ChallengeType::RunicShift => {
@@ -238,7 +234,7 @@ fn render_detail_view(
                 chunks[2],
                 &RunicShiftDifficulty::ALL,
                 menu.selected_difficulty,
-                stormglass_discovered,
+                terms,
             );
         }
         ChallengeType::Jezzball => {
@@ -247,7 +243,7 @@ fn render_detail_view(
                 chunks[2],
                 &JezzballDifficulty::ALL,
                 menu.selected_difficulty,
-                stormglass_discovered,
+                terms,
             );
         }
         ChallengeType::Snake => {
@@ -256,7 +252,7 @@ fn render_detail_view(
                 chunks[2],
                 &SnakeDifficulty::ALL,
                 menu.selected_difficulty,
-                stormglass_discovered,
+                terms,
             );
         }
         ChallengeType::Sudoku => {
@@ -265,7 +261,7 @@ fn render_detail_view(
                 chunks[2],
                 &SudokuDifficulty::ALL,
                 menu.selected_difficulty,
-                stormglass_discovered,
+                terms,
             );
         }
         ChallengeType::ShardFusion => {
@@ -274,7 +270,7 @@ fn render_detail_view(
                 chunks[2],
                 &ShardFusionDifficulty::ALL,
                 menu.selected_difficulty,
-                stormglass_discovered,
+                terms,
             );
         }
         ChallengeType::RunicLights => {
@@ -283,7 +279,7 @@ fn render_detail_view(
                 chunks[2],
                 &RunicLightsDifficulty::ALL,
                 menu.selected_difficulty,
-                stormglass_discovered,
+                terms,
             );
         }
         ChallengeType::VaultWarden => {
@@ -292,7 +288,7 @@ fn render_detail_view(
                 chunks[2],
                 &VaultWardenDifficulty::ALL,
                 menu.selected_difficulty,
-                stormglass_discovered,
+                terms,
             );
         }
     }
@@ -363,7 +359,7 @@ fn render_difficulty_selector<D: DifficultyInfo>(
     area: Rect,
     options: &[D],
     selected: usize,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     let title = Paragraph::new("Select difficulty:").style(
         Style::default()
@@ -426,10 +422,7 @@ fn render_difficulty_selector<D: DifficultyInfo>(
         // Line 2: reward (indented)
         let reward_line = Paragraph::new(Line::from(vec![
             Span::styled("    ", Style::default()),
-            Span::styled(
-                diff.reward().description(stormglass_discovered),
-                reward_style,
-            ),
+            Span::styled(terms.describe(diff.reward()), reward_style),
         ]));
         let reward_area = Rect {
             x: area.x,

@@ -106,6 +106,14 @@ impl HavenRoomId {
         self.bonus().values[(tier - 1) as usize]
     }
 
+    /// What a player has to know to understand the bonus, if anything.
+    pub fn bonus_note(&self) -> Option<&'static str> {
+        match self.bonus().bonus_type {
+            HavenBonusType::CritChancePercent => Some(crate::combat::logic::CRIT_EXCESS_NOTE),
+            _ => None,
+        }
+    }
+
     /// Format the bonus for display (e.g., "+5% DMG", "-10% Fishing Timers")
     pub fn format_bonus(&self, tier: u8) -> String {
         if tier == 0 {
@@ -118,7 +126,7 @@ impl HavenRoomId {
         let value = self.bonus_value(tier);
         match self.bonus().bonus_type {
             HavenBonusType::DamagePercent => format!("+{:.0}% DMG", value),
-            HavenBonusType::XpGainPercent => format!("+{:.0}% XP", value),
+            HavenBonusType::XpGainPercent => format!("+{:.0}% Kill XP", value),
             HavenBonusType::DropRatePercent => format!("+{:.0}% Drops", value),
             HavenBonusType::CritChancePercent => format!("+{:.0}% Crit", value),
             HavenBonusType::HpRegenPercent => format!("+{:.0}% HP Regen", value),
@@ -126,7 +134,13 @@ impl HavenRoomId {
             HavenBonusType::OfflineXpPercent => format!("+{:.0}% Offline XP", value),
             HavenBonusType::ChallengeDiscoveryPercent => format!("+{:.0}% Discovery", value),
             HavenBonusType::FishingTimerReduction => format!("-{:.0}% Fishing Timers", value),
-            HavenBonusType::DoubleFishChance => format!("+{:.0}% Double Fish", value),
+            // A second fish counts toward the fish the spot holds.
+            HavenBonusType::DoubleFishChance if value >= 100.0 => {
+                "2 fish per catch, spots empty faster".to_string()
+            }
+            HavenBonusType::DoubleFishChance => {
+                format!("{:.0}%: 2 fish, spots empty faster", value)
+            }
             HavenBonusType::ItemRarityPercent => format!("+{:.0}% Item Rarity", value),
             HavenBonusType::HpRegenDelayReduction => format!("-{:.0}% Regen Delay", value),
             HavenBonusType::VaultSlots => format!(
@@ -322,7 +336,7 @@ mod tests {
     #[test]
     fn test_format_bonus_covers_every_bonus_type() {
         assert_eq!(HavenRoomId::Armory.format_bonus(1), "+5% DMG");
-        assert_eq!(HavenRoomId::TrainingYard.format_bonus(1), "+5% XP");
+        assert_eq!(HavenRoomId::TrainingYard.format_bonus(1), "+5% Kill XP");
         assert_eq!(HavenRoomId::TrophyHall.format_bonus(1), "+5% Drops");
         assert_eq!(HavenRoomId::Watchtower.format_bonus(1), "+5% Crit");
         assert_eq!(HavenRoomId::AlchemyLab.format_bonus(1), "+25% HP Regen");
@@ -330,7 +344,14 @@ mod tests {
         assert_eq!(HavenRoomId::Hearthstone.format_bonus(1), "+25% Offline XP");
         assert_eq!(HavenRoomId::Library.format_bonus(1), "+20% Discovery");
         assert_eq!(HavenRoomId::Garden.format_bonus(1), "-10% Fishing Timers");
-        assert_eq!(HavenRoomId::FishingDock.format_bonus(1), "+25% Double Fish");
+        assert_eq!(
+            HavenRoomId::FishingDock.format_bonus(1),
+            "25%: 2 fish, spots empty faster"
+        );
+        assert_eq!(
+            HavenRoomId::FishingDock.format_bonus(3),
+            "2 fish per catch, spots empty faster"
+        );
         assert_eq!(HavenRoomId::Workshop.format_bonus(1), "+10% Item Rarity");
         assert_eq!(HavenRoomId::Bedroom.format_bonus(1), "-15% Regen Delay");
         assert_eq!(

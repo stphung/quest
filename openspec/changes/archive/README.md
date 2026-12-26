@@ -25,6 +25,7 @@ main decisions are collected in [`docs/decisions.md`](../../../docs/decisions.md
 
 ### Across capabilities
 
+- [`2026-12-26-keep-screen-promises/`](2026-12-26-keep-screen-promises/) makes 29 promises on the screens true, in combat, the Loom, the Deep, challenges and the Haven.
 - [`2026-12-26-document-shipped-game-rules/`](2026-12-26-document-shipped-game-rules/) covers all 25 capabilities, including large ranks, save timestamps, combat displays and challenge results.
 
 ### `achievements`

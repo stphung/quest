@@ -100,6 +100,22 @@ All seven slots are cleared. The Haven's Vault can keep one, three or five items
 **Why**: a prestige should feel like a new start, and kept equipment would make the early
 zones trivial. Keeping some is a perk to earn.
 
+### A promise on the screen is kept (2026-12-26)
+
+When a screen promises something the game doesn't do, the game changes, unless that would upset
+the pace. Then the words change. Bonuses are never cut to match the old behavior. The first 29
+cases are in #938 and the rest in #939.
+
+**Why**: players pay for bonuses and plan around perks. The Trophy Hall did nothing from rank 10,
+and a Scout's faster missions didn't exist.
+
+**What it brought**: crit that bonuses put above 100% adds to critical damage, drop bonuses count
+on top of the 25% that prestige gives, the Loom pays for paused time whether the game is open or
+closed, and every class in the Deep has its perk. The numbers are in the change's
+[design](../openspec/changes/archive/2026-12-26-keep-screen-promises/design.md).
+
+**Turned down**: counting all crit above 100%. Dexterity has no limit, so damage would run away.
+
 ## Combat and zones
 
 Specs: [`combat`](../openspec/specs/combat/spec.md),

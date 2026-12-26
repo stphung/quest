@@ -25,8 +25,8 @@ Buffer {
         "                                                      │                                                  │                                                      ",
         "                                                      │◦>◎Slot 1: ⚔ Twin Strike  +5.0% Double Strike  S+ │                                                      ",
         "                                                      │   Slot 2: ⏩ Swiftness   +10.0% Attack Speed  S+ │                                                      ", // hidden by multi-width symbols: [(67, " ")]
-        "                                                      │   Slot 3: 🔋 Overcharge    +20.0% Overcharge  S+ │                                                      ", // hidden by multi-width symbols: [(67, " ")]
-        "                                                      │   Slot 4: 🌊 Tide       +25.0% Fishing Speed  S+ │                                                      ", // hidden by multi-width symbols: [(67, " ")]
+        "                                                      │   Slot 3: 🔋 Overcharge    20.0%: Surge +50%  S+ │                                                      ", // hidden by multi-width symbols: [(67, " ")]
+        "                                                      │   Slot 4: 🌊 Tide        -25.0% Fishing Time  S+ │                                                      ", // hidden by multi-width symbols: [(67, " ")]
         "                                                      │   Slot 5: 💚 Renewal      -10.0% Regen Delay  S+ │                                                      ", // hidden by multi-width symbols: [(67, " ")]
         "                                                      │  ·                                    **         │                                                      ",
         "                                                      │     ❤ Vitality · ⚔ Twin Strike · 🍀 Fortune      │                                                      ", // hidden by multi-width symbols: [(90, " ")]
@@ -120,7 +120,7 @@ Buffer {
         x: 67, y: 21, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 68, y: 21, fg: White, bg: Rgb(8, 11, 29), underline: Reset, modifier: NONE,
         x: 73, y: 21, fg: Reset, bg: Rgb(8, 11, 29), underline: Reset, modifier: NONE,
-        x: 80, y: 21, fg: White, bg: Rgb(8, 11, 29), underline: Reset, modifier: NONE,
+        x: 81, y: 21, fg: White, bg: Rgb(8, 11, 29), underline: Reset, modifier: NONE,
         x: 100, y: 21, fg: Reset, bg: Rgb(8, 11, 29), underline: Reset, modifier: NONE,
         x: 102, y: 21, fg: Rgb(255, 215, 0), bg: Rgb(8, 11, 29), underline: Reset, modifier: NONE,
         x: 104, y: 21, fg: Reset, bg: Rgb(8, 11, 29), underline: Reset, modifier: NONE,

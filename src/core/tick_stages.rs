@@ -1018,7 +1018,13 @@ pub(super) fn tick_deep_missions(
     let summary =
         crate::deep::missions::tick_all_missions(&mut deep.session, &mut deep.persistent, now, rng);
 
-    if summary.missions_completed > 0 || summary.events_fired > 0 || summary.mercs_recovered > 0 {
+    // Layers can be cleared without a mission, see `tick_all_missions`.
+    let layers_cleared = !summary.breakthroughs.is_empty();
+    if summary.missions_completed > 0
+        || summary.events_fired > 0
+        || summary.mercs_recovered > 0
+        || layers_cleared
+    {
         result.deep_changed = true;
     }
 
@@ -1032,7 +1038,7 @@ pub(super) fn tick_deep_missions(
     // Loom of Worlds discovery: triggers when Gateway at Layer 30 completes.
     // Handled in tick_loom() which runs after this stage.
 
-    if (summary.missions_completed > 0 || summary.mercs_lost > 0) && !debug_mode {
+    if (summary.missions_completed > 0 || summary.mercs_lost > 0 || layers_cleared) && !debug_mode {
         result.achievements_changed = true;
     }
 
@@ -1117,14 +1123,19 @@ pub(super) fn tick_loom(
             loom.persistent.wr_pr_last_granted_at = now;
             result.loom_changed = true;
         } else {
+            // The rate climbs for some seconds after a pause. Paying for the
+            // pause at the first glimpse of a rate would pay almost nothing to
+            // whoever has the game open, so the payment waits until the rate
+            // is right. Time away has settled it before the first tick.
             let wr_rate = loom
                 .rate_trackers
                 .get(&crate::loom::Resource::WovenReality)
+                .filter(|t| t.is_settled())
                 .map(|t| t.rate_per_hour())
                 .unwrap_or(0.0);
             let pr_per_hour = crate::loom::wr_to_pr_per_hour(wr_rate);
             if pr_per_hour > 0 {
-                let fill_secs = (3600i64 / pr_per_hour as i64).max(1);
+                let fill_secs = crate::loom::wr_pr_grant_seconds(pr_per_hour);
                 // Time beyond 7 days is forfeited here, not left for later ticks.
                 let last = loom
                     .persistent
@@ -3107,6 +3118,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         });
 
         assert!(deep_tick(&mut deep).deep_changed, "the offer is withdrawn");
@@ -3130,29 +3142,58 @@ mod tests {
         );
     }
 
+    /// A save from a time when opening the Gateway left Layer 30 uncleared.
     #[test]
-    fn old_gateway_offer_gives_way_to_the_breakthrough_once_the_gateway_is_open() {
+    fn an_open_gateway_clears_layer_30_once_in_an_old_save() {
         use crate::deep::{MissionType, GATEWAY_LAYER};
 
         let mut deep = deep_with_frontier(GATEWAY_LAYER);
-        let offered = |deep: &crate::deep::DeepState, mission_type| {
+        let offered = |deep: &crate::deep::DeepState, layer, mission_type| {
             deep.session
                 .available_missions
                 .iter()
-                .any(|m| m.layer == GATEWAY_LAYER && m.mission_type == mission_type)
+                .any(|m| m.layer == layer && m.mission_type == mission_type)
         };
-        assert!(offered(&deep, MissionType::GatewayExpedition));
-        assert!(!offered(&deep, MissionType::Breakthrough));
+        assert!(offered(
+            &deep,
+            GATEWAY_LAYER,
+            MissionType::GatewayExpedition
+        ));
+        assert!(!offered(&deep, GATEWAY_LAYER, MissionType::Breakthrough));
 
-        // Also the state of a save made by a version that left the offer behind.
         deep.persistent.gateway_opened = true;
         let saved = serde_json::to_string(&deep).unwrap();
         let mut deep: crate::deep::DeepState = serde_json::from_str(&saved).unwrap();
-        deep_tick(&mut deep);
+        let mut achievements = Achievements::default();
+        let mut tick = |deep: &mut crate::deep::DeepState| {
+            let mut result = TickResult::default();
+            tick_deep_missions(
+                &GameState::new("Hero".to_string(), 0),
+                deep,
+                &mut achievements,
+                false,
+                &mut result,
+                &mut ChaCha8Rng::seed_from_u64(3),
+            );
+            (result, achievements.take_newly_unlocked())
+        };
 
-        assert!(!offered(&deep, MissionType::GatewayExpedition));
-        assert!(offered(&deep, MissionType::Breakthrough));
-        assert!(!deep_tick(&mut deep).deep_changed, "the list settles");
+        let (result, unlocked) = tick(&mut deep);
+        assert!(result.deep_changed && result.achievements_changed);
+        assert!(unlocked.contains(&AchievementId::PowerCoreVI));
+        assert_eq!(deep.persistent.frontier_layer(), GATEWAY_LAYER + 1);
+        assert_eq!(deep.persistent.fracture_zone_cap, 30);
+        assert!(deep.persistent.pending_fracture_region_unlock.is_some());
+        for gone in [MissionType::GatewayExpedition, MissionType::Breakthrough] {
+            assert!(!offered(&deep, GATEWAY_LAYER, gone));
+        }
+        assert!(offered(&deep, GATEWAY_LAYER + 1, MissionType::Breakthrough));
+
+        deep.persistent.pending_fracture_region_unlock = None;
+        let (result, unlocked) = tick(&mut deep);
+        assert!(!result.deep_changed, "the list settles");
+        assert!(unlocked.is_empty());
+        assert!(deep.persistent.pending_fracture_region_unlock.is_none());
     }
 
     #[test]
@@ -3195,6 +3236,7 @@ mod tests {
                 status: MissionStatus::Active,
                 result: None,
                 is_first_orders: false,
+                recommended_archetype: None,
             };
             deep.session.active_missions.push(mission);
 
@@ -3275,6 +3317,7 @@ mod tests {
                 status: MissionStatus::Active,
                 result: None,
                 is_first_orders: false,
+                recommended_archetype: None,
             };
             deep.session.active_missions.push(mission);
 
@@ -3349,6 +3392,7 @@ mod tests {
                 status: MissionStatus::Active,
                 result: None,
                 is_first_orders: false,
+                recommended_archetype: None,
             };
             deep.session.active_missions.push(mission);
 
@@ -3365,9 +3409,13 @@ mod tests {
             );
 
             if deep.persistent.gateway_opened {
-                assert!(achievements
-                    .take_newly_unlocked()
-                    .contains(&AchievementId::GatewayOpened));
+                let unlocked = achievements.take_newly_unlocked();
+                assert!(unlocked.contains(&AchievementId::GatewayOpened));
+                // Opening the Gateway clears its layer, with all that follows.
+                assert!(unlocked.contains(&AchievementId::PowerCoreVI));
+                let cleared = |layer| deep.persistent.layer_record(layer).unwrap().cleared;
+                assert!(cleared(GATEWAY_LAYER));
+                assert_eq!(deep.persistent.fracture_zone_cap, 30);
                 succeeded = true;
                 break;
             }
@@ -3422,6 +3470,7 @@ mod tests {
                 status: MissionStatus::Active,
                 result: None,
                 is_first_orders: false,
+                recommended_archetype: None,
             };
             deep.session.active_missions.push(mission);
 
@@ -3497,6 +3546,7 @@ mod tests {
                 status: MissionStatus::Active,
                 result: None,
                 is_first_orders: false,
+                recommended_archetype: None,
             };
             deep.session.active_missions.push(mission);
 
@@ -3662,26 +3712,7 @@ mod tests {
         deep.persistent.discovered = true;
         deep.persistent.gateway_opened = true;
 
-        let mut loom = crate::loom::LoomState::new();
-        crate::loom::complete_discovery(&mut loom);
-        // A single already-completed, non-eternal pattern satisfies
-        // `all_patterns_complete()` without needing all 28 real patterns.
-        loom.persistent.patterns = vec![crate::loom::WovenPattern {
-            index: 0,
-            name: "Already Done".to_string(),
-            requirements: vec![],
-            completed: true,
-            flavor: String::new(),
-            eternal: false,
-        }];
-
-        // Seed a measured Woven Reality rate so `wr_to_pr_per_hour` returns > 0.
-        // tick_loom's "no production this tick" pass appends one 0.0 sample after
-        // this, so the resulting rate is diluted but still well above zero.
-        let mut tracker = crate::loom::RateTracker::new();
-        tracker.push(0.02, 0.1);
-        loom.rate_trackers
-            .insert(crate::loom::Resource::WovenReality, tracker);
+        let mut loom = crate::fixtures::loom_finished(7);
 
         // Last grant far enough in the past that `elapsed >= fill_secs` on this tick.
         let now_ts = clock::now_secs();
@@ -3960,6 +3991,50 @@ mod tests {
         loom.rate_trackers.clear();
         loom.persistent.advanced_to_ms -= 1000;
         assert_eq!(ranks_from_ticks(&mut loom), 12_600);
+    }
+
+    /// The last upgrade: 38 hours without Woven Reality. It pays the same
+    /// whether the game was closed when production came back or open.
+    #[test]
+    fn tick_loom_pays_a_pause_the_same_with_the_game_open_or_closed() {
+        // 131.25 units/hr: one Prestige Rank every 11 seconds.
+        let pause = 38 * HOUR;
+        let full = (pause / 11) as u64;
+
+        let mut closed = crate::fixtures::loom_finished(20);
+        let paid = ranks_after(&mut closed, pause);
+        assert_eq!(paid, full);
+
+        let mut open = crate::fixtures::loom_finished(20);
+        open.persistent.nodes[0].upgrading = true;
+        open.persistent.nodes[0].upgrade_remaining_secs = 1e9;
+        assert_eq!(ranks_after(&mut open, pause), 0);
+        open.persistent.nodes[0].upgrading = false;
+
+        // The player watches: ticks of 100ms, for half a minute.
+        let deep = crate::deep::DeepState::new();
+        let mut state = GameState::new("Hero".to_string(), 0);
+        let mut paid_at = None;
+        for tick in 0..300 {
+            open.persistent.advanced_to_ms = UtcTime::now().as_millis() - 100;
+            tick_loom(
+                &deep,
+                &mut open,
+                &mut state,
+                &mut Achievements::default(),
+                &mut TickResult::default(),
+            );
+            if state.prestige_rank > 0 && paid_at.is_none() {
+                paid_at = Some(tick);
+                assert!(
+                    state.prestige_rank.abs_diff(full) <= 1,
+                    "{} ranks, not {full}",
+                    state.prestige_rank
+                );
+            }
+        }
+        let paid_at = paid_at.expect("the pause was never paid");
+        assert!((100..=250).contains(&paid_at), "paid at tick {paid_at}");
     }
 
     #[test]

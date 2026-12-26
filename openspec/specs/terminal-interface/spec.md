@@ -113,6 +113,11 @@ The main view SHALL keep the hero's identity, current activity and key hints vis
 - **WHEN** the player enlarges a 60x24 terminal to 60x26
 - **THEN** a line with the six attributes appears
 
+#### Scenario: The total critical chance
+
+- **WHEN** the attributes show with their caps, and the hero has a 93% critical chance of their own, 35 points from bonuses, and no gear that raises critical damage
+- **THEN** the heading above them reads “Attributes · Crit 128% (×2.28)”
+
 ### Requirement: Show as many equipment slots as fit
 
 An equipment row SHALL show an empty slot or the item's name, enhancement if any, rarity, tier, zone and power. Individual item attributes and affixes have no detail view. Equipment SHALL give up rows first. With the Deep discovered, seven slots require 39 rows, plus one with Ascension and six with Storm Sigils.
@@ -158,12 +163,17 @@ Show the first active entry in this order. An open minigame SHALL take priority 
 
 ### Requirement: Show the zone's progress and the next gate
 
-The large and extra large zone panel SHALL show the subzone name, description, number and total, and kills to the boss. During a boss fight show its name and any missing required weapon. The bar runs to Zone 11 or the highest zone revealed by Deep or Loom progress and fills by the share with every boss defeated. For the zone after the highest unlocked one, show unmet Prestige Rank and Ascension requirements within that range (see [`zones`](../zones/spec.md)).
+The large and extra large zone panel SHALL show the subzone name, description, number and total, and kills to the boss. During a boss fight show its name and any missing required weapon. The bar runs to Zone 11 or the highest zone revealed by Deep or Loom progress and fills by the share with every boss defeated. Name the first zone ahead, within that range, that the Prestige Rank and Ascension level held now do not open, and what it needs (see [`zones`](../zones/spec.md)).
 
 #### Scenario: Prestige Rank too low
 
 - **WHEN** a hero at Prestige Rank 4 can enter only Zones 1 and 2
 - **THEN** the main view says that Zone 3 is locked and needs Prestige Rank 5
+
+#### Scenario: Ranks spent since the last prestige
+
+- **WHEN** a hero prestiges to P60, spends down to P25 and stands in Zone 12, with the Deep open to Zone 14
+- **THEN** the main view says that Zone 13 is locked and needs Prestige Rank 50
 
 #### Scenario: Zone 11 needs no rank
 
@@ -209,7 +219,7 @@ From the medium layout up the game SHALL show the enemy against the zone scenery
 
 ### Requirement: Estimate damage per second in a fight
 
-The hero's timer and damage per second (DPS) SHALL use the combat interval with all speed bonuses, before rounding up to whole ticks. Divide physical plus magic damage by that interval and multiply by `1 + critical chance × (critical multiplier − 1)`. Use the chance from attributes and equipment as a fraction without a cap. Exclude enemy defense, double strikes and other damage bonuses. Show DPS as a whole number and attack timers to tenths of a second.
+The hero's timer and damage per second (DPS) SHALL use the combat interval with all speed bonuses. Divide physical plus magic damage by that interval and multiply by `1 + critical chance × (critical multiplier − 1)`. Use the chance from attributes and equipment as a fraction without a cap. Exclude enemy defense, double strikes and other damage bonuses. Show DPS as a whole number and attack timers to tenths of a second.
 
 #### Scenario: Faster attacks change both figures
 

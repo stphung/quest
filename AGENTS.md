@@ -200,7 +200,7 @@ Haven bonuses are passed as explicit parameters rather than accessed globally. T
 - **Update check**: every 15min +/-5min jitter
 - **XP gain**: Mostly from defeating enemies (200-400 ticks of passive XP per kill, scaled by the prestige multiplier, WIS and CHA (own and on items), XP Gain affixes, and the Haven + Storm Sigil XP bonus). Fish, the dungeon boss bonus, and challenge wins before Stormglass is discovered give XP too
 - **Offline XP**: 25% rate, max 7 days (simulates kills)
-- **Mob item drop rate**: 15% base + 1% per prestige rank (capped at 25%), max rarity Epic
+- **Mob item drop rate**: 15% base + 1% per prestige rank (capped at 25%), times the Trophy Hall and Drop Rate sigil bonus (up to 28.75% with the Hall alone), max rarity Epic
 - **Boss item drops**: Guaranteed, can include Legendary (2% normal boss, 5% every boss in Zone 10)
 - **Item level**: ilvl = zone_id x 10 (Zone 1 = ilvl 10, Zone 50 = ilvl 500)
 - **Item tier**: T0-T9 quality roll (exponential curve: T0 38%, T9 0.1%). Stat multiplier: T0 0.40x to T9 1.00x
@@ -217,7 +217,7 @@ Haven bonuses are passed as explicit parameters rather than accessed globally. T
 - **Ascension multiplier**: 2^level for I-VI (2x to 64x); 64 * 1.5^(level-6) for VII+ (96x, 144x, 216x, 324x)
 - **Ascension pattern gates**: VII = 8 patterns, VIII = 16, IX = 22, X = 28 completed Woven Patterns
 - **Loom Zone unlock** (triple-gated: patterns + ascension + prestige): 4p/—/P2k -> Z31-34, 8p/VII/P5k -> Z35-38, 16p/VIII/P15k -> Z39-42, 22p/IX/P30k -> Z43-46, 28p/X/P50k -> Z47-50
-- **WR→PR conversion**: PR/hr = WR × (1 + WR/100) — self-multiplying, ~1:1 at low rates, 2.3× at max (activates when all 28 patterns complete)
+- **WR→PR conversion**: PR/hr = WR × (1 + WR/100) — self-multiplying, ~1:1 at low rates, 2.3× at max. Paid as whole ranks at a whole number of seconds, 327 PR/hr at max (activates when all 28 patterns complete)
 - **Shuttle level**: always 1
 - **Power Cores**: 6 cores (2-18 PR/day), unlocked at Deep Layers 3/7/12/18/25/30, 48 PR/day together
 - **Act 2 kill-switch**: `vessel::ACT2_ENABLED = false` (compile-time); `QUEST_ACT2=1` env var overrides at runtime for preview/tests
@@ -225,7 +225,7 @@ Haven bonuses are passed as explicit parameters rather than accessed globally. T
 
 ## Combat Mechanics
 
-- **Damage pipeline** (player -> enemy): base -> Giant's Might % -> Haven + Storm Sigil damage % -> prestige flat -> ascension mult -> enemy defense -> min 1 -> crit (base 2x + CritMultiplier affix bonus)
+- **Damage pipeline** (player -> enemy): base -> Giant's Might % -> Haven + Storm Sigil damage % -> prestige flat -> ascension mult -> enemy defense -> min 1 -> crit (base 2x + CritMultiplier affix bonus + 0.01x per point that Watchtower, sigil and prestige crit put above 100%)
 - **Defense pipeline** (enemy -> player): enemy damage - (base defense + prestige flat) x ascension mult -> min 1 -> Bulwark + Storm Sigil damage reduction % -> min 1
 - **Death**: Dying to a boss retreats to Subzone 1 of the highest zone with a defeated boss (Zone 1 if none). So do the third death in a row to an ordinary enemy, and 30s without beating one (60s in a dungeon). A boss that isn't beaten in 60s enrages and sends the hero to Subzone 1 of the current zone. A dungeon death exits the dungeon. No death costs prestige
 - **Weapon gates**: Zone 10 final boss requires Stormbreaker

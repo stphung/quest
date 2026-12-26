@@ -248,9 +248,7 @@ In Act 1, a gap of more than 60 seconds since the last autosave time check SHALL
 
 ### Requirement: Welcome-back message
 
-After offline XP, Quest SHALL show the full absence in hours and minutes, effective rate, combined offline bonus if positive, XP, levels gained and any Core ranks paid on load. Omit Deep and Loom activity. Ticks continue. Any key dismisses the message and has no other effect.
-
-Known gap: The screen labels the entire bonus “Haven”, even when part or all of it came from Storm Sigils.
+After offline XP, Quest SHALL show the full absence in hours and minutes, XP, combined offline XP bonus if positive, levels gained and any Core ranks paid on load. Omit Deep and Loom activity. Ticks continue. Any key dismisses the message and has no other effect. It SHALL NOT state the offline rate, which is no share of what the hero earns in play.
 
 #### Scenario: Away longer than the cap
 
@@ -260,7 +258,7 @@ Known gap: The screen labels the entire bonus “Haven”, even when part or all
 #### Scenario: Offline bonus from a sigil alone
 
 - **WHEN** the hero has a 20% Offline XP sigil and no Hearthstone bonus
-- **THEN** the effective rate is 30% and the bonus is 20% from the sigil
+- **THEN** the message shows an offline XP bonus of 20% and no rate
 
 ### Requirement: Leave play or recover from a sudden exit
 

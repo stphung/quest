@@ -8,7 +8,7 @@
 use super::game_common::{
     create_game_layout, render_forfeit_status_bar, render_game_over_overlay,
     render_info_panel_frame, render_minigame_too_small, render_start_prompt, render_status_bar,
-    GameResultType,
+    GameResultType, RewardTerms,
 };
 use crate::challenges::menu::DifficultyInfo;
 use crate::challenges::snake::types::{SnakeGame, SnakeResult};
@@ -43,10 +43,10 @@ pub fn render_snake_scene(
     game: &SnakeGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     if game.game_result.is_some() {
-        render_snake_game_over(frame, area, game, show_dismiss_hint, stormglass_discovered);
+        render_snake_game_over(frame, area, game, show_dismiss_hint, terms);
         return;
     }
 
@@ -352,13 +352,13 @@ fn render_snake_game_over(
     area: Rect,
     game: &SnakeGame,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     let result = game.game_result.as_ref().unwrap();
 
     let (result_type, title, message, reward) = match result {
         SnakeResult::Win => {
-            let reward_text = game.difficulty.reward().description(stormglass_discovered);
+            let reward_text = terms.describe(game.difficulty.reward());
             (
                 GameResultType::Win,
                 ":: SERPENT'S PATH CONQUERED! ::",

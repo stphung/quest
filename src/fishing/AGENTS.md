@@ -155,6 +155,7 @@ Progressive 10-encounter hunt, only available at rank 40 on legendary fish catch
 
 ### rank.rs
 - `get_max_fishing_rank(fishing_rank_bonus) -> u32` -- Base 30 + bonus, capped at 40
+- `rank_limit_hint(rank, max_rank) -> Option<String>` -- What raises the limit, for a hero who has reached it; the fishing header shows it in place of the progress
 - `check_rank_up_with_max(fishing_state, max_rank) -> Option<String>` -- Rank-up check with configurable cap
 - `check_rank_up(fishing_state) -> Option<String>` -- Rank-up check with cap 40; only tests use it
 
@@ -170,7 +171,7 @@ Progressive 10-encounter hunt, only available at rank 40 on legendary fish catch
 - **Items** (`items/generation.rs`, `items/drops.rs`): Item generation for fishing item drops
 - **Haven** (`haven/bonus.rs`, `haven/room_defs.rs`): Garden (timer reduction), Fishing Dock (double fish, max rank bonus), Storm Forge (Stormbreaker)
 - **Stormglass** (`stormglass/sigils.rs`, `input/stormglass_input.rs`): Fishing-speed sigils, buying a Storm Lure
-- **Challenges** (`challenges/mod.rs`): Some wins add fishing ranks, up to the hero's own maximum. The input handler passes it in from `get_max_fishing_rank()`
+- **Challenges** (`challenges/mod.rs`): Some wins add fishing ranks, up to the hero's own maximum, and pay Stormglass for each rank over it. The input handler passes it in from `get_max_fishing_rank()`
 - **Achievements**: Tracks fishing rank milestones, fish caught, Leviathan catch
 - **UI** (`ui/fishing_scene.rs`): Fishing session display with phase indicator
 - **Debug** (`utils/debug_menu.rs`): Can trigger fishing sessions for testing

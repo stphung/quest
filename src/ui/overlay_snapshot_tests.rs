@@ -174,14 +174,18 @@ fn snapshot_deep_mission_details() {
                 for merc in crate::deep::generate_starter_roster(GuildRank(1), next_id, &mut rng) {
                     deep.session.roster.insert(merc.id, merc);
                 }
+                // Enough for 150% of the recommended Power, thanks to the Scout.
+                for id in [1, 2] {
+                    deep.session.find_merc_mut(id).unwrap().power = 180;
+                }
                 deep.session.available_missions = vec![AvailableMission {
                     mission_type: MissionType::Breakthrough,
                     layer: 12,
-                    duration_secs: 4 * 3600,
-                    min_squad_power: 20,
+                    duration_secs: 20 * 3600,
+                    min_squad_power: 260,
                     required_archetype: None,
-                    recommended_archetype: Some(MercArchetype::Medic),
-                    marks_cost: 40,
+                    recommended_archetype: Some(MercArchetype::Scout),
+                    marks_cost: 600,
                     description: "Into the dark.".to_string(),
                 }];
                 let mut ui = DeepUiState::new();
@@ -198,6 +202,115 @@ fn snapshot_deep_mission_details() {
                 })
             });
         }
+    }
+}
+
+/// The panel beside the list of Layers: a Layer that can still be built on, one
+/// that gets no more missions, and Layer 30 with the Gateway closed.
+#[test]
+fn snapshot_deep_layer_details() {
+    use crate::deep::{mark_layer_cleared, Infrastructure};
+
+    for (width, height) in [(80, 24), (160, 45)] {
+        for (name, layer) in [("open", 28), ("closed", 5), ("gateway", 30)] {
+            let name = format!("overlay_deep_layer_{name}_{width}x{height}");
+            assert_overlay_snapshot(&name, || {
+                let mut deep = fixtures::deep_state_active(frozen_utc());
+                for layer in 1..30 {
+                    mark_layer_cleared(&mut deep.persistent, layer);
+                }
+                for (layer, buildings) in [
+                    (5, vec![Infrastructure::Outpost, Infrastructure::Bridge]),
+                    (9, vec![Infrastructure::Bridge]),
+                    (28, vec![Infrastructure::Bridge]),
+                ] {
+                    let record = deep.persistent.layer_record_mut(layer);
+                    record.familiarity = 60;
+                    record.infrastructure = buildings;
+                }
+                deep.persistent.layer_record_mut(30).familiarity = 30;
+                let mut ui = DeepUiState::new();
+                ui.open = true;
+                ui.view = DeepView::Infrastructure;
+                ui.selected_index = layer - 1;
+                render_overlay_sized(width, height, |f| {
+                    let area = f.area();
+                    let ctx = LayoutContext::from_frame(f);
+                    deep_scene::render_deep_overlay(f, area, &deep, &ui, None, &ctx);
+                })
+            });
+        }
+    }
+}
+
+/// An older guild may be past Layer 30 with the Gateway closed. Its frontier
+/// has no Breakthrough on offer, so none may show.
+#[test]
+fn a_frontier_behind_a_closed_gateway_shows_no_breakthrough() {
+    use crate::deep::mark_layer_cleared;
+
+    for (width, height) in [(80, 24), (160, 45)] {
+        for gateway_opened in [false, true] {
+            let mut deep = fixtures::deep_state_active(frozen_utc());
+            for layer in 1..=30 {
+                mark_layer_cleared(&mut deep.persistent, layer);
+            }
+            deep.persistent.layer_record_mut(31).familiarity = 5;
+            deep.persistent.gateway_opened = gateway_opened;
+            let mut ui = DeepUiState::new();
+            ui.open = true;
+            ui.view = DeepView::Infrastructure;
+            ui.selected_index = 30;
+            let screen = render_overlay_rows_sized(width, height, |f| {
+                let area = f.area();
+                let ctx = LayoutContext::from_frame(f);
+                deep_scene::render_deep_overlay(f, area, &deep, &ui, None, &ctx);
+            })
+            .join("\n");
+            assert!(screen.contains("Layer 31"), "{screen}");
+            let waits = screen.contains("Open the Gateway on Layer 30 first.");
+            assert_eq!(waits, !gateway_opened, "{screen}");
+            assert_eq!(screen.contains("Break"), gateway_opened, "{screen}");
+        }
+    }
+}
+
+/// The Recruit tab, with a full roster at the highest Guild Rank.
+#[test]
+fn snapshot_deep_recruit_details() {
+    use crate::deep::{generate_mercenary, GuildRank, MercArchetype, MercQuality};
+
+    for (name, roster) in [
+        ("first", MercArchetype::Scout),
+        ("full", MercArchetype::Medic),
+    ] {
+        assert_overlay_snapshot(&format!("overlay_deep_recruit_{name}_80x24"), || {
+            let mut deep = fixtures::deep_state_active(frozen_utc());
+            let mut rng = ChaCha8Rng::seed_from_u64(42);
+            let mut merc =
+                |id| generate_mercenary(id, MercArchetype::Medic, MercQuality::Rare, &mut rng);
+            let candidate = merc(100);
+            deep.session.recruit_pool.candidates = vec![candidate];
+            deep.session.recruit_pool.recruit_costs = vec![150];
+            deep.session.recruit_pool.refreshed_at = frozen_utc();
+            for id in 1..=15 {
+                let mut merc = merc(id);
+                merc.archetype = roster;
+                deep.session.roster.insert(id, merc);
+            }
+            deep.persistent.guild_rank = GuildRank::MAX;
+            if name == "first" {
+                deep.session.roster.retain(|&id, _| id < 3);
+            }
+            let mut ui = DeepUiState::new();
+            ui.open = true;
+            ui.view = DeepView::Recruit;
+            render_overlay_sized(80, 24, |f| {
+                let area = f.area();
+                let ctx = LayoutContext::from_frame(f);
+                deep_scene::render_deep_overlay(f, area, &deep, &ui, None, &ctx);
+            })
+        });
     }
 }
 
@@ -500,6 +613,59 @@ fn snapshot_stormglass_overlay_etched_sigils() {
             stormglass_scene::render_stormglass_exchange(f, area, &ui, &state, &ctx);
         })
     });
+}
+
+/// Overcharge and crit need a sentence beside their short label: on the list, on
+/// the choice of three, and once the sigil is etched.
+#[test]
+fn a_sigil_is_explained_when_selected() {
+    for (effect, sentence) in [
+        (
+            SigilEffectType::ChronoOverchargePercent,
+            "20.0% chance that a Chrono Surge runs 50% longer",
+        ),
+        (
+            SigilEffectType::CritChancePercent,
+            "What goes above 100% adds to critical damage",
+        ),
+    ] {
+        assert_sigil_shows_value_and_sentence(best_sigil(effect), sentence);
+    }
+}
+
+fn assert_sigil_shows_value_and_sentence(sigil: Sigil, sentence: &str) {
+    let value = sigil.effect.format_value(sigil.value);
+    let mut state = fixtures::fresh("Stormglass", CREATED_AT);
+    state.storm_sigils.slots_unlocked = 1;
+    state.storm_sigils.sigils[0] = Some(sigil.clone());
+    let mut ui = ExchangeUiState::new();
+    ui.open = true;
+    ui.sigil_choices[0] = Some(sigil.clone());
+    ui.sigil_result = Some(sigil);
+    for phase in [
+        ExchangePhase::SigilsList,
+        ExchangePhase::SigilPick,
+        ExchangePhase::SigilResult,
+    ] {
+        ui.phase = phase;
+        let _clock = clock::freeze_at_millis(FROZEN_MILLIS);
+        let mut terminal = Terminal::new(TestBackend::new(60, 20)).unwrap();
+        terminal
+            .draw(|f| {
+                let ctx = LayoutContext::from_frame(f);
+                stormglass_scene::render_stormglass_exchange(f, f.area(), &ui, &state, &ctx);
+            })
+            .unwrap();
+        let screen: String = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        assert!(screen.contains(sentence), "{phase:?}: {sentence}");
+        assert!(screen.contains(&value), "{phase:?}: {value}");
+    }
 }
 
 /// Every screen of the Exchange behind its main menu, one snapshot each.

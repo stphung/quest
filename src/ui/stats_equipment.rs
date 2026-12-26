@@ -286,13 +286,7 @@ fn draw_sigil_slots(frame: &mut Frame, area: Rect, storm_sigils: &StormSigils) {
                 } else {
                     1.0
                 };
-                let value_label = if sigil.effect
-                    == crate::stormglass::sigils::SigilEffectType::RegenDelayPercent
-                {
-                    format!("-{:.1}%", sigil.value)
-                } else {
-                    format!("+{:.1}%", sigil.value)
-                };
+                let value_label = sigil.effect.format_amount(sigil.value);
 
                 // Split row: [name 14] [gauge fills] [value 7] [grade 3]
                 let cols = Layout::horizontal([

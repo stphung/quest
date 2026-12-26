@@ -3,7 +3,7 @@
 use super::game_common::{
     create_game_layout, render_forfeit_status_bar, render_game_over_banner,
     render_info_panel_frame, render_minigame_too_small, render_status_bar,
-    render_thinking_status_bar, GameResultType,
+    render_thinking_status_bar, GameResultType, RewardTerms,
 };
 use crate::challenges::morris::{
     MorrisGame, MorrisMove, MorrisPhase, MorrisResult, Player, ADJACENCIES,
@@ -23,18 +23,11 @@ pub fn render_morris_scene(
     game: &MorrisGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     // Check for game over - show board with banner
     if game.game_result.is_some() {
-        render_morris_game_over(
-            frame,
-            area,
-            game,
-            ctx,
-            show_dismiss_hint,
-            stormglass_discovered,
-        );
+        render_morris_game_over(frame, area, game, ctx, show_dismiss_hint, terms);
         return;
     }
 
@@ -547,7 +540,7 @@ fn render_morris_game_over(
     game: &MorrisGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     // First render the board with last move highlighted
     let layout = create_game_layout(frame, area, " Nine Men's Morris ", Color::Cyan, 13, 26, ctx);
@@ -560,7 +553,7 @@ fn render_morris_game_over(
     let (result_type, title, message, reward) = match result {
         MorrisResult::Win => {
             use crate::challenges::menu::DifficultyInfo;
-            let reward_text = game.difficulty.reward().description(stormglass_discovered);
+            let reward_text = terms.describe(game.difficulty.reward());
             let reward_text = reward_text
                 .strip_prefix("Win: ")
                 .unwrap_or(&reward_text)

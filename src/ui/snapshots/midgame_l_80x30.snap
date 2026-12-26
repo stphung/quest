@@ -14,7 +14,7 @@ Buffer {
         "│⚡ XP: 2.54x +1.5 CHA → 4.04x         ││         Z9 locked — need P20         │", // hidden by multi-width symbols: [(2, " ")]
         "│🔓 +0.21x mult                        ││                                      │", // hidden by multi-width symbols: [(2, " ")]
         "│███████Lv 45/90 to Emerald (P6)       ││──────────────────────────────────────│",
-        "│───────────── Attributes ─────────────││                                      │",
+        "│──── Attributes · Crit 5% (×2.00) ────││                                      │",
         "│██STR 40/45 (+15)  ██INT 40/45 (+15)  ││ •                                    │",
         "│██DEX 40/45 (+15)  ██WIS 40/45 (+15)  ││                                      │",
         "│██CON 40/45 (+15)  ██CHA 40/45 (+15)  ││                                      │",
@@ -158,8 +158,8 @@ Buffer {
         x: 40, y: 8, fg: Magenta, bg: Reset, underline: Reset, modifier: NONE,
         x: 0, y: 9, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 1, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 14, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: BOLD,
-        x: 26, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
+        x: 5, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: BOLD,
+        x: 35, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
         x: 39, y: 9, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 40, y: 9, fg: Magenta, bg: Reset, underline: Reset, modifier: NONE,
         x: 41, y: 9, fg: Reset, bg: Rgb(10, 30, 80), underline: Reset, modifier: NONE,

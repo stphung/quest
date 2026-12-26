@@ -2,6 +2,7 @@ use crate::character::derived_stats::DerivedStats;
 use crate::core::constants::HP_REGEN_DURATION_SECONDS;
 use crate::core::game_state::GameState;
 
+use super::attacks::{timer_is_full, timer_remainder};
 use super::events::{CombatBonuses, CombatEvent};
 
 /// Processes HP regeneration state after an enemy kill.
@@ -29,14 +30,15 @@ pub(crate) fn process_regen(
 
     state.combat_state.regen_timer += delta_time;
 
-    if state.combat_state.regen_timer >= effective_regen_duration {
+    if timer_is_full(state.combat_state.regen_timer, effective_regen_duration) {
         let healed = state
             .combat_state
             .player_max_hp
             .saturating_sub(state.combat_state.regen_start_hp);
         state.combat_state.player_current_hp = state.combat_state.player_max_hp;
         state.combat_state.is_regenerating = false;
-        state.combat_state.regen_timer = 0.0;
+        state.combat_state.regen_timer =
+            timer_remainder(state.combat_state.regen_timer, effective_regen_duration);
         if healed > 0 {
             events.push(CombatEvent::RegenComplete { healed });
         }

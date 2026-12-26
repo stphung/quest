@@ -1,4 +1,5 @@
 use super::game_state::GameState;
+use crate::combat::attacks::timer_remainder;
 use crate::combat::enemy_generation::{
     generate_boss_for_current_zone, generate_dungeon_boss, generate_dungeon_elite,
     generate_dungeon_enemy, generate_enemy_for_current_zone,
@@ -36,7 +37,8 @@ pub fn spawn_enemy_if_needed(state: &mut GameState, rng: &mut impl Rng) {
             };
             state.combat_state.current_enemy = Some(enemy);
             state.combat_state.current_fight_elapsed = 0.0;
-            state.combat_state.player_attack_timer = 0.0;
+            state.combat_state.player_attack_timer =
+                timer_remainder(state.combat_state.player_attack_timer, 0.0);
             state.combat_state.enemy_attack_timer = 0.0;
         }
     }
@@ -60,7 +62,8 @@ fn spawn_dungeon_enemy(state: &mut GameState, rng: &mut impl Rng) {
 
     state.combat_state.current_enemy = Some(enemy);
     state.combat_state.current_fight_elapsed = 0.0;
-    state.combat_state.player_attack_timer = 0.0;
+    state.combat_state.player_attack_timer =
+        timer_remainder(state.combat_state.player_attack_timer, 0.0);
     state.combat_state.enemy_attack_timer = 0.0;
 }
 
@@ -80,6 +83,20 @@ mod tests {
         let enemy = state.combat_state.current_enemy.as_ref().unwrap();
         assert!(!enemy.name.is_empty());
         assert!(enemy.max_hp > 0);
+    }
+
+    /// The part of a tick left over from the last enemy counts against the next.
+    #[test]
+    fn the_rest_of_an_attack_carries_over_to_the_next_enemy() {
+        for mut state in [
+            GameState::new("Test Hero".to_string(), 0),
+            setup_dungeon_with_room_type(RoomType::Combat),
+        ] {
+            state.combat_state.player_attack_timer = 0.05;
+            spawn_enemy_if_needed(&mut state, &mut rand::rng());
+            assert!(state.combat_state.current_enemy.is_some());
+            assert_eq!(state.combat_state.player_attack_timer, 0.05);
+        }
     }
 
     #[test]

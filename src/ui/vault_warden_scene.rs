@@ -3,6 +3,7 @@
 use super::game_common::{
     create_game_layout, render_forfeit_status_bar, render_game_over_overlay,
     render_info_panel_frame, render_minigame_too_small, render_status_bar, GameResultType,
+    RewardTerms,
 };
 use crate::challenges::menu::DifficultyInfo;
 use crate::challenges::vault_warden::logic::is_crate_deadlocked;
@@ -24,10 +25,10 @@ pub fn render_vault_warden(
     game: &VaultWardenGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     if game.game_result.is_some() {
-        render_game_over(frame, area, game, show_dismiss_hint, stormglass_discovered);
+        render_game_over(frame, area, game, show_dismiss_hint, terms);
         return;
     }
 
@@ -179,14 +180,14 @@ fn render_game_over(
     area: Rect,
     game: &VaultWardenGame,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     let (result_type, title, message, reward) = match game.game_result {
         Some(VaultWardenResult::Win) => (
             GameResultType::Win,
             "VAULT SEALED!".to_string(),
             format!("Solved in {} moves", game.moves),
-            game.difficulty.reward().description(stormglass_discovered),
+            terms.describe(game.difficulty.reward()),
         ),
         _ if game.forfeit_pending => (
             GameResultType::Forfeit,

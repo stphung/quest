@@ -1,9 +1,10 @@
 //! The Deep — Hub and New Mission sub-view rendering.
 
 use crate::deep::{
-    base_marks_earned, familiarity_gain, promotion_cost, promotion_guild_rank_required,
-    promotion_missions_required, AvailableMission, DeepState, DeepUiState, LayerTier,
-    MercArchetype, MercQuality, MercStatus, Mercenary, Mission, MissionStatus, MissionType,
+    can_fail, familiarity_gain, offer_duration_secs, promotion_cost, promotion_guild_rank_required,
+    promotion_missions_required, squad_forecast, texts, AvailableMission, DeepState, DeepUiState,
+    LayerTier, MercArchetype, MercQuality, MercStatus, Mercenary, Mission, MissionStatus,
+    MissionType, SquadForecast,
 };
 use ratatui::style::Color;
 
@@ -293,6 +294,7 @@ fn render_mission_row(
     left: i32,
     row_width: usize,
     mission: &AvailableMission,
+    deep: &DeepState,
     is_selected: bool,
 ) {
     let tc = mission_type_color(mission.mission_type);
@@ -312,7 +314,10 @@ fn render_mission_row(
     put_text(buffer, row, col, &name_display, tc);
     col += columns.name_width + 1;
     // Time (right-aligned in column)
-    let eta = format!("{:>7}", format_hours(mission.duration_secs));
+    let eta = format!(
+        "{:>7}",
+        format_hours(offer_duration_secs(mission, &deep.persistent))
+    );
     put_text(buffer, row, col, &eta, Color::DarkGray);
     col += ETA_WIDTH;
     // Risk label
@@ -632,8 +637,11 @@ fn render_hub_roster(
                 let de = flat_delta + if e_pri { primary_delta } else { 0 };
 
                 let stats_str = format!(
-                    "Stats: +{} Power  +{} Resilience  +{} Expertise",
-                    dp, dr, de
+                    "Stats: +{} Power  +{} Resilience ({})  +{} Expertise",
+                    dp,
+                    dr,
+                    texts::resilience_note(),
+                    de
                 );
                 put_text(buffer, row, 2, &stats_str, Color::Rgb(100, 140, 180));
                 row += 1;
@@ -1309,6 +1317,7 @@ fn render_new_mission_compact(
         // Phase 1: mission list with detail for selected
         let mut row = render_mission_list(
             buffer,
+            deep,
             available,
             ui.selected_index,
             width,
@@ -1325,7 +1334,7 @@ fn render_new_mission_compact(
             }
             if row < content_bottom {
                 let hint = truncate_text(
-                    mission_type_hint(m.mission_type),
+                    texts::mission_hint(m.mission_type),
                     (width.saturating_sub(4)).max(10),
                 );
                 put_text(buffer, row, 1, &hint, Color::Rgb(42, 68, 96));
@@ -1359,8 +1368,9 @@ fn render_new_mission_compact(
         if let Some(mi) = ui.staging_mission_index {
             if let Some(m) = available.get(mi) {
                 let tc = mission_type_color(m.mission_type);
+                let forecast = squad_forecast(m, &ui.staged_squad, &deep.session, &deep.persistent);
                 let cost_str = if m.marks_cost > 0 {
-                    format!("  Cost: {} Warband Marks", m.marks_cost)
+                    format!("  Cost: {} Marks", m.marks_cost)
                 } else {
                     "  Cost: Free".to_string()
                 };
@@ -1369,9 +1379,10 @@ fn render_new_mission_compact(
                     content_top,
                     1,
                     &format!(
-                        "[{}]  Layer {}{}",
+                        "[{}]  Layer {}  {}{}",
                         mission_type_label(m.mission_type),
                         m.layer,
+                        format_hours(forecast.duration_secs),
                         cost_str
                     ),
                     tc,
@@ -1441,57 +1452,44 @@ fn render_new_mission_compact(
                     list.more_below,
                 );
 
-                // Power summary + archetype check at bottom
-                let squad_power: u32 = ui
-                    .staged_squad
-                    .iter()
-                    .filter_map(|id| deep.session.find_merc(*id))
-                    .map(|m| m.effective_power())
-                    .sum();
-                let min = m.min_squad_power;
-                let is_safe = matches!(
-                    m.mission_type,
-                    MissionType::SupplyRun | MissionType::Construction(_)
+                // What this squad can expect, at the bottom.
+                let is_safe = !can_fail(m.mission_type);
+                let label = if ui.staged_squad.is_empty() {
+                    "Select mercs".to_string()
+                } else {
+                    texts::forecast_text(m.mission_type, &forecast)
+                };
+                let percent = forecast.power_percent();
+                let power_text = format!(
+                    "Pwr: {}/{} ({}%)  ",
+                    forecast.power, forecast.recommended_power, percent
                 );
-                let ratio = if min == 0 {
-                    1.0
+                let color = if is_safe {
+                    Color::Green
                 } else {
-                    squad_power as f64 / min as f64
+                    power_band_color(percent)
                 };
-                let (forecast, fc) = if ui.staged_squad.is_empty() {
-                    ("Select mercs", Color::DarkGray)
-                } else if is_safe {
-                    ("Always succeeds", Color::Green)
-                } else if ratio >= 1.5 {
-                    ("95% + faster", Color::Rgb(80, 220, 120))
-                } else if ratio >= 1.0 {
-                    ("60-90%", Color::Green)
-                } else if ratio >= 0.75 {
-                    ("Risky ~30%", Color::Yellow)
-                } else {
-                    ("Likely fail", Color::LightRed)
-                };
-                let power_color = if is_safe || squad_power >= min {
+                let power_color = if is_safe || percent >= 100 {
                     Color::Green
                 } else {
                     Color::LightRed
                 };
-                let ratio_pct = (squad_power * 100).checked_div(min).unwrap_or(999);
+                let label_color = if ui.staged_squad.is_empty() {
+                    Color::DarkGray
+                } else {
+                    color
+                };
 
                 let summary_row = content_bottom - 2;
-                put_text(
-                    buffer,
-                    summary_row,
-                    1,
-                    &format!(
-                        "Pwr: {}/{} ({}%)  {}",
-                        squad_power, min, ratio_pct, forecast
-                    ),
-                    power_color,
-                );
-                let forecast_col =
-                    format!("Pwr: {}/{} ({}%)  ", squad_power, min, ratio_pct).len() as i32 + 1;
-                put_text(buffer, summary_row, forecast_col, forecast, fc);
+                put_text(buffer, summary_row, 1, &power_text, power_color);
+                let label_col = power_text.len() as i32 + 1;
+                // A narrow window has no room for the part after the comma. The time
+                // is at the top anyway.
+                let label = match label.split_once(',') {
+                    Some((short, _)) if power_text.len() + label.len() + 2 > width => short,
+                    _ => label.as_str(),
+                };
+                put_text(buffer, summary_row, label_col, label, label_color);
             }
         }
     }
@@ -1531,6 +1529,7 @@ fn render_new_mission_split(
     if !staging {
         render_mission_list(
             buffer,
+            deep,
             available,
             ui.selected_index,
             list_width,
@@ -1658,6 +1657,7 @@ fn render_split_panel_chrome(
 /// Returns the row after the last one it used.
 fn render_mission_list(
     buffer: &mut [Vec<SceneCell>],
+    deep: &DeepState,
     available: &[AvailableMission],
     selected_index: usize,
     list_width: usize,
@@ -1686,7 +1686,7 @@ fn render_mission_list(
     for (index, m) in rows.into_iter().skip(offset).take(visible) {
         let row_width = list_width.saturating_sub(2);
         if let Some(i) = index {
-            render_mission_row(buffer, row, 1, row_width, m, i == selected_index);
+            render_mission_row(buffer, row, 1, row_width, m, deep, i == selected_index);
         } else {
             let header = truncate_text(&mission_layer_header(m.layer), row_width);
             put_text(buffer, row, 1, &header, mission_layer_header_color(m.layer));
@@ -1839,18 +1839,62 @@ fn render_squad_assembly_left(
     );
 }
 
-/// One-line mission type description shown during first visits.
-fn mission_type_hint(mt: MissionType) -> &'static str {
-    match mt {
-        MissionType::SupplyRun => "Baseline run: best Warband Marks per hour on cleared ground",
-        MissionType::Recon => "Quick scout: raises Familiarity efficiently to cut future times",
-        MissionType::Expedition => "Deep push: best Familiarity per mission, with more risk",
-        MissionType::Breakthrough => "Progression run: clears the frontier to open next layer",
-        MissionType::GatewayExpedition => "The final expedition \u{2014} breach the sealed gateway",
-        MissionType::Construction(_) => {
-            "Builds permanent infrastructure \u{2014} survives prestige"
+/// Colour for a squad with this much of the recommended Power, in percent.
+fn power_band_color(percent: u32) -> Color {
+    match percent {
+        150.. => Color::Rgb(80, 220, 120),
+        100.. => Color::Green,
+        75.. => Color::Yellow,
+        _ => Color::LightRed,
+    }
+}
+
+/// What a Construction mission brings, on up to 2 lines. Returns the row after.
+fn put_building_reward(
+    buffer: &mut [Vec<SceneCell>],
+    mut row: i32,
+    left: i32,
+    bottom: i32,
+    persistent: &crate::deep::DeepPersistent,
+    building: crate::deep::Infrastructure,
+    layer: u32,
+) -> i32 {
+    for line in [
+        format!("  \u{25c6} {}", texts::building_effect(building)),
+        format!("    {}", texts::building_lasts(persistent, building, layer)),
+    ] {
+        if row < bottom {
+            put_text(buffer, row, left, &line, Color::DarkGray);
+            row += 1;
         }
     }
+    row
+}
+
+/// The Marks a mission brings if it succeeds, on one line, and on a second what
+/// the squad's Expertise adds. Returns the row after.
+fn put_marks_reward(
+    buffer: &mut [Vec<SceneCell>],
+    mut row: i32,
+    left: i32,
+    bottom: i32,
+    forecast: &SquadForecast,
+) -> i32 {
+    if row < bottom {
+        let (min, max) = forecast.marks;
+        let line = format!("  \u{25c6} {min}\u{2013}{max} Warband Marks");
+        put_text(buffer, row, left, &line, MARKS_COLOR);
+        row += 1;
+    }
+    if row < bottom && forecast.expertise > 0 {
+        let line = format!(
+            "    {} from Expertise",
+            texts::expertise_effect(forecast.expertise)
+        );
+        put_text(buffer, row, left, &line, Color::DarkGray);
+        row += 1;
+    }
+    row
 }
 
 /// The Layer's narrative in quotes, on up to 3 lines from `row`. Returns the row
@@ -1916,7 +1960,7 @@ fn put_mission_tip(
     let tip_text = format!(
         "Tip: {} \u{2014} {}",
         mission_type_label(mission_type),
-        mission_type_hint(mission_type)
+        texts::mission_hint(mission_type)
     );
     let max_tip_w = (width - 1).max(10) as usize;
 
@@ -2005,7 +2049,7 @@ fn render_mission_detail_phase1(
             detail_inner_left,
             &format!(
                 "  \u{23f1} Duration   {}",
-                format_hours(mission.duration_secs)
+                format_hours(offer_duration_secs(mission, &deep.persistent))
             ),
             Color::DarkGray,
         );
@@ -2077,7 +2121,10 @@ fn render_mission_detail_phase1(
     }
 
     // Recommended archetype
-    if let Some(rec_arch) = mission.recommended_archetype {
+    if let (Some(rec_arch), Some(hint)) = (
+        mission.recommended_archetype,
+        texts::recommended_class_hint(mission),
+    ) {
         if row < content_bottom {
             let in_roster = deep
                 .session
@@ -2093,7 +2140,7 @@ fn render_mission_detail_phase1(
                 buffer,
                 row,
                 detail_inner_left,
-                &format!("  {}{} (recommended)", prefix, rec_arch.display_name()),
+                &format!("  {prefix}{hint}"),
                 color,
             );
             row += 1;
@@ -2103,39 +2150,29 @@ fn render_mission_detail_phase1(
 
     // ── Rewards Section ──
     if row < content_bottom {
-        if matches!(mission.mission_type, MissionType::Construction(_)) {
+        if let MissionType::Construction(building) = mission.mission_type {
             put_text(buffer, row, detail_inner_left, "Rewards", Color::Cyan);
             row += 1;
-            if row < content_bottom {
-                put_text(
-                    buffer,
-                    row,
-                    detail_inner_left,
-                    "  \u{25c6} Infrastructure (permanent)",
-                    Color::DarkGray,
-                );
-                row += 1;
-            }
+            row = put_building_reward(
+                buffer,
+                row,
+                detail_inner_left,
+                content_bottom,
+                &deep.persistent,
+                building,
+                mission.layer,
+            );
         } else {
             put_text(buffer, row, detail_inner_left, "Rewards", Color::Cyan);
             row += 1;
 
-            if row < content_bottom {
-                let base = base_marks_earned(mission.mission_type, mission.layer);
-                let min_marks = (base as f64 * 0.85).round() as u32;
-                let max_marks = (base as f64 * 1.15).round() as u32;
-                put_text(
-                    buffer,
-                    row,
-                    detail_inner_left,
-                    &format!(
-                        "  \u{25c6} {}\u{2013}{} Warband Marks",
-                        min_marks, max_marks
-                    ),
-                    MARKS_COLOR,
-                );
-                row += 1;
-            }
+            row = put_marks_reward(
+                buffer,
+                row,
+                detail_inner_left,
+                content_bottom,
+                &squad_forecast(mission, &[], &deep.session, &deep.persistent),
+            );
 
             if row < content_bottom {
                 put_text(
@@ -2202,18 +2239,10 @@ fn render_squad_summary_panel(
     content_top: i32,
     content_bottom: i32,
 ) {
-    let squad_power: u32 = ui
-        .staged_squad
-        .iter()
-        .filter_map(|id| deep.session.find_merc(*id))
-        .map(|m| m.effective_power())
-        .sum();
-    let min = mission.min_squad_power;
+    let forecast = squad_forecast(mission, &ui.staged_squad, &deep.session, &deep.persistent);
+    let min = forecast.recommended_power;
     let marks = deep.session.warband_marks;
-    let is_safe = matches!(
-        mission.mission_type,
-        MissionType::SupplyRun | MissionType::Construction(_)
-    );
+    let is_safe = !can_fail(mission.mission_type);
     let can_afford = marks >= mission.marks_cost;
 
     let mut row = content_top;
@@ -2241,8 +2270,14 @@ fn render_squad_summary_panel(
         let risk_tier = mission.mission_type.risk_tier();
         let mut col = detail_inner_left;
 
-        let dur_seg = format!("\u{23f1} {}  ", format_hours(mission.duration_secs));
-        put_text(buffer, row, col, &dur_seg, Color::DarkGray);
+        // The time this squad takes, which is what it gets at launch.
+        let dur_seg = format!("\u{23f1} {}  ", format_hours(forecast.duration_secs));
+        let dur_color = if forecast.duration_secs < offer_duration_secs(mission, &deep.persistent) {
+            Color::Green
+        } else {
+            Color::DarkGray
+        };
+        put_text(buffer, row, col, &dur_seg, dur_color);
         col += super::scene_fx::display_width(&dur_seg) as i32;
 
         let risk_seg = format!("Risk: {}  ", risk_label(risk_tier));
@@ -2271,60 +2306,37 @@ fn render_squad_summary_panel(
 
     // ── Squad Power Section ──
 
-    let ratio = if min == 0 {
-        1.0
+    let ratio_pct = forecast.power_percent();
+    let (bar_color, forecast_label) = if ui.staged_squad.is_empty() {
+        (Color::DarkGray, "Select mercs with [Space]".to_string())
     } else {
-        squad_power as f64 / min as f64
-    };
-    let ratio_pct = (squad_power * 100).checked_div(min).unwrap_or(999u32);
-
-    let (bar_color, forecast_label, forecast_color) = if ui.staged_squad.is_empty() {
-        (
-            Color::DarkGray,
-            "Select mercs with [Space]",
-            Color::DarkGray,
-        )
-    } else if is_safe {
-        (Color::Green, "Always succeeds", Color::Green)
-    } else if ratio >= 1.5 {
-        (
-            Color::Rgb(80, 220, 120),
-            "Overpowered \u{2014} 95% + faster!",
-            Color::Rgb(80, 220, 120),
-        )
-    } else if ratio >= 1.0 {
-        (Color::Green, "Good \u{2014} 60-90% success", Color::Green)
-    } else if ratio >= 0.75 {
-        (Color::Yellow, "Risky \u{2014} ~30% success", Color::Yellow)
-    } else {
-        (Color::LightRed, "Likely to fail", Color::LightRed)
+        let color = if is_safe {
+            Color::Green
+        } else {
+            power_band_color(ratio_pct)
+        };
+        (color, texts::forecast_text(mission.mission_type, &forecast))
     };
 
-    let power_str = if is_safe || min == 0 {
-        format!("Squad Power  {}", squad_power)
+    let power_str = if is_safe {
+        format!("Squad Power  {}", forecast.power)
     } else {
-        format!("Squad Power  {} / {}  ({}%)", squad_power, min, ratio_pct)
+        format!(
+            "Squad Power  {} / {}  ({}%)",
+            forecast.power, min, ratio_pct
+        )
     };
     put_text(buffer, row, detail_inner_left, &power_str, Color::White);
     // Recolor percentage based on success band
-    if !is_safe && min > 0 {
+    if !is_safe {
         let pct_str = format!("({}%)", ratio_pct);
         if let Some(pos) = power_str.find('(') {
-            let pct_color = if ratio_pct >= 150 {
-                Color::Rgb(80, 220, 120)
-            } else if ratio_pct >= 100 {
-                Color::Green
-            } else if ratio_pct >= 75 {
-                Color::Yellow
-            } else {
-                Color::LightRed
-            };
             put_text(
                 buffer,
                 row,
                 detail_inner_left + pos as i32,
                 &pct_str,
-                pct_color,
+                power_band_color(ratio_pct),
             );
         }
     }
@@ -2336,40 +2348,27 @@ fn render_squad_summary_panel(
         row,
         detail_inner_left,
         bar_w,
-        ratio.min(1.0),
+        forecast.power_ratio().min(1.0),
         bar_color,
     );
     row += 1;
 
-    put_text(
-        buffer,
-        row,
-        detail_inner_left,
-        forecast_label,
-        forecast_color,
-    );
+    put_text(buffer, row, detail_inner_left, &forecast_label, bar_color);
     row += 1;
 
     // Recommended archetype check
-    if let Some(rec_arch) = mission.recommended_archetype {
-        let squad_archetypes: Vec<crate::deep::MercArchetype> = ui
-            .staged_squad
-            .iter()
-            .filter_map(|id| deep.session.find_merc(*id))
-            .map(|m| m.archetype)
-            .collect();
-        let rec_present = squad_archetypes.contains(&rec_arch);
+    if let Some(hint) = texts::recommended_class_hint(mission) {
         if row < content_bottom - 3 {
-            let (prefix, color, suffix) = if rec_present {
-                ("\u{2605} ", Color::Cyan, " (recommended)")
+            let (prefix, color) = if forecast.has_recommended_class {
+                ("\u{2605} ", Color::Cyan)
             } else {
-                ("  ", Color::DarkGray, " (recommended)")
+                ("  ", Color::DarkGray)
             };
             put_text(
                 buffer,
                 row,
                 detail_inner_left,
-                &format!("  {}{}{}", prefix, rec_arch.display_name(), suffix),
+                &format!("  {prefix}{hint}"),
                 color,
             );
             row += 1;
@@ -2379,39 +2378,29 @@ fn render_squad_summary_panel(
 
     // ── Rewards Section ──
     if row < content_bottom - 4 {
-        if matches!(mission.mission_type, MissionType::Construction(_)) {
+        if let MissionType::Construction(building) = mission.mission_type {
             put_text(buffer, row, detail_inner_left, "Rewards", Color::Cyan);
             row += 1;
-            if row < content_bottom - 3 {
-                put_text(
-                    buffer,
-                    row,
-                    detail_inner_left,
-                    "  \u{25c6} Infrastructure (permanent)",
-                    Color::DarkGray,
-                );
-                row += 1;
-            }
+            row = put_building_reward(
+                buffer,
+                row,
+                detail_inner_left,
+                content_bottom - 3,
+                &deep.persistent,
+                building,
+                mission.layer,
+            );
         } else {
             put_text(buffer, row, detail_inner_left, "Rewards", Color::Cyan);
             row += 1;
 
-            if row < content_bottom - 3 {
-                let base = base_marks_earned(mission.mission_type, mission.layer);
-                let min_marks = (base as f64 * 0.85).round() as u32;
-                let max_marks = (base as f64 * 1.15).round() as u32;
-                put_text(
-                    buffer,
-                    row,
-                    detail_inner_left,
-                    &format!(
-                        "  \u{25c6} {}\u{2013}{} Warband Marks",
-                        min_marks, max_marks
-                    ),
-                    MARKS_COLOR,
-                );
-                row += 1;
-            }
+            row = put_marks_reward(
+                buffer,
+                row,
+                detail_inner_left,
+                content_bottom - 3,
+                &forecast,
+            );
 
             if row < content_bottom - 3 {
                 put_text(

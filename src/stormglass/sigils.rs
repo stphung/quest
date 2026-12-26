@@ -93,24 +93,54 @@ impl SigilEffectType {
         }
     }
 
-    /// Short label for display (e.g., "+12.3% XP").
+    /// The value with its sign: a minus for what gets shorter, none for a chance.
+    pub fn format_amount(self, value: f64) -> String {
+        let sign = match self {
+            Self::RegenDelayPercent | Self::FishingSpeedPercent => "-",
+            Self::ChronoOverchargePercent => "",
+            _ => "+",
+        };
+        format!("{sign}{value:.1}%")
+    }
+
+    /// A sentence for an effect whose short label doesn't explain itself.
+    pub fn explanation(self, value: f64) -> Option<String> {
+        match self {
+            Self::ChronoOverchargePercent => {
+                let bonus = super::types::OVERCHARGE_BONUS_PERCENT;
+                Some(format!(
+                    "{value:.1}% chance that a Chrono Surge runs {bonus}% longer"
+                ))
+            }
+            Self::CritChancePercent => Some(crate::combat::logic::CRIT_EXCESS_NOTE.to_string()),
+            _ => None,
+        }
+    }
+
+    /// Short label for display (e.g., "+12.3% Damage").
     pub fn format_value(self, value: f64) -> String {
         match self {
             Self::RegenDelayPercent => format!("-{:.1}% Regen Delay", value),
+            Self::FishingSpeedPercent => format!("{} Fishing Time", self.format_amount(value)),
+            Self::ChronoOverchargePercent => format!(
+                "{}: Surge +{}%",
+                self.format_amount(value),
+                super::types::OVERCHARGE_BONUS_PERCENT
+            ),
             _ => {
                 let label = match self {
-                    Self::XpPercent => "XP",
+                    Self::XpPercent => "Kill XP",
                     Self::DamagePercent => "Damage",
                     Self::DamageReductionPercent => "DR",
                     Self::CritChancePercent => "Crit",
                     Self::DropRatePercent => "Drop Rate",
                     Self::MaxHpPercent => "HP",
-                    Self::FishingSpeedPercent => "Fishing Speed",
                     Self::OfflineXpPercent => "Offline XP",
                     Self::AttackSpeedPercent => "Attack Speed",
                     Self::DoubleStrikePercent => "Double Strike",
-                    Self::ChronoOverchargePercent => "Overcharge",
-                    Self::RegenDelayPercent => unreachable!(),
+                    Self::RegenDelayPercent
+                    | Self::FishingSpeedPercent
+                    | Self::ChronoOverchargePercent => unreachable!(),
                 };
                 format!("+{:.1}% {}", value, label)
             }
@@ -700,7 +730,10 @@ mod tests {
 
     #[test]
     fn test_sigil_effect_format_value() {
-        assert_eq!(SigilEffectType::XpPercent.format_value(12.3), "+12.3% XP");
+        assert_eq!(
+            SigilEffectType::XpPercent.format_value(12.3),
+            "+12.3% Kill XP"
+        );
         assert_eq!(
             SigilEffectType::DamagePercent.format_value(8.0),
             "+8.0% Damage"
@@ -717,22 +750,16 @@ mod tests {
         // non-empty, correctly-signed label without panicking.
         for effect in SigilEffectType::ALL {
             let formatted = effect.format_value(9.9);
-            if effect == SigilEffectType::RegenDelayPercent {
-                assert!(
-                    formatted.starts_with('-'),
-                    "{:?} should format with a minus sign, got {}",
-                    effect,
-                    formatted
-                );
-            } else {
-                assert!(
-                    formatted.starts_with('+'),
-                    "{:?} should format with a plus sign, got {}",
-                    effect,
-                    formatted
-                );
-            }
-            assert!(formatted.contains("9.9"));
+            // What gets shorter has a minus, and a chance has no sign.
+            let amount = match effect {
+                SigilEffectType::RegenDelayPercent | SigilEffectType::FishingSpeedPercent => {
+                    "-9.9%"
+                }
+                SigilEffectType::ChronoOverchargePercent => "9.9%",
+                _ => "+9.9%",
+            };
+            assert!(formatted.starts_with(amount), "{effect:?}: {formatted}");
+            assert_eq!(effect.format_amount(9.9), amount);
         }
     }
 

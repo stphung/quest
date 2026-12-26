@@ -9,6 +9,13 @@ pub fn drop_chance_for_prestige(prestige_rank: u64) -> f64 {
     chance.min(ITEM_DROP_MAX_CHANCE)
 }
 
+/// The chance that an ordinary enemy drops an item. `bonus_percent` is the
+/// Trophy Hall and the Drop Rate sigils together. It counts on top of the 25%
+/// at which the prestige bonus stops, because every hero with a Haven has that.
+pub fn mob_drop_chance(prestige_rank: u64, bonus_percent: f64) -> f64 {
+    drop_chance_for_prestige(prestige_rank) * (1.0 + bonus_percent / 100.0)
+}
+
 /// Calculate item level from zone ID.
 /// Zone 1 = ilvl 10, Zone 10 = ilvl 100.
 pub fn ilvl_for_zone(zone_id: usize) -> u32 {
@@ -25,10 +32,7 @@ pub fn try_drop_from_mob(
     haven_rarity_percent: f64,
     rng: &mut impl Rng,
 ) -> Option<Item> {
-    // Apply Trophy Hall bonus to drop chance
-    let base_chance = drop_chance_for_prestige(game_state.prestige_rank);
-    let drop_chance =
-        (base_chance * (1.0 + haven_drop_rate_percent / 100.0)).min(ITEM_DROP_MAX_CHANCE);
+    let drop_chance = mob_drop_chance(game_state.prestige_rank, haven_drop_rate_percent);
 
     if rng.random::<f64>() > drop_chance {
         return None;
@@ -320,6 +324,24 @@ mod tests {
             ITEM_DROP_MAX_CHANCE * 100.0,
             chance * 100.0,
         );
+    }
+
+    /// The Haven opens at the rank where the prestige bonus stops, so its
+    /// Trophy Hall has to count on top.
+    #[test]
+    fn test_drop_bonuses_count_on_top_of_the_prestige_limit() {
+        assert!((mob_drop_chance(0, 15.0) - 0.1725).abs() < 1e-9);
+        assert!((mob_drop_chance(10, 0.0) - 0.25).abs() < 1e-9);
+        assert!((mob_drop_chance(200, 15.0) - 0.2875).abs() < 1e-9);
+        assert!((mob_drop_chance(200, 25.0) - 0.3125).abs() < 1e-9);
+
+        let mut state = GameState::new("Hero".to_string(), 0);
+        state.prestige_rank = 200;
+        let mut rng = ChaCha8Rng::seed_from_u64(700);
+        let drops = (0..20_000)
+            .filter(|_| try_drop_from_mob(&state, 20, 25.0, 0.0, &mut rng).is_some())
+            .count();
+        assert!((6_000..6_500).contains(&drops), "{drops} of 20,000");
     }
 
     #[test]

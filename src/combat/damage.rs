@@ -3,6 +3,7 @@ use crate::core::game_state::GameState;
 use crate::dungeon::types::RoomType;
 use rand::Rng;
 
+use super::attacks::timer_remainder;
 use super::events::CombatEvent;
 
 /// Handles the common logic when an enemy is killed (by player attack or reflection).
@@ -86,7 +87,8 @@ pub(crate) fn handle_enemy_death<R: Rng>(
     state.combat_state.enemy_attack_timer = 0.0;
     state.combat_state.boss_fight_timer = 0.0;
     state.combat_state.is_regenerating = true;
-    state.combat_state.regen_timer = 0.0;
+    // What the last recovery left over counts for this one.
+    state.combat_state.regen_timer = timer_remainder(state.combat_state.regen_timer, 0.0);
     state.combat_state.regen_start_hp = state.combat_state.player_current_hp;
 
     (events, is_boss_kill)

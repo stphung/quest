@@ -8,7 +8,8 @@
 //! - Income modifiers (Supply Cache, Familiarity bonuses, outcome multipliers)
 //! - XP values per mission
 
-use crate::deep::layers::FamiliarityLevel;
+use crate::deep::layers::{FamiliarityLevel, SUPPLY_CACHE_MARKS_PERCENT};
+use crate::deep::squad::EXPERTISE_MARKS_PERCENT;
 use crate::deep::types::{DeepPersistent, DeepSession, GuildRank, MissionOutcome, MissionType};
 
 // ── Mark Earning Rates ────────────────────────────────────────────────────────
@@ -103,13 +104,22 @@ pub struct MarkRewardParams {
 ///
 /// Applies (in order): base rate → Supply Cache → familiarity bonus → outcome
 /// scaling → variance. The result is rounded to the nearest integer.
+///
+/// This is the reward of a squad without Expertise, see
+/// [`compute_mark_reward_with_expertise`].
 pub fn compute_mark_reward(params: &MarkRewardParams) -> u32 {
+    compute_mark_reward_with_expertise(params, 0)
+}
+
+/// Like [`compute_mark_reward`], with the bonus for the Expertise of the best
+/// member of the squad.
+pub fn compute_mark_reward_with_expertise(params: &MarkRewardParams, best_expertise: u32) -> u32 {
     let base = base_marks_earned(params.mission_type, params.layer) as f64;
 
     // Supply Cache only applies to Supply Runs.
     let after_cache =
         if params.has_supply_cache && matches!(params.mission_type, MissionType::SupplyRun) {
-            base * 1.75 // +75%
+            base * (100 + SUPPLY_CACHE_MARKS_PERCENT) as f64 / 100.0
         } else {
             base
         };
@@ -124,7 +134,9 @@ pub fn compute_mark_reward(params: &MarkRewardParams) -> u32 {
     // Apply ±15% variance.
     let variance = marks_variance_multiplier(params.rng_variance);
 
-    (after_outcome * variance).round() as u32
+    let expertise_factor = 1.0 + best_expertise as f64 * EXPERTISE_MARKS_PERCENT / 100.0;
+
+    (after_outcome * variance * expertise_factor).round() as u32
 }
 
 // ── Mission Launch Costs ──────────────────────────────────────────────────────

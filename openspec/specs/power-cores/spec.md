@@ -32,7 +32,7 @@ Clearing Layers 3, 7, 12, 18, 25 and 30 in [`deep`](../deep/spec.md) SHALL unloc
 
 #### Scenario: Core activates at its Deep Layer
 
-- **WHEN** a Breakthrough clears the Deep Layer that unlocks a given Power Core
+- **WHEN** the account clears the Deep Layer that unlocks a given Power Core
 - **THEN** that Power Core becomes active and begins generating Prestige Rank passively
 
 #### Scenario: Locked cores never generate

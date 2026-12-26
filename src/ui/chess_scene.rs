@@ -3,7 +3,7 @@
 use super::game_common::{
     create_game_layout, render_forfeit_status_bar, render_game_over_banner,
     render_info_panel_frame, render_minigame_too_small, render_status_bar,
-    render_thinking_status_bar, GameResultType,
+    render_thinking_status_bar, GameResultType, RewardTerms,
 };
 use crate::challenges::chess::{ChessGame, ChessResult};
 use crate::challenges::menu::DifficultyInfo;
@@ -22,18 +22,11 @@ pub fn render_chess_scene(
     game: &ChessGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     // Check for game over - show board with banner
     if game.game_result.is_some() {
-        render_chess_game_over(
-            frame,
-            area,
-            game,
-            ctx,
-            show_dismiss_hint,
-            stormglass_discovered,
-        );
+        render_chess_game_over(frame, area, game, ctx, show_dismiss_hint, terms);
         return;
     }
 
@@ -373,7 +366,7 @@ fn render_chess_game_over(
     game: &ChessGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     // First render the board showing checkmate position
     let layout = create_game_layout(frame, area, " Chess ", Color::Cyan, 19, 26, ctx);
@@ -397,9 +390,8 @@ fn render_chess_game_over(
             GameResultType::Win,
             "VICTORY!",
             "Checkmate!",
-            game.difficulty
-                .reward()
-                .description(stormglass_discovered)
+            terms
+                .describe(game.difficulty.reward())
                 .replace("Win: ", ""),
         ),
         ChessResult::Loss => {

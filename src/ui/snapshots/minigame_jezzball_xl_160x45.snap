@@ -14,7 +14,7 @@ Buffer {
         "│⚡ XP: 2.54x +1.5 CHA → 4.04x                                                 ││                                                    │Captured:   0.0%        ││", // hidden by multi-width symbols: [(2, " ")]
         "│🔓 +0.21x mult                                                                ││                                                    │Target: 78%             ││", // hidden by multi-width symbols: [(2, " ")]
         "│███████████████████████████Lv 45/90 to Emerald (P6)                           ││                                                    │Hazards: 4              ││",
-        "│───────────────────────────────── Attributes ─────────────────────────────────││        ┌──────────────────────────────────┐        │Lives: 3/3              ││",
+        "│──────────────────────── Attributes · Crit 5% (×2.00) ────────────────────────││        ┌─────[ Press Space to Start ]─────┐        │Lives: 3/3              ││",
         "│████████████STR 40/45 (+15) ███████    ████████████INT 40/45 (+15) ███████    ││        │·················│················│        │                        ││",
         "│████████████DEX 40/45 (+15) ███████    ████████████WIS 40/45 (+15) ███████    ││        │·················│················│        │Axis: Vertical ┃        ││",
         "│████████████CON 40/45 (+15) ███████    ████████████CHA 40/45 (+15) ███████    ││        │·····●···········│················│        │Cursor: 17, 11          ││",
@@ -26,7 +26,7 @@ Buffer {
         "│Gloves Deadly Gauntlets                                      Rare T2 Z8  ⚡75 ││        │·················│················│        │ ┃ Axis cursor          ││", // hidden by multi-width symbols: [(75, " ")]
         "│ Boots Wise Shoes                                            Rare T1 Z8  ⚡66 ││        │·················│················│        │                        ││", // hidden by multi-width symbols: [(75, " ")]
         "│Amulet Talisman of Precision                                 Rare T0 Z8  ⚡53 ││        │·················│················│        │                        ││", // hidden by multi-width symbols: [(75, " ")]
-        "│  Ring Regenerating Band                                     Rare T1 Z8  ⚡66 ││        │·····[ Press Space to Start ]·····│        │                        ││", // hidden by multi-width symbols: [(75, " ")]
+        "│  Ring Regenerating Band                                     Rare T1 Z8  ⚡66 ││        │·················┃················│        │                        ││", // hidden by multi-width symbols: [(75, " ")]
         "└──────────────────────────────────────────────────────────────────────────────┘│        │·······●·········│················│        │                        ││",
         "                                                                                │        │·················│················│        │                        ││",
         "                                                                                │        │·················│················│        │                        ││",
@@ -199,12 +199,14 @@ Buffer {
         x: 159, y: 8, fg: Cyan, bg: Reset, underline: Reset, modifier: NONE,
         x: 0, y: 9, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 1, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 34, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: BOLD,
-        x: 46, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
+        x: 25, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: BOLD,
+        x: 55, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
         x: 79, y: 9, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 80, y: 9, fg: Cyan, bg: Reset, underline: Reset, modifier: NONE,
         x: 81, y: 9, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 89, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
+        x: 95, y: 9, fg: White, bg: Reset, underline: Reset, modifier: BOLD,
+        x: 119, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
         x: 125, y: 9, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 133, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
         x: 141, y: 9, fg: Rgb(255, 90, 90), bg: Reset, underline: Reset, modifier: BOLD,
@@ -493,8 +495,8 @@ Buffer {
         x: 81, y: 21, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 89, y: 21, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
         x: 90, y: 21, fg: Rgb(28, 28, 36), bg: Reset, underline: Reset, modifier: NONE,
-        x: 95, y: 21, fg: White, bg: Reset, underline: Reset, modifier: BOLD,
-        x: 119, y: 21, fg: Rgb(28, 28, 36), bg: Reset, underline: Reset, modifier: NONE,
+        x: 107, y: 21, fg: Cyan, bg: Reset, underline: Reset, modifier: BOLD,
+        x: 108, y: 21, fg: Rgb(28, 28, 36), bg: Reset, underline: Reset, modifier: NONE,
         x: 124, y: 21, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
         x: 125, y: 21, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 133, y: 21, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,

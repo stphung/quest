@@ -1360,23 +1360,18 @@ fn render_bottom_panel_eternal(
     _ui: &LoomUiState,
     prestige_rank: u64,
 ) {
-    let wr_rate = loom
-        .rate_trackers
-        .get(&crate::loom::Resource::WovenReality)
-        .map(|t| t.rate_per_hour())
-        .unwrap_or(0.0);
+    let tracker = loom.rate_trackers.get(&crate::loom::Resource::WovenReality);
+    let wr_rate = tracker.map(|t| t.rate_per_hour()).unwrap_or(0.0);
+    let settled = tracker.is_none_or(|t| t.is_settled());
 
-    let pr_per_hour = crate::loom::wr_to_pr_per_hour(wr_rate);
-    let multiplier = crate::loom::wr_pr_multiplier(wr_rate);
+    // What is really paid, and the multiplier that leads to it.
+    let pr_per_hour = crate::loom::wr_pr_paid_per_hour(wr_rate);
+    let multiplier = pr_per_hour as f64 / wr_rate.max(1.0);
 
     // Compute gauge progress: fraction of time until next PR grant.
     let now = super::clock::now_secs();
     let last = loom.persistent.wr_pr_last_granted_at;
-    let fill_secs = if pr_per_hour > 0 {
-        (3600i64 / pr_per_hour as i64).max(1)
-    } else {
-        3600
-    };
+    let fill_secs = crate::loom::wr_pr_grant_seconds(crate::loom::wr_to_pr_per_hour(wr_rate));
     let (gauge_ratio, secs_remaining) = if pr_per_hour > 0 && last > 0 {
         let elapsed = (now - last).max(0);
         let ratio = (elapsed as f64 / fill_secs as f64).clamp(0.0, 1.0);
@@ -1440,12 +1435,10 @@ fn render_bottom_panel_eternal(
             ),
         ]));
     } else {
+        // Said here and not on the gauge, which a small window cuts off.
         lines.push(Line::from(Span::styled(
-            format!(
-                " {} 0/hr  \u{2500}\u{2500}\u{25b6}  \u{29bf} 0 PR/hr",
-                wr_emoji
-            ),
-            Style::default().fg(Color::Rgb(80, 70, 100)),
+            format!(" {wr_emoji} 0/hr  The time is paid when weaving resumes (up to 7 days)"),
+            Style::default().fg(Color::Rgb(150, 135, 180)),
         )));
     }
 
@@ -1467,10 +1460,12 @@ fn render_bottom_panel_eternal(
             area.width.saturating_sub(2),
             1,
         );
-        let gauge_label = if pr_per_hour > 0 {
-            format!("+1 PR in {}s", secs_remaining)
+        let gauge_label = if pr_per_hour == 0 {
+            "paused".to_string()
+        } else if !settled {
+            "measuring the weave rate".to_string()
         } else {
-            "no WR production".to_string()
+            format!("+1 PR in {}s", secs_remaining)
         };
         let gauge = Gauge::default()
             .ratio(gauge_ratio)

@@ -1,4 +1,7 @@
-pub use super::attacks::{effective_enemy_attack_interval, effective_player_attack_interval};
+pub use super::attacks::{
+    crit_stats, effective_enemy_attack_interval, effective_player_attack_interval, CritStats,
+    CRIT_EXCESS_NOTE,
+};
 pub use super::orchestration::update_combat;
 
 #[cfg(test)]

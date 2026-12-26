@@ -177,6 +177,9 @@ impl Default for ExchangeUiState {
     }
 }
 
+/// How much longer an overcharged Chrono Surge runs, in percent.
+pub const OVERCHARGE_BONUS_PERCENT: u64 = 50;
+
 /// Number of menu items in the Exchange (Invoke Challenge, Chrono Surge, Storm Sigils, Storm Lure).
 pub const EXCHANGE_MENU_ITEMS: usize = 4;
 

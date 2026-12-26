@@ -1,8 +1,10 @@
 //! The Deep — Layer infrastructure sub-view rendering.
 
+use crate::deep::layers::{bridges_before, BRIDGE_MAX_COUNT, BRIDGE_TIME_PERCENT};
 use crate::deep::{
-    effective_duration_secs, layer_power_thresholds, DeepState, DeepUiState, FamiliarityLevel,
-    Infrastructure, LayerTier, MissionType,
+    clearing_mission, effective_duration_secs, layer_gets_missions, layer_power_thresholds, texts,
+    waits_for_gateway, DeepState, DeepUiState, FamiliarityLevel, Infrastructure, LayerTier,
+    MissionType,
 };
 use ratatui::style::Color;
 
@@ -59,16 +61,6 @@ fn familiarity_color(familiarity: u8) -> Color {
         FamiliarityLevel::Mapped => Color::Cyan,
         FamiliarityLevel::Familiar => Color::Green,
         FamiliarityLevel::Mastered => Color::Rgb(255, 215, 0),
-    }
-}
-
-/// Effect text for a familiarity level.
-fn familiarity_effect_text(familiarity: u8) -> &'static str {
-    match FamiliarityLevel::from_familiarity(familiarity) {
-        FamiliarityLevel::Unknown => "No duration bonus yet",
-        FamiliarityLevel::Mapped => "-10% mission duration",
-        FamiliarityLevel::Familiar => "-20% mission duration",
-        FamiliarityLevel::Mastered => "-30% duration, +25% Mark yield",
     }
 }
 
@@ -212,7 +204,13 @@ fn tier_layer_range(tier: LayerTier) -> (u32, u32) {
     }
 }
 
+/// Rows of the danger profile card without a mission to clear the Layer.
+const DANGER_CARD_ROWS: i32 = 7;
+/// Rows that the familiarity and the buildings need below it.
+const BELOW_CARD_ROWS: i32 = 11;
+
 /// Render a danger profile card with mission threshold bars.
+#[allow(clippy::too_many_arguments)]
 fn render_danger_profile_card(
     buffer: &mut [Vec<SceneCell>],
     left: i32,
@@ -221,14 +219,17 @@ fn render_danger_profile_card(
     bottom_limit: i32,
     layer_index: u32,
     tier: LayerTier,
+    clearing: Option<MissionType>,
 ) -> i32 {
-    if inner_w < 20 || top + 7 >= bottom_limit {
+    // The mission that clears the Layer has a row only while it is on offer.
+    let height = if clearing.is_some() { 7 } else { 6 };
+    if inner_w < 20 || top + height >= bottom_limit {
         return top;
     }
 
     let card_left = left;
     let card_right = left + inner_w as i32 - 1;
-    let card_bottom = (top + 7).min(bottom_limit - 1);
+    let card_bottom = (top + height).min(bottom_limit - 1);
     draw_deep_card(
         buffer,
         card_left,
@@ -266,7 +267,7 @@ fn render_danger_profile_card(
     let max_power = thresholds.breakthrough.max(1) as f64;
     let use_short_labels = inner_w < 40;
     let label_width = if use_short_labels { 6 } else { 12 };
-    let rows = [
+    let mut rows = vec![
         (
             if use_short_labels {
                 "Supply"
@@ -286,16 +287,15 @@ fn render_danger_profile_card(
             thresholds.expedition,
             Color::Yellow,
         ),
-        (
-            if use_short_labels {
-                "Break."
-            } else {
-                "Breakthrough"
-            },
-            thresholds.breakthrough,
-            Color::LightRed,
-        ),
     ];
+    if let Some(mission) = clearing {
+        let label = match (mission, use_short_labels) {
+            (MissionType::GatewayExpedition, _) => "Gate",
+            (_, true) => "Break.",
+            (_, false) => "Breakthrough",
+        };
+        rows.push((label, thresholds.breakthrough, Color::LightRed));
+    }
 
     for (idx, (label, value, bar_color)) in rows.iter().enumerate() {
         let row = top + 3 + idx as i32;
@@ -834,19 +834,41 @@ fn render_layers_split(
         row += 1;
     }
 
-    // Danger profile card
-    row = render_danger_profile_card(
-        buffer,
-        detail_inner_left,
-        detail_inner_w,
-        row,
-        content_bottom,
-        layer.index,
-        tier,
-    );
+    // Whether missions still come here, before the player builds on it.
+    let waits = waits_for_gateway(&deep.persistent, layer.index);
+    if (layer.cleared || waits) && row < content_bottom {
+        put_text(
+            buffer,
+            row,
+            detail_inner_left,
+            &texts::layer_outlook(&deep.persistent, layer.index),
+            Color::Yellow,
+        );
+        row += 1;
+    }
+
+    // Danger profile card. Without missions it means nothing, and on a cleared
+    // Layer in a low window the buildings need the room.
+    let clearing = clearing_mission(&deep.persistent, layer.index);
+    let gets_missions = layer_gets_missions(&deep.persistent, layer.index);
+    let fits = !layer.cleared || row + DANGER_CARD_ROWS + BELOW_CARD_ROWS <= content_bottom;
+    if fits && (gets_missions || clearing.is_some()) {
+        row = render_danger_profile_card(
+            buffer,
+            detail_inner_left,
+            detail_inner_w,
+            row,
+            content_bottom,
+            layer.index,
+            tier,
+            clearing,
+        );
+    }
 
     // Familiarity with named tier and effect
-    row += 1;
+    if row + 5 <= content_bottom {
+        row += 1;
+    }
     let fam_level = FamiliarityLevel::from_familiarity(layer.familiarity);
     let fam_color = familiarity_color(layer.familiarity);
     let fam_label = format!(
@@ -863,15 +885,14 @@ fn render_layers_split(
     render_familiarity_bar_with_thresholds(buffer, row, bar_col, bar_width, layer.familiarity);
     row += 2; // bar + threshold markers
 
-    // Effect text
-    put_text(
-        buffer,
-        row,
-        detail_inner_left,
-        &format!("  Effect: {}", familiarity_effect_text(layer.familiarity)),
-        Color::DarkGray,
-    );
-    row += 1;
+    // Effect text, where there are missions for it
+    if gets_missions {
+        let line = format!("  Effect: {}", texts::familiarity_effect(fam_level));
+        // To the edge, over what may be left of the legend.
+        let line = format!("{line:<detail_inner_w$}");
+        put_text(buffer, row, detail_inner_left, &line, Color::DarkGray);
+        row += 1;
+    }
 
     // Power thresholds for frontier layers
     if layer.index == frontier && !layer.cleared && row < content_bottom - 5 {
@@ -885,7 +906,11 @@ fn render_layers_split(
         );
         row += 1;
         let thresholds = layer_power_thresholds(layer.index);
-        let power_lines = [
+        let clearing_label = match clearing {
+            Some(MissionType::GatewayExpedition) => "Gateway:",
+            _ => "Breakthrough:",
+        };
+        let mut power_lines = vec![
             (
                 "Supply Run:",
                 thresholds.supply_run,
@@ -897,12 +922,10 @@ fn render_layers_split(
                 thresholds.expedition,
                 "higher Warband Marks, medium risk",
             ),
-            (
-                "Breakthrough:",
-                thresholds.breakthrough,
-                "clears this layer",
-            ),
         ];
+        if clearing.is_some() {
+            power_lines.push((clearing_label, thresholds.breakthrough, "clears this layer"));
+        }
         for (label, value, desc) in power_lines {
             if row >= content_bottom {
                 break;
@@ -933,61 +956,70 @@ fn render_layers_split(
     );
     row += 1;
 
-    let bridge_count = deep
-        .persistent
-        .layers
-        .iter()
-        .filter(|l| l.has_infrastructure(Infrastructure::Bridge))
-        .count();
-
+    // A Layer without missions has no use for its buildings, except a Bridge.
     for infra in Infrastructure::ALL {
         if row >= content_bottom {
             break;
         }
         let built = layer.has_infrastructure(*infra);
-        let icon_col = detail_inner_left + 2;
-        let text_col = icon_col + 2;
 
-        if built {
-            // Built: green icon + active effect description
-            put_cell(buffer, row, icon_col, infra.icon(), Color::Green);
-            let effect = active_infra_effect(*infra, bridge_count);
-            let line = format!("{:12}  {}", infra.display_name(), effect);
-            put_text(buffer, row, text_col, &line, Color::Green);
+        let in_use = gets_missions || *infra == Infrastructure::Bridge;
+        let effect = if gets_missions || (built && in_use) {
+            texts::building_effect(*infra)
+        } else if built {
+            "no longer in use".to_string()
         } else {
-            // Unbuilt: gray icon + description
-            put_cell(buffer, row, icon_col, infra.icon(), Color::DarkGray);
-            let desc = short_infra_desc(*infra);
-            let line = format!("{:12}  {}", infra.display_name(), desc);
-            put_text(buffer, row, text_col, &line, Color::DarkGray);
-        }
+            "not built".to_string()
+        };
+        let color = if built && in_use {
+            Color::Green
+        } else {
+            Color::DarkGray
+        };
+        let line = format!("  {} {:12}  {}", infra.icon(), infra.display_name(), effect);
+        // To the edge, over what may be left of the legend.
+        let line = format!("{line:<detail_inner_w$}");
+        put_text(buffer, row, detail_inner_left, &line, color);
         row += 1;
     }
 
-    // Duration section for cleared layers
-    if layer.cleared && row < content_bottom - 3 {
+    // What Bridges on earlier Layers do here.
+    if gets_missions && row < content_bottom {
+        if let Some(line) = texts::bridges_effect(&deep.persistent, layer.index) {
+            put_cell(
+                buffer,
+                row,
+                detail_inner_left + 2,
+                Infrastructure::Bridge.icon(),
+                Color::Green,
+            );
+            put_text(buffer, row, detail_inner_left + 4, &line, Color::Green);
+            row += 1;
+        }
+    }
+
+    // Duration section for cleared layers that still get missions
+    if layer.cleared && gets_missions && row < content_bottom - 3 {
         row += 1;
 
         // Build modifier summary.
         let fam_level = FamiliarityLevel::from_familiarity(layer.familiarity);
         let has_outpost = layer.has_infrastructure(Infrastructure::Outpost);
-        let bridge_count = (1..layer.index)
-            .filter(|l| {
-                deep.persistent
-                    .layer_record(*l)
-                    .is_some_and(|r| r.has_infrastructure(Infrastructure::Bridge))
-            })
-            .count() as u32;
+        let bridge_count = bridges_before(&deep.persistent, layer.index);
 
         let mut modifiers: Vec<String> = Vec::new();
         if has_outpost {
-            modifiers.push(format!("-25% {} Outpost", Infrastructure::Outpost.icon()));
+            modifiers.push(format!(
+                "-{:.0}% {} Outpost",
+                Infrastructure::Outpost.duration_reduction() * 100.0,
+                Infrastructure::Outpost.icon()
+            ));
         }
         let fam_reduction = ((1.0 - fam_level.duration_factor()) * 100.0).round() as u32;
         if fam_reduction > 0 {
             modifiers.push(format!("-{}% Familiarity", fam_reduction));
         }
-        let bridge_pct = bridge_count.min(15) * 2;
+        let bridge_pct = bridge_count.min(BRIDGE_MAX_COUNT) * BRIDGE_TIME_PERCENT;
         if bridge_pct > 0 {
             modifiers.push(format!(
                 "-{}% {} Bridge",
@@ -1062,33 +1094,6 @@ fn render_layers_split(
                 );
             }
             row += 1;
-        }
-    }
-}
-
-fn short_infra_desc(infra: Infrastructure) -> &'static str {
-    match infra {
-        Infrastructure::Outpost => "-25% duration on this layer",
-        Infrastructure::SupplyCache => "+75% Warband Marks from supply runs",
-        Infrastructure::Watchtower => "+40 familiarity instantly",
-        Infrastructure::Bridge => "-2% duration per bridge (max -30%)",
-    }
-}
-
-/// Active effect text for built infrastructure (contextual for Bridge).
-fn active_infra_effect(infra: Infrastructure, total_bridges: usize) -> String {
-    match infra {
-        Infrastructure::Outpost => "-25% duration".to_string(),
-        Infrastructure::SupplyCache => "+75% Marks on supply runs".to_string(),
-        Infrastructure::Watchtower => "+40 familiarity granted".to_string(),
-        Infrastructure::Bridge => {
-            let pct = (total_bridges as u32).min(15) * 2;
-            format!(
-                "-{}% total ({} bridge{})",
-                pct,
-                total_bridges,
-                if total_bridges == 1 { "" } else { "s" }
-            )
         }
     }
 }

@@ -15,7 +15,7 @@ Buffer {
         "│⚡ XP: 5.76x +4.5 CHA → 10.26x                                                ││──────────────────────────────────────────────────────────────────────────────│", // hidden by multi-width symbols: [(2, " ")]
         "│🔓 +0.13x mult                                                                ││.   ·  *         ·                                              .      ·      │", // hidden by multi-width symbols: [(2, " ")]
         "│███████████████████       Lv 80/325 to Eternal (P26)                          ││        *                                                                ·    │",
-        "│───────────────────────────────── Attributes ─────────────────────────────────││                                                                              │",
+        "│──────────────────────── Attributes · Crit 5% (×2.00) ────────────────────────││                                                                              │",
         "│███████████STR 100/145 (+45)           ███████████INT 100/145 (+45)           ││                                                                           .  │",
         "│███████████DEX 100/145 (+45)           ███████████WIS 100/145 (+45)           ││                      .      *                              .                 │",
         "│███████████CON 100/145 (+45)           ███████████CHA 100/145 (+45)           ││                    ·     .                                                   │",
@@ -277,8 +277,8 @@ Buffer {
         x: 159, y: 9, fg: White, bg: Reset, underline: Reset, modifier: NONE,
         x: 0, y: 10, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 1, y: 10, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 34, y: 10, fg: DarkGray, bg: Reset, underline: Reset, modifier: BOLD,
-        x: 46, y: 10, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
+        x: 25, y: 10, fg: DarkGray, bg: Reset, underline: Reset, modifier: BOLD,
+        x: 55, y: 10, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
         x: 79, y: 10, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 80, y: 10, fg: White, bg: Reset, underline: Reset, modifier: NONE,
         x: 81, y: 10, fg: Reset, bg: Rgb(38, 7, 54), underline: Reset, modifier: NONE,

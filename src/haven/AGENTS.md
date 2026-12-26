@@ -47,7 +47,7 @@ The Haven consists of 14 rooms organized in a two-branch skill tree: a **combat 
 |------|-----------|-----|-----|-----|-----|----------|
 | Hearthstone | Offline XP | +25% | +50% | +100% | — | 3 |
 | Armory | Damage | +5% | +10% | +25% | — | 3 |
-| Training Yard | XP Gain | +5% | +10% | +30% | — | 3 |
+| Training Yard | XP Gain (kills only, shown as "Kill XP") | +5% | +10% | +30% | — | 3 |
 | Trophy Hall | Drop Rate | +5% | +10% | +15% | — | 3 |
 | Watchtower | Crit Chance | +5% | +10% | +20% | — | 3 |
 | Alchemy Lab | HP Regen Speed | +25% | +50% | +100% | — | 3 |
@@ -55,7 +55,7 @@ The Haven consists of 14 rooms organized in a two-branch skill tree: a **combat 
 | Bedroom | Regen Delay Reduction | -15% | -30% | -50% | — | 3 |
 | Garden | Fishing Timer Reduction | -10% | -20% | -40% | — | 3 |
 | Library | Challenge Discovery | +20% | +30% | +50% | — | 3 |
-| Fishing Dock | Double Fish | +25% | +50% | +100% | +100%, and +10 Max Rank | 4 |
+| Fishing Dock | Double Fish (the second fish counts toward the spot's total) | +25% | +50% | +100% | +100%, and +10 Max Rank | 4 |
 | Workshop | Item Rarity | +10% | +15% | +25% | — | 3 |
 | Vault | Items Preserved | 1 | 3 | 5 | — | 3 |
 | Storm Forge | Stormbreaker forging | enabled | — | — | — | 1 |
@@ -89,7 +89,7 @@ The ultimate Haven room, requiring both capstones (War Room + Vault) to unlock:
 
 Haven bonuses are consumed by other systems via parameter passing:
 
-- **Items** (`items/drops.rs`): `try_drop_from_mob(state, zone_id, drop_bonus, rarity_bonus, rng)` — Trophy Hall and Workshop bonuses (mob drops, not boss drops). From P10 the base drop chance is already at its cap, so the Trophy Hall adds nothing
+- **Items** (`items/drops.rs`): `try_drop_from_mob(state, zone_id, drop_bonus, rarity_bonus, rng)` — Trophy Hall and Workshop bonuses (mob drops, not boss drops). The Trophy Hall counts on top of the 25% at which the prestige bonus stops
 - **Dungeon** (`dungeon/rewards.rs`): `on_treasure_room_entered()` applies the Workshop bonus to treasure room items
 - **Challenges** (`challenges/menu.rs`): Library discovery rate boost
 - **Combat** (`core/tick_stages.rs`): Builds the unified `CombatBonuses` struct each tick from the Armory, Training Yard, Watchtower, War Room, Bedroom and Alchemy Lab bonuses, adding the matching sigils. `combat/player_attack.rs` applies damage, crit and double strike, and `combat/regen.rs` applies the Bedroom and Alchemy Lab, which shorten the recovery after a kill. `core/power_rating.rs` uses the same bonuses only for the power number shown to the player

@@ -14,10 +14,6 @@ Last checked against the code on 2026-12-25.
 
 ## Questions about the game
 
-- **What should drop bonuses do later on?** An ordinary enemy drops an item at most 25% of the
-  time, and a hero reaches that limit at Prestige Rank 10. That is also the first rank at which
-  the Haven can be found, so its Trophy Hall only helps a hero below rank 10, for example one who
-  has spent ranks. The Drop Rate sigil has the same limit.
 - **Should a Chrono Surge say what it found?** A surge shows no messages, and its summary lists
   only kills, levels, items and missions. A hero can find the Haven or open a Fracture region
   during one without a word.
@@ -29,9 +25,8 @@ Last checked against the code on 2026-12-25.
 
 ## Questions about the Deep
 
-- **What is it for after Layer 30?** The Gateway there opens the Loom. The Breakthrough that
-  follows opens the last Fracture Zones and the last Power Core. Layers go on without end, but
-  nothing new waits in them.
+- **What is it for after Layer 30?** The Gateway there opens the Loom, the last
+  Fracture Zones and the last Power Core. Layers go on without end, but nothing new waits in them.
 - **Should the Abyss (Layers 19–25) play differently?** Today it plays like the
   Layers above it, except that its first Layer starts out mapped.
 - **Is the start too slow?** A new guild has one mission slot until it breaks through Layer 3.
@@ -46,7 +41,7 @@ These parts are written, but nothing in the game uses them:
 
 - check-in events, where the player makes a choice part-way through a mission of the Deep
 - a free Supply Run each day, and a short first mission for a new guild called "First Orders"
-- light and severe injuries (every injury is moderate)
+- light injuries (every injury is moderate, or severe if a Medic prevented a loss)
 - the rule that a deep Breakthrough needs a Medic (offers carry it, but no screen shows it)
 - travel back to an earlier zone
 

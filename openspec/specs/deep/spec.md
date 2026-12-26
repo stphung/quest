@@ -67,7 +67,7 @@ Layers SHALL start at 1 and continue indefinitely through The Shallows (1–3), 
 
 ### Requirement: Clear Layers with Breakthroughs
 
-Only a successful Breakthrough SHALL clear a Layer. The deepest Layer reached SHALL mean the deepest Layer cleared. Clearing Layer 18 SHALL raise Layer 19 to at least 25 familiarity (Mapped), preserving any higher value.
+Only a successful Breakthrough SHALL clear a Layer, except Layer 30, which opening the Gateway clears (see “Open the Gateway with a successful expedition”). The deepest Layer reached SHALL mean the deepest Layer cleared. Clearing Layer 18 SHALL raise Layer 19 to at least 25 familiarity (Mapped), preserving any higher value.
 
 #### Scenario: Breakthrough clears a Layer
 
@@ -123,16 +123,32 @@ On the Roster tab, G SHALL spend the next rank’s price and apply its limits im
 
 ### Requirement: Mercenary archetypes and effective stats
 
-The base stats (Power, Resilience, Expertise) SHALL be Vanguard (14, 12, 4), Scout (8, 10, 12), Arcanist (10, 6, 14), Medic (6, 14, 10) and Saboteur (10, 8, 12). Each level above 1 SHALL add 3 effective Power and 2 effective Resilience. Power determines outcomes. Resilience reduces injury risk. Expertise is visible but affects no result. Mercenaries cannot be dismissed.
+The base stats (Power, Resilience, Expertise) SHALL be Vanguard (14, 12, 4), Scout (8, 10, 12), Arcanist (10, 6, 14), Medic (6, 14, 10) and Saboteur (10, 8, 12). Each level above 1 SHALL add 3 effective Power and 2 effective Resilience. Power determines outcomes. Resilience reduces the risk of harm and SHALL count up to 40. The highest Expertise in the squad raises the Marks. Mercenaries cannot be dismissed. Recruit offers, promotions and help SHALL say that Resilience counts up to 40.
 
 #### Scenario: Effective power scales with level
 
 - **WHEN** a Vanguard with Power 14 reaches level 3
 - **THEN** its effective Power is 14 + (3−1)×3 = 20
 
+### Requirement: What a class does for its squad
+
+A class SHALL help its squad in the way this table lists, at most once per squad however many members share it. The Recruit tab SHALL show the effect of a candidate’s class.
+
+| Class | Effect |
+|---|---|
+| Vanguard | harm is 20% less likely for everybody in the squad |
+| Scout, Saboteur | the mission takes 10% less time, also with both of them |
+| Arcanist | no special effect; its Expertise is the highest |
+| Medic | nobody is lost, and harm is 20% less likely for everybody but Medics |
+
+#### Scenario: A Scout and a Saboteur together
+
+- **WHEN** a Scout and a Saboteur go on a mission of 9 hours that they can’t overpower
+- **THEN** it takes 8 hours and 6 minutes, the same as with one of them
+
 ### Requirement: Recover from an injury
 
-An injured mercenary SHALL be unavailable for missions. Recovery normally takes a random 8–12 hours of real time from resolution. Existing injuries heal while the game is closed. If a mission ends offline, a new injury’s clock SHALL start when an Act 1 hero loads and the outcome is resolved. Emergency recovery can return one mercenary earlier.
+An injured mercenary SHALL be unavailable for missions. Recovery SHALL take a random 8–12 hours of real time, or 12–16 hours if a Medic prevented a loss. It SHALL count from the end of the mission, whether or not the game was open. Injuries heal while the game is closed. Emergency recovery can return one mercenary earlier.
 
 #### Scenario: Injured mercenary recovers on wall-clock time
 
@@ -141,9 +157,8 @@ An injured mercenary SHALL be unavailable for missions. Recovery normally takes 
 
 #### Scenario: A mission ends overnight
 
-- **WHEN** an Act 1 hero returns 10 hours after a mission ended and a member is injured when the result is calculated
-- **THEN** the new injury has 8–12 hours of recovery ahead
-- **AND** a different mercenary whose earlier injury expired while away is already available
+- **WHEN** an Act 1 hero returns 10 hours after a mission ended in which a member was injured
+- **THEN** at most 2 hours of an ordinary recovery are left, and a member who needed less than 10 hours is already available
 
 ### Requirement: Mercenary quality and starting stats
 
@@ -252,16 +267,18 @@ The Deep SHALL offer six mission types with the following purposes and risks.
 | Recon | low | earns Marks and familiarity |
 | Expedition | medium | earns the most Marks |
 | Breakthrough | high | clears the frontier Layer |
-| Gateway Expedition | high | opens the Gateway at Layer 30 |
+| Gateway Expedition | high | opens the Gateway and clears Layer 30 |
 
 #### Scenario: Match a mission to the goal
 
-- **WHEN** the player wants to clear the frontier after the Gateway requirement, if any, is met
+- **WHEN** the player wants to clear a frontier other than Layer 30
 - **THEN** a Breakthrough is the only mission that can clear that Layer
 
 ### Requirement: Recommended squad Power
 
 Each offer SHALL recommend Power according to its Layer and mission type. The Gateway Expedition uses the Breakthrough value. From Layer 26 on, let `n = Layer − 25`. Supply Run and Construction require `265 + 25n`, Recon `395 + 35n`, Expedition `525 + 45n` and Breakthrough `700 + 60n` for a Power ratio of 1. These are recommendations and never block launch.
+
+Each offer also recommends one class. On a mission that can fail, a squad with that class in it SHALL count as having 10% more Power, rounded down.
 
 #### Scenario: Read the Power recommendation
 
@@ -296,6 +313,11 @@ Each offer SHALL recommend Power according to its Layer and mission type. The Ga
 | 24 | 235 | 350 | 470 | 625 |
 | 25 | 265 | 395 | 525 | 700 |
 
+#### Scenario: Bring the recommended class
+
+- **WHEN** a Layer 5 Expedition recommends 70 Power and a Vanguard, and a Vanguard with 96 effective Power goes alone
+- **THEN** the squad counts as 105 Power, which is 150% of the recommended Power
+
 #### Scenario: Void power threshold scaling
 
 - **WHEN** a Breakthrough is offered on Layer 26
@@ -303,7 +325,7 @@ Each offer SHALL recommend Power according to its Layer and mission type. The Ga
 
 ### Requirement: Mission duration
 
-Base duration SHALL depend on the Layer’s tier. Multiply the base seconds by the familiarity, Outpost and Bridge factors, then discard fractional seconds. Squad Power never changes duration. Gateway Expeditions SHALL take exactly 72 hours regardless of modifiers. A free emergency Supply Run takes at least 3 hours.
+Base duration SHALL depend on the Layer’s tier. Multiply the base seconds by the familiarity, Outpost and Bridge factors, then discard fractional seconds. The squad then changes it: a Scout or Saboteur SHALL take 10% off, and on a mission that can fail at least 150% of the recommended Power SHALL take 10% off the rest. The duration SHALL be worked out at launch and stay fixed from then on. Gateway Expeditions SHALL take exactly 72 hours regardless of modifiers and squad. A free emergency Supply Run takes at least 3 hours.
 
 #### Scenario: Read the base duration
 
@@ -325,9 +347,19 @@ Base duration SHALL depend on the Layer’s tier. Multiply the base seconds by t
 - **THEN** its base tier duration is multiplied by 0.75, 0.70, and 0.90
 - **AND** a Gateway Expedition stays fixed at 72 hours regardless of any modifier
 
+#### Scenario: A strong squad with a Scout
+
+- **WHEN** a squad with a Scout and 150% of the recommended Power is picked for an Expedition of 9 hours
+- **THEN** the launch screen shows 7 hours and 17 minutes, and the mission takes that long
+
+#### Scenario: An Outpost is finished while a mission runs
+
+- **WHEN** an Outpost is finished on a Layer where a Recon is running
+- **THEN** that Recon keeps its end time, and later missions there are shorter
+
 ### Requirement: Gain familiarity on each Layer
 
-Each Layer’s familiarity SHALL stay between 0 and 100 and never decrease. Every completed mission adds familiarity regardless of outcome. Supply Runs add 2, Recon and Construction add 5, and Expeditions, Breakthroughs and Gateway Expeditions add 15. The current band SHALL affect duration and Mark rewards on that Layer.
+Each Layer’s familiarity SHALL stay between 0 and 100 and never decrease. Every completed mission adds familiarity regardless of outcome. Supply Runs add 2, Recon and Construction add 5, and Expeditions, Breakthroughs and Gateway Expeditions add 15. The current band SHALL affect duration and Mark rewards on that Layer. The Layers tab SHALL show both effects of the current band.
 
 #### Scenario: Apply the familiarity band
 
@@ -348,7 +380,7 @@ Each Layer’s familiarity SHALL stay between 0 and 100 and never decrease. Ever
 
 ### Requirement: Offers on the frontier and the previous two Layers
 
-The offer window SHALL include the frontier and up to two preceding Layers. Each offers a Supply Run, Recon and Expedition. Cleared Layers also offer Construction for each missing piece that is not already being built. The frontier offers a Breakthrough unless the Gateway Expedition takes its place (see “The Gateway at Layer 30”). A Layer leaving the window SHALL stop offering new missions.
+The offer window SHALL include the frontier and up to two preceding Layers. Each offers a Supply Run, Recon and Expedition. Cleared Layers also offer Construction for each missing piece that is not already being built. The frontier offers a Breakthrough unless the Gateway Expedition takes its place (see “The Gateway at Layer 30”). A Layer leaving the window SHALL stop offering new missions. The Layers tab SHALL name the Layer whose clearing ends the missions on a selected cleared Layer, and say so on a Layer that gets none any more. Such a Layer SHALL show no durations.
 
 #### Scenario: Offers right after discovery
 
@@ -371,20 +403,24 @@ The offer window SHALL include the frontier and up to two preceding Layers. Each
 - **WHEN** Layer 3 has no Bridge built or under construction and Layer 5 is cleared, so the frontier becomes Layer 6
 - **THEN** Layer 3 has no more offers and the guild can no longer start its Bridge
 
+#### Scenario: Read how long a building is of use
+
+- **WHEN** the player selects cleared Layer 4 while Layer 5 is the frontier
+- **THEN** the Layers tab says that missions there end once Layer 6 is cleared
+
 ### Requirement: Refresh and replace mission offers
 
-An offer SHALL set price, recommended Power and duration when drawn. It recommends one randomly chosen archetype suited to the tier. The advice has no effect on results. The game SHALL refill offers on launch and frontier changes, allowing identical missions to run together except duplicate Construction. A full refresh every 6 hours or when empty updates the durations.
+An offer SHALL set price, recommended Power and one recommended class when drawn. The class is chosen at random among those that suit the tier. The duration of an offer SHALL follow the Layer’s familiarity and infrastructure at all times, so that the Deploy tab, the Layers tab and the launch agree. The game SHALL refill offers on launch and frontier changes, allowing identical missions to run together except duplicate Construction. All offers are redrawn every 6 hours or when there are none.
 
 #### Scenario: Repeat a mission while the first is running
 
 - **WHEN** a guild sends a squad on Recon and still has a free mission slot
 - **THEN** the same Layer offers another Recon immediately
 
-#### Scenario: Refresh after a familiarity change
+#### Scenario: Familiarity rises while an offer is open
 
 - **WHEN** an ordinary mission is offered at Unknown familiarity and the Layer becomes Mapped
-- **THEN** that offer keeps its duration until replaced
-- **AND** the full refresh accounts for the new 15% reduction
+- **THEN** that offer takes 15% less time at once, without being redrawn
 
 ### Requirement: Build lasting infrastructure
 
@@ -407,7 +443,7 @@ Each cleared Layer SHALL support one Outpost, Supply Cache, Watchtower and Bridg
 
 ### Requirement: Infrastructure prices and benefits
 
-Infrastructure prices SHALL use the target Layer number L. An Outpost costs `85 + 6L` Marks and shortens missions there by 25%. A Supply Cache costs `110 + 7L` and adds 75% to Supply Run Marks there. A Watchtower costs `100 + 6L` and grants 40 familiarity on completion. A Bridge costs `140 + 7L` and shortens missions on deeper Layers by 2% per Bridge, capped at 30% for 15 Bridges.
+Prices SHALL use the Layer number L. An Outpost costs `85 + 6L` Marks and shortens missions there by 25%. A Supply Cache costs `110 + 7L` and adds 75% to Supply Run Marks there. A Watchtower costs `100 + 6L` and grants 40 familiarity at once. A Bridge costs `140 + 7L` and shortens missions on deeper Layers by 2%, up to 30% for 15 Bridges. All stay for good, but only a Bridge helps once its Layer gets no more offers. The Layers tab and the offer SHALL show what a piece does, where and until when.
 
 #### Scenario: Watchtower grants familiarity on build
 
@@ -418,21 +454,23 @@ Infrastructure prices SHALL use the target Layer number L. An Outpost costs `85 
 
 - **WHEN** a new Recon offer has 16 Bridges on shallower Layers
 - **THEN** the Bridges reduce its duration by 30%
+- **AND** the offer of another Bridge says that it is of no use
 
 ### Requirement: Choose an available squad
 
-The game SHALL allow 1–5 Available mercenaries per squad. Enter on a Deploy offer opens squad selection if there is a free mission slot. Up and Down move the cursor and Space toggles a member. Left and Right do not switch tabs here. Enter with an empty squad SHALL leave the mission unstarted. Esc returns to the offers. The forecast SHALL allow the player to proceed below the recommended Power or without the suggested archetype.
+The game SHALL allow 1–5 Available mercenaries per squad. Enter on a Deploy offer opens squad selection if there is a free mission slot. Up and Down move the cursor and Space toggles a member. Left and Right do not switch tabs here. Enter with an empty squad SHALL leave the mission unstarted. Esc returns to the offers. The screen SHALL show the time, Power, chance of success and Marks for the squad picked so far, and the mission SHALL get these. The forecast SHALL allow the player to proceed below the recommended Power or without the suggested archetype.
 
 #### Scenario: A weak squad can still be sent
 
 - **WHEN** the player picks a squad with 10 effective Power for a Layer 1 Breakthrough, which recommends 25
-- **THEN** the screen says the mission is likely to fail
+- **THEN** the screen says that it can’t succeed and fails with a chance of 50%
 - **AND** confirming spends 325 Warband Marks and starts the mission
 
 #### Scenario: Concurrent-mission limit enforced
 
 - **WHEN** the number of active missions already equals the effective concurrent limit
 - **THEN** the game prevents a new launch and explains that all mission slots are in use
+- **AND** it names what brings the next slot: Layer 3 for a Rank 1 guild that has not cleared it, Guild Rank 4 up to Rank 3, Guild Rank 5 at Rank 4, and nothing at Rank 5
 
 #### Scenario: Back out of squad selection
 
@@ -441,7 +479,7 @@ The game SHALL allow 1–5 Available mercenaries per squad. Enter on a Deploy of
 
 ### Requirement: Pay for and launch a mission
 
-Normal launch prices in Marks SHALL use the Layer number L. Supply Run costs `5 + L`, Recon `30 + L`, Expedition `80 + 3L`, Breakthrough and Gateway Expedition `300 + 25L`, and Construction its build price. An unaffordable mission SHALL remain on offer. On success, Enter SHALL charge the price, assign the squad, set the end time from the offered duration and open Active. The player cannot recall the squad.
+Normal launch prices in Marks SHALL use the Layer number L. Supply Run costs `5 + L`, Recon `30 + L`, Expedition `80 + 3L`, Breakthrough and Gateway Expedition `300 + 25L`, and Construction its build price. An unaffordable mission SHALL remain on offer. On success, Enter SHALL charge the price, assign the squad, set the end time from the shown duration and open Active. The player cannot recall the squad.
 
 #### Scenario: Launch rejected for too few Marks
 
@@ -455,7 +493,7 @@ Normal launch prices in Marks SHALL use the Layer number L. Supply Run costs `5 
 
 ### Requirement: Resolve missions on the real clock
 
-Each mission SHALL use a UTC end time and run without mid-mission decisions. The game SHALL resolve a mission when a Deep update finds its end time has passed. Loading an Act 1 hero SHALL resolve all overdue missions by the ordinary rules and refresh offers and recruits. Results wait in a queue for review. The warband log retains at most the ten most recent outcomes.
+Each mission SHALL use a UTC end time and run without mid-mission decisions. The game SHALL resolve a mission when a Deep update finds its end time has passed. Overdue missions SHALL resolve in the order they ended, as of their end times. Loading an Act 1 hero SHALL resolve all of them by the same rules and refresh offers and recruits. Results wait in a queue for review. The warband log retains at most the ten most recent outcomes.
 
 #### Scenario: Mission completes while game is closed
 
@@ -483,7 +521,7 @@ The Deep SHALL process missions only for Act 1 heroes. While a hero fishes or a 
 
 ### Requirement: Advance running missions during a Chrono Surge
 
-Each batch of Chrono Surge ticks SHALL move the start and end times of running missions earlier by the simulated duration, even when the animation is skipped. The summary counts missions made due this way. Their results SHALL wait for the next eligible Deep update. Injury recovery, offer refreshes and recruit pools follow real time (see [`stormglass`](../stormglass/spec.md)).
+Each batch of Chrono Surge ticks SHALL move the start and end times of running missions earlier by the simulated duration, but no end time before the present, even when the animation is skipped. The summary counts missions made due this way. Their results SHALL wait for the next eligible Deep update. Injury recovery, offer refreshes and recruit pools follow real time (see [`stormglass`](../stormglass/spec.md)).
 
 #### Scenario: Chrono Surge finishes a mission
 
@@ -493,7 +531,7 @@ Each batch of Chrono Surge ticks SHALL move the start and end times of running m
 
 #### Scenario: A mission becomes due in the last batch
 
-- **WHEN** the last batch of a surge moves a mission’s end time into the past
+- **WHEN** the last batch of a surge brings a mission to its end
 - **THEN** the summary counts it and the next Deep update resolves it
 
 ### Requirement: Collect mission results
@@ -513,7 +551,7 @@ At resolution, Marks, familiarity, levels, injuries and losses SHALL take effect
 
 ### Requirement: Roll the mission outcome
 
-Supply Runs and Construction SHALL always succeed. Other missions SHALL divide total effective squad Power by the recommended Power when resolving the mission. A promotion during a mission counts. Archetypes and Expertise do not affect the odds.
+Supply Runs and Construction SHALL always succeed. Other missions SHALL divide total effective squad Power, with the bonus for the recommended class, by the recommended Power when resolving the mission. A promotion during a mission counts. Expertise does not affect the odds.
 
 #### Scenario: Resolve a mission with risk
 
@@ -549,7 +587,7 @@ Supply Runs and Construction SHALL always succeed. Other missions SHALL divide t
 
 ### Requirement: Injuries and permanent losses
 
-Only Partial Success or Failure on a risky mission SHALL trigger a harm roll for each member. Multiply the base chance by `1 − min(effective Resilience, 40) ÷ 100`. With any Medic, multiply again by 0.80 for non-Medics only. A harmed member SHALL be lost with probability 5% on Partial Success or the listed chance on Failure. Otherwise the member is injured. Lost mercenaries leave the roster after all waiting results are collected.
+Only Partial Success or Failure on a risky mission SHALL trigger a harm roll for each member. Multiply the base chance by `1 − min(effective Resilience, 40) ÷ 100`. With any Medic, multiply again by 0.80 for non-Medics only. With any Vanguard, multiply again by 0.80 for everybody. A harmed member SHALL be lost with probability 5% on Partial Success or the listed chance on Failure. Otherwise the member is injured. With any Medic in the squad, a loss SHALL become an injury of 12–16 hours instead. Lost mercenaries leave the roster after all waiting results are collected.
 
 #### Scenario: Check each squad member for harm
 
@@ -565,8 +603,8 @@ Only Partial Success or Failure on a risky mission SHALL trigger a harm roll for
 #### Scenario: Chance of harm in a failed Expedition
 
 - **WHEN** an Expedition with a Medic in the squad ends in Failure, and a Vanguard in it has effective Resilience 20
-- **THEN** that Vanguard is harmed with a chance of 65% × 0.80 × 0.80 = 41.6%
-- **AND** if harmed, it is lost with a chance of 35% and injured otherwise
+- **THEN** that Vanguard is harmed with a chance of 65% × 0.80 × 0.80 × 0.80 = 33.3%
+- **AND** if harmed, it is injured for 12–16 hours with a chance of 35% and for 8–12 hours otherwise, but never lost
 
 #### Scenario: Success harms nobody
 
@@ -627,7 +665,7 @@ The game SHALL award Marks at resolution. Construction always pays 0. A Gateway 
 
 ### Requirement: Apply reward modifiers in order
 
-The game SHALL multiply base Marks by the Supply Cache factor (1.75 for Supply Runs only), then the Layer’s familiarity bonus before this mission’s gain (1.10 Familiar, 1.25 Mastered), then the outcome (1.00 Success, 0.60 Partial Success, 0.20 Failure), then random variation of up to 15% either way. Round to the nearest whole Mark and add it to both balance and lifetime earnings.
+The game SHALL multiply base Marks by the Supply Cache factor (1.75 for Supply Runs only), then the Layer’s familiarity bonus before this mission’s gain (1.10 Familiar, 1.25 Mastered), then the outcome (1.00 Success, 0.60 Partial Success, 0.20 Failure), then random variation of up to 15% either way, then 0.5% more for each point of Expertise of the member with the most. Round to the nearest whole Mark and add it to both balance and lifetime earnings.
 
 #### Scenario: Outcome scales the reward
 
@@ -638,6 +676,11 @@ The game SHALL multiply base Marks by the Supply Cache factor (1.75 for Supply R
 
 - **WHEN** a Supply Cache exists on a Layer
 - **THEN** Supply Run Mark rewards there are multiplied by 1.75 while Expedition and other rewards are unaffected
+
+#### Scenario: Only the best Expertise counts
+
+- **WHEN** a squad with members of 40 and 20 Expertise earns Marks
+- **THEN** it gets 20% more Marks than a squad without Expertise
 
 #### Scenario: Use familiarity before awarding the mission’s gain
 
@@ -680,7 +723,7 @@ When no mission is running, nobody is available and all results are collected, t
 
 ### Requirement: Fracture regions and Power Cores
 
-Breakthroughs at Layers 3, 7, 12, 18, 25 and 30 SHALL raise the account’s Fracture zone cap, announce the region in ordinary play and unlock its namesake core. In order these are Red Fault, Mirror Scar, Black Mouth, Hollow Throne, Wailing Reach and Origin Wound. The cap never decreases. See [`zones`](../zones/spec.md) for bounds and other gates, [`power-cores`](../power-cores/spec.md) for rates and [`ascension`](../ascension/spec.md) for tiers tied to these Layers.
+Clearing Layers 3, 7, 12, 18, 25 and 30 SHALL raise the account’s Fracture zone cap, announce the region in ordinary play and unlock its namesake core. In order these are Red Fault, Mirror Scar, Black Mouth, Hollow Throne, Wailing Reach and Origin Wound. The cap never decreases. See [`zones`](../zones/spec.md) for bounds and other gates, [`power-cores`](../power-cores/spec.md) for rates and [`ascension`](../ascension/spec.md) for tiers tied to these Layers.
 
 #### Scenario: First fracture unlock
 
@@ -710,16 +753,23 @@ From frontier Layer 30 until the Gateway opens, the Gateway Expedition SHALL tak
 
 - **WHEN** a saved guild has frontier Layer 34 and a closed Gateway
 - **THEN** the Layer 30 Gateway Expedition stays on offer outside the ordinary three-Layer window
+- **AND** Layer 34 has no Breakthrough on offer, and the Layers tab says to open the Gateway first
 
 ### Requirement: Open the Gateway with a successful expedition
 
-Only Success on a Gateway Expedition SHALL open the Gateway permanently for the account and enable the Loom (see [`loom`](../loom/spec.md)). A separate Breakthrough clears Layer 30. The Layer 30 Breakthrough SHALL replace the expedition when that Layer is the frontier. Partial Success or Failure leaves a closed Gateway available for another attempt at full price.
+Only Success on a Gateway Expedition SHALL open the Gateway permanently for the account and enable the Loom (see [`loom`](../loom/spec.md)). It SHALL also clear Layer 30 with everything that brings, once: the Origin Wound region, its Power Core and the achievements. An account with an open Gateway whose frontier is still Layer 30, from a time when that needed its own Breakthrough, SHALL get this on the next Deep update or load. Partial Success or Failure leaves a closed Gateway available for another attempt at full price.
 
 #### Scenario: Gateway opens on success
 
 - **WHEN** a Gateway Expedition resolves as a Success with Layer 30 still the frontier
 - **THEN** the Gateway is marked opened and remains open thereafter across prestiges
-- **AND** Layer 30 is still uncleared and needs its own Breakthrough, which is offered at once in place of the Gateway Expedition
+- **AND** Layer 30 is cleared, Zones 27–30 open for heroes who meet the other gates, and Layer 31 offers its Breakthrough
+
+#### Scenario: An older guild opened the Gateway but never cleared Layer 30
+
+- **WHEN** a save with an open Gateway and frontier Layer 30 is loaded
+- **THEN** Layer 30 is cleared without a mission, with its region, Power Core and achievements
+- **AND** this does not happen again on later loads
 
 #### Scenario: Gateway stays closed after a partial success
 
@@ -728,7 +778,7 @@ Only Success on a Gateway Expedition SHALL open the Gateway permanently for the 
 
 ### Requirement: Navigate the Deep
 
-After discovery D SHALL open the Deep on Layers in Act 1. Esc closes a tab outside selection and confirmation. Pending results take priority. Left and Right SHALL cycle through Layers, Active, Deploy, Roster and Recruit outside squad selection. `?` toggles the current tab’s help. Layers shows familiarity, infrastructure and durations. Active shows running missions and recent outcomes. Deploy offers missions and squad selection. Roster and Recruit manage mercenaries.
+After discovery D SHALL open the Deep on Layers in Act 1. Esc closes a tab outside selection and confirmation. Pending results take priority. Left and Right SHALL cycle through Layers, Active, Deploy, Roster and Recruit outside squad selection. `?` toggles the current tab’s help. Layers shows familiarity and infrastructure, durations where missions still go, and the mission that clears the frontier. Active shows running missions and recent outcomes. Deploy offers missions and squad selection. Roster and Recruit manage mercenaries.
 
 #### Scenario: The Deep is not discovered
 

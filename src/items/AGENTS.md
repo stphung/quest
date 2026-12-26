@@ -44,7 +44,7 @@ Items come from four places. Kills use the two functions below. Dungeon Treasure
 ### Mob Drops (`try_drop_from_mob`)
 Also used for dungeon Combat rooms. Dungeon Elites and dungeon bosses drop nothing.
 
-1. **Drop roll**: 15% base + 1% per prestige rank (capped at 25%). Trophy Hall and Drop Rate sigil bonuses are added together and applied multiplicatively. From P10 on they do nothing, because the base is already 25%
+1. **Drop roll**: 15% base + 1% per prestige rank (capped at 25%). Trophy Hall and Drop Rate sigil bonuses are added together and applied multiplicatively on top of that, without a cap of their own: 28.75% with the Trophy Hall, 31.25% with a full sigil too (`mob_drop_chance`)
 2. **Rarity roll** (`roll_rarity_for_mob`): 60% Common, 28% Magic, 10% Rare, 2% Epic. **No Legendaries from mobs.** Prestige (+0.5%/rank, max 10%, cap at P20) shifts Common downward. Workshop bonus is multiplicative on non-Common rates (max +25%).
 3. **Item generation**: `generate_item_with_rng(slot, rarity, ilvl, rng)` with ilvl = zone_id × 10
 4. **Name generation** and **auto-equip** as below
@@ -143,7 +143,7 @@ base_chance = ITEM_DROP_BASE_CHANCE + (prestige_rank * ITEM_DROP_PRESTIGE_BONUS)
 drop_chance = min(base_chance * (1.0 + (trophy_hall + drop_rate_sigils)/100), ITEM_DROP_MAX_CHANCE)
 ```
 
-Constants from `core/constants.rs`: 15% base, +1% per prestige rank, capped at 25%.
+Constants from `core/constants.rs`: 15% base, +1% per prestige rank, capped at 25% before bonuses.
 
 ## Haven Integration
 

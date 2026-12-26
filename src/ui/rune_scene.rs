@@ -3,6 +3,7 @@
 use super::game_common::{
     create_game_layout, render_forfeit_status_bar, render_game_over_overlay,
     render_info_panel_frame, render_minigame_too_small, render_status_bar, GameResultType,
+    RewardTerms,
 };
 use crate::challenges::rune::{FeedbackMark, RuneGame, RuneResult, RUNE_SYMBOLS};
 use ratatui::{
@@ -20,11 +21,11 @@ pub fn render_rune(
     game: &RuneGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     // Game over overlay
     if game.game_result.is_some() {
-        render_rune_game_over(frame, area, game, show_dismiss_hint, stormglass_discovered);
+        render_rune_game_over(frame, area, game, show_dismiss_hint, terms);
         return;
     }
 
@@ -255,7 +256,7 @@ fn render_rune_game_over(
     area: Rect,
     game: &RuneGame,
     show_dismiss_hint: bool,
-    stormglass_discovered: bool,
+    terms: RewardTerms,
 ) {
     use crate::challenges::menu::DifficultyInfo;
 
@@ -266,7 +267,7 @@ fn render_rune_game_over(
             GameResultType::Win,
             ":: RUNES DECIPHERED! ::",
             "You cracked the ancient code!".to_string(),
-            game.difficulty.reward().description(stormglass_discovered),
+            terms.describe(game.difficulty.reward()),
         ),
         RuneResult::Loss => {
             // Build the code string to show in message

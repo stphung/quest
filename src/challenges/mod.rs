@@ -210,13 +210,17 @@ pub fn apply_challenge_rewards(
     max_fishing_rank: u32,
 ) -> Option<MinigameWinInfo> {
     if info.won {
+        let reward = info
+            .reward
+            .within_fishing_limit(state.fishing.rank, max_fishing_rank);
+
         // Stormglass reward (or XP fallback if not discovered)
-        if info.reward.stormglass > 0 {
+        if reward.stormglass > 0 {
             if state.stormglass_discovered {
-                state.stormglass += info.reward.stormglass;
+                state.stormglass += reward.stormglass;
             } else {
                 // Fallback: stormglass / 10 = XP% of next level
-                let xp_percent = info.reward.stormglass / 10;
+                let xp_percent = reward.stormglass / 10;
                 let xp_for_level =
                     crate::core::game_logic::xp_for_next_level(state.character_level.max(1));
                 state.character_xp += (xp_for_level * xp_percent) / 100;
@@ -224,15 +228,10 @@ pub fn apply_challenge_rewards(
         }
 
         // Prestige reward
-        state.prestige_rank = state
-            .prestige_rank
-            .saturating_add(info.reward.prestige_ranks);
+        state.prestige_rank = state.prestige_rank.saturating_add(reward.prestige_ranks);
 
-        // Fishing rank reward (capped at the hero's maximum)
-        if info.reward.fishing_ranks > 0 && state.fishing.rank < max_fishing_rank {
-            state.fishing.rank =
-                (state.fishing.rank + info.reward.fishing_ranks).min(max_fishing_rank);
-        }
+        // Fishing rank reward, already cut to the hero's limit
+        state.fishing.rank += reward.fishing_ranks;
     }
 
     state.active_minigame = None;
@@ -412,6 +411,58 @@ mod tests {
         apply_challenge_rewards(&mut state, make_info(true, reward), MAX_FISHING_RANK);
 
         assert_eq!(state.fishing.rank, MAX_FISHING_RANK);
+    }
+
+    /// Every rank over the limit is paid as Stormglass, also when some of them fit.
+    #[test]
+    fn fishing_ranks_over_the_limit_are_paid_as_stormglass() {
+        for (rank, limit, new_rank, stormglass) in [
+            (28, 30, 30, 500),
+            (29, 30, 30, 1_500),
+            (30, 30, 30, 2_500),
+            (30, 40, 32, 500),
+            (40, 40, 40, 2_500),
+            // A hero above the limit of this account keeps the rank.
+            (35, 30, 35, 2_500),
+        ] {
+            let mut state = GameState::new("Test".to_string(), 0);
+            state.stormglass_discovered = true;
+            state.fishing.rank = rank;
+            let reward = menu::ChallengeReward {
+                fishing_ranks: 2,
+                stormglass: 500,
+                ..Default::default()
+            };
+
+            apply_challenge_rewards(&mut state, make_info(true, reward), limit);
+
+            assert_eq!(
+                (state.fishing.rank, state.stormglass),
+                (new_rank, stormglass),
+                "rank {rank} of {limit}"
+            );
+        }
+    }
+
+    /// Before Stormglass is discovered it becomes XP, like the rest of the reward.
+    #[test]
+    fn a_lost_fishing_rank_is_paid_as_xp_before_stormglass_is_discovered() {
+        let mut state = GameState::new("Test".to_string(), 0);
+        state.stormglass_discovered = false;
+        state.character_level = 5;
+        state.fishing.rank = 30;
+        let reward = menu::ChallengeReward {
+            fishing_ranks: 1,
+            ..Default::default()
+        };
+
+        apply_challenge_rewards(&mut state, make_info(true, reward), 30);
+
+        assert_eq!(state.stormglass, 0);
+        assert_eq!(
+            state.character_xp,
+            crate::core::game_logic::xp_for_next_level(5)
+        );
     }
 
     #[test]

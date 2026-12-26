@@ -201,7 +201,7 @@ Every built room SHALL grant the bonus for its current tier. Tier 0 grants nothi
 |------|-------|----|----|----|----|
 | Hearthstone | Offline XP | +25% | +50% | +100% | — |
 | Armory | Combat damage | +5% | +10% | +25% | — |
-| Training Yard | XP gain | +5% | +10% | +30% | — |
+| Training Yard | XP from kills | +5% | +10% | +30% | — |
 | Trophy Hall | Mob drop rate | +5% | +10% | +15% | — |
 | Watchtower | Crit chance | +5% | +10% | +20% | — |
 | Alchemy Lab | Speed of HP recovery after a kill | +25% | +50% | +100% | — |
@@ -257,8 +257,8 @@ A room’s bonus SHALL apply only to the listed activities. The named capabiliti
 | Hearthstone | XP for offline time | [`game-loop`](../game-loop/spec.md) |
 | Armory | The damage of the hero's attacks | [`combat`](../combat/spec.md) |
 | Training Yard | XP from every kill, bosses included. Excludes fishing, challenges, dungeon completion bonuses and offline XP | [`character-progression`](../character-progression/spec.md) |
-| Trophy Hall | The chance that an ordinary enemy drops an item, up to the drop rate cap | [`items`](../items/spec.md) |
-| Watchtower | The critical-hit chance, in percentage points | [`combat`](../combat/spec.md) |
+| Trophy Hall | The chance that an ordinary enemy drops an item, on top of the 25% that prestige gives | [`items`](../items/spec.md) |
+| Watchtower | The critical-hit chance, in percentage points. What goes above 100% adds to critical damage | [`combat`](../combat/spec.md) |
 | Alchemy Lab | The time HP recovery takes after a kill | [`combat`](../combat/spec.md) |
 | War Room | The chance that an attack strikes twice | [`combat`](../combat/spec.md) |
 | Bedroom | The time HP recovery takes after a kill | [`combat`](../combat/spec.md) |

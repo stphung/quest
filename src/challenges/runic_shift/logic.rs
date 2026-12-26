@@ -33,11 +33,16 @@ pub fn process_input(game: &mut RunicShiftGame, input: RunicShiftInput) {
         return;
     }
 
-    if game.waiting_to_start && input != RunicShiftInput::Forfeit {
-        if matches!(input, RunicShiftInput::Swap) {
-            game.waiting_to_start = false;
+    // On the opening page the player can move the cursor, but the stack stands still.
+    if game.waiting_to_start {
+        match input {
+            RunicShiftInput::Swap => {
+                game.waiting_to_start = false;
+                return;
+            }
+            RunicShiftInput::ManualRise => return,
+            _ => {}
         }
-        return;
     }
 
     match input {
@@ -612,6 +617,42 @@ mod tests {
 
         process_input(&mut game, RunicShiftInput::Swap);
         assert!(!game.waiting_to_start);
+    }
+
+    /// The player can aim before the start, but R raises nothing yet.
+    #[test]
+    fn aiming_works_on_the_opening_page_without_starting() {
+        let mut game = RunicShiftGame::new(RunicShiftDifficulty::Novice);
+        let (col, row, grid) = (game.cursor_col, game.cursor_row, game.grid);
+
+        process_input(&mut game, RunicShiftInput::Right);
+        process_input(&mut game, RunicShiftInput::Up);
+        assert_eq!((game.cursor_col, game.cursor_row), (col + 1, row - 1));
+
+        process_input(&mut game, RunicShiftInput::ManualRise);
+        assert!(!tick_runic_shift(&mut game, 500));
+        assert_eq!(game.grid, grid);
+        assert!(game.waiting_to_start);
+
+        // Starting keeps the aim and swaps nothing.
+        process_input(&mut game, RunicShiftInput::Swap);
+        assert_eq!((game.cursor_col, game.cursor_row), (col + 1, row - 1));
+        assert_eq!(game.grid, grid);
+        assert!(!game.has_active_animation());
+    }
+
+    /// While the question to give up is open, an aim key only takes it back.
+    #[test]
+    fn an_aim_key_on_the_opening_page_only_cancels_a_forfeit() {
+        let mut game = RunicShiftGame::new(RunicShiftDifficulty::Novice);
+        let row = game.cursor_row;
+
+        process_input(&mut game, RunicShiftInput::Forfeit);
+        process_input(&mut game, RunicShiftInput::Up);
+
+        assert!(!game.forfeit_pending);
+        assert_eq!(game.cursor_row, row);
+        assert!(game.waiting_to_start && game.game_result.is_none());
     }
 
     #[test]

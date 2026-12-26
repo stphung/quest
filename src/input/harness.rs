@@ -190,6 +190,7 @@ impl InputHarness {
                     false,
                     false,
                     self.haven_discovered,
+                    crate::fishing::rank::get_max_fishing_rank(self.haven.fishing_rank_bonus()),
                     self.soulforge_discovered,
                     self.state.stormglass_discovered,
                     &self.deep_state,
