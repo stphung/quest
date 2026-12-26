@@ -80,7 +80,9 @@ Two habits that make verification meaningful:
 
 **On every PR** (`.github/workflows/ci.yml`): six independent jobs — `fmt`, `clippy`, `test`, `balance` (progression check), `audit`, `coverage` — each running its check inline (not by invoking `scripts/ci-checks.sh`). A `ci-pass` gate job requires all six to succeed before merge.
 
-**On push to main:** Builds release binaries for 3 platforms (Linux, macOS x86/ARM), signs macOS binaries with an ad-hoc signature (prevents Gatekeeper blocking), and creates a GitHub release with downloadable binaries. This runs independently of the PR check jobs.
+**On push to main:** Builds release binaries for 3 platforms (Linux, macOS x86/ARM), signs macOS binaries with an ad-hoc signature (prevents Gatekeeper blocking), and creates a GitHub release with downloadable binaries. `clippy`, `test`, `balance` and `coverage` run too, but the release doesn't wait for them. They check what several merges add up to, and they save the build caches that every PR starts from. If one fails on main, fix it in a new PR.
+
+**Actions are pinned to a commit** with the version in a comment, and the repository refuses any other. Dependabot updates them once a month in one PR. Only the `release` job can write to the repository.
 
 **Key insight:** `scripts/ci-checks.sh` (run locally via `make check`) mirrors the PR jobs' commands but is not itself invoked by CI — the two are maintained in parallel, so keep them in sync when changing either. The coverage minimums are the exception: both call `scripts/coverage-check.sh`, which has the only copy of those settings.
 

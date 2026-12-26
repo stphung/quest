@@ -6,51 +6,58 @@ on:
   pull_request:
     branches: [main]
 
+# Only the release job may write to the repository.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  # A new push to a PR replaces the run before it. On main every release finishes.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Clippy, tests, balance and coverage also run on main. That checks what several
+# merges add up to, and it saves the build caches there. A PR can read main's
+# caches but not another PR's, so without them each PR compiles every library
+# again: about 6 minutes instead of 2. PRs save none, because GitHub keeps only
+# 10 GB and one PR's caches take 1.5 GB.
 jobs:
   fmt:
     name: Format
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal -c rustfmt --no-self-update && rustup default stable
       - run: cargo fmt --check
 
   clippy:
     name: Clippy
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     env:
       RUSTFLAGS: -C link-arg=-fuse-ld=mold
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal -c clippy --no-self-update && rustup default stable
       - run: sudo apt-get update -qq && sudo apt-get install -y mold
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: clippy
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo clippy --all-targets --quiet -- -D warnings
 
   test:
     name: Test
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     env:
       RUSTFLAGS: -C link-arg=-fuse-ld=mold
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
       - run: sudo apt-get update -qq && sudo apt-get install -y mold
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: test
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test --quiet
       # Act 2 flag-ON smoke tests: the flag_on_* tests self-skip while
       # dark-shipped, so this fresh process (OnceLock caches the flag ON)
@@ -59,17 +66,17 @@ jobs:
 
   balance:
     name: Balance
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     env:
       RUSTFLAGS: -C link-arg=-fuse-ld=mold
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
       - run: sudo apt-get update -qq && sudo apt-get install -y mold
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: balance
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo run --release --quiet --bin simulator -- --check-progression
       # Act 2 voyage balance gate: every strategy reaches the Tree inside
       # the pacing envelope. Mirrored in scripts/ci-checks.sh step 4.
@@ -80,14 +87,15 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: taiki-e/install-action@cargo-audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+        with:
+          tool: cargo-audit
       - run: cargo audit --deny yanked --quiet
 
   coverage:
     name: Coverage (${{ matrix.suite }})
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -96,15 +104,16 @@ jobs:
     env:
       RUSTFLAGS: -C link-arg=-fuse-ld=mold
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: llvm-tools-preview
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal -c llvm-tools --no-self-update && rustup default stable
       - run: sudo apt-get update -qq && sudo apt-get install -y mold
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: coverage-${{ matrix.suite }}
-      - uses: taiki-e/install-action@cargo-llvm-cov
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+        with:
+          tool: cargo-llvm-cov
       - run: scripts/coverage-check.sh ${{ matrix.suite }}
 
   ci-pass:
@@ -144,14 +153,14 @@ jobs:
             targets: x86_64-apple-darwin aarch64-apple-darwin
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: dtolnay/rust-toolchain@stable
+      - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
 
       - name: Add Rust targets
         run: rustup target add $TARGETS
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: release-${{ matrix.name }}
 
@@ -188,7 +197,7 @@ jobs:
           done
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: quest-${{ matrix.name }}
           path: quest-*.tar.gz
@@ -198,17 +207,19 @@ jobs:
     name: Create Release
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Download artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artifacts
           merge-multiple: true
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: build-${{ github.sha }}
           name: Build ${{ github.ref_name }}@${{ github.sha }}
