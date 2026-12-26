@@ -155,6 +155,89 @@ fn snapshot_deep_overlay_roster() {
     });
 }
 
+/// The panel beside the mission offers, and the one beside the squad for an offer.
+#[test]
+fn snapshot_deep_mission_details() {
+    use crate::deep::{AvailableMission, GuildRank, MercArchetype, MissionType};
+
+    for (width, height) in [(80, 24), (160, 45)] {
+        for (name, staging) in [("offer", None), ("squad", Some(0))] {
+            let name = format!("overlay_deep_{name}_{width}x{height}");
+            assert_overlay_snapshot(&name, || {
+                let mut deep = fixtures::deep_state_active(frozen_utc());
+                let mut rng = ChaCha8Rng::seed_from_u64(42);
+                let mut id = 0;
+                let next_id = || {
+                    id += 1;
+                    id
+                };
+                for merc in crate::deep::generate_starter_roster(GuildRank(1), next_id, &mut rng) {
+                    deep.session.roster.insert(merc.id, merc);
+                }
+                deep.session.available_missions = vec![AvailableMission {
+                    mission_type: MissionType::Breakthrough,
+                    layer: 12,
+                    duration_secs: 4 * 3600,
+                    min_squad_power: 20,
+                    required_archetype: None,
+                    recommended_archetype: Some(MercArchetype::Medic),
+                    marks_cost: 40,
+                    description: "Into the dark.".to_string(),
+                }];
+                let mut ui = DeepUiState::new();
+                ui.open = true;
+                ui.view = DeepView::NewMission;
+                ui.staging_mission_index = staging;
+                if staging.is_some() {
+                    ui.staged_squad = vec![1, 2];
+                }
+                render_overlay_sized(width, height, |f| {
+                    let area = f.area();
+                    let ctx = LayoutContext::from_frame(f);
+                    deep_scene::render_deep_overlay(f, area, &deep, &ui, None, &ctx);
+                })
+            });
+        }
+    }
+}
+
+/// The screens to rename and to delete a hero, with the cursor inside the text.
+#[test]
+fn snapshot_rename_and_delete_hero() {
+    use super::character_delete::CharacterDeleteScreen;
+    use super::character_rename::CharacterRenameScreen;
+
+    let hero = crate::character::manager::CharacterInfo {
+        character_id: "id".to_string(),
+        character_name: "Aldric".to_string(),
+        filename: "aldric.json".to_string(),
+        character_level: 42,
+        prestige_rank: 7,
+        play_time_seconds: 3 * 3600 + 25 * 60,
+        last_save_time: CREATED_AT,
+        ascension_level: 0,
+        is_corrupted: false,
+    };
+    for (width, height) in [(40, 16), (80, 24), (120, 40)] {
+        assert_overlay_snapshot(&format!("hero_rename_{width}x{height}"), || {
+            let mut screen = CharacterRenameScreen::new();
+            "Bryn".chars().for_each(|c| screen.handle_char_input(c));
+            screen.cursor_position = 2;
+            render_overlay_sized(width, height, |f| {
+                screen.draw(f, f.area(), &hero, &LayoutContext::from_size(width, height));
+            })
+        });
+        assert_overlay_snapshot(&format!("hero_delete_{width}x{height}"), || {
+            let mut screen = CharacterDeleteScreen::new();
+            "Aldr".chars().for_each(|c| screen.handle_char_input(c));
+            screen.cursor_position = 2;
+            render_overlay_sized(width, height, |f| {
+                screen.draw(f, f.area(), &hero, &LayoutContext::from_size(width, height));
+            })
+        });
+    }
+}
+
 #[test]
 fn snapshot_deep_overlay_infrastructure() {
     assert_overlay_snapshot("overlay_deep_infrastructure_xl_160x45", || {
