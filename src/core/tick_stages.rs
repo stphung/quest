@@ -971,6 +971,35 @@ pub(super) fn tick_soulforge_discovery(
     }
 }
 
+/// Count the missions of `summary` for the achievements, and open the Fracture
+/// region that a breakthrough leads to.
+pub(crate) fn credit_deep_missions(
+    summary: &crate::deep::missions::MissionTickSummary,
+    deep: &mut crate::deep::types::DeepPersistent,
+    achievements: &mut Achievements,
+    character_name: &str,
+) {
+    for _ in 0..summary.missions_completed {
+        achievements.on_deep_mission_complete(Some(character_name));
+    }
+    for layer in &summary.breakthroughs {
+        achievements.on_deep_breakthrough(*layer, Some(character_name));
+        if let Some(region) = crate::zones::FractureRegion::from_layer(*layer) {
+            let new_cap = region.end_zone_id();
+            if new_cap > deep.fracture_zone_cap {
+                deep.fracture_zone_cap = new_cap;
+                deep.pending_fracture_region_unlock = Some(region);
+            }
+        }
+    }
+    for _ in 0..summary.mercs_lost {
+        achievements.on_deep_merc_lost(Some(character_name));
+    }
+    if summary.gateway_opened {
+        achievements.on_deep_gateway_opened(Some(character_name));
+    }
+}
+
 /// Stage 11c: Tick active Deep missions, resolve completions, fire achievements.
 pub(super) fn tick_deep_missions(
     state: &GameState,
@@ -993,28 +1022,12 @@ pub(super) fn tick_deep_missions(
         result.deep_changed = true;
     }
 
-    // Fire achievement handlers for completed missions
-    for _ in 0..summary.missions_completed {
-        achievements.on_deep_mission_complete(Some(&state.character_name));
-    }
-    for layer in &summary.breakthroughs {
-        achievements.on_deep_breakthrough(*layer, Some(&state.character_name));
-        // Check if this breakthrough unlocks a fracture region
-        if let Some(region) = crate::zones::FractureRegion::from_layer(*layer) {
-            let new_cap = region.end_zone_id();
-            if new_cap > deep.persistent.fracture_zone_cap {
-                deep.persistent.fracture_zone_cap = new_cap;
-                deep.persistent.pending_fracture_region_unlock = Some(region);
-                result.deep_changed = true;
-            }
-        }
-    }
-    for _ in 0..summary.mercs_lost {
-        achievements.on_deep_merc_lost(Some(&state.character_name));
-    }
-    if summary.gateway_opened {
-        achievements.on_deep_gateway_opened(Some(&state.character_name));
-    }
+    credit_deep_missions(
+        &summary,
+        &mut deep.persistent,
+        achievements,
+        &state.character_name,
+    );
 
     // Loom of Worlds discovery: triggers when Gateway at Layer 30 completes.
     // Handled in tick_loom() which runs after this stage.
