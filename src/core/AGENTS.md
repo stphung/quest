@@ -123,7 +123,7 @@ pub struct OfflineReport {
     pub xp_gained: u64,
     pub level_before: u32,
     pub level_after: u32,
-    pub offline_rate_percent: f64,
+    pub offline_rate_percent: f64,        // Never shown: it is no share of what the hero earns in play
     pub haven_bonus_percent: f64,      // Hearthstone + Storm Sigils
     pub power_core_pr: u64,            // Prestige ranks granted by Power Cores while offline (0 if none)
 }

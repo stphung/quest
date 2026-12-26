@@ -17,7 +17,9 @@ pub struct OfflineReport {
     pub xp_gained: u64,
     pub level_before: u32,
     pub level_after: u32,
-    /// Effective offline XP rate as a percentage of online rate
+    /// The share of a fixed kill rate that offline time counts for, in percent.
+    /// No share of what the hero earns in play, so don't show it to the player.
+    #[allow(dead_code)] // the binary doesn't read it
     pub offline_rate_percent: f64,
     /// Haven bonus percentage (0.0 if Haven not discovered)
     pub haven_bonus_percent: f64,
