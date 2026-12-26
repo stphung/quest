@@ -122,7 +122,7 @@ Haven's Library raises the discovery chance.
 | Gomoku | 15x15 | Minimax depth 2-5 (`ai.rs`) | Win line detection |
 | Minesweeper | Variable | N/A (puzzle) | Flood fill reveal, flags |
 | Rune | 3-5 slots | N/A (puzzle) | Mastermind-style feedback |
-| Go | 9x9 | MCTS | Captures, ko rule, territory scoring, `WHITE_HEAD_START` (6 points). `scoring_rules()` and `score_line()` are the texts on screen |
+| Go | 9x9 | MCTS | Captures, ko rule, territory scoring, `WHITE_HEAD_START` (6 points). `scoring_rules()`, `short_scoring_rules()` (narrow windows) and `score_line()` are the texts on screen |
 | Snake (Serpent's Path) | 26×26 grid | N/A (action) | Real-time ~60 FPS, direction-based movement, Novice 10 food/200ms, Master 25 food/90ms |
 | Flappy Bird (Skyward Gauntlet) | 50×18 area | N/A (action) | Real-time ~60 FPS, gravity/flap physics, pipe obstacles with `pipe_gap` 7→4 (drawn and shown as 8/6/6/4 rows, see `drawn_gap()`), 3 lives |
 | JezzBall (Containment Breach) | 34×22 grid | N/A (action) | Real-time ~60 FPS, ball physics, wall-building to capture area, 3 lives, 2-5 balls (Novice→Master), target 60-84% |

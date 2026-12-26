@@ -96,6 +96,7 @@ pub fn fight_strength(state: &GameState, equipment: &Equipment) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::character::attributes::AttributeType;
 
     #[test]
     fn test_fresh_character_power() {
@@ -173,5 +174,28 @@ mod tests {
         let low_hp_power = compute_power_rating(&derived, &bonuses, 100);
         let high_hp_power = compute_power_rating(&derived, &bonuses, 500);
         assert!(high_hp_power > low_hp_power);
+    }
+
+    /// The Watchtower and prestige count in the heading, and in comparing gear.
+    #[test]
+    fn crit_from_bonuses_counts_above_100_percent() {
+        let mut state = GameState::new("Hero".to_string(), 0);
+        state.attributes.set(AttributeType::Dexterity, 400);
+        state.cached_derived_stats = DerivedStats::calculate_derived_stats(
+            &state.attributes,
+            &state.equipment,
+            &state.cached_enhancement_levels,
+        );
+        let own = hero_crit_stats(&state);
+        assert_eq!(own.multiplier, 2.0);
+        assert!(own.total_percent > 100.0);
+        let strength = fight_strength(&state, &state.equipment);
+
+        state.cached_haven_bonuses.crit_chance_percent = 20.0;
+        let with_watchtower = hero_crit_stats(&state);
+        assert_eq!(with_watchtower.total_percent, own.total_percent + 20.0);
+        assert!((with_watchtower.multiplier - 2.2).abs() < 1e-9);
+        let gain = fight_strength(&state, &state.equipment) / strength;
+        assert!((gain - 1.1).abs() < 1e-9, "{gain}");
     }
 }

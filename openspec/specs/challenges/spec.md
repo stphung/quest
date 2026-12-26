@@ -504,7 +504,7 @@ The player SHALL move first as Black on a 9 by 9 board. Enter places a stone and
 
 ### Requirement: Score Go after two consecutive passes
 
-Two passes in a row SHALL end Go. Each side SHALL score one point per stone still on the board and per empty point in areas touching only its own stones. All remaining stones count as alive, so the player must capture lost stones before passing. Captured stones score nothing. White, the computer, SHALL get 6 extra points for moving second. The higher score wins and a tie draws. The game SHALL state these rules.
+Two passes in a row SHALL end Go. Each side SHALL score one point per stone still on the board and per empty point in areas touching only its own stones. All remaining stones count as alive, so the player must capture lost stones before passing. Captured stones score nothing. White, the computer, SHALL get 6 extra points for moving second. The higher score wins and a tie draws. The game SHALL state these rules beside the board, or below it in a narrow window.
 
 #### Scenario: Six points for White decide the game
 

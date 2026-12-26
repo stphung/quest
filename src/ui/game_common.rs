@@ -96,13 +96,17 @@ pub fn create_game_layout(
 
 /// Render the "Press Space to Start" prompt centered on the play field.
 pub fn render_start_prompt(frame: &mut Frame, area: Rect) {
+    render_start_prompt_on_row(frame, area, area.y + area.height / 2);
+}
+
+/// [`render_start_prompt`] on row `y`, for games with something to see in the middle.
+pub fn render_start_prompt_on_row(frame: &mut Frame, area: Rect, y: u16) {
     if area.height < 5 || area.width < 20 {
         return;
     }
 
     let prompt = "[ Press Space to Start ]";
     let x = area.x + area.width.saturating_sub(prompt.len() as u16) / 2;
-    let y = area.y + area.height / 2;
 
     frame.render_widget(
         Paragraph::new(Line::from(Span::styled(

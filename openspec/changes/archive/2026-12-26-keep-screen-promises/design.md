@@ -34,6 +34,8 @@ An Extractor upgrade can pause the last pattern, and Prestige Ranks with it. The
 
 **Turned down**: paying nobody for paused time, which would add 9 days for players who close the game.
 
+**Accepted**: a player with a low Loom can stop weaving, upgrade everything, and have up to 7 days paid at the higher rate. In a simulation at level 7 that gave 25,200 PR instead of 21,487 (+17%), before the cost of rebuilding the Shuttle. Closing the game already allowed this.
+
 The screens show 327 PR/hr at the top, not 303, because ranks are paid at a whole number of seconds.
 
 ## The Deep

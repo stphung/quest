@@ -2,8 +2,8 @@
 
 use super::game_common::{
     create_game_layout, render_forfeit_status_bar, render_game_over_overlay,
-    render_info_panel_frame, render_minigame_too_small, render_start_prompt, render_status_bar,
-    GameResultType, RewardTerms,
+    render_info_panel_frame, render_minigame_too_small, render_start_prompt_on_row,
+    render_status_bar, GameResultType, RewardTerms,
 };
 use crate::challenges::jezzball::logic::wall_contains_cell;
 use crate::challenges::jezzball::types::{
@@ -80,11 +80,25 @@ pub fn render_jezzball_scene(
     render_board(frame, layout.content, game);
 
     if game.waiting_to_start && !game.forfeit_pending {
-        render_start_prompt(frame, layout.content);
+        // On the frame, so that it hides neither the cursor nor an orb.
+        let field = field_area(layout.content, game);
+        render_start_prompt_on_row(frame, layout.content, field.y);
     }
 
     render_status_bar_content(frame, layout.status_bar, game);
     render_info_panel(frame, layout.info_panel, game);
+}
+
+/// The field with its frame, centered and cut to what fits.
+fn field_area(area: Rect, game: &JezzballGame) -> Rect {
+    let width = (game.grid_width as u16 + 2).min(area.width);
+    let height = (game.grid_height as u16 + 2).min(area.height);
+    Rect::new(
+        area.x + (area.width - width) / 2,
+        area.y + (area.height - height) / 2,
+        width,
+        height,
+    )
 }
 
 fn render_board(frame: &mut Frame, area: Rect, game: &JezzballGame) {
@@ -92,11 +106,12 @@ fn render_board(frame: &mut Frame, area: Rect, game: &JezzballGame) {
         return;
     }
 
-    let grid_w = game.grid_width as u16;
-    let grid_h = game.grid_height as u16;
-
-    let render_w = (grid_w + 2).min(area.width);
-    let render_h = (grid_h + 2).min(area.height);
+    let Rect {
+        x: x_off,
+        y: y_off,
+        width: render_w,
+        height: render_h,
+    } = field_area(area, game);
 
     if render_w < 4 || render_h < 4 {
         return;
@@ -104,9 +119,6 @@ fn render_board(frame: &mut Frame, area: Rect, game: &JezzballGame) {
 
     let visible_w = render_w - 2;
     let visible_h = render_h - 2;
-
-    let x_off = area.x + (area.width.saturating_sub(render_w)) / 2;
-    let y_off = area.y + (area.height.saturating_sub(render_h)) / 2;
 
     // Top border
     {

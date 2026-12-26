@@ -85,6 +85,20 @@ mod tests {
         assert!(enemy.max_hp > 0);
     }
 
+    /// The part of a tick left over from the last enemy counts against the next.
+    #[test]
+    fn the_rest_of_an_attack_carries_over_to_the_next_enemy() {
+        for mut state in [
+            GameState::new("Test Hero".to_string(), 0),
+            setup_dungeon_with_room_type(RoomType::Combat),
+        ] {
+            state.combat_state.player_attack_timer = 0.05;
+            spawn_enemy_if_needed(&mut state, &mut rand::rng());
+            assert!(state.combat_state.current_enemy.is_some());
+            assert_eq!(state.combat_state.player_attack_timer, 0.05);
+        }
+    }
+
     #[test]
     fn test_spawn_enemy_skips_when_enemy_exists() {
         let mut state = GameState::new("Test Hero".to_string(), 0);

@@ -344,6 +344,61 @@ fn medium_layout_keeps_its_rows_for_a_minigame() {
     assert!(!frame.contains("Need"), "{frame}");
 }
 
+/// The whole board and what decides the winner, in every window that Go fits.
+#[test]
+fn go_shows_its_board_and_scoring_at_every_size() {
+    let mut state = fixtures::midgame("Go", CREATED_AT, &mut gear_rng());
+    let games = fixtures::all_challenges(&mut ChaCha8Rng::seed_from_u64(GEAR_SEED));
+    let (_, go) = games.into_iter().find(|(key, _)| *key == "go").unwrap();
+    state.active_minigame = Some(go);
+    for (width, height) in [(160, 45), (100, 30), (80, 30), (80, 24), (60, 24), (40, 20)] {
+        let screen = render_rows(&Scene::new(&state), width, height).join("\n");
+        let head_start = ["Foe's head start: 6", "Foe starts with 6."];
+        assert!(
+            head_start.iter().any(|text| screen.contains(text)),
+            "{width}x{height}\n{screen}"
+        );
+        for text in ["┌──┬──┬──┬──┬──┬──┬──┬──┐", "end the game"]
+        {
+            assert!(screen.contains(text), "{width}x{height}\n{screen}");
+        }
+    }
+}
+
+/// The player aims before starting, so the prompt must hide nothing on the
+/// field: neither the cursor nor an orb.
+#[test]
+fn containment_breach_shows_the_whole_field_before_the_start() {
+    use crate::challenges::ActiveMinigame;
+
+    let state = fixtures::midgame("Breach", CREATED_AT, &mut gear_rng());
+    let games = fixtures::all_challenges(&mut ChaCha8Rng::seed_from_u64(GEAR_SEED));
+    let (_, breach) = games
+        .into_iter()
+        .find(|(_, game)| matches!(game, ActiveMinigame::Jezzball(_)))
+        .unwrap();
+    let field = |waiting: bool| {
+        let mut breach = breach.clone();
+        if let ActiveMinigame::Jezzball(game) = &mut breach {
+            game.waiting_to_start = waiting;
+        }
+        let mut state = state.clone();
+        state.active_minigame = Some(breach);
+        let rows = render_rows(&Scene::new(&state), 160, 45);
+        let prompt = rows
+            .iter()
+            .any(|row| row.contains("[ Press Space to Start ]"));
+        assert_eq!(prompt, waiting, "{}", rows.join("\n"));
+        // The rows between the borders of the field, beside the hero's panel.
+        rows.iter()
+            .map(|row| row.chars().skip(78).take(50).collect::<String>())
+            .filter(|row| row.contains("│·"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(field(false).len(), 22);
+    assert_eq!(field(true), field(false));
+}
+
 /// An in-progress fishing session — one fish already landed, mid-reel on
 /// the next.
 #[test]

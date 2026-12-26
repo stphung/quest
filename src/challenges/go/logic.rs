@@ -270,6 +270,15 @@ pub fn scoring_rules() -> [String; 6] {
     ]
 }
 
+/// [`scoring_rules`] for a small window, one row each.
+pub fn short_scoring_rules() -> [String; 3] {
+    [
+        "1 point per stone or enclosed point".to_string(),
+        format!("Captures: 0. Foe starts with {WHITE_HEAD_START}."),
+        "Two passes in a row end the game".to_string(),
+    ]
+}
+
 /// Both scores for the result screen, with the head start apart: "You: 43 vs AI: 38 + 6".
 pub fn score_line(board: &[[Option<Stone>; BOARD_SIZE]; BOARD_SIZE]) -> String {
     let (black, white) = calculate_score(board);
