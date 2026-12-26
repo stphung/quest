@@ -1,8 +1,9 @@
 # Development helpers for Quest
 
-# Pin to the CLI version the .claude/skills/openspec-*/SKILL.md files were
-# generated against (see each file's `generatedBy` frontmatter) so the
-# `/opsx:*` skills' bare `openspec ...` commands behave predictably.
+# Pin to the CLI version the .agents/skills/openspec-*/SKILL.md files were
+# generated against (see each file's `generatedBy` frontmatter) so their bare
+# `openspec ...` commands behave predictably. The files were then reworded to
+# suit any coding agent, so keep that wording if you generate them again.
 OPENSPEC_VERSION := 1.5.0
 
 .PHONY: check check-full fmt lint test build audit all clean install setup openspec-setup coverage coverage-html coverage-check run
@@ -80,7 +81,7 @@ setup: openspec-setup
 	@git config core.hooksPath scripts/hooks
 	@echo "Git hooks configured. Pre-commit will now run every check in scripts/ci-checks.sh."
 
-# Install the OpenSpec CLI the /opsx:* skills (.claude/skills/openspec-*)
+# Install the OpenSpec CLI the OpenSpec skills (.agents/skills/openspec-*)
 # and openspec/README.md's workflow depend on. Non-fatal if npm is missing
 # or the install fails — the skills just won't work until it's installed
 # manually (see openspec/README.md).
@@ -90,9 +91,9 @@ openspec-setup:
 	elif command -v npm >/dev/null 2>&1; then \
 		npm install -g @fission-ai/openspec@$(OPENSPEC_VERSION) \
 			&& echo "OpenSpec CLI $(OPENSPEC_VERSION) installed." \
-			|| echo "Warning: failed to install the OpenSpec CLI; /opsx:* skills won't work until 'npm install -g @fission-ai/openspec@$(OPENSPEC_VERSION)' succeeds."; \
+			|| echo "Warning: failed to install the OpenSpec CLI; the openspec-* skills won't work until 'npm install -g @fission-ai/openspec@$(OPENSPEC_VERSION)' succeeds."; \
 	else \
-		echo "Warning: npm not found; skipping OpenSpec CLI install. /opsx:* skills need 'npm install -g @fission-ai/openspec@$(OPENSPEC_VERSION)' run manually."; \
+		echo "Warning: npm not found; skipping OpenSpec CLI install. The openspec-* skills need 'npm install -g @fission-ai/openspec@$(OPENSPEC_VERSION)' run manually."; \
 	fi
 
 all: check

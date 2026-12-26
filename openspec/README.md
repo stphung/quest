@@ -50,14 +50,15 @@ The reasons behind the game's design are in [`docs/decisions.md`](../docs/decisi
 
 ## Working from specs
 
-1. `/opsx:propose "<idea>"` creates a change with a proposal, a design, tasks and the spec
-   changes. Use `/opsx:explore` first if the idea needs thinking through.
-2. `/opsx:apply` builds it. Check the result with the commands in the root
+1. `openspec-propose` creates a change with a proposal, a design, tasks and the spec
+   changes. Use `openspec-explore` first if the idea needs thinking through.
+2. `openspec-apply-change` builds it. Check the result with the commands in the root
    [`AGENTS.md`](../AGENTS.md), "How to Verify Your Change", and finish with `make check`.
-3. `/opsx:archive` folds the spec changes into `specs/` and moves the change to the archive.
-   `/opsx:sync` does only the first half.
+3. `openspec-archive-change` folds the spec changes into `specs/` and moves the change to the archive.
+   `openspec-sync-specs` does only the first half.
 
-These commands need the OpenSpec CLI. `make setup` installs it with npm, and
+These are skills in `.agents/skills/`. The root `AGENTS.md`, "Skills", says how to call one.
+They need the OpenSpec CLI. `make setup` installs it with npm, and
 `make openspec-setup` installs only that. The version is pinned in the `Makefile`.
 
 ## Keeping the specs true

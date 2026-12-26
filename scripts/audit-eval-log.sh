@@ -47,7 +47,7 @@ if [ "$ENTRY_TYPE" != "run" ] && [ "$ENTRY_TYPE" != "eval_marker" ]; then
 fi
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
-LOG_DIR="${META_AUDIT_HISTORY_DIR:-$REPO_ROOT/.claude/skills/meta-audit/history}"
+LOG_DIR="${META_AUDIT_HISTORY_DIR:-$REPO_ROOT/.agents/skills/meta-audit/history}"
 LOG_FILE="$LOG_DIR/${SKILL_NAME}.jsonl"
 
 mkdir -p "$LOG_DIR"

@@ -4,7 +4,7 @@ This module contains player-controlled challenge minigames. Challenges are disco
 
 ## Adding a New Challenge
 
-Follow the [`add-challenge` skill](../../.claude/skills/add-challenge/SKILL.md). It lists every file to create or change, here and in `core`, `input`, `ui`, `achievements`, `stormglass`, and `utils`, with an example for each, and says which existing game to copy.
+Follow the [`add-challenge` skill](../../.agents/skills/add-challenge/SKILL.md). It lists every file to create or change, here and in `core`, `input`, `ui`, `achievements`, `stormglass`, and `utils`, with an example for each, and says which existing game to copy.
 
 ## Module Structure
 

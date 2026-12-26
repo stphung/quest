@@ -1,6 +1,6 @@
 //! Fixture generator: writes character save files for named game scenarios.
 //!
-//! Used by test harnesses (and Claude-driven verification sessions) to set up
+//! Used by test harnesses (and agent-driven verification sessions) to set up
 //! game state without playing through it. Pair with the `QUEST_DIR` env var to
 //! write into an isolated directory instead of the real `~/.quest`:
 //!

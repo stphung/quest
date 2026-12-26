@@ -1,7 +1,7 @@
 # docs/
 
 What the game does now is written down in [`openspec/specs/`](../openspec/README.md). Start
-non-trivial work there, with `/opsx:propose`. This folder holds what those specs leave out:
+non-trivial work there, with the `openspec-propose` skill. This folder holds what those specs leave out:
 why things are the way they are, design that spans several systems, and what is still open.
 
 ## What's here

@@ -12,7 +12,7 @@ tool on the machine.
 | `record.sh` | Records a tmux pane as a video | tmux, ffmpeg, Python 3, Chromium |
 | `ansi2html.py` | Converts a captured screen to HTML, for the two above | Python 3 |
 | `audit-eval-log.sh`, `audit-eval-check.sh` | Record the runs of an audit skill, and say when the `meta-audit` skill is due. Each has a `.test.sh` | jq |
-| `fmt-hook.sh` | Formats the code after an edit by Claude Code (set in `.claude/settings.json`) | rustfmt |
+| `fmt-hook.sh` | Formats the code after an edit by a coding agent (set in `.claude/settings.json` and `.codex/config.toml`) | rustfmt |
 | `hooks/pre-commit` | Runs `ci-checks.sh` before a commit. `make setup` turns it on | Rust |
 
 `make check-full` runs every check in `ci-checks.sh` with its own copies of the
