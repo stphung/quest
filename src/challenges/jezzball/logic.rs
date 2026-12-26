@@ -40,10 +40,10 @@ pub fn process_input(game: &mut JezzballGame, input: JezzballInput) {
         return;
     }
 
-    if game.waiting_to_start && input != JezzballInput::Forfeit {
-        if matches!(input, JezzballInput::Select) {
-            game.waiting_to_start = false;
-        }
+    // On the opening page Select starts the game. The other keys work as always,
+    // so the player can aim the first wall before the balls move.
+    if game.waiting_to_start && input == JezzballInput::Select {
+        game.waiting_to_start = false;
         return;
     }
 
@@ -514,19 +514,43 @@ mod tests {
         game
     }
 
+    /// The player can aim before the start, and nothing else moves meanwhile.
     #[test]
-    fn test_waiting_to_start_blocks_input_and_ticks() {
+    fn aiming_works_on_the_opening_page_without_starting() {
         let mut rng = seeded_rng(42);
         let mut game = JezzballGame::new(JezzballDifficulty::Novice, &mut rng);
-        let cursor_before = game.cursor;
+        let Position { x, y } = game.cursor;
         let ball_before = game.balls[0];
 
         process_input(&mut game, JezzballInput::Right);
-        assert_eq!(game.cursor, cursor_before);
+        process_input(&mut game, JezzballInput::Down);
+        process_input(&mut game, JezzballInput::ToggleOrientation);
 
-        let changed = tick_jezzball(&mut game, 1000);
-        assert!(!changed);
+        assert_eq!(game.cursor, Position { x: x + 1, y: y + 1 });
+        assert_eq!(game.orientation, WallOrientation::Horizontal);
+        assert!(!tick_jezzball(&mut game, 1000));
         assert_eq!(game.balls[0], ball_before);
+        assert!(game.waiting_to_start);
+
+        // Starting keeps the aim and builds no wall yet.
+        process_input(&mut game, JezzballInput::Select);
+        assert_eq!(game.cursor, Position { x: x + 1, y: y + 1 });
+        assert!(game.active_wall.is_none());
+    }
+
+    /// While the question to give up is open, an aim key only takes it back.
+    #[test]
+    fn an_aim_key_on_the_opening_page_only_cancels_a_forfeit() {
+        let mut rng = seeded_rng(42);
+        let mut game = JezzballGame::new(JezzballDifficulty::Novice, &mut rng);
+        let cursor_before = game.cursor;
+
+        process_input(&mut game, JezzballInput::Forfeit);
+        process_input(&mut game, JezzballInput::Right);
+
+        assert!(!game.forfeit_pending);
+        assert_eq!(game.cursor, cursor_before);
+        assert!(game.waiting_to_start && game.game_result.is_none());
     }
 
     #[test]

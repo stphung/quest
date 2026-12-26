@@ -20,13 +20,7 @@ use ratatui::{
 const WELL_INNER_WIDTH: u16 = 17;
 const ROW_PREFIX_WIDTH: u16 = 3;
 const CURSOR_BG: Color = Color::Rgb(255, 196, 64);
-const START_CONTROLS_FULL: [(&str, &str); 4] = [
-    ("[Arrows]", "Move"),
-    ("[Space]", "Start"),
-    ("[R]", "Rise"),
-    ("[Esc]", "Forfeit"),
-];
-const START_CONTROLS_MEDIUM: [(&str, &str); 3] = [
+const START_CONTROLS_FULL: [(&str, &str); 3] = [
     ("[Arrows]", "Move"),
     ("[Space]", "Start"),
     ("[Esc]", "Forfeit"),
@@ -439,10 +433,8 @@ fn controls_for_width(
     waiting_to_start: bool,
 ) -> &'static [(&'static str, &'static str)] {
     if waiting_to_start {
-        if area_width >= 56 {
+        if area_width >= 40 {
             &START_CONTROLS_FULL
-        } else if area_width >= 40 {
-            &START_CONTROLS_MEDIUM
         } else {
             &START_CONTROLS_COMPACT
         }
