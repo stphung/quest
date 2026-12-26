@@ -79,6 +79,7 @@ fn make_active_mission(
         status: MissionStatus::Active,
         result: None,
         is_first_orders: false,
+        recommended_archetype: None,
     }
 }
 

@@ -220,6 +220,7 @@ fn full_deep() -> DeepState {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         })
         .collect();
     deep
@@ -273,14 +274,14 @@ fn deep_offers_show_time_and_price_at_every_width() {
     let offers = &mut deep.session.available_missions;
     offers.truncate(3);
     offers[1].mission_type = MissionType::Breakthrough;
-    offers[1].duration_secs = 10 * 3600 + 48 * 60;
+    offers[1].layer = 8;
     offers[1].marks_cost = 1050;
     offers[2].mission_type = MissionType::Recon;
     offers[2].marks_cost = 0;
     let expected = [
-        ("Ex", "2h", "100"),
-        ("Br", "10h 48m", "1050"),
-        ("Recon", "2h", "Free"),
+        ("Ex", "2h 15m", "100"),
+        ("Br", "12h 54m", "1050"),
+        ("Recon", "45m", "Free"),
     ];
     for width in 40..=170 {
         let screen = deep_screen(width, 24, &deep, &deep_ui(DeepView::NewMission, 0));
@@ -289,8 +290,8 @@ fn deep_offers_show_time_and_price_at_every_width() {
         }
         // Sparks of the scenery may drift through the gaps, but no text.
         let list = rows(&screen);
-        for row in list.iter().filter(|r| r.contains("10h 48m")) {
-            let (name, rest) = row.split_once("10h 48m").unwrap();
+        for row in list.iter().filter(|r| r.contains("12h 54m")) {
+            let (name, rest) = row.split_once("12h 54m").unwrap();
             assert!(!name.ends_with(char::is_alphanumeric), "{width}: {row}");
             let (risk, _) = rest.split_once("1050").unwrap();
             assert!(!risk.ends_with(char::is_alphanumeric), "{width}: {row}");

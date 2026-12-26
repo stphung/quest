@@ -177,6 +177,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         });
         deep
     }
@@ -232,7 +233,10 @@ mod tests {
         use crate::achievements::AchievementId;
 
         let gateway = crate::deep::MissionType::GatewayExpedition;
-        let (_, achievements) = succeed_offline(gateway, 30, 30);
+        let (deep, achievements) = succeed_offline(gateway, 30, 26);
         assert!(achievements.is_unlocked(AchievementId::GatewayOpened));
+        // It clears Layer 30 as well.
+        assert_eq!(achievements.highest_deep_layer, 30);
+        assert_eq!(deep.persistent.fracture_zone_cap, 30);
     }
 }

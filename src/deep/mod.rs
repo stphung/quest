@@ -14,6 +14,8 @@ pub mod mercenaries;
 pub mod missions;
 pub mod narratives;
 pub mod persistence;
+pub mod squad;
+pub mod texts;
 pub mod types;
 
 // Re-export the full public surface so callers use `deep::Foo` not `deep::types::Foo`.
@@ -55,19 +57,19 @@ pub use discovery::complete_discovery;
 // Economy re-exports
 #[allow(unused_imports)]
 pub use economy::{
-    base_marks_earned, compute_mark_reward, guild_upgrade_cost, marks_variance_multiplier,
-    merc_xp_per_mission, merc_xp_to_next_level, mission_launch_cost, outcome_mark_multiplier,
-    recruit_quality_distribution, try_upgrade_guild_rank, xp_reward, GuildUpgradeError,
-    MarkRewardParams, RecruitQuality,
+    base_marks_earned, compute_mark_reward, compute_mark_reward_with_expertise, guild_upgrade_cost,
+    marks_variance_multiplier, merc_xp_per_mission, merc_xp_to_next_level, mission_launch_cost,
+    outcome_mark_multiplier, recruit_quality_distribution, try_upgrade_guild_rank, xp_reward,
+    GuildUpgradeError, MarkRewardParams, RecruitQuality,
 };
 
 // Layers re-exports
 #[allow(unused_imports)]
 pub use layers::{
-    apply_familiarity_gain, build_infrastructure, familiarity_gain, infrastructure_build_cost,
-    is_frontier_layer, is_safe_layer, layer_power_thresholds, mark_layer_cleared,
-    mission_duration_secs, mission_power_threshold, watchtower_auto_resolve_bonus,
-    FamiliarityLevel, InfrastructureBuildError,
+    apply_familiarity_gain, build_infrastructure, clearing_mission, familiarity_gain,
+    infrastructure_build_cost, is_frontier_layer, is_safe_layer, layer_gets_missions,
+    layer_power_thresholds, mark_layer_cleared, mission_duration_secs, mission_power_threshold,
+    watchtower_auto_resolve_bonus, FamiliarityLevel, InfrastructureBuildError,
 };
 #[allow(unused_imports)]
 pub use mercenaries::{
@@ -87,6 +89,10 @@ pub use events::{
     event_trigger_points, generate_mission_events, resolve_event, tick_mission_events,
     AUTO_RESOLVE_TIMEOUT_HOURS,
 };
+
+// Squad re-exports
+#[allow(unused_imports)]
+pub use squad::{can_fail, offer_duration_secs, squad_forecast, SquadForecast};
 
 // Missions re-exports
 #[allow(unused_imports)]

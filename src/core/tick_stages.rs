@@ -1018,7 +1018,13 @@ pub(super) fn tick_deep_missions(
     let summary =
         crate::deep::missions::tick_all_missions(&mut deep.session, &mut deep.persistent, now, rng);
 
-    if summary.missions_completed > 0 || summary.events_fired > 0 || summary.mercs_recovered > 0 {
+    // Layers can be cleared without a mission, see `tick_all_missions`.
+    let layers_cleared = !summary.breakthroughs.is_empty();
+    if summary.missions_completed > 0
+        || summary.events_fired > 0
+        || summary.mercs_recovered > 0
+        || layers_cleared
+    {
         result.deep_changed = true;
     }
 
@@ -1032,7 +1038,7 @@ pub(super) fn tick_deep_missions(
     // Loom of Worlds discovery: triggers when Gateway at Layer 30 completes.
     // Handled in tick_loom() which runs after this stage.
 
-    if (summary.missions_completed > 0 || summary.mercs_lost > 0) && !debug_mode {
+    if (summary.missions_completed > 0 || summary.mercs_lost > 0 || layers_cleared) && !debug_mode {
         result.achievements_changed = true;
     }
 
@@ -3112,6 +3118,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         });
 
         assert!(deep_tick(&mut deep).deep_changed, "the offer is withdrawn");
@@ -3135,29 +3142,58 @@ mod tests {
         );
     }
 
+    /// A save from a time when opening the Gateway left Layer 30 uncleared.
     #[test]
-    fn old_gateway_offer_gives_way_to_the_breakthrough_once_the_gateway_is_open() {
+    fn an_open_gateway_clears_layer_30_once_in_an_old_save() {
         use crate::deep::{MissionType, GATEWAY_LAYER};
 
         let mut deep = deep_with_frontier(GATEWAY_LAYER);
-        let offered = |deep: &crate::deep::DeepState, mission_type| {
+        let offered = |deep: &crate::deep::DeepState, layer, mission_type| {
             deep.session
                 .available_missions
                 .iter()
-                .any(|m| m.layer == GATEWAY_LAYER && m.mission_type == mission_type)
+                .any(|m| m.layer == layer && m.mission_type == mission_type)
         };
-        assert!(offered(&deep, MissionType::GatewayExpedition));
-        assert!(!offered(&deep, MissionType::Breakthrough));
+        assert!(offered(
+            &deep,
+            GATEWAY_LAYER,
+            MissionType::GatewayExpedition
+        ));
+        assert!(!offered(&deep, GATEWAY_LAYER, MissionType::Breakthrough));
 
-        // Also the state of a save made by a version that left the offer behind.
         deep.persistent.gateway_opened = true;
         let saved = serde_json::to_string(&deep).unwrap();
         let mut deep: crate::deep::DeepState = serde_json::from_str(&saved).unwrap();
-        deep_tick(&mut deep);
+        let mut achievements = Achievements::default();
+        let mut tick = |deep: &mut crate::deep::DeepState| {
+            let mut result = TickResult::default();
+            tick_deep_missions(
+                &GameState::new("Hero".to_string(), 0),
+                deep,
+                &mut achievements,
+                false,
+                &mut result,
+                &mut ChaCha8Rng::seed_from_u64(3),
+            );
+            (result, achievements.take_newly_unlocked())
+        };
 
-        assert!(!offered(&deep, MissionType::GatewayExpedition));
-        assert!(offered(&deep, MissionType::Breakthrough));
-        assert!(!deep_tick(&mut deep).deep_changed, "the list settles");
+        let (result, unlocked) = tick(&mut deep);
+        assert!(result.deep_changed && result.achievements_changed);
+        assert!(unlocked.contains(&AchievementId::PowerCoreVI));
+        assert_eq!(deep.persistent.frontier_layer(), GATEWAY_LAYER + 1);
+        assert_eq!(deep.persistent.fracture_zone_cap, 30);
+        assert!(deep.persistent.pending_fracture_region_unlock.is_some());
+        for gone in [MissionType::GatewayExpedition, MissionType::Breakthrough] {
+            assert!(!offered(&deep, GATEWAY_LAYER, gone));
+        }
+        assert!(offered(&deep, GATEWAY_LAYER + 1, MissionType::Breakthrough));
+
+        deep.persistent.pending_fracture_region_unlock = None;
+        let (result, unlocked) = tick(&mut deep);
+        assert!(!result.deep_changed, "the list settles");
+        assert!(unlocked.is_empty());
+        assert!(deep.persistent.pending_fracture_region_unlock.is_none());
     }
 
     #[test]
@@ -3200,6 +3236,7 @@ mod tests {
                 status: MissionStatus::Active,
                 result: None,
                 is_first_orders: false,
+                recommended_archetype: None,
             };
             deep.session.active_missions.push(mission);
 
@@ -3280,6 +3317,7 @@ mod tests {
                 status: MissionStatus::Active,
                 result: None,
                 is_first_orders: false,
+                recommended_archetype: None,
             };
             deep.session.active_missions.push(mission);
 
@@ -3354,6 +3392,7 @@ mod tests {
                 status: MissionStatus::Active,
                 result: None,
                 is_first_orders: false,
+                recommended_archetype: None,
             };
             deep.session.active_missions.push(mission);
 
@@ -3370,9 +3409,13 @@ mod tests {
             );
 
             if deep.persistent.gateway_opened {
-                assert!(achievements
-                    .take_newly_unlocked()
-                    .contains(&AchievementId::GatewayOpened));
+                let unlocked = achievements.take_newly_unlocked();
+                assert!(unlocked.contains(&AchievementId::GatewayOpened));
+                // Opening the Gateway clears its layer, with all that follows.
+                assert!(unlocked.contains(&AchievementId::PowerCoreVI));
+                let cleared = |layer| deep.persistent.layer_record(layer).unwrap().cleared;
+                assert!(cleared(GATEWAY_LAYER));
+                assert_eq!(deep.persistent.fracture_zone_cap, 30);
                 succeeded = true;
                 break;
             }
@@ -3427,6 +3470,7 @@ mod tests {
                 status: MissionStatus::Active,
                 result: None,
                 is_first_orders: false,
+                recommended_archetype: None,
             };
             deep.session.active_missions.push(mission);
 
@@ -3502,6 +3546,7 @@ mod tests {
                 status: MissionStatus::Active,
                 result: None,
                 is_first_orders: false,
+                recommended_archetype: None,
             };
             deep.session.active_missions.push(mission);
 

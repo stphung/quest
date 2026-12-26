@@ -286,6 +286,7 @@ fn test_prestige_preserves_active_missions() {
         status: quest::deep::MissionStatus::Active,
         result: None,
         is_first_orders: false,
+        recommended_archetype: None,
     });
     deep.on_prestige();
     assert_eq!(deep.session.active_missions.len(), 1);
@@ -743,6 +744,7 @@ fn test_prestige_with_pending_results_preserves() {
         pending_event_index: 0,
         status: quest::deep::MissionStatus::Completed,
         is_first_orders: false,
+        recommended_archetype: None,
         result: Some(quest::deep::MissionResult {
             outcome: MissionOutcome::Success,
             marks_earned: 100,

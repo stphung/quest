@@ -479,9 +479,9 @@ fn handle_mission_pool(
                     deep_ui.staged_squad.clear();
                     deep_ui.selected_index = 0; // Reset cursor for roster browsing.
                 } else {
-                    deep_ui.flash_message = Some(format!(
-                        "All mission slots are in use ({}/{}). Wait for completion or rank up.",
-                        active, max
+                    deep_ui.flash_message = Some(crate::deep::texts::mission_slots_full_text(
+                        active,
+                        &deep_state.persistent,
                     ));
                 }
             }
@@ -786,6 +786,7 @@ mod tests {
                 danger_bonus_xp: false,
             }),
             is_first_orders: false,
+            recommended_archetype: None,
         }
     }
 
@@ -857,6 +858,46 @@ mod tests {
         assert!(matches!(result, InputResult::Continue));
         assert_eq!(deep_state.session.pending_results.len(), 1);
         assert_eq!(deep_ui.view, DeepView::NewMission);
+    }
+
+    /// Enter on an offer with all slots in use, and then a launch with the keys.
+    #[test]
+    fn deploy_names_the_next_slot_and_launches_with_the_forecast_time() {
+        let mut deep = DeepState::new();
+        crate::deep::complete_discovery(&mut deep, &mut rand::rng());
+        deep.session.warband_marks = 10_000;
+        let mut deep_ui = DeepUiState::new();
+        deep_ui.view = DeepView::NewMission;
+        let mut game_state = GameState::new("Hero".to_string(), 0);
+        let mut achievements = Achievements::default();
+        let mut press = |deep: &mut DeepState, deep_ui: &mut DeepUiState, code| {
+            handle_deep(key(code), deep, deep_ui, &mut game_state, &mut achievements)
+        };
+
+        press(&mut deep, &mut deep_ui, KeyCode::Enter);
+        for _ in 0..3 {
+            press(&mut deep, &mut deep_ui, KeyCode::Char(' '));
+            press(&mut deep, &mut deep_ui, KeyCode::Down);
+        }
+        let offer = deep.session.available_missions[0].clone();
+        let squad = deep_ui.staged_squad.clone();
+        assert_eq!(squad.len(), 3);
+        let shown = crate::deep::squad_forecast(&offer, &squad, &deep.session, &deep.persistent);
+        assert!(
+            shown.duration_secs < offer.duration_secs,
+            "a Scout is along"
+        );
+        let result = press(&mut deep, &mut deep_ui, KeyCode::Enter);
+        assert!(matches!(result, InputResult::NeedsSave));
+        let mission = &deep.session.active_missions[0];
+        let secs = (mission.ends_at - mission.started_at).as_secs();
+        assert_eq!(secs as u64, shown.duration_secs);
+
+        deep_ui.view = DeepView::NewMission;
+        press(&mut deep, &mut deep_ui, KeyCode::Enter);
+        assert_eq!(deep_ui.staging_mission_index, None);
+        let message = deep_ui.flash_message.take().unwrap();
+        assert!(message.contains("(1/1). Clear Layer 3"), "{message}");
     }
 
     #[test]

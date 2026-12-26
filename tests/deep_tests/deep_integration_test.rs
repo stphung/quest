@@ -68,6 +68,7 @@ fn make_elapsed_supply_run(deep: &mut DeepState) -> Mission {
         status: MissionStatus::Active,
         result: None,
         is_first_orders: false,
+        recommended_archetype: None,
     }
 }
 
@@ -94,6 +95,7 @@ fn make_active_supply_run(deep: &mut DeepState) -> Mission {
         status: MissionStatus::Active,
         result: None,
         is_first_orders: false,
+        recommended_archetype: None,
     }
 }
 

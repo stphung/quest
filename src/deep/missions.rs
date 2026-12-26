@@ -16,19 +16,26 @@ use crate::core::clock::{SignedDuration, UtcTime};
 use rand::{Rng, RngExt};
 use std::cmp::Reverse;
 
-use super::economy::{compute_mark_reward, mission_launch_cost, MarkRewardParams};
+use super::economy::{compute_mark_reward_with_expertise, mission_launch_cost, MarkRewardParams};
 use super::events::{generate_mission_events_with_names, tick_mission_events, EventTickResult};
 use super::layers::{
-    apply_familiarity_gain, build_infrastructure, mark_layer_cleared, mission_duration_secs,
-    mission_power_threshold, watchtower_auto_resolve_bonus, FamiliarityLevel,
+    apply_familiarity_gain, bridges_before, build_infrastructure, is_safe_layer,
+    layer_gets_missions, mark_layer_cleared, mission_duration_secs, mission_power_threshold,
+    watchtower_auto_resolve_bonus, FamiliarityLevel, BRIDGE_MAX_COUNT, BRIDGE_TIME_PERCENT,
+    MISSION_LAYERS_BEHIND_FRONTIER,
 };
 use super::mercenaries::{
     check_injury_recovery, generate_recruit_pool, injure_merc, mark_merc_lost, purge_lost_mercs,
+    InjurySeverity,
+};
+use super::squad::{
+    best_expertise, can_fail, failure_chance, has_class, offer_duration_secs, squad_forecast,
+    squad_power, success_chance, MEDIC_HARM_PERCENT, RESILIENCE_CAP, VANGUARD_HARM_PERCENT,
 };
 use super::types::{
     effective_concurrent_missions, AvailableMission, DeepPersistent, DeepSession, GuildRank,
-    Infrastructure, LayerTier, MercArchetype, MercStatus, Mission, MissionOutcome, MissionResult,
-    MissionStatus, MissionType, WarbandLogEntry, GATEWAY_LAYER,
+    Infrastructure, LayerTier, MercArchetype, MercStatus, Mercenary, Mission, MissionOutcome,
+    MissionResult, MissionStatus, MissionType, WarbandLogEntry, GATEWAY_LAYER,
 };
 
 // ── Mission Pool Generation ────────────────────────────────────────────────────
@@ -128,13 +135,14 @@ fn has_type(pool: &[AvailableMission], mission_type: MissionType) -> bool {
 
 fn layer_window(persistent: &DeepPersistent) -> (u32, u32) {
     let frontier = persistent.frontier_layer().max(1);
-    let start = frontier.saturating_sub(2).max(1);
+    let start = frontier
+        .saturating_sub(MISSION_LAYERS_BEHIND_FRONTIER)
+        .max(1);
     (start, frontier)
 }
 
 fn layer_in_window(layer: u32, persistent: &DeepPersistent) -> bool {
-    let (start, frontier) = layer_window(persistent);
-    (start..=frontier).contains(&layer)
+    layer_gets_missions(persistent, layer)
 }
 
 fn supply_mission_layer(persistent: &DeepPersistent) -> u32 {
@@ -471,6 +479,13 @@ fn replenish_mission_pool(
     rng: &mut impl Rng,
 ) -> bool {
     let mut changed = prune_invalid_pool_missions(pool, persistent, active_missions);
+
+    // A new Outpost, Bridge or familiarity level counts for offers on the list too.
+    for offer in pool.iter_mut() {
+        let duration_secs = offer_duration_secs(offer, persistent);
+        changed |= offer.duration_secs != duration_secs;
+        offer.duration_secs = duration_secs;
+    }
 
     // Gateway Expedition must always be present when conditions are met, even if
     // another Progression-role mission (Breakthrough) already exists in the pool.
@@ -880,20 +895,15 @@ pub fn effective_duration_secs(
         .layer_record(layer)
         .is_some_and(|r| r.has_infrastructure(Infrastructure::Outpost))
     {
-        0.75
+        1.0 - Infrastructure::Outpost.duration_reduction()
     } else {
         1.0
     };
 
-    // Bridge: -2% per bridged layer below this one, capped at -30%.
-    let bridge_count = (1..layer)
-        .filter(|l| {
-            persistent
-                .layer_record(*l)
-                .is_some_and(|r| r.has_infrastructure(Infrastructure::Bridge))
-        })
-        .count() as u32;
-    let bridge_factor = 1.0 - (bridge_count.min(15) as f64 * 0.02);
+    // Bridge: -2% per bridged layer above this one, capped at -30%.
+    let bridge_count = bridges_before(persistent, layer);
+    let bridge_factor =
+        1.0 - (bridge_count.min(BRIDGE_MAX_COUNT) * BRIDGE_TIME_PERCENT) as f64 / 100.0;
 
     (base * fam_factor * outpost_factor * bridge_factor) as u64
 }
@@ -1118,13 +1128,8 @@ pub fn start_mission(
         session.warband_marks = session.warband_marks.saturating_sub(available.marks_cost);
     }
 
-    // Table value reduced by infrastructure (Outpost, Bridge) and familiarity.
-    let tier = LayerTier::from_layer(available.layer);
-    let mut duration_secs =
-        effective_duration_secs(tier, available.mission_type, available.layer, persistent);
-    if matches!(available.mission_type, MissionType::SupplyRun)
-        && (is_free_daily_supply_run || available.marks_cost == 0)
-    {
+    let mut duration_secs = squad_forecast(available, merc_ids, session, persistent).duration_secs;
+    if is_free_daily_supply_run && matches!(available.mission_type, MissionType::SupplyRun) {
         // Any free Supply Run is intentionally slower than paid runs.
         duration_secs = duration_secs.max(FREE_SUPPLY_RUN_MIN_DURATION_SECS);
     }
@@ -1173,6 +1178,7 @@ pub fn start_mission(
         status: MissionStatus::Active,
         result: None,
         is_first_orders: false,
+        recommended_archetype: available.recommended_archetype,
     }
 }
 
@@ -1180,7 +1186,8 @@ pub fn start_mission(
 /// and add the running mission. Returns the id of the mission.
 ///
 /// This is how the game launches. A squad may be weaker than recommended, and
-/// there are no check-in events. The caller refills the offers afterwards with
+/// there are no check-in events. The mission takes the time that
+/// [`squad_forecast`] gives for this squad, and keeps it. The caller refills the offers afterwards with
 /// [`maybe_refresh_mission_pool`].
 ///
 /// # Panics
@@ -1205,11 +1212,7 @@ pub fn launch_mission(
     }
     let offer = session.available_missions.remove(offer_index);
 
-    let mut duration_secs = offer.duration_secs;
-    if offer.mission_type == MissionType::SupplyRun && offer.marks_cost == 0 {
-        // Free Supply Runs are intentionally slower fallback missions.
-        duration_secs = duration_secs.max(FREE_SUPPLY_RUN_MIN_DURATION_SECS);
-    }
+    let duration_secs = squad_forecast(&offer, squad, session, persistent).duration_secs;
 
     let mission_id = persistent.next_mission_id();
     for &id in squad {
@@ -1230,6 +1233,7 @@ pub fn launch_mission(
         status: MissionStatus::Active,
         result: None,
         is_first_orders: false,
+        recommended_archetype: offer.recommended_archetype,
     });
     Ok(mission_id)
 }
@@ -1281,11 +1285,16 @@ pub fn accelerate_missions(session: &mut DeepSession, acceleration: SignedDurati
             continue;
         }
 
-        let was_elapsed = mission.is_time_elapsed(now);
-        mission.started_at -= acceleration;
-        mission.ends_at -= acceleration;
+        // The surge takes a mission to its end and no further: injuries count from
+        // the end, and they heal in real time.
+        if mission.is_time_elapsed(now) {
+            continue;
+        }
+        let shift = acceleration.min(mission.ends_at - now);
+        mission.started_at -= shift;
+        mission.ends_at -= shift;
 
-        if !was_elapsed && mission.is_time_elapsed(now) {
+        if mission.is_time_elapsed(now) {
             newly_completed += 1;
         }
     }
@@ -1306,7 +1315,14 @@ pub fn tick_all_missions(
     rng: &mut impl Rng,
 ) -> MissionTickSummary {
     let mut summary = MissionTickSummary::default();
-    let mut completed_ids: Vec<u64> = Vec::new();
+    let mut completed: Vec<(UtcTime, u64)> = Vec::new();
+
+    // Opening the Gateway didn't always clear its layer. Catch up in a save where
+    // the Gateway is open, but Layer 30 still waits for a Breakthrough.
+    if persistent.gateway_opened && persistent.frontier_layer() == GATEWAY_LAYER {
+        mark_layer_cleared(persistent, GATEWAY_LAYER);
+        summary.breakthroughs.push(GATEWAY_LAYER);
+    }
 
     // Wall-clock injury recovery: heal injured mercs whose recovery time has
     // elapsed, independent of mission activity (prevents the all-injured soft-lock).
@@ -1369,23 +1385,25 @@ pub fn tick_all_missions(
 
         // Check if the mission timer has elapsed (and no pending events).
         if mission.is_time_elapsed(now) && !matches!(mission.status, MissionStatus::EventPending) {
-            completed_ids.push(mission.id);
+            completed.push((mission.ends_at, mission.id));
         }
     }
 
-    // Resolve completed missions.
-    for id in completed_ids {
+    // Resolve completed missions at the time they ended, the first to end first.
+    // Injuries then heal from there, whether or not the game was open.
+    completed.sort_by_key(|&(ends_at, _)| ends_at);
+    for &(ends_at, id) in &completed {
         if let Some(idx) = session.active_missions.iter().position(|m| m.id == id) {
             let mut mission = session.active_missions.remove(idx);
-            resolve_mission(&mut mission, session, persistent, now, rng);
+            let was_cleared = is_safe_layer(persistent, mission.layer);
+            resolve_mission(&mut mission, session, persistent, ends_at.min(now), rng);
             summary.missions_completed += 1;
 
             // Populate achievement signals from the resolved mission.
             if let Some(ref result) = mission.result {
                 summary.mercs_lost += result.lost_mercs.len();
-                if matches!(mission.mission_type, MissionType::Breakthrough)
-                    && matches!(result.outcome, MissionOutcome::Success)
-                {
+                // A Breakthrough or the Gateway Expedition cleared the layer.
+                if !was_cleared && is_safe_layer(persistent, mission.layer) {
                     summary.breakthroughs.push(mission.layer);
                 }
                 if matches!(mission.mission_type, MissionType::GatewayExpedition)
@@ -1399,6 +1417,11 @@ pub fn tick_all_missions(
         }
     }
 
+    // Injuries from a mission that ended long ago may have healed by now.
+    if !completed.is_empty() {
+        summary.mercs_recovered += check_injury_recovery(&mut session.roster, now) as usize;
+    }
+
     summary
 }
 
@@ -1408,7 +1431,7 @@ pub struct MissionTickSummary {
     pub missions_completed: usize,
     pub events_fired: usize,
     pub events_auto_resolved: usize,
-    /// Layer numbers cleared by successful Breakthrough missions.
+    /// Layers cleared, by a Breakthrough or by opening the Gateway. Each counts once.
     pub breakthroughs: Vec<u32>,
     /// Number of mercenaries permanently lost across all resolved missions.
     pub mercs_lost: usize,
@@ -1433,12 +1456,10 @@ fn compute_outcome(
 ) -> MissionOutcome {
     let threshold = mission_power_threshold(mission.layer, mission.mission_type);
 
-    let total_power: u32 = mission
-        .squad
-        .iter()
-        .filter_map(|&id| session.find_merc(id))
-        .map(|m| m.effective_power())
-        .sum();
+    let total_power = squad_power(
+        &squad_members(&mission.squad, session),
+        mission.recommended_archetype,
+    );
 
     // Power ratio: how much of the threshold the squad meets.
     let power_ratio = if threshold == 0 {
@@ -1474,46 +1495,25 @@ fn compute_outcome(
     let roll: f64 = rng.random();
 
     // Safe missions always succeed.
-    if matches!(
-        mission.mission_type,
-        MissionType::SupplyRun | MissionType::Construction(_)
-    ) {
+    if !can_fail(mission.mission_type) {
         return MissionOutcome::Success;
     }
 
-    if effective_ratio >= 1.5 {
-        // Overpowered: nearly always succeed.
-        if roll < 0.95 {
-            MissionOutcome::Success
-        } else {
-            MissionOutcome::PartialSuccess
-        }
-    } else if effective_ratio >= 1.0 {
-        // At or above threshold: usually succeed.
-        let success_chance = 0.60 + effective_ratio * 0.25;
-        let success_chance = success_chance.clamp(0.60, 0.90);
-        if roll < success_chance {
-            MissionOutcome::Success
-        } else {
-            MissionOutcome::PartialSuccess
-        }
-    } else if effective_ratio >= 0.75 {
-        // Below threshold: mostly partial.
-        if roll < 0.30 {
-            MissionOutcome::Success
-        } else if roll < 0.80 {
-            MissionOutcome::PartialSuccess
-        } else {
-            MissionOutcome::Failure
-        }
+    if roll < success_chance(effective_ratio) {
+        MissionOutcome::Success
+    } else if roll < 1.0 - failure_chance(effective_ratio) {
+        MissionOutcome::PartialSuccess
     } else {
-        // Well below threshold: mostly failure.
-        if roll < 0.50 {
-            MissionOutcome::PartialSuccess
-        } else {
-            MissionOutcome::Failure
-        }
+        MissionOutcome::Failure
     }
+}
+
+/// The members of a squad who are in the roster.
+fn squad_members<'a>(squad: &[u64], session: &'a DeepSession) -> Vec<&'a Mercenary> {
+    squad
+        .iter()
+        .filter_map(|&id| session.find_merc(id))
+        .collect()
 }
 
 /// Resolve a completed mission: compute outcome, calculate rewards, apply
@@ -1545,14 +1545,17 @@ pub fn resolve_mission(
         .unwrap_or(false);
 
     let rng_variance: f64 = rng.random();
-    let marks_earned = compute_mark_reward(&MarkRewardParams {
-        mission_type: mission.mission_type,
-        layer: mission.layer,
-        familiarity,
-        has_supply_cache,
-        outcome: outcome.clone(),
-        rng_variance,
-    });
+    let marks_earned = compute_mark_reward_with_expertise(
+        &MarkRewardParams {
+            mission_type: mission.mission_type,
+            layer: mission.layer,
+            familiarity,
+            has_supply_cache,
+            outcome: outcome.clone(),
+            rng_variance,
+        },
+        best_expertise(&squad_members(&mission.squad, session)),
+    );
 
     // Determine injuries and losses based on outcome.
     let (injured_mercs, lost_mercs) =
@@ -1589,11 +1592,12 @@ pub fn resolve_mission(
         }
     }
 
-    // Gateway Expedition success opens the sealed gateway.
+    // Gateway Expedition success opens the sealed gateway. That clears its layer too.
     if matches!(mission.mission_type, MissionType::GatewayExpedition)
         && matches!(outcome, MissionOutcome::Success)
     {
         persistent.gateway_opened = true;
+        mark_layer_cleared(persistent, GATEWAY_LAYER);
     }
 
     // Award marks to session balance.
@@ -1704,14 +1708,13 @@ fn apply_mission_casualties(
 
     let risk_tier = mission.mission_type.risk_tier();
 
-    // Medic squad bonus: if squad contains a Medic, all other members get
-    // a 20% injury reduction (the Medic's healing triage during the mission).
-    let has_medic = mission.squad.iter().any(|&id| {
-        session
-            .find_merc(id)
-            .map(|m| m.archetype == MercArchetype::Medic)
-            .unwrap_or(false)
-    });
+    let members = squad_members(&mission.squad, session);
+    let has_medic = has_class(&members, MercArchetype::Medic);
+    let vanguard_factor = if has_class(&members, MercArchetype::Vanguard) {
+        1.0 - VANGUARD_HARM_PERCENT as f64 / 100.0
+    } else {
+        1.0
+    };
 
     for &id in &mission.squad {
         let Some(merc) = session.find_merc(id) else {
@@ -1726,18 +1729,19 @@ fn apply_mission_casualties(
             MissionOutcome::Failure => 0.35 + risk_tier as f64 * 0.15,
         };
 
-        // Resilience reduces injury chance (cap at 40%).
-        let resilience_factor = 1.0 - (resilience as f64 / 100.0).min(0.40);
+        // Each point of Resilience takes 1% off, up to the cap.
+        let resilience_factor = 1.0 - resilience.min(RESILIENCE_CAP) as f64 / 100.0;
 
-        // Medic triage bonus: 20% reduction for non-Medic squad members.
+        // A Medic looks after everybody but the Medics.
         let medic_factor = if has_medic && merc.archetype != MercArchetype::Medic {
-            0.80
+            1.0 - MEDIC_HARM_PERCENT as f64 / 100.0
         } else {
             1.0
         };
 
         let injury_chance =
-            (base_injury_chance * resilience_factor * medic_factor).clamp(0.0, 0.80);
+            (base_injury_chance * resilience_factor * medic_factor * vanguard_factor)
+                .clamp(0.0, 0.80);
 
         if rng.random::<f64>() < injury_chance {
             // Determine if injury or loss.
@@ -1746,7 +1750,8 @@ fn apply_mission_casualties(
                 _ => 0.05,
             };
 
-            if rng.random::<f64>() < loss_chance {
+            let is_loss = rng.random::<f64>() < loss_chance;
+            if is_loss && !has_medic {
                 lost.push(id);
                 if let Some(m) = session.find_merc_mut(id) {
                     mark_merc_lost(m);
@@ -1754,8 +1759,14 @@ fn apply_mission_casualties(
                 session.total_mercs_lost += 1;
             } else {
                 injured.push(id);
+                // A Medic saves a life, but the injury takes longer to heal.
+                let severity = if is_loss {
+                    InjurySeverity::Severe
+                } else {
+                    InjurySeverity::Moderate
+                };
                 if let Some(m) = session.find_merc_mut(id) {
-                    injure_merc(m, super::mercenaries::InjurySeverity::Moderate, now, rng);
+                    injure_merc(m, severity, now, rng);
                 }
             }
         }
@@ -2550,6 +2561,7 @@ mod tests {
             status: MissionStatus::Completed,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         });
 
         let _ = run_softlock_safeguards(&mut session, &mut persistent, now, &mut rng);
@@ -2811,6 +2823,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
         session.active_missions.push(active);
 
@@ -3089,6 +3102,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         resolve_mission(
@@ -3136,6 +3150,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         resolve_mission(
@@ -3176,6 +3191,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         resolve_mission(
@@ -3224,6 +3240,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         resolve_mission(
@@ -3312,6 +3329,7 @@ mod tests {
                 danger_bonus_xp: false,
             }),
             is_first_orders: false,
+            recommended_archetype: None,
         };
         session.active_missions.push(stale_completed);
 
@@ -3359,6 +3377,7 @@ mod tests {
                 danger_bonus_xp: false,
             }),
             is_first_orders: false,
+            recommended_archetype: None,
         };
         session.active_missions.push(stale_completed);
 
@@ -3392,6 +3411,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
         session.active_missions.push(mission);
 
@@ -3432,6 +3452,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
         session.active_missions.push(mission);
 
@@ -3492,6 +3513,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         // Run many seeds — always expect success.
@@ -3528,6 +3550,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         let mut success_count = 0;
@@ -3567,6 +3590,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
         session.active_missions.push(mission);
 
@@ -3605,6 +3629,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
         session.active_missions.push(mission);
 
@@ -3614,9 +3639,16 @@ mod tests {
         // Mission still in active_missions (tick_all_missions handles moving to pending_results)
         let m = &session.active_missions[0];
         assert!(
-            m.is_time_elapsed(now),
+            m.is_time_elapsed(UtcTime::now()),
             "Mission should be time-elapsed after acceleration"
         );
+        assert!(m.ends_at >= now, "it ends now, not in the past");
+        assert_eq!((m.ends_at - m.started_at).as_secs(), 4 * 3600);
+
+        // Later batches leave it alone.
+        let ends_at = m.ends_at;
+        assert_eq!(accelerate_missions(&mut session, acceleration), 0);
+        assert_eq!(session.active_missions[0].ends_at, ends_at);
     }
 
     #[test]
@@ -3637,6 +3669,7 @@ mod tests {
             status: MissionStatus::Completed,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
         let original_ends_at = mission.ends_at;
         session.active_missions.push(mission);
@@ -3666,6 +3699,7 @@ mod tests {
                 status: MissionStatus::Active,
                 result: None,
                 is_first_orders: false,
+                recommended_archetype: None,
             });
         }
 
@@ -3956,6 +3990,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
         for seed in 0u64..10 {
             let mut test_rng = ChaCha8Rng::seed_from_u64(seed);
@@ -3984,6 +4019,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         let mut saw_failure = false;
@@ -4020,6 +4056,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         let mut outcomes = std::collections::HashSet::new();
@@ -4057,6 +4094,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         let mut success_count = 0;
@@ -4117,6 +4155,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         // Just exercise both branches without panicking; Watchtower should never make
@@ -4165,6 +4204,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
         let mut rng = seeded_rng();
         let (injured, lost) = apply_mission_casualties(
@@ -4204,6 +4244,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
         let mut rng = seeded_rng();
         let (injured, lost) = apply_mission_casualties(
@@ -4249,6 +4290,7 @@ mod tests {
                 status: MissionStatus::Active,
                 result: None,
                 is_first_orders: false,
+                recommended_archetype: None,
             };
             let mut test_rng = ChaCha8Rng::seed_from_u64(seed);
             let (injured, lost) = apply_mission_casualties(
@@ -4310,6 +4352,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
         let mut rng = seeded_rng();
         // Just exercise the has_medic branch without panicking.
@@ -4342,6 +4385,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
         let mut rng = seeded_rng();
 
@@ -4385,6 +4429,7 @@ mod tests {
                 status: MissionStatus::Active,
                 result: None,
                 is_first_orders: false,
+                recommended_archetype: None,
             };
 
             let (injured, lost) = apply_mission_casualties(
@@ -4427,6 +4472,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         let level_ups = apply_squad_progression(&mission, &mut session);
@@ -4451,6 +4497,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         let level_ups = apply_squad_progression(&mission, &mut session);
@@ -4476,6 +4523,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         let level_ups = apply_squad_progression(&mission, &mut session);
@@ -4504,6 +4552,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         let level_ups = apply_squad_progression(&mission, &mut session);
@@ -4534,6 +4583,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         resolve_mission(&mut mission, &mut session, &mut persistent, now, &mut rng);
@@ -4573,6 +4623,7 @@ mod tests {
                 status: MissionStatus::Active,
                 result: None,
                 is_first_orders: false,
+                recommended_archetype: None,
             };
             let mut rng = ChaCha8Rng::seed_from_u64(seed);
             resolve_mission(&mut mission, &mut session, &mut persistent, now, &mut rng);
@@ -4618,6 +4669,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         resolve_mission(&mut mission, &mut session, &mut persistent, now, &mut rng);
@@ -4662,6 +4714,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         resolve_mission(&mut mission, &mut session, &mut persistent, now, &mut rng);
@@ -4701,6 +4754,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: true,
+            recommended_archetype: None,
         };
 
         resolve_mission(&mut mission, &mut session, &mut persistent, now, &mut rng);
@@ -4738,6 +4792,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: true,
+            recommended_archetype: None,
         };
 
         resolve_mission(&mut mission, &mut session, &mut persistent, now, &mut rng);
@@ -5176,6 +5231,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
         let changed = prune_invalid_pool_missions(&mut pool, &persistent, &[active]);
         assert!(changed);
@@ -5205,6 +5261,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
         let changed = prune_invalid_pool_missions(&mut pool, &persistent, &[active]);
         assert!(!changed);
@@ -5471,6 +5528,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         });
 
         let mut available = make_available_mission(MissionType::Recon, 1);
@@ -5532,6 +5590,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
         let original_ends_at = mission.ends_at;
         session.active_missions.push(mission);
@@ -5581,6 +5640,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
         session.active_missions.push(mission);
 
@@ -5625,6 +5685,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
         let original_ends_at = mission.ends_at;
         session.active_missions.push(mission);
@@ -5643,5 +5704,206 @@ mod tests {
             original_ends_at + SignedDuration::from_secs(7200)
         );
         assert!(updated.events[0].resolved_choice.is_some());
+    }
+
+    // ── What the classes do ──────────────────────────────────────────────────
+
+    /// Resolve the same losing mission many times. Returns how many mercs were
+    /// hurt or lost, how many were lost, and the shortest recovery in hours.
+    fn casualties(squad: &[MercArchetype]) -> (usize, usize, i64) {
+        let now = UtcTime::from_secs(1_700_000_000).unwrap();
+        let (mut harmed, mut lost, mut shortest) = (0, 0, i64::MAX);
+        for seed in 0..2000 {
+            let mut rng = seeded_rng_from(seed);
+            let mercs: Vec<Mercenary> = squad
+                .iter()
+                .enumerate()
+                .map(|(i, &class)| make_merc(i as u64 + 1, class, 1))
+                .collect();
+            let ids: Vec<u64> = mercs.iter().map(|m| m.id).collect();
+            let mut session = make_session_with_mercs(mercs);
+            let mut persistent = DeepPersistent::new();
+            let mut mission = finished_mission(MissionType::Breakthrough, 10, ids, now);
+            resolve_mission(&mut mission, &mut session, &mut persistent, now, &mut rng);
+            let result = mission.result.unwrap();
+            harmed += result.injured_mercs.len() + result.lost_mercs.len();
+            lost += result.lost_mercs.len();
+            for merc in session.roster.values() {
+                if let MercStatus::Injured { recover_at } = merc.status {
+                    shortest = shortest.min((recover_at - now).as_hours());
+                }
+            }
+        }
+        (harmed, lost, shortest)
+    }
+
+    fn seeded_rng_from(seed: u64) -> ChaCha8Rng {
+        ChaCha8Rng::seed_from_u64(seed)
+    }
+
+    fn finished_mission(
+        mission_type: MissionType,
+        layer: u32,
+        squad: Vec<u64>,
+        ends_at: UtcTime,
+    ) -> Mission {
+        Mission {
+            id: 1,
+            mission_type,
+            layer,
+            squad,
+            started_at: ends_at - SignedDuration::from_hours(4),
+            ends_at,
+            events: vec![],
+            pending_event_index: 0,
+            status: MissionStatus::Active,
+            result: None,
+            is_first_orders: false,
+            recommended_archetype: None,
+        }
+    }
+
+    #[test]
+    fn medic_turns_every_loss_into_a_long_injury() {
+        use MercArchetype::{Arcanist, Medic};
+        let (_, lost, _) = casualties(&[Arcanist, Arcanist]);
+        assert!(lost > 100, "without a Medic mercs die: {lost}");
+        let (harmed, lost, _) = casualties(&[Arcanist, Medic]);
+        assert!(harmed > 100);
+        assert_eq!(lost, 0);
+
+        // The merc who would have died needs 12 to 16 hours.
+        let now = UtcTime::from_secs(1_700_000_000).unwrap();
+        let mut recoveries = Vec::new();
+        for seed in 0..500 {
+            let mut session = make_session_with_mercs(vec![make_merc(1, Medic, 1)]);
+            let mut mission = finished_mission(MissionType::Breakthrough, 10, vec![1], now);
+            let mut rng = seeded_rng_from(seed);
+            let mut persistent = DeepPersistent::new();
+            resolve_mission(&mut mission, &mut session, &mut persistent, now, &mut rng);
+            if let MercStatus::Injured { recover_at } = session.roster[&1].status {
+                recoveries.push((recover_at - now).as_secs());
+            }
+        }
+        assert!(
+            recoveries.iter().any(|&s| s <= 12 * 3600),
+            "ordinary injuries"
+        );
+        assert!(
+            recoveries.iter().any(|&s| s > 12 * 3600),
+            "prevented losses"
+        );
+        assert!(recoveries.iter().all(|&s| s <= 16 * 3600));
+    }
+
+    #[test]
+    fn vanguard_lowers_harm_by_a_fifth_for_the_whole_squad_once() {
+        use MercArchetype::{Arcanist, Vanguard};
+        let harmed = |squad: &[MercArchetype]| casualties(squad).0 as f64;
+        let without = harmed(&[Arcanist, Arcanist]);
+        let with_one = harmed(&[Arcanist, Vanguard]);
+        let with_two = harmed(&[Vanguard, Vanguard]);
+        assert!(
+            (0.75..0.85).contains(&(with_one / without)),
+            "{with_one} / {without}"
+        );
+        assert!(
+            (0.75..0.85).contains(&(with_two / without)),
+            "{with_two} / {without}"
+        );
+    }
+
+    #[test]
+    fn recommended_class_and_expertise_count_when_the_mission_ends() {
+        let now = UtcTime::from_secs(1_700_000_000).unwrap();
+        // Layer 5: a Breakthrough recommends 95 Power. 87 is too little, 87 + 10% is
+        // enough, and then the mission can't fail outright.
+        let failures = |recommended| {
+            (0..300)
+                .filter(|&seed| {
+                    let mut merc = make_merc(1, MercArchetype::Scout, 87);
+                    merc.expertise = 0;
+                    let mut session = make_session_with_mercs(vec![merc]);
+                    let mut mission = finished_mission(MissionType::Breakthrough, 5, vec![1], now);
+                    mission.recommended_archetype = recommended;
+                    let mut persistent = DeepPersistent::new();
+                    let mut rng = seeded_rng_from(seed);
+                    resolve_mission(&mut mission, &mut session, &mut persistent, now, &mut rng);
+                    mission.result.unwrap().outcome == MissionOutcome::Failure
+                })
+                .count()
+        };
+        // An old save has no recommended class on a running mission.
+        assert!(failures(None) > 20);
+        assert!(failures(Some(MercArchetype::Vanguard)) > 20);
+        assert_eq!(failures(Some(MercArchetype::Scout)), 0);
+
+        let marks = |expertise| {
+            let mut merc = make_merc(1, MercArchetype::Scout, 10_000);
+            merc.expertise = expertise;
+            let mut session = make_session_with_mercs(vec![merc]);
+            let mut mission = finished_mission(MissionType::SupplyRun, 25, vec![1], now);
+            let mut persistent = DeepPersistent::new();
+            resolve_mission(
+                &mut mission,
+                &mut session,
+                &mut persistent,
+                now,
+                &mut seeded_rng_from(7),
+            );
+            mission.result.unwrap().marks_earned as f64
+        };
+        let ratio = marks(40) / marks(0);
+        assert!((1.19..1.21).contains(&ratio), "40 points are 20%: {ratio}");
+    }
+
+    // ── The time a mission ended ─────────────────────────────────────────────
+
+    #[test]
+    fn injuries_heal_from_the_end_of_the_mission_not_from_the_next_look() {
+        let ended = UtcTime::from_secs(1_700_000_000).unwrap();
+        let injured_after = |hours_away: i64| {
+            let now = ended + SignedDuration::from_hours(hours_away);
+            (0..200)
+                .filter(|&seed| {
+                    let merc = make_merc(1, MercArchetype::Arcanist, 1);
+                    let mut session = make_session_with_mercs(vec![merc]);
+                    let mission = finished_mission(MissionType::Breakthrough, 10, vec![1], ended);
+                    session.active_missions.push(mission);
+                    let mut persistent = DeepPersistent::new();
+                    let mut rng = seeded_rng_from(seed);
+                    tick_all_missions(&mut session, &mut persistent, now, &mut rng);
+                    let result = session.pending_results[0].result.as_ref().unwrap();
+                    let status = &session.roster[&1].status;
+                    if let MercStatus::Injured { recover_at } = status {
+                        assert!((*recover_at - ended).as_secs() <= 12 * 3600);
+                    }
+                    !result.injured_mercs.is_empty() && *status != MercStatus::Available
+                })
+                .count()
+        };
+        assert!(injured_after(0) > 20);
+        // Everybody is well again after 12 hours, although nobody looked.
+        assert_eq!(injured_after(13), 0);
+    }
+
+    #[test]
+    fn missions_that_ended_while_away_are_settled_in_the_order_they_ended() {
+        let now = UtcTime::from_secs(1_700_000_000).unwrap();
+        let mut session = make_session_with_mercs(vec![]);
+        for (id, hours_ago) in [(1, 1), (2, 5), (3, 3)] {
+            let ends_at = now - SignedDuration::from_hours(hours_ago);
+            let mut mission = finished_mission(MissionType::SupplyRun, 1, vec![], ends_at);
+            mission.id = id;
+            session.active_missions.push(mission);
+        }
+        let mut persistent = DeepPersistent::new();
+        tick_all_missions(&mut session, &mut persistent, now, &mut seeded_rng());
+        let order: Vec<u64> = session.pending_results.iter().map(|m| m.id).collect();
+        assert_eq!(order, [2, 3, 1]);
+        assert_eq!(
+            session.warband_log[0].timestamp,
+            now - SignedDuration::from_hours(5)
+        );
     }
 }

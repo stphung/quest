@@ -369,6 +369,7 @@ pub fn deep_state_active(now: UtcTime) -> DeepState {
         status: MissionStatus::Active,
         result: None,
         is_first_orders: false,
+        recommended_archetype: None,
     });
     deep
 }

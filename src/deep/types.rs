@@ -55,6 +55,9 @@ pub const GUILD_RANK_STATS: [(u32, u32, Option<u32>); 5] = [
     (15, 4, Some(19)), // Rank 5 – Vanguard
 ];
 
+/// Clearing this layer gives Rank 1 a second concurrent mission.
+pub const EXTRA_SLOT_LAYER: u32 = 3;
+
 // ── Enums ─────────────────────────────────────────────────────────────────────
 
 /// Progression tier of a layer.  Determines hazard types, flavor, and difficulty.
@@ -95,8 +98,7 @@ impl LayerTier {
 
 /// Mercenary archetype — determines stat distribution.
 ///
-/// Only the Medic changes a mission: it lowers the injury chance of the rest of
-/// the squad.
+/// What each class does for a squad is in `squad.rs`, and in words in `texts.rs`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MercArchetype {
     /// Frontline tank: high Power and Resilience.
@@ -365,9 +367,9 @@ pub struct Mercenary {
     pub archetype: MercArchetype,
     /// Raw combat effectiveness.  Scales with level and archetype.
     pub power: u32,
-    /// Survival chance when things go wrong.
+    /// Lowers the chance of harm. Counts up to `squad::RESILIENCE_CAP`.
     pub resilience: u32,
-    /// Shown to the player, but no mission formula reads it.
+    /// The best one in a squad adds to the Marks of a mission.
     pub expertise: u32,
     /// Level gained from completing missions.
     pub level: u32,
@@ -562,6 +564,10 @@ pub struct Mission {
     /// Whether this is the "First Orders" starter mission. The game never queues it.
     #[serde(default)]
     pub is_first_orders: bool,
+    /// Class that gives the squad extra Power, from the offer. Missions launched
+    /// before this counted have none.
+    #[serde(default)]
+    pub recommended_archetype: Option<MercArchetype>,
 }
 
 impl Mission {
@@ -595,13 +601,14 @@ impl Mission {
 pub struct AvailableMission {
     pub mission_type: MissionType,
     pub layer: u32,
-    /// Duration in seconds, with familiarity and infrastructure already applied.
+    /// Duration in seconds, with familiarity and infrastructure already applied, but
+    /// not the squad. Kept up to date with `squad::offer_duration_secs`.
     pub duration_secs: u64,
     /// Suggested combined squad Power. The game does not enforce it.
     pub min_squad_power: u32,
     /// Checked only by `validate_squad_assignment`, which the game does not call.
     pub required_archetype: Option<MercArchetype>,
-    /// Archetype that suits the layer. No effect on the outcome.
+    /// Archetype that suits the layer. It adds Power on missions that can fail.
     pub recommended_archetype: Option<MercArchetype>,
     /// Warband Marks cost to send the mission (infrastructure or supply costs).
     pub marks_cost: u32,
@@ -680,11 +687,11 @@ impl Default for GuildRank {
 }
 
 /// Effective concurrent missions, accounting for breakthrough bonuses.
-/// Breaking through Layer 3 grants +1 concurrent slot even at Rank 1.
+/// Breaking through [`EXTRA_SLOT_LAYER`] grants +1 concurrent slot even at Rank 1.
 pub fn effective_concurrent_missions(guild_rank: GuildRank, deepest_layer_reached: u32) -> u32 {
     let base = guild_rank.concurrent_missions();
     // Bonus: breaking L3 grants a concurrent slot before formal Rank 2
-    if guild_rank.0 == 1 && deepest_layer_reached >= 3 {
+    if guild_rank.0 == 1 && deepest_layer_reached >= EXTRA_SLOT_LAYER {
         base + 1
     } else {
         base
@@ -1738,6 +1745,7 @@ mod tests {
             status,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         }
     }
 
@@ -1756,6 +1764,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
         assert_eq!(mission.progress(now - SignedDuration::from_hours(1)), 0.0);
         assert!((mission.progress(now + SignedDuration::from_hours(5)) - 0.5).abs() < 0.01);
@@ -1777,6 +1786,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
         assert!(mission.is_time_elapsed(now));
         assert!(!mission.is_time_elapsed(now - SignedDuration::from_hours(3)));
@@ -1886,6 +1896,7 @@ mod tests {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
         session.active_missions.push(mission);
         assert!(session.find_mission_mut(42).is_some());

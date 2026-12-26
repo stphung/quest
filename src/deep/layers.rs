@@ -9,7 +9,9 @@
 //! - `build_infrastructure` — validate and apply infrastructure to a `LayerRecord`
 //! - `infrastructure_build_cost` — Mark cost to build each infrastructure type
 
-use crate::deep::types::{DeepPersistent, Infrastructure, LayerRecord, LayerTier, MissionType};
+use crate::deep::types::{
+    DeepPersistent, Infrastructure, LayerRecord, LayerTier, MissionType, GATEWAY_LAYER,
+};
 
 // ── Familiarity ───────────────────────────────────────────────────────────────
 
@@ -231,6 +233,25 @@ pub fn watchtower_auto_resolve_bonus(has_watchtower: bool) -> f64 {
 
 // ── Infrastructure ────────────────────────────────────────────────────────────
 
+/// Familiarity that a Watchtower adds when it is built.
+pub const WATCHTOWER_FAMILIARITY: u8 = 40;
+/// Extra Marks, in percent, of a Supply Run on a layer with a Supply Cache.
+pub const SUPPLY_CACHE_MARKS_PERCENT: u32 = 75;
+/// Time, in percent, that each Bridge takes off missions on every deeper layer.
+pub const BRIDGE_TIME_PERCENT: u32 = 2;
+/// Bridges beyond this many no longer add up.
+pub const BRIDGE_MAX_COUNT: u32 = 15;
+
+/// Number of Bridges on the layers before `layer`, each of which shortens its
+/// missions.
+pub fn bridges_before(persistent: &DeepPersistent, layer: u32) -> u32 {
+    persistent
+        .layers
+        .iter()
+        .filter(|r| r.index < layer && r.has_infrastructure(Infrastructure::Bridge))
+        .count() as u32
+}
+
 /// Mark cost to build a specific infrastructure type on a given 1-based layer.
 ///
 /// Costs scale with layer depth.
@@ -275,7 +296,10 @@ pub fn build_infrastructure(
 
     // Watchtower grants an immediate +40 familiarity bonus.
     if infra == Infrastructure::Watchtower {
-        record.familiarity = record.familiarity.saturating_add(40).min(100);
+        record.familiarity = record
+            .familiarity
+            .saturating_add(WATCHTOWER_FAMILIARITY)
+            .min(100);
     }
 
     Ok(())
@@ -296,6 +320,32 @@ pub fn mark_layer_cleared(persistent: &mut DeepPersistent, layer: u32) {
     if layer == 18 {
         let l19 = persistent.layer_record_mut(19);
         l19.familiarity = l19.familiarity.max(25);
+    }
+}
+
+/// How many layers before the frontier still get missions.
+pub const MISSION_LAYERS_BEHIND_FRONTIER: u32 = 2;
+
+/// Whether missions are offered on this layer: on the frontier and the two
+/// layers before it. The Gateway Expedition doesn't count: it stays on offer
+/// until it succeeds.
+pub fn layer_gets_missions(persistent: &DeepPersistent, layer: u32) -> bool {
+    let frontier = persistent.frontier_layer();
+    let start = frontier
+        .saturating_sub(MISSION_LAYERS_BEHIND_FRONTIER)
+        .max(1);
+    (start..=frontier).contains(&layer)
+}
+
+/// The mission that is on offer to clear this layer, if one is.
+pub fn clearing_mission(persistent: &DeepPersistent, layer: u32) -> Option<MissionType> {
+    let frontier = persistent.frontier_layer();
+    if layer == GATEWAY_LAYER && frontier >= GATEWAY_LAYER && !persistent.gateway_opened {
+        Some(MissionType::GatewayExpedition)
+    } else if layer == frontier && !is_safe_layer(persistent, layer) {
+        Some(MissionType::Breakthrough)
+    } else {
+        None
     }
 }
 

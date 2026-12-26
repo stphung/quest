@@ -66,6 +66,7 @@ fn make_active_mission(id: u64, mission_type: MissionType, layer: u32, squad: Ve
         status: MissionStatus::Active,
         result: None,
         is_first_orders: false,
+        recommended_archetype: None,
     }
 }
 
@@ -874,6 +875,7 @@ fn test_mission_progress_at_start() {
         status: MissionStatus::Active,
         result: None,
         is_first_orders: false,
+        recommended_archetype: None,
     };
     assert_eq!(m.progress(start), 0.0);
 }
@@ -894,6 +896,7 @@ fn test_mission_progress_at_midpoint() {
         status: MissionStatus::Active,
         result: None,
         is_first_orders: false,
+        recommended_archetype: None,
     };
     let midpoint = start + SignedDuration::from_hours(2);
     let progress = m.progress(midpoint);
@@ -916,6 +919,7 @@ fn test_mission_progress_after_end_clamps_to_1() {
         status: MissionStatus::Active,
         result: None,
         is_first_orders: false,
+        recommended_archetype: None,
     };
     let after = end + SignedDuration::from_hours(2);
     assert_eq!(m.progress(after), 1.0);
@@ -937,6 +941,7 @@ fn test_mission_is_time_elapsed_before_end() {
         status: MissionStatus::Active,
         result: None,
         is_first_orders: false,
+        recommended_archetype: None,
     };
     let now = start + SignedDuration::from_hours(1);
     assert!(!m.is_time_elapsed(now));
@@ -958,6 +963,7 @@ fn test_mission_is_time_elapsed_at_end() {
         status: MissionStatus::Active,
         result: None,
         is_first_orders: false,
+        recommended_archetype: None,
     };
     assert!(m.is_time_elapsed(end));
 }
@@ -978,6 +984,7 @@ fn test_mission_is_time_elapsed_after_end() {
         status: MissionStatus::Active,
         result: None,
         is_first_orders: false,
+        recommended_archetype: None,
     };
     assert!(m.is_time_elapsed(end + SignedDuration::from_secs(1)));
 }

@@ -111,6 +111,7 @@ fn past_mission(
         status: MissionStatus::Active,
         result: None,
         is_first_orders: false,
+        recommended_archetype: None,
     }
 }
 
@@ -129,6 +130,7 @@ fn future_mission(id: u64, mission_type: MissionType, layer: u32, squad: Vec<u64
         status: MissionStatus::Active,
         result: None,
         is_first_orders: false,
+        recommended_archetype: None,
     }
 }
 
@@ -480,6 +482,7 @@ fn test_resolve_gateway_expedition_success_opens_gateway() {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         resolve_mission(
@@ -533,6 +536,7 @@ fn test_resolve_gateway_expedition_failure_does_not_open_gateway() {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         resolve_mission(
@@ -580,6 +584,7 @@ fn test_gateway_expedition_item_ilvl_is_none() {
         status: MissionStatus::Active,
         result: None,
         is_first_orders: false,
+        recommended_archetype: None,
     };
 
     resolve_mission(
@@ -764,6 +769,7 @@ fn test_outcome_overpowered_ratio_mostly_success() {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         resolve_mission(
@@ -819,6 +825,7 @@ fn test_outcome_at_threshold_mostly_success() {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         resolve_mission(
@@ -880,6 +887,7 @@ fn test_outcome_below_threshold_mixed_results() {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         resolve_mission(
@@ -946,6 +954,7 @@ fn test_outcome_well_below_threshold_mostly_partial_or_failure() {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         resolve_mission(
@@ -1005,6 +1014,7 @@ fn test_medic_in_squad_reduces_injury_rate_for_teammates() {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         resolve_mission(
@@ -1079,6 +1089,7 @@ fn test_danger_bonus_xp_disabled_when_underpowered() {
         status: MissionStatus::Active,
         result: None,
         is_first_orders: false,
+        recommended_archetype: None,
     };
 
     resolve_mission(
@@ -1123,6 +1134,7 @@ fn test_lost_merc_not_in_level_up_list() {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         resolve_mission(
@@ -1556,6 +1568,7 @@ fn test_construction_always_succeeds_regardless_of_power() {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         resolve_mission(
@@ -1706,6 +1719,7 @@ fn test_breakthrough_failure_layer_not_cleared() {
             status: MissionStatus::Active,
             result: None,
             is_first_orders: false,
+            recommended_archetype: None,
         };
 
         resolve_mission(
