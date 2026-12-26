@@ -236,6 +236,22 @@ impl FlappyBirdGame {
         self.waiting_to_start = true;
     }
 
+    /// The first row of the opening and the first row below it, as drawn at
+    /// `scale` screen rows per game row. The edges round outward, so an odd
+    /// `pipe_gap` is drawn one row wider.
+    pub fn drawn_gap(&self, gap_center: u16, scale: f64) -> (usize, usize) {
+        let half_gap = self.pipe_gap as f64 / 2.0;
+        let top = (gap_center as f64 - half_gap) * scale;
+        let bottom = (gap_center as f64 + half_gap) * scale;
+        (top.floor() as usize, bottom.ceil() as usize)
+    }
+
+    /// How many rows the opening has on a screen that shows the field in full.
+    pub fn drawn_gap_rows(&self) -> usize {
+        let (top, bottom) = self.drawn_gap(GAME_HEIGHT / 2, 1.0);
+        bottom - top
+    }
+
     /// Spawn a new pipe with a random gap position.
     pub fn spawn_pipe<R: Rng>(&mut self, rng: &mut R) {
         let half_gap = self.pipe_gap / 2;
@@ -256,6 +272,12 @@ impl FlappyBirdGame {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_drawn_opening_rounds_outward() {
+        let rows = FlappyBirdDifficulty::ALL.map(|d| FlappyBirdGame::new(d).drawn_gap_rows());
+        assert_eq!(rows, [8, 6, 6, 4]);
+    }
 
     #[test]
     fn test_new_game_defaults() {

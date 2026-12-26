@@ -254,7 +254,33 @@ fn end_game_by_scoring(game: &mut GoGame) {
     });
 }
 
-/// Calculate scores using Chinese rules (stones + territory).
+/// Points White (the computer) starts with, for moving second. A whole number,
+/// unlike the usual 6.5, so a draw is possible.
+pub const WHITE_HEAD_START: i32 = 6;
+
+/// The rules that decide the winner, one short line each.
+pub fn scoring_rules() -> [String; 6] {
+    [
+        "Stone on the board: 1".to_string(),
+        "Surrounded point: 1".to_string(),
+        "Captured stone: 0".to_string(),
+        format!("Foe's head start: {WHITE_HEAD_START}"),
+        "Two passes in a row".to_string(),
+        "end the game".to_string(),
+    ]
+}
+
+/// Both scores for the result screen, with the head start apart: "You: 43 vs AI: 38 + 6".
+pub fn score_line(board: &[[Option<Stone>; BOARD_SIZE]; BOARD_SIZE]) -> String {
+    let (black, white) = calculate_score(board);
+    format!(
+        "You: {black} vs AI: {} + {WHITE_HEAD_START}",
+        white - WHITE_HEAD_START
+    )
+}
+
+/// Calculate scores using Chinese rules (stones + territory). White's includes
+/// [`WHITE_HEAD_START`].
 pub fn calculate_score(board: &[[Option<Stone>; BOARD_SIZE]; BOARD_SIZE]) -> (i32, i32) {
     let mut black_score = 0i32;
     let mut white_score = 0i32;
@@ -288,9 +314,7 @@ pub fn calculate_score(board: &[[Option<Stone>; BOARD_SIZE]; BOARD_SIZE]) -> (i3
         }
     }
 
-    // Apply komi (6.5 points to White for going second)
-    // We use integer math, so 6 points (simplified)
-    white_score += 6;
+    white_score += WHITE_HEAD_START;
 
     (black_score, white_score)
 }

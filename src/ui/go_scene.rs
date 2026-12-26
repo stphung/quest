@@ -5,6 +5,7 @@ use super::game_common::{
     render_info_panel_frame, render_minigame_too_small, render_status_bar,
     render_thinking_status_bar, GameResultType,
 };
+use crate::challenges::go::logic::{score_line, scoring_rules};
 use crate::challenges::go::{GoGame, GoMove, GoResult, Stone, BOARD_SIZE};
 use crate::challenges::menu::DifficultyInfo;
 use ratatui::{
@@ -161,7 +162,7 @@ fn render_status_bar_content(frame: &mut Frame, area: Rect, game: &GoGame) {
 
     // Show pass feedback when opponent passed
     let (status_text, status_color) = if game.last_move == Some(GoMove::Pass) {
-        ("Opponent passed - Your turn", Color::Yellow)
+        ("Foe passed - [P] ends the game", Color::Yellow)
     } else {
         ("Your turn", Color::White)
     };
@@ -183,16 +184,11 @@ fn render_status_bar_content(frame: &mut Frame, area: Rect, game: &GoGame) {
 fn render_info_panel(frame: &mut Frame, area: Rect, game: &GoGame) {
     let inner = render_info_panel_frame(frame, area);
 
-    let mut lines: Vec<Line> = vec![
-        // Minimal rules (2-rule style)
-        Line::from(Span::styled(
-            "Surround to capture",
-            Style::default().fg(Color::Gray),
-        )),
-        Line::from(Span::styled(
-            "Most territory wins",
-            Style::default().fg(Color::Gray),
-        )),
+    let rule = |text: String| Line::from(Span::styled(text, Style::default().fg(Color::Gray)));
+
+    let mut lines: Vec<Line> = vec![rule("Surround to capture".to_string())];
+    lines.extend(scoring_rules().map(rule));
+    lines.extend([
         Line::from(""),
         // Players
         Line::from(vec![
@@ -202,9 +198,7 @@ fn render_info_panel(frame: &mut Frame, area: Rect, game: &GoGame) {
                     .fg(Color::White)
                     .add_modifier(Modifier::BOLD),
             ),
-            Span::styled("You", Style::default().fg(Color::DarkGray)),
-        ]),
-        Line::from(vec![
+            Span::styled("You  ", Style::default().fg(Color::DarkGray)),
             Span::styled(
                 "○ ",
                 Style::default()
@@ -239,7 +233,7 @@ fn render_info_panel(frame: &mut Frame, area: Rect, game: &GoGame) {
             game.difficulty.name(),
             Style::default().fg(Color::Cyan),
         )]),
-    ];
+    ]);
 
     // Show pass indicator when opponent passed
     if game.last_move == Some(GoMove::Pass) {
@@ -264,8 +258,6 @@ fn render_go_game_over(
     show_dismiss_hint: bool,
     stormglass_discovered: bool,
 ) {
-    use crate::challenges::go::logic::calculate_score;
-
     // First render the board showing final territory
     let layout = create_game_layout(frame, area, " Go ", Color::Green, 11, 26, ctx);
 
@@ -276,8 +268,7 @@ fn render_go_game_over(
     let result = game.game_result.as_ref().unwrap();
 
     // Get final scores for message (human=Black, AI=White)
-    let (black_score, white_score) = calculate_score(&game.board);
-    let score_msg = format!("You: {} vs AI: {}", black_score, white_score);
+    let score_msg = score_line(&game.board);
 
     let (result_type, title, message) = match result {
         GoResult::Win => (GameResultType::Win, "VICTORY!", score_msg),

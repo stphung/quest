@@ -341,10 +341,7 @@ fn render_pipes(
         let pipe_center_x = (pipe.x * x_scale).round() as i32;
         let pipe_half_w = ((PIPE_WIDTH as f64 * x_scale) / 2.0).round().max(1.0) as i32;
 
-        let gap_top = (pipe.gap_center as f64 - game.pipe_gap as f64 / 2.0) * y_scale;
-        let gap_bottom = (pipe.gap_center as f64 + game.pipe_gap as f64 / 2.0) * y_scale;
-        let gap_top_row = gap_top.floor() as usize;
-        let gap_bottom_row = gap_bottom.ceil() as usize;
+        let (gap_top_row, gap_bottom_row) = game.drawn_gap(pipe.gap_center, y_scale);
 
         for dx in -pipe_half_w..=pipe_half_w {
             let col = pipe_center_x + dx;
@@ -687,7 +684,7 @@ fn render_info_panel(frame: &mut Frame, area: Rect, game: &FlappyBirdGame) {
         Line::from(vec![
             Span::styled("Gap: ", Style::default().fg(Color::DarkGray)),
             Span::styled(
-                format!("{} rows", game.pipe_gap),
+                format!("{} rows", game.drawn_gap_rows()),
                 Style::default().fg(Color::White),
             ),
         ]),
