@@ -1,27 +1,28 @@
-# Balance Verification Specification
+# Balance verification
 
 ## Purpose
 
-Balance verification is the set of automatic checks that play the game without a screen, much faster than a player could, and fail when the game no longer moves at the pace it promises. This capability records each promise with its numbers. It also says where a simulated game follows the rules of the real one, where it takes shortcuts, and how far a run can be repeated. The balance numbers themselves belong to the capability of each system.
+The progression and voyage simulators play Quest without a screen. These checks set lower bounds for progress and upper bounds for some setbacks. This capability defines what each check measures, which decisions the simulator makes and which outcomes it grants. The other capabilities define the game rules themselves.
 
 ## Requirements
 
 ### Requirement: Every change is checked
 
-The project SHALL run six checks on every pull request (a proposed change to the game), and a final check SHALL pass only when all six have passed:
+Every pull request to `main` SHALL pass all six checks. A single progression seed missing any limit fails the balance check. The thresholds allow for changes to the sequence of random rolls. Locally, `make check` SHALL list any checks skipped for missing tools. `make check-full` uses its own tools in `target/check-tools`.
+
+#### Scenario: Pull request checks
+
+- **WHEN** a pull request targets `main`
+- **THEN** the final check requires every check below to pass
 
 | Check | Fails when |
 |---|---|
 | Format | the code is not in the standard format |
 | Lint | the Rust linter gives a warning |
-| Tests | a test fails, including the tests that need Act 2 switched on |
-| Balance | a promise in this capability is broken |
+| Tests | a test fails in the full suite or the additional `QUEST_ACT2=1` run of `flag_on` tests |
+| Balance | the progression check or the voyage simulator fails |
 | Security | a library that the game uses has a known vulnerability or was withdrawn by its publisher |
-| Coverage | tests run less than 90 percent of the lines of the game rules, or less than 73 percent of the lines for input and saving |
-
-`make check` SHALL run the same checks on a developer's computer. It SHALL name every check that it skipped because a tool is missing; a skipped check has not passed.
-
-A promise MUST hold for every seed named with it, so one miss fails the check. The limits are loose on purpose, because a change to the game that rolls one random number more or less gives every seed a different run. A broken promise is therefore a sign of a real change, not of chance.
+| Coverage | line coverage falls below 90% for game logic or 73% for input, saving and tick events |
 
 #### Scenario: One seed misses a limit
 
@@ -35,15 +36,22 @@ A promise MUST hold for every seed named with it, so one miss fails the check. T
 
 ### Requirement: A new hero gets going within two hours
 
-The system SHALL keep a new hero moving without any decision by the player. The check plays 2 hours of game time (72,000 ticks) from Prestige Rank 0, once with each of the seeds 1, 4, 7, 10, and 13. In every run the hero SHALL:
+The progression check SHALL play a new Prestige Rank 0 hero for 2 hours (72,000 ticks) without a strategy, once per seed in 1, 4, 7, 10 and 13. Each run MUST meet every early-game limit.
 
-- enter Zone 2 or a higher zone within 45 minutes
-- reach level 20 within 1 hour
-- defeat at least 300 ordinary enemies, counting those in dungeons
-- defeat at least 15 subzone bosses, zone bosses included
-- get at least 50 items from defeated enemies
-- die at most 40 times, counting every death, also one that makes the hero retreat (see combat)
-- unlock at least 5 achievements
+#### Scenario: Early-game limits
+
+- **WHEN** the two-hour run ends
+- **THEN** the run must meet every target below
+
+| Measure | Passing result |
+|---|---|
+| First entry into Zone 2 or higher | Within 45 minutes |
+| Level 20 | Within 1 hour |
+| Ordinary enemies defeated, including dungeon fights | At least 300 |
+| Subzone bosses defeated, including zone bosses | At least 15 |
+| Items dropped by defeated enemies | At least 50 |
+| Deaths, including those that cause a retreat (see [`combat`](../combat/spec.md)) | At most 40 |
+| Achievements unlocked | At least 5 |
 
 #### Scenario: Enemies become too strong
 
@@ -62,20 +70,26 @@ The system SHALL keep a new hero moving without any decision by the player. The 
 
 ### Requirement: The prestige loop works within six hours
 
-The system SHALL let a hero prestige again and again and put the Prestige Ranks to use. The check plays 6 hours of game time (216,000 ticks), once with each of the seeds 1, 5, and 9. The hero starts at Prestige Rank 0 with the Stormbreaker and follows the "optimal" plan (see "A plan stands in for the player" below). In every run the hero SHALL:
+The progression check SHALL play 6 hours (216,000 ticks) with seeds 1, 5 and 9, starting at Prestige Rank 0 with the Stormbreaker and the optimal plan. The plan grants 17 challenge wins, each worth one rank. The check SHALL compare total ranks earned with the listed prices of all purchases, even if a bug makes a purchase free.
 
-- prestige at least 3 times
-- earn at least 15 Prestige Ranks, and at least as many as its purchases cost
-- win at least 8 challenges
-- build or upgrade at least 6 Haven rooms
-- unlock at least 12 achievements, counting the one for the Stormbreaker
+#### Scenario: Prestige and purchases
 
-The plan hands out 17 challenge wins with one Prestige Rank each, so the limits for challenges and for earned ranks hold almost by themselves.
+- **WHEN** the six-hour run ends
+- **THEN** the run must meet every target below
+
+| Measure | Passing result |
+|---|---|
+| Prestiges | At least 3 |
+| Prestige Ranks earned | At least 15 |
+| Ranks earned minus listed costs | Zero or more |
+| Challenge wins | At least 8 |
+| Haven purchases, counting each upgrade separately | At least 6 |
+| Achievements unlocked, including Stormbreaker | At least 12 |
 
 #### Scenario: A room is free by mistake
 
-- **WHEN** a change builds Haven rooms without taking their price from the hero
-- **THEN** the rooms cost more than the hero earned, and the check fails
+- **WHEN** a bug lets the hero buy rooms with a total price greater than the ranks earned
+- **THEN** the comparison of income and spending fails even if the remaining balance is positive
 
 #### Scenario: Prestige stops working
 
@@ -84,17 +98,22 @@ The plan hands out 17 challenge wins with one Prestige Rank each, so the limits 
 
 ### Requirement: Endgame systems open within thirty hours
 
-The system SHALL let the endgame systems open the zones that depend on them. The check plays 30 hours of game time (1,080,000 ticks), once with each of the seeds 1 and 9. The hero starts at Prestige Rank 200 with the Stormbreaker and follows the "speedrun" plan. In every run the hero SHALL:
+The progression check SHALL play 30 hours (1,080,000 ticks) with seeds 1 and 9, starting at Prestige Rank 200 with the Stormbreaker and the speedrun plan. It SHALL check the zone limits granted by Layers and Woven Patterns independently of Prestige Rank and Ascension gates (see [`zones`](../zones/spec.md)). The plan grants Layers and patterns on a schedule, so this run cannot measure how soon a player could earn them.
 
-- clear Layer 25 of the Deep or a deeper one
-- have cleared the Layers that open the Fracture zones up to Zone 27 or higher
-- complete at least 4 Woven Patterns
-- have completed the patterns that open the Loom zones up to Zone 31 or higher
-- reach Ascension I or higher
-- enter Zone 13 or a higher zone
-- reach level 100 or higher
+#### Scenario: Endgame thresholds
 
-The plan hands out Layers and patterns on a schedule. The first four limits therefore check which zones belong to which Layers and patterns, and not that a player can earn them in 30 hours. They do not look at the Prestige Rank and the Ascension that those zones need as well (see zones).
+- **WHEN** the thirty-hour run ends
+- **THEN** the run must meet every target below
+
+| Measure | Passing result |
+|---|---|
+| Deepest Layer cleared | Layer 25 or deeper |
+| Highest Fracture zone unlocked by Layers alone | Zone 27 or higher |
+| Woven Patterns completed | At least 4 |
+| Highest Loom zone unlocked by patterns alone | Zone 31 or higher |
+| Ascension | I or higher |
+| Highest zone actually entered | Zone 13 or higher |
+| Highest level reached | 100 or higher |
 
 #### Scenario: A Layer no longer opens its zones
 
@@ -103,24 +122,30 @@ The plan hands out Layers and patterns on a schedule. The first four limits ther
 
 ### Requirement: Every first voyage arrives
 
-The system SHALL bring the first Act 2 crossing (see vessel-act2) to the Tree for every way of playing it. The check sails it with five crews, forty times each, with the seeds 1 to 40 and a simulated clock. On every crossing the ship SHALL find at least one road that it can take at every junction, and SHALL arrive after no fewer than 20 and no more than 200 full sea-days. More limits depend on the crew:
-
-| Crew | Pace | Road at a junction | The player looks in | Usually adrift | Also |
-|---|---|---|---|---|---|
-| Thrifty | Steady | the cheapest | every 6 hours | at most 1 | the player usually finds provisions below 10 at least once |
-| Hasty | Grueling | the dearest | every 6 hours | no limit | hull wear is 2 or more at the end |
-| Random | Steady | any, by chance | every 6 hours | at most 1 | |
-| Careful | Restful | the cheapest | every 6 hours | none | |
-| Neglectful | Steady | the cheapest, with nobody at a station | every 48 hours | no limit | |
-
-Weather and nights are luck. At most 5% of a crew's crossings SHALL miss a limit marked "usually", and none SHALL be adrift more than once beyond it.
-
-Cheap and dear mean the price of a road in provisions. A ship is adrift when its provisions have run out. The crossings after the first one have their own limits (see "Ferry-Era Balance Envelope" in vessel-act2), which the tests check.
+The voyage check SHALL play the first crossing with five crews, using seeds 1 through 40 for each. Every crossing MUST have a selectable road at each junction and reach the Tree in 20 to 200 full sea-days inclusive. The simulated clock advances at each check-in. A ship is adrift when it runs out of provisions. See “Ferry era balance” in [`vessel-act2`](../vessel-act2/spec.md) for the separate checks on later crossings.
 
 #### Scenario: A crew is stranded
 
 - **WHEN** a change closes every road whose price is higher than the provisions on board, and a crew comes to a junction where it cannot pay for any road
 - **THEN** the crew finds no road that it can take, and the check fails
+
+#### Scenario: Routes and check-ins
+
+- **WHEN** the voyage simulator runs with its defaults
+- **THEN** it plays each crew as shown below, comparing roads by their cost in provisions
+- **AND** each hasty crossing must end with at least 2 hull wear
+
+| Crew and strategy | Pace | Road at a junction | Check-in interval | Usual limit on drifts | Extra condition |
+|---|---|---|---|---|---|
+| Thrifty (`cheapest`) | Steady | Cheapest | 6 hours | 1 | Usually sees fewer than 10 provisions at a check-in |
+| Hasty (`priciest`) | Grueling | Most expensive | 6 hours | None | Finishes with at least 2 hull wear |
+| Random (`random`) | Steady | Random | 6 hours | 1 | — |
+| Careful (`mourn`) | Restful | Cheapest | 6 hours | 0 | — |
+| Neglectful (`neglect`) | Steady | Cheapest | 48 hours | None | Leaves all stations empty |
+
+### Requirement: Allow for bad luck on a crossing
+
+A crew with a drift limit SHALL never exceed it by more than one. The simulator counts a crossing once if the crew drifts more often than usual or a thrifty crew never sees fewer than 10 provisions at a check-in. The number of such crossings SHALL be at most 5% of that crew's runs, rounded down with a minimum allowance of one. This allows two of the default 40.
 
 #### Scenario: Thrift becomes too easy
 
@@ -129,17 +154,17 @@ Cheap and dear mean the price of a road in provisions. A ship is adrift when its
 
 #### Scenario: One unlucky crossing
 
-- **WHEN** one of the random crew's 40 crossings is adrift twice
-- **THEN** the check passes, and it fails when three of them are
+- **WHEN** the random crew drifts twice on just one of 40 crossings and meets all other targets
+- **THEN** the check passes for that crew
+
+#### Scenario: Too many unlucky crossings
+
+- **WHEN** the random crew drifts twice on three of 40 crossings
+- **THEN** the check fails because only two crossings may exceed the usual limit
 
 ### Requirement: A simulated hero follows the rules of the game
 
-The checks that play a hero SHALL run every tick by the rules of the running game, not by a copy of them: fights, experience, items, zones, fishing, dungeons, discoveries, and achievements. The level needed for a prestige, the prices of Haven rooms and of Ascension, and the gates of zones MUST come from the game as well.
-
-No promise covers what a simulated hero does not go through:
-
-- It is always in play. Time away and saving are not checked.
-- Hours of play pass in seconds, so everything that follows the real clock gives almost nothing: Loom production, the Prestige Ranks from the Weave Rate, Deep missions, and Power Cores.
+The progression check SHALL use the game's own ticks for fights, XP, items, zones, fishing, dungeons, discoveries and achievements. It SHALL use the game's prestige requirements, prices for Haven rooms and Ascension, and zone gates. A run covers continuous play without saves or time away. The Loom, Weave Rate payouts, Deep missions and Power Cores follow real time, so hours of simulated play give these systems only seconds to progress.
 
 #### Scenario: A rule changes in the game
 
@@ -153,22 +178,24 @@ No promise covers what a simulated hero does not go through:
 
 ### Requirement: A plan stands in for the player
 
-In the checks for the prestige loop and the endgame, a fixed plan SHALL decide for the player. It SHALL also hand out what a player would have to earn in challenges, at the Soulforge, in the Deep, and in the Loom:
+With a strategy, the simulator SHALL start with the Haven discovered, pay real prices for rooms and Ascension, and keep the strongest items the Vault holds on prestige. It grants challenge wins, enhancements, Layers and patterns without playing for them. Sigils have simulated prices. For Deep and Loom gates the higher of starting and current rank counts. Each pattern takes at least 6 minutes, based on its longest unfinished hold (see [`loom`](../loom/spec.md)).
 
-| | Optimal plan | Speedrun plan |
-|---|---|---|
-| Haven, known from the start | on each tick, the first room or upgrade in a fixed order that the hero can pay for; no Storm Forge | the same, with the Storm Forge last |
-| Prestige, keeping the most powerful items that the Vault has room for | after 15 minutes without a new highest zone | after 6 minutes without one |
-| Ascension | as soon as the hero meets the conditions | the same |
-| Challenges | a win every 20 minutes, for 1 Prestige Rank and 3,000 Stormglass | a win every 10 minutes, for 1 Prestige Rank and 6,000 Stormglass |
-| Soulforge | +7 on all seven slots at Prestige Rank 15 | +10 on all seven slots at Prestige Rank 10 |
-| Storm Sigils | three of grade A at 3,000 Stormglass, for 3,000 | three of grade S+ at 1,500 Stormglass, for 4,000 or all there is |
-| The Deep | from Prestige Rank 15 on, a Layer every hour, down to Layer 25 | from Prestige Rank 15 on, a Layer every 30 minutes, down to Layer 30 |
-| The Loom | from Prestige Rank 20 on, a pattern after 1.5 times its longest hold time | from Prestige Rank 15 on, a pattern after its longest hold time |
+#### Scenario: Decisions and grants by strategy
 
-The hold time is how long a pattern's rate has to be kept up (see loom). A pattern SHALL take at least 6 minutes. The start rank counts for the ranks in the last two rows, even when the hero has spent it.
+- **WHEN** the simulator runs with `--strategy casual`, `optimal` or `speedrun`
+- **THEN** it uses the corresponding schedule below
+- **AND** the Soulforge and sigil grants each occur once, and the highest zone for prestige resets after each prestige
 
-Haven rooms, prestiges, and Ascension SHALL follow the real conditions and prices. Storm Sigils cost the Stormglass in the table, not their real price. The other rows are gifts: the hero gets them whatever it could really earn, without Soulforge attempts, missions, or Loom production.
+| Decision or grant | Casual | Optimal | Speedrun |
+|---|---|---|---|
+| Haven | Seven rooms in the order below | All except the Storm Forge | Optimal order, then the Storm Forge |
+| Prestige once eligible, after no new highest zone for | 30 minutes | 15 minutes | 6 minutes |
+| Ascension | As soon as eligible | As soon as eligible | As soon as eligible |
+| Challenge wins | Novice every hour, 500 Stormglass | Journeyman every 20 minutes, 1 rank and 3,000 Stormglass | Master every 10 minutes, 1 rank and 6,000 Stormglass |
+| Soulforge, all seven slots | +4 at P20 | +7 at P15 | +10 at P10 |
+| Storm Sigils | Two C at 5,000 Stormglass for 2,000 | Three A at 3,000 for 3,000 | Three S+ at 1,500 for 4,000 or the remaining balance if less |
+| Deep, by rank and time per Layer | P20, 2 hours each through Layer 12 | P15, 1 hour each through Layer 25 | P15, 30 minutes each through Layer 30 |
+| Loom, by rank and multiple of longest remaining hold time | P25, 3× | P20, 1.5× | P15, 1× |
 
 #### Scenario: Items in the Vault
 
@@ -177,8 +204,18 @@ Haven rooms, prestiges, and Ascension SHALL follow the real conditions and price
 
 #### Scenario: Challenge wins are a gift
 
-- **WHEN** the 6 hour check runs
-- **THEN** the hero wins a challenge every 20 minutes, 17 in all, whatever its level
+- **WHEN** the six-hour check runs
+- **THEN** the plan awards a win every 20 minutes from minute 20 through minute 340, for 17 wins regardless of level
+
+### Requirement: Choose Haven upgrades in order
+
+On each tick a plan SHALL buy the first eligible room or upgrade it can afford in its own list. A plan may skip a room whose prerequisites are missing. The casual plan checks Hearthstone, Bedroom, Garden, Library, Fishing Dock, Workshop and Vault in that order.
+
+#### Scenario: Optimal and speedrun priorities
+
+- **WHEN** a plan checks the full list
+- **THEN** it considers Hearthstone, Armory, Bedroom, Training Yard, Garden, Trophy Hall, Library, Watchtower, Fishing Dock, Alchemy Lab, Workshop, War Room and Vault in order
+- **AND** only the speedrun plan then considers the Storm Forge
 
 #### Scenario: Haven rooms are not a gift
 
@@ -187,9 +224,7 @@ Haven rooms, prestiges, and Ascension SHALL follow the real conditions and price
 
 ### Requirement: What can be repeated
 
-Every automatic check SHALL use fixed seeds, and two runs with the same seed SHALL give the same result, so that a failure can be looked into with the same numbers. The clock of the voyage check is simulated, and all its chance follows the seed.
-
-A hero made inside a test SHALL be the same every time, except for its identifier, when it is made with the same seed and the same creation time. The tool that writes a test hero to a folder (see below) rolls the hero's items anew every time.
+For a given game build the progression and voyage checks SHALL reproduce their results with the same seeds. The voyage check uses a simulated clock. A test fixture made twice with the same seed and creation time SHALL be identical except for the hero identifier. The command-line fixture generator rolls items anew each time.
 
 #### Scenario: Look into a failed voyage
 
@@ -203,17 +238,22 @@ A hero made inside a test SHALL be the same every time, except for its identifie
 
 ### Requirement: The simulation of the Deep is only a guide
 
-The system SHALL offer a simulation of the Deep on a simulated clock, for trying out balance changes. It leads a company in one of four ways for a chosen number of hours and reports the result. It has no limits, and no automatic check runs it. Mission results, injuries, recruits, prices, and guild ranks follow the rules of the game (see deep), but it never promotes a mercenary, and these things differ:
+The Deep simulator SHALL run a company on a simulated clock for a chosen number of hours with `rush`, `farm`, `balanced` or `infrastructure`. By default it runs 168 hours with seed 42, the balanced strategy, a Rank 1 guild, 50 Warband Marks and no cleared Layers. It uses the game's mission results, injuries, recruits, costs and guild ranks but never promotes a mercenary. No progression gate depends on this simulation.
 
-| | Simulation | Running game |
+#### Scenario: Where the simulation differs from play
+
+- **WHEN** the simulator chooses and launches missions
+- **THEN** the following differences from [`deep`](../deep/spec.md) apply
+
+| Rule | Simulation | Running game |
 |---|---|---|
-| Events during a mission | A mission has them. Nobody answers, so they settle themselves. That can move the end of the mission, and it costs a Breakthrough up to 10 percent of its power | None |
-| Squad | Has to reach the Power that the mission recommends, and most Breakthroughs from Layer 8 on need a Medic. It can be larger than 5 | Any 1 to 5 available mercenaries |
+| Events during a mission | Check-ins resolve automatically. They can move the end of the mission and cost a Breakthrough up to 10% of its power | None |
+| Squad | Must meet recommended Power. A generated Breakthrough from Layer 8 needs a Medic. A replacement supplied by the simulator waives that rule. More than 5 may go | Any 1 to 5 available mercenaries |
 | Length of a mission | Worked out at the launch | Fixed when the mission is offered |
-| Offers | Only a Breakthrough on the frontier and one Construction, on any cleared Layer, come back after a launch. The rest comes back when all offers are used up, or when no mission runs and none can start | Every offer except a Construction comes back at once, and all are drawn up again every 6 hours. Construction is offered only on the two Layers before the frontier |
+| Offers | Restores the frontier Breakthrough and, except for rush, can add one Construction on the first cleared Layer with room to build. Redraws when empty or when idle and unable to launch | Every offer except a Construction comes back at once, and all are drawn up again every 6 hours. Construction is offered only on the two Layers before the frontier |
 | Layer 30 | A Breakthrough is on offer even while the Gateway is closed | The Gateway Expedition takes its place until the Gateway is open |
-| Free Supply Runs | Only one on Layer 1 when nothing is affordable | Only the one on the frontier Layer when nothing is affordable |
-| Free recruit | A Vanguard, when at most one mercenary is available, no mission runs, and there are fewer than 50 Warband Marks | The cheapest recruit, when nobody is available, no mission runs, and no recruit is affordable |
+| Free Supply Runs | Adds a Layer 1 run if no refreshed offer fits both the Marks and total roster Power | Only the one on the frontier Layer when nothing is affordable |
+| Free recruit | A Common Vanguard with room on the roster, at most one mercenary available, no active mission and fewer than 50 Marks | The cheapest recruit, when nobody is available, no mission runs, and no recruit is affordable |
 
 #### Scenario: A weak squad
 
@@ -222,7 +262,7 @@ The system SHALL offer a simulation of the Deep on a simulated clock, for trying
 
 ### Requirement: Simulations leave the player's saves alone
 
-A simulated game SHALL keep its hero in memory, and SHALL NOT read or write a save file. The tool that makes a test hero SHALL write it to the folder that `QUEST_DIR` names (see persistence). Without `QUEST_DIR` it writes to the player's own save folder, and replaces files with the same name without asking.
+Simulators SHALL keep their heroes in memory without reading or writing player saves. The fixture generator (`mkstate`) writes to the normal save directory unless `QUEST_DIR` overrides it (see [`persistence`](../persistence/spec.md)). It SHALL replace a hero with the same save name without asking, including removal of that hero's crossing and colony under the usual deletion rules. It can also write the Loom, voyage and colony fixtures on request.
 
 #### Scenario: Check next to a real save
 

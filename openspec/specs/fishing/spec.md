@@ -1,38 +1,54 @@
-# Fishing Specification
+# Fishing
 
 ## Purpose
 
-Fishing is a parallel idle-progression track in which the hero discovers fishing spots, runs timed catch sessions, and advances through 40 fishing ranks that raise catch rarity. It grants character experience and occasional equipment drops, and it is the sole path to the Storm Leviathan — the climactic catch required before the Stormbreaker can be forged. Fishing runs on the same fixed tick loop as combat but is mutually exclusive with it: on any given tick the hero is either fighting or fishing, never both.
+The hero discovers fishing spots, earns XP and equipment, and advances through 40 ranks. Rarer catches become more likely with rank. Fishing is the only way to catch the Storm Leviathan and meet the account's catch requirement for forging the Stormbreaker.
 
 ## Requirements
 
-### Requirement: Fishing Spot Discovery
+### Requirement: Find a fishing spot after an ordinary kill
 
-The system SHALL roll for the discovery of a new fishing spot each time the hero defeats an ordinary enemy in the open world, with a 5 percent chance per kill. Defeating a subzone boss or a zone boss SHALL NOT roll for a spot. A discovery SHALL be suppressed when a fishing session is already active, when the hero is inside a dungeon, or when a dungeon was discovered on the same kill. On discovery the system SHALL immediately begin a new fishing session at a randomly chosen spot, and the ticker SHALL say that a spot was found. Each of the 8 spots SHALL be equally likely. They differ only in name, and no screen shows the name. There SHALL be no prestige-rank requirement to discover fishing.
+After an ordinary overworld kill the hero SHALL have a 5% chance to find a spot at any Prestige Rank, unless the kill found a dungeon first. Boss kills, kills inside a dungeon and an active fishing session exclude the roll. Discovery SHALL start fishing immediately. The ticker announces the find during normal play. All 8 spots are equally likely and differ only in name, which the game does not display.
 
 #### Scenario: Spot found after a kill
 
-- **WHEN** the hero defeats an ordinary enemy while not fishing and not in a dungeon, and the 5 percent discovery roll succeeds
+- **WHEN** an ordinary overworld kill reveals no dungeon and the 5% fishing roll succeeds
 - **THEN** a new fishing session begins at a randomly selected spot, and the ticker says that a fishing spot was found
 
 #### Scenario: No discovery while already fishing
 
-- **WHEN** a fishing-spot discovery is rolled while a fishing session is already active
-- **THEN** no new spot is discovered and the existing session continues undisturbed
+- **WHEN** the hero is already fishing
+- **THEN** no new discovery roll occurs and the existing session continues undisturbed
 
 #### Scenario: No discovery inside a dungeon
 
-- **WHEN** a fishing-spot discovery is rolled while the hero is inside a dungeon
-- **THEN** no fishing spot is discovered
+- **WHEN** a hero defeats an ordinary enemy in a dungeon
+- **THEN** there is no fishing discovery roll
 
 #### Scenario: Boss kills do not roll
 
 - **WHEN** the hero defeats a subzone boss or a zone boss
 - **THEN** no fishing-spot roll is made for that kill
 
-### Requirement: Fishing Session Structure
+#### Scenario: The dungeon takes priority
 
-The system SHALL create each fishing session at one of 8 named spots with a randomly chosen quota of 3 to 8 fish (inclusive) to catch, each number equally likely. A session SHALL cycle each fish through three phases in order — Casting, then Waiting for a bite, then Reeling in — with each phase running a randomly rolled duration: Casting 5 to 15 ticks (0.5 to 1.5 seconds), Waiting 10 to 80 ticks (1.0 to 8.0 seconds), and Reeling 5 to 30 ticks (0.5 to 3.0 seconds). Every duration in a range SHALL be equally likely, so before any bonus a fish takes 2 to 12.5 seconds, and 7.25 seconds on average. A fish SHALL be caught at the end of the Reeling phase, after which the session SHALL either start a new Casting phase for the next fish or, once the quota is met, end. The quota SHALL be checked once per reel, so a reel that lands two fish can end the session one fish over it.
+- **WHEN** an ordinary kill reveals a dungeon
+- **THEN** the hero enters it and skips the fishing roll for that kill
+
+### Requirement: Cast, wait and reel until the quota is met
+
+The game SHALL choose a quota of 3–8 fish uniformly. Each reel follows three phases, each with a fresh uniform duration in whole ticks. Before bonuses, one cycle takes 2–12.5 seconds, averaging 7.25 seconds. The hero SHALL land the catch at the end of Reeling, then check the quota once for the whole reel. Below quota a new cast begins. A double catch can finish one fish over quota.
+
+#### Scenario: Time a reel before bonuses
+
+- **WHEN** a session starts or the hero casts again
+- **THEN** these phases run in order with both endpoints included
+
+| Phase | Ticks | Seconds |
+|---|---|---|
+| Casting | 5–15 | 0.5–1.5 |
+| Waiting for a bite | 10–80 | 1.0–8.0 |
+| Reeling in | 5–30 | 0.5–3.0 |
 
 #### Scenario: Phase progression for one fish
 
@@ -41,12 +57,12 @@ The system SHALL create each fishing session at one of 8 named spots with a rand
 
 #### Scenario: Session ends when quota is met
 
-- **WHEN** a catch brings the number of fish caught up to the session's quota of 3 to 8 fish
+- **WHEN** a completed reel brings the number of fish caught up to or past the session's quota of 3 to 8 fish
 - **THEN** the session ends and no further catches occur at that spot
 
 ### Requirement: Sessions run without player input
 
-The system SHALL run a fishing session from start to finish by itself. In normal play the player SHALL NOT be able to start, skip, or cancel a session. Prestiging SHALL end it. A session SHALL NOT be saved, so it also ends whenever the hero is loaded from a save file again, for example after the game is closed or a Time Vault snapshot is restored. Each fish SHALL pay out at the moment it is caught, so an early end costs only the fish not yet caught.
+Fishing SHALL run automatically. In normal play the player cannot start, skip or cancel a session. Prestige ends it. Sessions are never saved, so loading a hero after a restart or a Time Vault restore also ends the session. Every fish SHALL pay out when caught. An early end costs only the fish still to come.
 
 #### Scenario: Game closed in the middle of a session
 
@@ -54,9 +70,9 @@ The system SHALL run a fishing session from start to finish by itself. In normal
 - **THEN** the hero keeps the experience and the fish counts from those 3 fish
 - **AND** the next time the hero is loaded there is no fishing session, and combat goes on
 
-### Requirement: Fishing And Combat Mutual Exclusivity
+### Requirement: Pause combat while fishing
 
-The hero SHALL never fight and fish in the same tick. While a fishing session is active, combat, the health recovery that follows a kill, and the arrival of the next enemy SHALL wait until it is over (see `game-loop` for what else waits).
+The hero SHALL never fight and fish in the same tick. While a fishing session is active, combat, the health recovery that follows a kill, and the arrival of the next enemy SHALL wait until it is over (see [`game-loop`](../game-loop/spec.md) for what else waits).
 
 #### Scenario: Fishing suspends combat
 
@@ -73,9 +89,14 @@ The hero SHALL never fight and fish in the same tick. While a fishing session is
 - **WHEN** ten ticks elapse during an active fishing session
 - **THEN** one second of play time is credited even though no combat occurred
 
-### Requirement: Catch Rarity Rolling
+### Requirement: Roll catch rarity from fishing rank
 
-The system SHALL assign every catch a rarity of Common, Uncommon, Rare, Epic, or Legendary using base probabilities of 60, 25, 10, 4, and 1 percent respectively. At ranks 6, 11, 16, 21, 26, 31, and 36 the system SHALL shift these odds by −2 percentage points Common, +1 Uncommon, +0.5 Rare, +0.3 Epic, and +0.2 Legendary, cumulatively, so higher ranks yield rarer fish. Fishing rank SHALL be the only thing that changes these odds:
+Only fishing rank SHALL change catch rarity odds. Each step at ranks 6, 11, 16, 21, 26, 31 and 36 moves 2 percentage points from Common to Uncommon (+1), Rare (+0.5), Epic (+0.3) and Legendary (+0.2). Common stays above its 10% floor at every rank.
+
+#### Scenario: Roll a fish at a given rank
+
+- **WHEN** the hero catches a fish
+- **THEN** the odds follow the hero's fishing rank when Reeling ends, before counting any fish from that reel
 
 | Fishing rank | Common | Uncommon | Rare | Epic | Legendary |
 |---|---|---|---|---|---|
@@ -87,8 +108,6 @@ The system SHALL assign every catch a rarity of Common, Uncommon, Rare, Epic, or
 | 26–30 | 50% | 30% | 12.5% | 5.5% | 2% |
 | 31–35 | 48% | 31% | 13% | 5.8% | 2.2% |
 | 36–40 | 46% | 32% | 13.5% | 6.1% | 2.4% |
-
-Common SHALL also never fall below a floor of 10 percent, but no rank comes near it.
 
 #### Scenario: Base odds at rank 1
 
@@ -105,9 +124,33 @@ Common SHALL also never fall below a floor of 10 percent, but no rank comes near
 - **WHEN** a hero moves from fishing rank 5 to rank 6
 - **THEN** the chance of a Legendary fish rises from 1 to 1.2 percent, after staying the same for ranks 1 through 5
 
-### Requirement: Catch Rewards And Progress
+### Requirement: Show the name and rarity of the catch
 
-The system SHALL award character experience for each caught fish based on its rarity — Common 50 to 100, Uncommon 150 to 250, Rare 400 to 600, Epic 1,000 to 1,500, and Legendary 3,000 to 5,000 — multiplied by the hero's prestige multiplier and rounded down before being added to character experience, resolving any resulting level-ups. Every amount in a range SHALL be equally likely. The multiplier leaves out Charisma, and no other bonus applies to fish (see `character-progression`). Each catch SHALL increment the total fish caught count, and Legendary catches SHALL additionally increment the legendary catch count. Progress toward the next fishing rank SHALL increment only while the current rank is below the effective maximum rank; total fish caught SHALL always increment regardless of rank cap.
+In ordinary play the ticker SHALL identify each fish caught. Each rarity has five equally likely names for ordinary catches. A Storm Leviathan catch gets its own announcement.
+
+Known gap: The ticker calls an Uncommon fish “Magic”, using the name of its equipment rarity. Its XP and drop chance still follow the Uncommon row.
+
+#### Scenario: An Uncommon fish on the line
+
+- **WHEN** the hero reels in a Trout
+- **THEN** the ticker identifies it as an Uncommon catch
+
+### Requirement: Award XP and count each catch
+
+Each catch SHALL award character XP from a uniform whole number in its rarity range, multiplied by the prestige multiplier and rounded down. Charisma and other XP bonuses do not apply (see [`character-progression`](../character-progression/spec.md)). Resolve level-ups after the reel. Each fish counts toward the hero's total and, if Legendary, the Legendary count. Only catches below the current rank cap SHALL add progress toward the next fishing rank.
+
+#### Scenario: Roll base XP for a fish
+
+- **WHEN** the hero lands an ordinary fish
+- **THEN** the game rolls XP in its row before applying prestige, including both endpoints
+
+| Rarity | Base XP |
+|---|---|
+| Common | 50–100 |
+| Uncommon | 150–250 |
+| Rare | 400–600 |
+| Epic | 1,000–1,500 |
+| Legendary | 3,000–5,000 |
 
 #### Scenario: Experience scaled by prestige
 
@@ -119,9 +162,14 @@ The system SHALL award character experience for each caught fish based on its ra
 - **WHEN** the hero catches a fish while already at the effective maximum fishing rank
 - **THEN** the total fish caught count increases but progress toward the next rank does not
 
-### Requirement: Fishing Rank Progression
+### Requirement: Advance through 40 fishing ranks
 
-The system SHALL provide 40 fishing ranks grouped into 8 named tiers, advancing the rank whenever accumulated progress reaches the fish requirement for the current rank, with any excess carried over to the next rank. The fish needed to leave each rank SHALL be:
+Each hero SHALL start at rank 1 and keep rank and progress through prestige (see [`character-progression`](../character-progression/spec.md)). On reaching a requirement below the cap, the hero SHALL gain a rank, carry over excess fish and receive a rank-up message. Without challenge rewards or time at the cap, reaching rank 30 takes 23,000 fish and reaching rank 40 takes 451,000.
+
+#### Scenario: Move through the eight fishing tiers
+
+- **WHEN** the hero advances by catches alone with the necessary ranks open
+- **THEN** each rank costs the listed number of fish to leave and each tier begins at the listed total
 
 | Tier | Ranks | Fish needed at each rank | Total fish to reach the tier |
 |---|---|---|---|
@@ -131,15 +179,17 @@ The system SHALL provide 40 fishing ranks grouped into 8 named tiers, advancing 
 | Expert | 16–20 | 800 | 3,500 |
 | Master | 21–25 | 1,500 | 7,500 |
 | Grandmaster | 26–30 | 2,000 | 15,000 |
-| Mythic | 31–35 | 4,000; 6,000; 10,000; 16,000; 25,000 | 25,000 |
-| Transcendent | 36–40 | 40,000; 65,000; 100,000; 160,000 for ranks 36–39 | 86,000 |
-
-Reaching rank 30 therefore takes 23,000 fish in all, and reaching rank 40, the last one, takes 451,000. The effective maximum rank SHALL be 30 by default, raised to 40 only when the Haven Fishing Dock tier 4 bonus grants +10, and the rank SHALL never exceed this effective maximum. Every hero has a fishing rank and progress of their own, which prestige keeps (see `character-progression`). Some challenge wins also raise the rank (see `challenges`). A rank won this way SHALL leave the progress toward the next rank as it was.
+| Mythic | 31–35 | 4,000, 6,000, 10,000, 16,000, 25,000 | 25,000 |
+| Transcendent | 36–40 | 40,000, 65,000, 100,000, 160,000 for ranks 36–39 | 86,000 |
 
 #### Scenario: Rank up with carryover
 
 - **WHEN** progress toward the next rank reaches or exceeds the current rank's fish requirement and the hero is below the effective maximum rank
 - **THEN** the rank increases by one, the requirement is subtracted, any surplus carries into the next rank, and a rank-up message is reported
+
+### Requirement: Raise the rank cap with the Fishing Dock
+
+The maximum fishing rank SHALL be 30 until the Haven's Tier 4 Fishing Dock raises it by 10 to 40. Neither catches nor challenge rewards can raise the hero above the current limit. A rank awarded by [`challenges`](../challenges/spec.md) SHALL leave fish progress unchanged.
 
 #### Scenario: Capped at 30 without the Haven bonus
 
@@ -151,9 +201,14 @@ Reaching rank 30 therefore takes 23,000 fish in all, and reaching rank 40, the l
 - **WHEN** the Fishing Dock tier 4 bonus of +10 maximum rank is active
 - **THEN** the effective maximum fishing rank becomes 40 and progression may continue past rank 30
 
-### Requirement: Item Drops From Catches
+#### Scenario: A challenge grants a rank
 
-The system SHALL roll for an equipment drop on every catch, with a drop chance determined by the fish's rarity: 5 percent for Common and Uncommon, 15 percent for Rare, 35 percent for Epic, and 75 percent for Legendary. A dropped item's rarity SHALL match the fish rarity, mapping Common to Common, Uncommon to Magic, Rare to Rare, Epic to Epic, and Legendary to Legendary, and its item level SHALL be derived from the hero's current zone (10 times the zone id). The `items` capability covers the item's slot and stats, and what happens to it afterward.
+- **WHEN** a rank 5 hero with 90 fish toward the next rank wins one fishing rank
+- **THEN** the hero is rank 6 with 90 of the 200 fish needed for rank 7
+
+### Requirement: Roll an item for every catch
+
+Each catch SHALL roll an item at the current zone's level, 10 times its number. Chances are 5% for Common or Uncommon, 15% for Rare, 35% for Epic and 75% for Legendary. The item matches the fish's rarity except that an Uncommon fish gives a Magic item. See [`items`](../items/spec.md) for slots, stats, equipment and salvage.
 
 #### Scenario: Legendary catch usually drops loot
 
@@ -165,9 +220,9 @@ The system SHALL roll for an equipment drop on every catch, with a drop chance d
 - **WHEN** the hero catches a Common fish
 - **THEN** an item drop is rolled at only 5 percent, and any dropped item is Common rarity
 
-### Requirement: Haven And God-Item Fishing Bonuses
+### Requirement: Shorten fishing phases with bonuses
 
-The system SHALL apply Haven bonuses to fishing when present: the Garden bonus SHALL reduce Casting, Waiting, and Reeling phase durations by a percentage; the Fishing Dock bonus SHALL grant a percentage chance to catch two fish instead of one on a single reel; and the Fishing Dock tier 4 bonus SHALL raise the maximum fishing rank by 10. The fishing-speed Storm Sigils SHALL be added to the Garden reduction. God-item fishing timer reduction SHALL stack multiplicatively with that sum, and every reduced phase duration SHALL be at least 1 tick. Each of the two steps SHALL round down to a whole tick, and a sum of 100 percent or more SHALL give a 1-tick phase. The first Casting phase of a session is rolled when the spot is found, and no bonus shortens it. When a double catch occurs, each of the two fish SHALL independently roll its own rarity, experience, item drop, and Storm Leviathan chance. The size of each bonus is set in `haven`, `stormglass`, and `god-items`.
+The first cast SHALL always use its full duration. Waiting, Reeling and every later cast SHALL first use the sum of the Garden and fishing speed sigil reductions, then the God Item reduction on the time left. Round down to whole ticks after each step with a minimum of 1 tick, including at 100% or more. See [`haven`](../haven/spec.md), [`stormglass`](../stormglass/spec.md) and [`god-items`](../god-items/spec.md) for bonus amounts.
 
 #### Scenario: Timer reductions stack multiplicatively
 
@@ -180,14 +235,33 @@ The system SHALL apply Haven bonuses to fishing when present: the Garden bonus S
 - **WHEN** an 80-tick wait is reduced by a 40 percent Garden bonus and a 20 percent fishing-speed sigil
 - **THEN** it is shortened by 60 percent, to 32 ticks
 
+#### Scenario: Only the first cast is exempt
+
+- **WHEN** the first cast and the next cast each roll 10 ticks with a 40% Garden reduction and no other speed bonus
+- **THEN** the first lasts 10 ticks and the second lasts 6
+
+### Requirement: Resolve both fish on a double catch
+
+Each reel SHALL have the Fishing Dock's chance to land two fish (see [`haven`](../haven/spec.md)). Each fish rolls rarity, XP, loot and any eligible Leviathan chance separately. Both SHALL use the fishing rank when Reeling ends. The first fish's encounter and lure changes apply to the second fish. The game checks rank advancement only after both fish.
+
 #### Scenario: Double catch on one reel
 
 - **WHEN** the Fishing Dock double-fish chance succeeds on a reel
-- **THEN** two fish are caught in that reel, each independently rolled for rarity, experience, item drop, and Storm Leviathan chance
+- **THEN** two fish are caught in that reel, each with its own rarity, XP, item and eligible hunt rolls
 
-### Requirement: Storm Leviathan Hunt
+#### Scenario: A double catch crosses a rank boundary
 
-The system SHALL make the Storm Leviathan available only at fishing rank 40 or higher and only on Legendary catches. The hunt SHALL require 10 progressive encounters before the beast can be caught, each Legendary catch rolling against the encounter's fixed chance in sequence: 5, 3, 4, 5, 4, 3, 2, 1.5, 1, and 0.8 percent for encounters 1 through 10. Each successful roll SHALL count as an encounter in which the Leviathan appears and escapes, incrementing the encounter counter; the hero SHALL still land an ordinary Legendary fish on that catch. Without a Storm Lure, the 10 encounters take about 498 Legendary catches on average. After all 10 encounters are complete, each subsequent Legendary catch SHALL have a 25 percent chance to catch the Storm Leviathan, awarding 10,000 to 15,000 experience times the prestige multiplier, marking the Leviathan as caught, and unlocking the ability to forge the Stormbreaker at the Storm Forge (see `haven`). When that roll fails, the hero SHALL land an ordinary Legendary fish. The Leviathan SHALL count as a Legendary fish in the hero's catch counts and in the item roll. Every hero has an encounter count of their own, and prestige does not reset it. The count SHALL stay at 10 after a catch, so each later Legendary catch by that hero has the same 25 percent chance to land the Leviathan again.
+- **WHEN** the hero at rank 5 has 99 fish toward rank 6 and lands two fish with one fish left in the session
+- **THEN** both fish use rank 5 odds, the hero reaches rank 6 with 1 fish carried over, and the session ends one fish above quota
+
+#### Scenario: The first fish finishes the encounters
+
+- **WHEN** a rank 40 hero lands two Legendary fish and the first brings encounter 10
+- **THEN** the second fish has a 25% chance to be the Storm Leviathan on the same reel
+
+### Requirement: Meet the Storm Leviathan ten times
+
+Only Legendary catches at fishing rank 40 or higher SHALL roll for the Storm Leviathan. Each hero tracks encounters separately and keeps them through prestige. The chances for encounters 1–10 in order SHALL be 5%, 3%, 4%, 5%, 4%, 3%, 2%, 1.5%, 1% and 0.8%. Success advances the count by one. The beast escapes and the hero still lands an ordinary Legendary fish. Without a Storm Lure the ten encounters take about 498 Legendary catches on average.
 
 #### Scenario: No Leviathan below rank 40
 
@@ -200,24 +274,23 @@ The system SHALL make the Storm Leviathan available only at fishing rank 40 or h
 - **THEN** the Leviathan appears and escapes, and the encounter counter increases by one
 - **AND** the hero lands an ordinary Legendary fish, with its usual experience and item roll
 
+### Requirement: Catch the Storm Leviathan
+
+After encounter 10 each eligible Legendary catch SHALL have a 25% base chance to land the Storm Leviathan. A miss yields an ordinary Legendary fish. A success pays 10,000–15,000 base XP, counts as Legendary for totals and loot, marks the catch for that hero and meets the account's catch requirement for the Storm Forge (see [`haven`](../haven/spec.md)). The encounter count SHALL stay at 10 and later catches keep the same base chance.
+
 #### Scenario: Catch after ten encounters
 
 - **WHEN** a Legendary fish is caught at rank 40 with all 10 encounters complete and the 25 percent catch roll succeeds
-- **THEN** the Storm Leviathan is caught, 10,000 to 15,000 experience times the prestige multiplier is awarded, and Stormbreaker forging becomes available
+- **THEN** the Storm Leviathan is caught, 10,000 to 15,000 experience times the prestige multiplier is awarded, and the account meets the catch requirement for forging the Stormbreaker
 
 #### Scenario: Leviathan caught again
 
 - **WHEN** a hero who has already caught the Storm Leviathan catches another Legendary fish at rank 40
 - **THEN** there is a 25 percent chance that it is the Storm Leviathan again, for the same experience
 
-### Requirement: Storm Lure Assistance
+### Requirement: Track encounters and misses with a Storm Lure
 
-The system SHALL support an optional Storm Lure — a Stormglass consumable — that improves the Storm Leviathan hunt while active (see `stormglass` for its price and when it can be bought). When the lure is active the system SHALL add a bonus, in percentage points, to both the encounter chance and the post-encounter catch chance. The bonus SHALL be the sum of two parts:
-
-- **Tracking**: 1.5 points for each encounter that came while a lure was active. It SHALL be permanent and carry over to later lures. An encounter without a lure SHALL add nothing, so a hero's first lure starts with no tracking bonus.
-- **Miss ramp**: 0.5 points for each Legendary catch that brings no encounter while the lure is active, up to 10 points. It SHALL go back to zero when an encounter comes and when a new lure is bought.
-
-The lure SHALL be used up by the encounter it brings. A Legendary catch that brings no encounter SHALL NOT use it up. Lure purchases SHALL be disabled once all 10 encounters are done. A lure already active at that point, from a save made before this limit, SHALL keep its effect on the catch chance, and the next Legendary catch SHALL use it up whether or not it lands the Leviathan. The one exception is a lure whose bonus is still 0, which stays active until the Leviathan is caught.
+While active, a Storm Lure SHALL add tracking and miss bonuses to encounter odds. Every encounter with a lure consumes it and adds 1.5 percentage points of permanent tracking for future lures. Unassisted encounters add nothing. Each Legendary miss with a lure adds 0.5 points up to 10 and leaves the lure active. An encounter or a new purchase resets the miss bonus. See [`stormglass`](../stormglass/spec.md) for price and eligibility.
 
 #### Scenario: Lure raises the odds and is consumed on an encounter
 
@@ -226,7 +299,7 @@ The lure SHALL be used up by the encounter it brings. A Legendary catch that bri
 
 #### Scenario: Miss ramp accumulates on failed legendaries
 
-- **WHEN** the Storm Lure is active and a Legendary catch yields no encounter
+- **WHEN** the hero has fewer than 10 encounters, a Storm Lure is active and a Legendary catch yields no encounter
 - **THEN** the miss-ramp bonus increases by 0.5 percentage points, up to a cap of 10, improving the odds of the next attempt
 - **AND** the lure stays active
 
@@ -241,9 +314,18 @@ The lure SHALL be used up by the encounter it brings. A Legendary catch that bri
 - **WHEN** a hero's first lure brought an encounter after 6 misses, and the hero buys a second lure
 - **THEN** the second lure starts with a bonus of 1.5 points from tracking and none from the miss ramp
 
+### Requirement: Honor an old lure after encounter ten
+
+The hero SHALL be unable to buy a lure after encounter 10. If an older save already has one active, the game SHALL add both bonuses to the 25% catch chance, capped at 100%. The next Legendary catch uses up the lure even on a miss, except that a lure with zero bonus stays active until the hero catches the Leviathan.
+
+#### Scenario: A lure from an older save
+
+- **WHEN** a hero has 10 encounters and a saved active lure with 3 points of tracking and 2 of miss bonus
+- **THEN** the next Legendary catch has a 30% chance to land the Leviathan and consumes the lure either way
+
 ### Requirement: Leviathan notices pause the game
 
-The system SHALL show a notice for a Leviathan encounter, with the number of encounters so far out of 10. It SHALL also show one when the Leviathan gets away from a catch roll that had a lure bonus. Each notice SHALL say if a lure was used up. A catch roll that fails without a lure bonus SHALL give no notice. While one of these notices is open no game tick SHALL run, so fishing and combat stand still. Only Enter SHALL close it. During a Chrono Surge (see `stormglass`) encounters SHALL count as usual, but SHALL NOT bring a notice then or later.
+A Leviathan encounter SHALL queue a notice showing encounters out of 10. A failed catch roll gets a notice only with a positive lure bonus. Both notices show whether a lure was consumed. While open they SHALL stop game ticks until Enter closes them (see [`terminal-interface`](../terminal-interface/spec.md)). Chrono Surge counts encounters without showing notices during or after the surge (see [`stormglass`](../stormglass/spec.md)).
 
 #### Scenario: Encounter notice holds the game
 
@@ -256,9 +338,25 @@ The system SHALL show a notice for a Leviathan encounter, with the number of enc
 - **WHEN** an encounter happens during a Chrono Surge
 - **THEN** the encounter count rises by one and no notice is shown
 
-### Requirement: Rank and hunt progress on the fishing screen
+#### Scenario: Two encounters on one reel
 
-While a session is active the system SHALL show the hero's fishing rank and the progress toward the next rank. On a terminal of at least 80x30 it SHALL also show the fish caught out of the quota and the name of the current phase; smaller terminals leave these two out. At rank 40 the hunt SHALL take the place of the rank progress: it SHALL show how many of the 10 encounters are done and, while a Storm Lure is active, the lure's bonus. Once all 10 encounters are done, an active lure SHALL show the full catch chance instead. After any hero on the account has caught the Storm Leviathan, every hero at rank 40 SHALL see a finished hunt there, even one with encounters still to go.
+- **WHEN** both fish on a double catch produce encounters during ordinary play
+- **THEN** both count and the reel produces one notice showing the latest count
+
+### Requirement: Show fishing rank and session progress
+
+Below rank 40 the fishing screen SHALL show rank and progress toward the next rank. At 80×30 or larger a separate strip SHALL show the rank name, number caught out of the quota and the current phase even during the hunt. Smaller layouts omit that strip.
+
+#### Scenario: A hero at the initial cap
+
+- **WHEN** a hero fishes at rank 30 without a Tier 4 Fishing Dock
+- **THEN** the gauge still shows the next rank and its 2,000-fish requirement, but further catches add no progress
+
+### Requirement: Show the Leviathan hunt and trophy
+
+At rank 40 the hunt SHALL replace both rank and progress in the header. It shows encounters out of 10 and, with an active lure, the bonus or the full catch chance after encounter 10. Once any hero lands the Leviathan, every rank 40 hero SHALL see their rank above a completed trophy. The trophy does not change anyone's hunt rolls.
+
+Known gap: At 80×30 the fishing panel cuts off the end of the lure percentage and trophy line.
 
 #### Scenario: Hunt in progress
 

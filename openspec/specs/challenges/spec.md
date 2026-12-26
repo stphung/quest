@@ -1,28 +1,29 @@
-# Challenge Minigames Specification
+# Challenge minigames
 
 ## Purpose
 
-Challenge minigames are optional, player-controlled skill games that appear randomly during idle play once the hero has prestiged at least once. This capability defines the shared framework every minigame plugs into: how challenges are discovered and offered, the four common difficulty tiers, how a challenge is accepted or declined, how a victory pays out rewards, and the uniform forfeit-confirmation flow. It also holds the rules of each of the 14 minigames: the board, how it is won and lost, how strong the computer opponent is, and what it pays.
+Players can take on optional games of skill while their heroes keep adventuring. The [challenge table](#scenario-an-empty-menu-gives-every-game-a-chance) lists the odds of each game and links its menu title to the controls, rules and rewards.
 
 ## Requirements
 
-### Requirement: Challenge Roster and Shared Framework
+### Requirement: Offer fourteen minigames
 
-The system SHALL offer a fixed roster of exactly 14 challenge minigames — Chess, Morris, Gomoku, Minesweeper, Rune Deciphering, Go, Snake (Serpent's Path), Flappy Bird (Skyward Gauntlet), JezzBall (Containment Breach), Sigil Surge (Runic Shift), Sudoku (Sigil Matrix), Shard Fusion, Runic Lights, and Vault Warden. Every minigame in the roster SHALL conform to the same shared framework: it is discoverable through the same discovery gate, offers the same four difficulty tiers, is accepted or declined through the same challenge menu, pays out through the same reward structure, and uses the same forfeit-confirmation flow. In a minigame with a cursor, the arrow keys SHALL move it. Only one minigame SHALL be active at any given time.
+All 14 minigames SHALL share the discovery rules, menu, four difficulties, reward system and forfeit confirmation below. Only one can be active at a time. In a game with a cursor, the arrow keys SHALL move it.
 
 #### Scenario: Roster size
 
-- **WHEN** the set of selectable challenge types is enumerated
-- **THEN** exactly 14 distinct minigames are available, each conforming to the shared framework
+- **WHEN** the available challenge types are listed
+- **THEN** there are exactly 14, each with the shared rules
+- **AND** the roster is Chess, Nine Men's Morris, Gomoku, Minesweeper (Trap Detection), Rune Deciphering, Go, Serpent's Path (Snake), Skyward Gauntlet (Flappy Bird), Containment Breach (JezzBall), Sigil Surge (Runic Shift), Sigil Matrix (Sudoku), Shard Fusion, Runic Lights and Vault Warden
 
 #### Scenario: Only one active minigame
 
 - **WHEN** a minigame is already active
 - **THEN** no second minigame can be started and no new challenge can be discovered until the active one ends
 
-### Requirement: Challenge Discovery Gate
+### Requirement: Discover challenges during idle play
 
-The system SHALL make challenges discoverable only when the character has reached Prestige Rank 1 or higher and is not currently in a dungeon, not fishing, and not already in an active minigame. When those conditions hold, the system SHALL roll once per game tick against a base per-tick discovery chance of 0.000014 (approximately one challenge every two hours of active play). The rank that counts is the hero's current rank, so a hero who has spent it down to 0 finds none. While any gate condition fails, the discovery roll SHALL NOT occur and no challenge SHALL be offered. The ticks of a Chrono Surge (see `stormglass`) and time spent away from the game SHALL NOT find challenges either. A challenge can also be bought with Stormglass (see `stormglass`).
+Each eligible tick SHALL have a base discovery chance of 0.000014, about once every two hours. The hero must currently hold at least 1 Prestige Rank. Spending back down to 0 stops discovery. No roll occurs during a dungeon, fishing session, active minigame, Chrono Surge or time away. Invoke Challenge is a separate purchase (see [`stormglass`](../stormglass/spec.md)).
 
 #### Scenario: Below the prestige gate
 
@@ -32,7 +33,7 @@ The system SHALL make challenges discoverable only when the character has reache
 #### Scenario: Blocked by a competing activity
 
 - **WHEN** the character is in a dungeon, fishing, or already in an active minigame
-- **THEN** the per-tick discovery roll is skipped and no challenge is offered
+- **THEN** the per-tick discovery roll is skipped and no new challenge is discovered
 
 #### Scenario: Eligible character discovers over time
 
@@ -44,9 +45,9 @@ The system SHALL make challenges discoverable only when the character has reache
 - **WHEN** a hero at Prestige Rank 20 runs a Chrono Surge of 288,000 ticks
 - **THEN** no challenge is discovered during it
 
-### Requirement: Haven Discovery Boost
+### Requirement: Raise discovery odds with the Library
 
-The system SHALL allow an account-level Haven discovery bonus to increase the effective challenge discovery chance. The effective per-tick chance SHALL equal the base chance multiplied by (1 + bonus_percent / 100). A bonus of 0 SHALL leave the base chance unchanged, and a positive bonus SHALL raise the discovery chance proportionally. The bonus comes from the Library (see `haven`).
+The account's Library bonus (see [`haven`](../haven/spec.md)) SHALL multiply the per-tick chance by `1 + bonus percentage / 100`. A zero bonus leaves it unchanged.
 
 #### Scenario: No Haven bonus
 
@@ -56,31 +57,34 @@ The system SHALL allow an account-level Haven discovery bonus to increase the ef
 #### Scenario: Positive Haven bonus raises the rate
 
 - **WHEN** the Haven discovery bonus is greater than 0 percent
-- **THEN** the effective discovery chance is the base chance scaled up by (1 + bonus_percent / 100), producing more discoveries over time than with no bonus
+- **THEN** the effective discovery chance is the base chance scaled up by (1 + bonus percentage / 100), producing more discoveries over time than with no bonus
 - **AND** a bonus of 50 percent gives a chance of 0.000021 per tick, about one challenge every 80 minutes
 
-### Requirement: Weighted Selection and Deduplication
+### Requirement: Choose among challenges still missing from the menu
 
-When a discovery roll succeeds, the system SHALL choose which minigame to offer using a weighted distribution across the roster, so that faster puzzles appear more often and longer strategy games appear more rarely. The system SHALL exclude any challenge type already pending in the challenge menu from the selection pool, and SHALL add exactly one pending challenge of the selected type. If every roster type is already pending, no new challenge SHALL be added.
+A successful discovery SHALL add one pending challenge, excluding every type already waiting. If all are waiting, it adds none. Each eligible type's chance SHALL be its weight divided by the sum of eligible weights. This favors short puzzles over longer strategy games. See [`stormglass`](../stormglass/spec.md) for choices bought through Invoke Challenge.
 
-A minigame's chance SHALL be its weight divided by the sum of the weights of all minigames that are not pending. The weights SHALL be:
+#### Scenario: An empty menu gives every game a chance
 
-| Minigame | Weight | Chance while nothing is pending |
+- **WHEN** a discovery succeeds with no pending challenges
+- **THEN** all 256 weight units are in play, with the following chances rounded to one decimal place
+
+| Title in Pending Challenges | Weight | Chance with an empty menu |
 |---|---|---|
-| Rune Deciphering | 30 | 11.7% |
-| Minesweeper | 28 | 10.9% |
-| Serpent's Path | 22 | 8.6% |
-| Skyward Gauntlet | 20 | 7.8% |
-| Sigil Surge | 20 | 7.8% |
-| Shard Fusion | 20 | 7.8% |
-| Runic Lights | 20 | 7.8% |
-| Containment Breach | 18 | 7.0% |
-| Sigil Matrix | 18 | 7.0% |
-| Vault Warden | 18 | 7.0% |
-| Gomoku | 15 | 5.9% |
-| Morris | 12 | 4.7% |
-| Chess | 8 | 3.1% |
-| Go | 7 | 2.7% |
+| [Rune Deciphering: Ancient Tablet](#requirement-break-the-code-in-rune-deciphering) | 30 | 11.7% |
+| [Minesweeper: Trap Detection](#requirement-clear-a-trapped-floor-in-minesweeper) | 28 | 10.9% |
+| [Serpent's Path](#requirement-feed-the-snake-in-serpents-path) | 22 | 8.6% |
+| [Skyward Gauntlet](#requirement-fly-through-the-skyward-gauntlet) | 20 | 7.8% |
+| [Sigil Surge](#requirement-clear-the-stack-in-sigil-surge) | 20 | 7.8% |
+| [Shard Fusion](#requirement-merge-shards-in-shard-fusion) | 20 | 7.8% |
+| [Runic Lights](#requirement-darken-every-rune-in-runic-lights) | 20 | 7.8% |
+| [Containment Breach](#requirement-wall-in-the-orbs-of-containment-breach) | 18 | 7.0% |
+| [Sigil Matrix: Arcane Grid](#requirement-fill-the-grid-in-sigil-matrix) | 18 | 7.0% |
+| [Vault Warden](#requirement-push-the-relics-home-in-vault-warden) | 18 | 7.0% |
+| [Gomoku: Five Stones](#requirement-play-gomoku-against-the-computer) | 15 | 5.9% |
+| [Morris: The Millkeeper's Game](#requirement-play-nine-mens-morris-against-the-computer) | 12 | 4.7% |
+| [Chess: The Hooded Challenger](#requirement-play-chess-against-the-computer) | 8 | 3.1% |
+| [Go: Territory Control](#requirement-play-go-against-the-computer) | 7 | 2.7% |
 
 #### Scenario: Weighted pick added to the menu
 
@@ -90,16 +94,16 @@ A minigame's chance SHALL be its weight divided by the sum of the weights of all
 #### Scenario: No duplicate pending challenge
 
 - **WHEN** a challenge type is already pending in the menu
-- **THEN** that type is excluded from selection so the menu never holds two pending challenges of the same type
+- **THEN** automatic discovery excludes that type and cannot add a duplicate
 
 #### Scenario: Full menu adds nothing
 
 - **WHEN** every roster type is already pending
 - **THEN** the successful roll adds no new challenge
 
-### Requirement: Four Difficulty Tiers
+### Requirement: Choose one of four difficulty tiers
 
-The system SHALL offer every minigame at exactly four difficulty tiers, in ascending order: Novice, Apprentice, Journeyman, and Master. When a pending challenge is accepted, the player SHALL select one of these four tiers, and the started game SHALL use the selected tier. Every tier SHALL be open to every hero, and the choice SHALL start at Novice each time a challenge's detail view is opened. Higher tiers SHALL yield larger victory rewards than lower tiers of the same minigame.
+Each challenge SHALL offer Novice, Apprentice, Journeyman and Master in ascending order, all open to every hero. Opening the detail view SHALL select Novice each time. The game starts at the chosen difficulty. Each higher tier pays a larger reward for winning the same minigame.
 
 #### Scenario: Tier selection on accept
 
@@ -111,9 +115,9 @@ The system SHALL offer every minigame at exactly four difficulty tiers, in ascen
 - **WHEN** the same minigame is won at a higher tier versus a lower tier
 - **THEN** the higher tier awards a greater reward
 
-### Requirement: Accept and Decline Pending Challenges
+### Requirement: Accept or decline a challenge
 
-The system SHALL hold discovered challenges as pending entries in a challenge menu until the player acts on each. The menu SHALL open only while at least one challenge is pending. A challenge's detail view SHALL show its story, the four tiers, and the reward of each tier. Accepting (Enter) and declining (D) SHALL both happen in that view, without asking for confirmation. Esc or Tab SHALL go back one step. Accepting a pending challenge SHALL remove it from the menu and start the corresponding minigame at the selected difficulty as the single active minigame. Declining a pending challenge SHALL remove it from the menu without starting a game and without granting any reward.
+Tab SHALL open the menu at the first pending challenge, if any. Up and Down select a challenge and Enter opens its story, difficulties and rewards. Up and Down then select a difficulty. Enter SHALL remove the challenge and start that game. D in the detail view discards it without a game or reward and closes the menu if it was the last. Neither choice needs confirmation. Esc or Tab backs out one step.
 
 #### Scenario: Accepting starts the game
 
@@ -127,7 +131,7 @@ The system SHALL hold discovered challenges as pending entries in a challenge me
 
 ### Requirement: Keep challenges waiting while the hero plays on
 
-A discovered challenge SHALL wait in the menu with no time limit. It SHALL stay there while the hero fights, fishes, explores a dungeon, or prestiges, and while the player plays another minigame. Waiting challenges and an open minigame SHALL NOT be saved, so both are gone when the hero is loaded again. `character-roster` says how the game asks before the player leaves a hero with challenges waiting.
+A discovered challenge SHALL wait in the menu with no time limit. It SHALL stay there while the hero fights, fishes, explores a dungeon, or prestiges, and while the player plays another minigame. Waiting challenges and an open minigame SHALL NOT be saved, so both are gone when the hero is loaded again. [`character-roster`](../character-roster/spec.md) says how the game asks before the player leaves a hero with challenges waiting.
 
 #### Scenario: Challenge waits for hours
 
@@ -140,19 +144,14 @@ A discovered challenge SHALL wait in the menu with no time limit. It SHALL stay 
 - **THEN** the next start shows no open minigame and no waiting challenge
 - **AND** no reward has been paid
 
-### Requirement: Victory Reward Payout
+### Requirement: Grant the winning tier's rewards
 
-The system SHALL grant a reward only when the player wins the active minigame, applying the reward defined for that minigame's chosen difficulty. A reward SHALL be composed of Prestige Ranks, a Stormglass currency amount, and Fishing Ranks, any of which may be zero. Stormglass SHALL be paid as Stormglass currency when Stormglass has been discovered; when it has not, the Stormglass amount SHALL instead be converted to experience equal to (Stormglass / 10) percent of the experience required for the character's next level. Prestige Ranks SHALL be added to the hero's current rank without resetting anything. Fishing Rank rewards SHALL stop at the hero's maximum fishing rank (see `fishing`), and SHALL grant nothing to a hero already there. A loss, draw, or forfeit SHALL grant no reward of any kind, and SHALL cost nothing but the challenge itself.
+A win SHALL pay the amounts in its game's difficulty table. Missing reward types pay zero. Prestige Ranks add to the hero's current rank with no reset. Fishing Ranks stop at the hero's current cap (see [`fishing`](../fishing/spec.md)). A loss, draw or forfeit consumes only the challenge and pays nothing.
 
 #### Scenario: Win grants the difficulty's reward
 
-- **WHEN** the player wins a minigame at a given difficulty
+- **WHEN** a hero who has discovered Stormglass closes a winning result at a given difficulty
 - **THEN** the Prestige Ranks, Stormglass, and Fishing Ranks defined for that difficulty are added to the character
-
-#### Scenario: Stormglass falls back to experience before discovery
-
-- **WHEN** a winning reward includes Stormglass but Stormglass has not yet been discovered
-- **THEN** no Stormglass is granted and the character instead gains experience equal to (Stormglass / 10) percent of the next level's requirement
 
 #### Scenario: Fishing rank reward respects the cap
 
@@ -167,11 +166,44 @@ The system SHALL grant a reward only when the player wins the active minigame, a
 #### Scenario: Non-win grants nothing
 
 - **WHEN** the active minigame ends in a loss, draw, or forfeit
-- **THEN** Prestige Ranks, Stormglass, experience, and Fishing Ranks are all unchanged
+- **THEN** Prestige Ranks, Stormglass, experience, and Fishing Ranks receive no change from the challenge
+
+### Requirement: Convert Stormglass to XP before discovery
+
+The menu SHALL show the currency reward as level XP until the hero discovers Stormglass. At payout, a hero who has discovered it receives the listed Stormglass. Otherwise the hero SHALL receive `(Stormglass / 10)%` of the full XP requirement for the next level, using the current level and rounding down. See [`character-progression`](../character-progression/spec.md) for when level-ups take effect.
+
+#### Scenario: Stormglass falls back to experience before discovery
+
+- **WHEN** a winning reward includes Stormglass but Stormglass has not yet been discovered
+- **THEN** no Stormglass is granted and the character instead gains experience equal to (Stormglass / 10) percent of the next level's requirement
+
+#### Scenario: Stormglass discovered during a game
+
+- **WHEN** the hero starts Novice Chess before discovery and discovers Stormglass before closing the winning result
+- **THEN** the currency reward pays 1,000 Stormglass and no XP
+
+### Requirement: Explain the outcome on the result screen
+
+A win SHALL show the selected tier's reward, with the currency portion shown as a percentage of level XP until the hero discovers Stormglass and as Stormglass thereafter. A result that names the cause of a defeat SHALL distinguish giving up from losing in play. A score of zero alone SHALL NOT count as a forfeit.
+
+#### Scenario: The same win before and after discovery
+
+- **WHEN** the player wins Novice Chess
+- **THEN** the result shows 100% level XP before Stormglass discovery or 1,000 Stormglass after discovery
+
+#### Scenario: A crash before the first pipe
+
+- **WHEN** the player crashes in Skyward Gauntlet before clearing a pipe
+- **THEN** the result reports a crash with zero pipes cleared
+
+#### Scenario: Walking away from a vault
+
+- **WHEN** the player confirms a forfeit in Vault Warden with restarts left
+- **THEN** the result says the player walked away and makes no claim that the restarts ran out
 
 ### Requirement: Pay out when the player closes the result screen
 
-When a minigame ends, the system SHALL show the result, with what a win pays, until the player closes it. The first key press on the result screen SHALL only start a wait of 2 seconds. Key presses during the wait SHALL be ignored, and the next one after it SHALL close the screen. The reward SHALL be paid at that moment, and a win SHALL be saved to disk right away, with a snapshot (see `time-vault`). If the game closes while the result is still on screen, the reward SHALL be lost.
+The result SHALL stay open until dismissed. The first key press starts a two-second wait, during which the game ignores more presses. The next key after the wait SHALL close the result. Only then does the game pay the reward, save a win to disk immediately and request a snapshot (see [`time-vault`](../time-vault/spec.md)). Closing the program first loses the reward.
 
 #### Scenario: Stray keys do not skip the result
 
@@ -180,7 +212,7 @@ When a minigame ends, the system SHALL show the result, with what a win pays, un
 
 #### Scenario: Win is paid on closing
 
-- **WHEN** the player wins Go at Master, presses a key, waits 3 seconds, and presses a key again
+- **WHEN** the hero has discovered Stormglass and the player wins Go at Master, presses a key, waits 3 seconds, and presses a key again
 - **THEN** the screen closes, the hero gets 5 Prestige Ranks and 12,500 Stormglass, and the game is saved
 
 #### Scenario: Game closed on the result screen
@@ -188,15 +220,13 @@ When a minigame ends, the system SHALL show the result, with what a win pays, un
 - **WHEN** the game is closed while a win is still on screen
 - **THEN** the hero has no reward for it at the next start
 
-### Requirement: Forfeit Confirmation Flow
+### Requirement: Confirm a forfeit with Esc twice
 
-The system SHALL use a two-step forfeit confirmation shared by all minigames. The first forfeit input (Esc) SHALL set a pending-forfeit state without ending the game. A second consecutive forfeit input SHALL confirm the forfeit and resolve the game as a loss. Any other input while forfeit is pending SHALL cancel the pending-forfeit state and return to normal play. A confirmed forfeit SHALL be treated as a loss and therefore SHALL grant no reward.
-
-The key that cancels SHALL do nothing else. In Chess and Morris, Esc SHALL first put down a selected piece, and only the next Esc SHALL ask about giving up. While a computer opponent is thinking, all keys SHALL be ignored, Esc included.
+Esc SHALL ask whether to give up. Another Esc confirms a loss with no reward. Any other key SHALL cancel the question and do nothing else. In Chess and Morris, Esc first puts down a selected piece. The next Esc asks about giving up. While the computer is thinking, the game ignores all keys including Esc.
 
 #### Scenario: First forfeit input arms confirmation
 
-- **WHEN** the player presses the forfeit key once during a game
+- **WHEN** the player presses the forfeit key once on the player's turn with no piece selected
 - **THEN** the game enters a pending-forfeit state and continues without a result
 
 #### Scenario: Second forfeit input confirms the loss
@@ -207,7 +237,7 @@ The key that cancels SHALL do nothing else. In Chess and Morris, Esc SHALL first
 #### Scenario: Any other input cancels the pending forfeit
 
 - **WHEN** the player presses any non-forfeit input while forfeit is pending
-- **THEN** the pending-forfeit state is cleared and the game continues normally
+- **THEN** the pending-forfeit state is cleared and the game continues without acting on that key
 
 #### Scenario: Esc puts down a selected piece first
 
@@ -216,21 +246,21 @@ The key that cancels SHALL do nothing else. In Chess and Morris, Esc SHALL first
 
 ### Requirement: Keep the game running behind a minigame
 
-While a minigame is open, the rest of the game SHALL go on at its normal speed: fights, drops, deaths, dungeons, fishing, the Loom, missions in the Deep, and autosaves. A dungeon or a fishing spot can still be found. Only the discovery of challenges, the Haven, and the Soulforge SHALL stop until the minigame's result screen is closed. Nothing that happens to the hero, death included, SHALL end the minigame.
+Fights, drops, deaths, dungeon runs, fishing, the Loom, Deep missions and autosaves SHALL continue at normal speed during a minigame. The hero can still find a dungeon or fishing spot. Only discovery of challenges, the Haven and the Soulforge SHALL stop until the result screen closes. Even the hero's death leaves the minigame running.
 
 #### Scenario: Hero dies during a game of Go
 
 - **WHEN** the hero dies in a fight while the player is playing Go
 - **THEN** the game of Go goes on unchanged
 
-#### Scenario: No discoveries during a minigame
+#### Scenario: Haven and challenge discovery pause
 
 - **WHEN** a hero at Prestige Rank 12 who has not found the Haven spends an hour in Sigil Matrix
 - **THEN** neither the Haven nor another challenge is discovered in that hour
 
 ### Requirement: Run four minigames in real time
 
-Skyward Gauntlet, Serpent's Path, Containment Breach, and Sigil Surge SHALL run in real time. The other ten SHALL have no time limit. A real-time minigame SHALL wait on an opening page until the player presses Space; Up also works in Skyward Gauntlet, and Enter in Containment Breach. It SHALL stand still while a forfeit is pending. When the game falls behind, for example because the computer was asleep, a run SHALL make up at most 0.1 seconds in Skyward Gauntlet and Containment Breach, and at most 0.5 seconds in Serpent's Path and Sigil Surge. `terminal-interface` says when a message may open over a run.
+Skyward Gauntlet, Serpent's Path, Containment Breach and Sigil Surge SHALL run in real time. They wait for Space to start and pause during forfeit confirmation, even on the opening page. Up also starts Skyward Gauntlet and Enter starts Containment Breach. After a delay, a frame SHALL make up at most 0.1 seconds for flight and orbs or 0.5 for snake and sigils. The other ten games have no clock. See [`terminal-interface`](../terminal-interface/spec.md) for messages during play.
 
 #### Scenario: Nothing moves on the opening page
 
@@ -242,13 +272,13 @@ Skyward Gauntlet, Serpent's Path, Containment Breach, and Sigil Surge SHALL run 
 - **WHEN** the player presses Esc in the middle of a run of Skyward Gauntlet
 - **THEN** the character and the pipes stand still until the player answers
 
-### Requirement: Achievement Tracking on Win
+### Requirement: Credit the win when the result closes
 
-The system SHALL, upon a minigame victory, emit a win record identifying the minigame type and the difficulty tier that was won, for consumption by the achievement system. A loss, draw, or forfeit SHALL emit no such win record.
+Closing a winning result SHALL record the minigame and difficulty for [`achievements`](../achievements/spec.md) exactly once. Losses, draws and forfeits SHALL produce no win record.
 
 #### Scenario: Win emits a tracking record
 
-- **WHEN** the player wins a minigame at a specific difficulty
+- **WHEN** the player closes the winning result of a minigame at a specific difficulty
 - **THEN** a win record carrying that minigame's type and difficulty is emitted for achievement tracking
 
 #### Scenario: Non-win emits no record
@@ -258,7 +288,12 @@ The system SHALL, upon a minigame victory, emit a win record identifying the min
 
 ### Requirement: Play Chess against the computer
 
-The system SHALL offer Chess by the usual rules, with the player as White and moving first. Enter SHALL pick up the piece under the cursor, and then put it down where the cursor is. The player SHALL win by checkmate and SHALL lose by being checkmated. The game SHALL be a draw when the side to move has no legal move and is not in check, or when neither side has enough pieces left to win: a king alone, or a king with one knight, two knights, one bishop, or two bishops. Castling and en passant SHALL work, and a pawn that reaches the far side SHALL always become a queen. There SHALL be no clock, and neither repeated positions nor a long time without a capture SHALL end the game.
+The player SHALL move first as White. Enter selects a piece or moves it to a legal destination. Choosing another friendly piece switches selection. Chess SHALL allow castling and en passant and always promote a pawn to a queen. The computer SHALL wait 1.5 to 3.9 seconds before each move, plus 0.1 seconds for every 5 legal moves it has. The side delivering checkmate wins.
+
+#### Scenario: Choose a Chess opponent
+
+- **WHEN** the player starts Chess
+- **THEN** the chosen tier sets the computer's search, chance of a random move, displayed strength and reward for checkmate
 
 | | Novice | Apprentice | Journeyman | Master |
 |---|---|---|---|---|
@@ -268,23 +303,42 @@ The system SHALL offer Chess by the usual rules, with the player as White and mo
 | Prestige Ranks | 1 | 2 | 3 | 5 |
 | Stormglass | 1,000 | 2,500 | 5,000 | 12,500 |
 
-The computer SHALL wait 1.5 to 3.9 seconds before each move, plus 0.1 seconds for every 5 legal moves it has.
-
 #### Scenario: Checkmate at Master
 
-- **WHEN** the player checkmates the computer at Master
-- **THEN** the game is won and pays 5 Prestige Ranks and 12,500 Stormglass
+- **WHEN** the hero has discovered Stormglass and the player checkmates the computer at Master
+- **THEN** the game is won and closing the result pays 5 Prestige Ranks and 12,500 Stormglass
+
+### Requirement: Recognize a draw in Chess
+
+A side unable to move legally while out of check SHALL draw by stalemate. Without checkmate, the game SHALL also draw if each side has just a king, a king with one or two knights, or a king with one or two bishops. Repetition and long stretches without a capture SHALL NOT end play.
 
 #### Scenario: Stalemate pays nothing
 
 - **WHEN** the player's move leaves the computer without a legal move, and the computer is not in check
 - **THEN** the game is a draw and pays nothing
 
+#### Scenario: A draw with knights left
+
+- **WHEN** a capture leaves White with a king and two knights and Black with a lone king, without checkmate
+- **THEN** the game ends in a draw
+
+### Requirement: Record each finished game of Chess
+
+When the player closes a Chess result, the hero's Chess record SHALL count one game played and one win, loss or draw. A forfeit counts as a loss. A win also adds the Prestige Ranks earned to the hero's total from Chess. These counts reset on loading the hero.
+
+#### Scenario: A win followed by a forfeit
+
+- **WHEN** a hero with no Chess record wins at Apprentice, forfeits a second game and closes both results
+- **THEN** the record shows two games, one win, one loss, no draws and 2 Prestige Ranks earned
+
 ### Requirement: Play Nine Men's Morris against the computer
 
-The system SHALL offer Nine Men's Morris (called Morris elsewhere in this spec) on the usual board of 24 points and 16 lines of three points. Each side has 9 pieces, and the player SHALL move first. Enter SHALL place, pick up, put down, or take a piece at the cursor. The sides SHALL first take turns placing one piece on any empty point. When all 18 are placed, they SHALL take turns moving one piece to an empty neighboring point. A side with exactly 3 pieces left SHALL be able to move a piece to any empty point.
+Morris SHALL have 24 points in 16 lines of three. Each side starts with 9 pieces. Starting with the player, the sides SHALL take turns placing one piece on an empty point. After all 18 placements, each turn moves one piece to an empty neighboring point. With exactly 3 left, a side can fly to any empty point. Enter places, picks up, moves or takes a piece at the cursor. The computer waits 1 to 3 seconds before moving and again before taking a piece.
 
-A side that fills a line with its own pieces SHALL at once take one enemy piece off the board, and only one even when it fills two lines at once. It SHALL NOT take a piece that stands in a full line, unless all enemy pieces do. Once all pieces are placed, a side SHALL lose when it has fewer than 3 pieces left, or when it has no legal move on its turn. There SHALL be no draw and no clock.
+#### Scenario: Choose a Morris opponent
+
+- **WHEN** the player starts Morris
+- **THEN** the tier sets the computer's search and rewards as shown, with a capture counting as a separate move in the search
 
 | | Novice | Apprentice | Journeyman | Master |
 |---|---|---|---|---|
@@ -293,7 +347,14 @@ A side that fills a line with its own pieces SHALL at once take one enemy piece 
 | Stormglass | 800 | 2,000 | 4,000 | 10,000 |
 | Fishing Ranks | 0 | 0 | 0 | 1 |
 
-Taking a piece counts as a move of its own when the computer looks ahead. The computer SHALL wait 1 to 3 seconds before each move, and again before it takes a piece.
+#### Scenario: Flying with the last three pieces
+
+- **WHEN** all pieces have been placed and the player selects one of only three left
+- **THEN** the game announces that the player can fly to any empty point, even one across the board
+
+### Requirement: Take a piece for completing a line in Morris
+
+A side that fills a line with its pieces SHALL immediately take one enemy piece, even when two lines form at once. Only pieces outside full lines may be taken unless all enemy pieces are in full lines. After all 18 placements a side SHALL lose if it has fewer than 3 pieces or has no legal move on its turn. Morris has no draw.
 
 #### Scenario: Piece in a full line is safe
 
@@ -312,9 +373,21 @@ Taking a piece counts as a move of its own when the computer looks ahead. The co
 
 ### Requirement: Play Gomoku against the computer
 
-The system SHALL offer Gomoku on a board of 15 by 15 points. The player SHALL move first, and the sides SHALL take turns placing one stone on any empty point (Enter for the player). The first side with five or more of its stones side by side in a row, a column, or a diagonal SHALL win. A full board without a winner SHALL be a draw. There SHALL be no clock.
+The player SHALL move first on a 15 by 15 board. The sides take turns placing one stone on any empty point, using Enter for the player's move. Five or more stones of one color in an unbroken row, column or diagonal SHALL win. A full board without a winner SHALL be a draw.
 
-The computer SHALL complete five whenever it can. If it cannot, it SHALL block a point where the player would complete five. If there is none, it SHALL look ahead by the number of moves below, trying only the 15 most promising points within two points of a stone. It SHALL choose at random between moves that look equally good.
+#### Scenario: Six in a row
+
+- **WHEN** the player places a stone that joins two and three of the player's stones into six side by side
+- **THEN** the player wins
+
+### Requirement: Choose a reply in Gomoku
+
+The computer SHALL complete five if possible. Failing that, it SHALL block the player's immediate win if one is available. Otherwise it searches the 15 most promising points within two points of a stone and chooses at random between equally good moves.
+
+#### Scenario: Set the search depth in Gomoku
+
+- **WHEN** the player starts Gomoku
+- **THEN** the difficulty sets the computer's search depth, wait before each move and the rewards
 
 | | Novice | Apprentice | Journeyman | Master |
 |---|---|---|---|---|
@@ -323,11 +396,6 @@ The computer SHALL complete five whenever it can. If it cannot, it SHALL block a
 | Prestige Ranks | 0 | 0 | 1 | 2 |
 | Stormglass | 800 | 2,000 | 4,000 | 10,000 |
 
-#### Scenario: Six in a row
-
-- **WHEN** the player places a stone that joins two and three of the player's stones into six side by side
-- **THEN** the player wins
-
 #### Scenario: Computer blocks a four
 
 - **WHEN** the player has four stones side by side with one end open, and the computer cannot complete five itself
@@ -335,7 +403,12 @@ The computer SHALL complete five whenever it can. If it cannot, it SHALL block a
 
 ### Requirement: Clear a trapped floor in Minesweeper
 
-The system SHALL offer Minesweeper on the boards below. Opening a cell (Enter) SHALL show how many of its up to 8 neighbors hold a trap. A cell with no trap next to it SHALL also open its neighbors, and theirs in turn where they have no trap next to them either. Opening a trap SHALL lose the game at once. The player SHALL win when every cell without a trap is open. The player can flag a cell (F), which keeps it closed until the flag is removed the same way; flags SHALL NOT count toward winning. The traps SHALL be placed when the player opens the first cell, never in that cell or next to it. There SHALL be no clock and no lives.
+Enter SHALL open a cell. The first opening places traps outside that cell and its 8 neighbors. A safe cell shows the number of adjacent traps, including diagonals. A zero also opens its neighbors, spreading through more zeroes. F toggles a flag on a closed cell, keeping it closed while flagged. Opening a trap SHALL lose at once. Opening every safe cell SHALL win regardless of flags. There are no extra lives.
+
+#### Scenario: Set up the trapped floor
+
+- **WHEN** the player starts Minesweeper
+- **THEN** the chosen difficulty sets the size, number of traps and rewards
 
 | | Novice | Apprentice | Journeyman | Master |
 |---|---|---|---|---|
@@ -356,7 +429,12 @@ The system SHALL offer Minesweeper on the boards below. Opening a cell (Enter) S
 
 ### Requirement: Break the code in Rune Deciphering
 
-The system SHALL hide a code of runes for the player to guess. A guess SHALL fill every slot: Left and Right choose a slot, Up and Down change its rune, F empties all slots, and Enter sends the guess. The answer to a guess SHALL count three things: runes that are right and in the right slot, runes that belong in another slot, and runes that are not in the code. It SHALL NOT say which slot is which. The player SHALL win by guessing the whole code and SHALL lose when the last guess fails. There SHALL be no clock.
+Left and Right SHALL select a slot, Up and Down change its rune and F clear all slots. Enter submits only a complete guess. The first complete submission sets the hidden code. Guessing the entire code SHALL win, even on the last guess. Using up the guesses without solving it SHALL lose.
+
+#### Scenario: Choose a code to decipher
+
+- **WHEN** the player starts Rune Deciphering
+- **THEN** the chosen tier sets the rune pool, code length, guess limit, repetition rule and rewards
 
 | | Novice | Apprentice | Journeyman | Master |
 |---|---|---|---|---|
@@ -368,7 +446,14 @@ The system SHALL hide a code of runes for the player to guess. A guess SHALL fil
 | Stormglass | 300 | 800 | 1,500 | 4,000 |
 | Fishing Ranks | 0 | 0 | 1 | 2 |
 
-On a tier where the code cannot repeat a rune, a guess that repeats one SHALL be refused without using up a guess. A rune repeated in a guess SHALL be counted as right only as often as the code holds it.
+#### Scenario: Last guess fails
+
+- **WHEN** the eighth guess at Master is wrong
+- **THEN** the player loses
+
+### Requirement: Report rune matches without revealing slots
+
+Each accepted guess SHALL show counts of exact, misplaced and unmatched runes without identifying the slots. Each rune in the code counts once, with exact matches first. At Novice and Apprentice a repeated rune SHALL trigger a warning and cost no guess. Cycling a rune or submitting a valid guess clears the warning. F clears the slots but leaves the warning. The forfeit question takes priority over it.
 
 #### Scenario: Answer to a guess
 
@@ -377,21 +462,22 @@ On a tier where the code cannot repeat a rune, a guess that repeats one SHALL be
 
 #### Scenario: Repeated rune at Novice
 
-- **WHEN** the player enters the same rune in two slots at Novice
+- **WHEN** the player submits a complete guess with the same rune in two slots at Novice
 - **THEN** the guess is refused and all remaining guesses are still there
 
-#### Scenario: Last guess fails
+#### Scenario: Ask to quit after a rejected guess
 
-- **WHEN** the eighth guess at Master is wrong
-- **THEN** the player loses
+- **WHEN** the player presses Esc while the duplicate warning is visible
+- **THEN** the forfeit question appears in place of the warning
 
 ### Requirement: Play Go against the computer
 
-The system SHALL offer Go on a board of 9 by 9 points, with the player as Black and moving first. A group of stones with no empty point next to it SHALL be taken off the board. A stone SHALL NOT be placed where its own group would have no empty point next to it, unless it captures. When a move captures exactly one stone, the other side SHALL NOT play on that point in its next move if that would take the capturing stones straight back.
+The player SHALL move first as Black on a 9 by 9 board. Enter places a stone and P passes. A group with no empty point directly beside it SHALL be captured. A move that leaves its own group without such a point is illegal unless it captures. After a single-stone capture, the other side SHALL NOT play on that point next turn to take the capturing stone straight back.
 
-Enter SHALL place a stone and P SHALL pass. Two passes in a row, one by each side, SHALL end the game. Each side SHALL score its stones on the board plus the empty areas that touch only its own stones, and White, the computer, SHALL get 6 points more for moving second. The higher score SHALL win, and equal scores SHALL be a draw. Captured stones SHALL NOT score. Every stone still on the board SHALL count as alive, so a player has to capture lost stones before passing. There SHALL be no clock.
+#### Scenario: Choose a Go opponent
 
-The computer SHALL play random games out from the current position, up to 120 moves each, and SHALL choose the move it tried most often.
+- **WHEN** the computer considers a move
+- **THEN** it plays random games of up to 120 moves, takes the move it tried most often and uses the tier's simulation count, delay and rewards
 
 | | Novice | Apprentice | Journeyman | Master |
 |---|---|---|---|---|
@@ -399,6 +485,10 @@ The computer SHALL play random games out from the current position, up to 120 mo
 | Wait before its move (seconds) | 0.5 | 0.8 | 1.0 | 1.5 |
 | Prestige Ranks | 1 | 2 | 3 | 5 |
 | Stormglass | 1,000 | 2,500 | 5,000 | 12,500 |
+
+### Requirement: Score Go after two consecutive passes
+
+Two passes in a row SHALL end Go. Each side SHALL score one point per stone still on the board and per empty point in areas touching only its own stones. All remaining stones count as alive, so the player must capture lost stones before passing. Captured stones score nothing. White, the computer, SHALL get 6 extra points for moving second. The higher score wins and a tie draws.
 
 #### Scenario: Six points for White decide the game
 
@@ -412,34 +502,52 @@ The computer SHALL play random games out from the current position, up to 120 mo
 
 ### Requirement: Fly through the Skyward Gauntlet
 
-The system SHALL offer a flight through a row of pipes on a field 50 columns wide and 18 rows high. The character stays in one column and falls, and each flap (Space or Up) makes it rise, while pipes come toward it from the right. The player SHALL win by passing the number of pipes below in one run. Hitting a pipe, the ceiling, or the ground is a crash. The player SHALL start with 3 lives. A crash SHALL use up a life and start a new run from 0 pipes. Losing the third life SHALL lose the game.
-
-| | Novice | Apprentice | Journeyman | Master |
-|---|---|---|---|---|
-| Pipes to pass | 10 | 15 | 20 | 30 |
-| Opening stated on screen (rows) | 7 | 6 | 5 | 4 |
-| Rows in which the character passes safely | 9 | 7 | 7 | 5 |
-| Pipe speed (columns per second) | 4.6 | 6.1 | 7.6 | 9.1 |
-| Columns between pipes | 20 | 17 | 15 | 13 |
-| Prestige Ranks | 0 | 0 | 1 | 2 |
-| Stormglass | 500 | 1,200 | 2,500 | 4,000 |
-| Fishing Ranks | 0 | 0 | 0 | 1 |
-
-The character SHALL move in steps of 16 milliseconds. In each step its falling speed SHALL grow by 0.005, 0.006, 0.007, or 0.008 rows per step (Novice to Master), up to 0.35. A flap SHALL replace that speed with a rise of 0.18, 0.19, 0.20, or 0.22 rows per step.
+The bird SHALL stay in one column on a field 50 columns wide and 18 rows high as pipes approach from the right. Space or Up makes it flap. Passing the target number of pipes in one run SHALL win. Hitting a pipe, the ceiling or the ground costs one of 3 lives. After a crash, the next run waits for a flap and starts at 0 pipes. The third crash SHALL lose the game.
 
 #### Scenario: Crash with a life left
 
 - **WHEN** the player crashes after 9 of 10 pipes at Novice with 3 lives
 - **THEN** 2 lives are left and the next run starts from 0 pipes
+- **AND** the bird waits for Space or Up before moving
 
 #### Scenario: Crash with no life left
 
 - **WHEN** the player crashes and has no life left
 - **THEN** the player loses
 
+### Requirement: Match the flight controls and pipe openings to difficulty
+
+Flight SHALL advance in 16 ms steps. A flap sets upward speed before gravity applies. Gravity increases downward speed to a maximum of 0.35 rows per step. The opening page SHALL state how many rows are safe to fly through.
+
+Known gap: The opening page understates how many rows pass the collision check. At Novice it lists 7 rows, but the bird passes safely through 9.
+
+#### Scenario: Set up a flight
+
+- **WHEN** the player chooses a Skyward Gauntlet tier
+- **THEN** the tier sets the flight, pipe layout, target and rewards, with the stated and actual openings shown separately below
+
+| | Novice | Apprentice | Journeyman | Master |
+|---|---|---|---|---|
+| Pipes to pass | 10 | 15 | 20 | 30 |
+| Opening stated on screen (rows) | 7 | 6 | 5 | 4 |
+| Rows in which the character passes safely | 9 | 7 | 7 | 5 |
+| Gravity added each step (rows per step) | 0.005 | 0.006 | 0.007 | 0.008 |
+| Upward speed set by a flap (rows per step) | 0.18 | 0.19 | 0.20 | 0.22 |
+| Pipe speed (columns per step) | 0.073 | 0.097 | 0.121 | 0.145 |
+| Approximate pipe speed (columns per second) | 4.6 | 6.1 | 7.6 | 9.1 |
+| Columns between pipes | 20 | 17 | 15 | 13 |
+| Prestige Ranks | 0 | 0 | 1 | 2 |
+| Stormglass | 500 | 1,200 | 2,500 | 4,000 |
+| Fishing Ranks | 0 | 0 | 0 | 1 |
+
 ### Requirement: Feed the snake in Serpent's Path
 
-The system SHALL offer a snake on a field of 26 by 26 cells. The snake SHALL start in the middle, 3 cells long and heading right, and SHALL move one cell at a time without stopping. The player steers with the arrow keys and SHALL NOT be able to turn straight back. Eating SHALL make the snake one cell longer and put new food on a random empty cell. The player SHALL win by eating the number of times below. Running into the edge or into the snake's own body SHALL lose the game at once: there are no lives. The snake SHALL be able to enter the cell that its tail leaves in the same move.
+The snake SHALL start in the middle of a 26 by 26 field, 3 cells long and heading right. It moves continuously, one cell at a time. Arrow keys steer without reversing. Each meal adds one cell and puts new food on a random empty cell. Eating the target amount SHALL win. Hitting the edge or the snake's body SHALL lose immediately, with no spare lives. The head may enter the cell the tail leaves on the same move.
+
+#### Scenario: Choose a pace for Serpent's Path
+
+- **WHEN** the player starts Serpent's Path
+- **THEN** the difficulty sets the food target, time between moves and rewards
 
 | | Novice | Apprentice | Journeyman | Master |
 |---|---|---|---|---|
@@ -460,9 +568,12 @@ The system SHALL offer a snake on a field of 26 by 26 cells. The snake SHALL sta
 
 ### Requirement: Wall in the orbs of Containment Breach
 
-The system SHALL offer a field of 34 by 22 cells in which orbs fly about and bounce off edges and captured cells. The player SHALL win by capturing at least the share of the field below. The player picks a cell, turns the wall between vertical and horizontal with X, and starts it there with Enter or Space. The wall SHALL grow from that cell to both sides, one cell every 70 milliseconds on each side, until both ends reach the edge or a captured cell. Only then SHALL the wall become captured, together with every area that holds no orb.
+Orbs SHALL bounce off edges and captured cells on a 34 by 22 field. X switches between vertical and horizontal. Enter or Space starts one wall on an uncaptured cell. It grows one cell every 70 ms at each end until both ends reach an edge or captured cell. Only then SHALL the wall and all areas without orbs become captured. Reaching the target share of the field SHALL win.
 
-Only one wall SHALL grow at a time, and the player SHALL NOT move or turn the cursor meanwhile. A wall SHALL NOT start on a captured cell. The player SHALL start with 3 lives. An orb that touches any part of a growing wall SHALL destroy the wall and use up a life, and the game SHALL then wait for the player to start again, with the captured cells and the orbs as they were. Losing the third life SHALL lose the game.
+#### Scenario: Set up a containment field
+
+- **WHEN** the player starts Containment Breach
+- **THEN** the difficulty sets the number of orbs, their speed, the minimum share to capture and the rewards
 
 | | Novice | Apprentice | Journeyman | Master |
 |---|---|---|---|---|
@@ -477,16 +588,33 @@ Only one wall SHALL grow at a time, and the player SHALL NOT move or turn the cu
 - **WHEN** a vertical wall reaches both edges and all orbs are on its left
 - **THEN** the wall and every cell to its right are captured
 
+### Requirement: Protect a growing wall in Containment Breach
+
+While a wall grows, the player SHALL NOT move or turn the cursor or start another wall. An orb touching any unfinished wall SHALL destroy that wall and cost one of 3 lives. Play then waits for a restart with the same captured cells and orbs. Losing the third life SHALL lose the game.
+
 #### Scenario: Orb hits a growing wall
 
 - **WHEN** an orb touches a growing wall while the player has 3 lives and 40% of the field
 - **THEN** the wall is gone, 2 lives are left, and the player still has 40% of the field
+- **AND** play waits for Enter or Space
 
 ### Requirement: Clear the stack in Sigil Surge
 
-The system SHALL offer a well 6 columns wide and 12 rows high, partly filled with sigils of 5 kinds. The player SHALL win when no sigil is left in the fourth row from the bottom or in any row above it, judged when nothing is moving or clearing. Space SHALL swap the two cells side by side under the cursor, one of which can be empty. Three or more equal sigils next to each other in a row or a column SHALL clear after 0.8 seconds. The sigils above them SHALL then fall, which can clear more.
+A 6 by 12 well SHALL start partly filled with 5 kinds of sigils and no matches. While nothing moves or clears, Space swaps two adjacent cells under the cursor horizontally, including a sigil with an empty cell. Three or more equal sigils together in a row or column SHALL clear after 0.8 seconds. Sigils above fall and can make more matches. When movement and clearing stop, having sigils only in the bottom 3 rows SHALL win.
 
-A new row SHALL rise from below at the interval below and push everything up by one row. The time until the next row SHALL stand still while sigils move or clear. While nothing moves or clears, R SHALL bring the next row at once and start the interval again. The player SHALL start with 3 lives. When a row rises while the top row holds a sigil, the player SHALL lose a life and get a new board. Losing the third life SHALL lose the game.
+#### Scenario: Three full rows are low enough
+
+- **WHEN** the last sigil above the third row from the bottom clears and nothing is moving
+- **THEN** the player wins, even when the three rows at the bottom are full
+
+### Requirement: Raise the stack in Sigil Surge
+
+Each new row SHALL push the stack up one row. The cursor follows until it reaches the top. The timer pauses while sigils move or clear. Otherwise R raises a row immediately and restarts the timer. If the top row holds any sigil when a row rises, the player SHALL lose one of 3 lives and wait to start a fresh board. The third overflow SHALL lose the game.
+
+#### Scenario: Set the pace in Sigil Surge
+
+- **WHEN** the player chooses a tier
+- **THEN** the well starts with the listed rows filled, rises at the listed interval and pays these rewards on a win
 
 | | Novice | Apprentice | Journeyman | Master |
 |---|---|---|---|---|
@@ -495,11 +623,6 @@ A new row SHALL rise from below at the interval below and push everything up by 
 | Prestige Ranks | 0 | 0 | 1 | 2 |
 | Stormglass | 500 | 1,200 | 2,500 | 4,000 |
 | Fishing Ranks | 0 | 0 | 0 | 1 |
-
-#### Scenario: Three full rows are low enough
-
-- **WHEN** the last sigil above the third row from the bottom clears and nothing is moving
-- **THEN** the player wins, even when the three rows at the bottom are full
 
 #### Scenario: Stack reaches the top
 
@@ -513,15 +636,7 @@ A new row SHALL rise from below at the interval below and push everything up by 
 
 ### Requirement: Fill the grid in Sigil Matrix
 
-The system SHALL offer a Sudoku grid of 9 by 9 cells, in which the digits 1 to 9 must each appear once in every row, column, and 3 by 3 box. Some cells SHALL be given, and the player SHALL NOT be able to change those. In any other cell, 1 to 9 SHALL enter a digit, and Backspace or Delete SHALL remove it. Every grid SHALL have exactly one solution. The player SHALL win when all 81 cells hold that solution. Digits that repeat in a row, column, or box SHALL be marked, but a wrong digit SHALL cost nothing. There SHALL be no clock and no lives, so the player can only lose by giving up.
-
-| | Novice | Apprentice | Journeyman | Master |
-|---|---|---|---|---|
-| Given cells aimed for | 38 to 42 | 30 to 34 | 26 to 28 | 22 to 24 |
-| Prestige Ranks | 0 | 0 | 1 | 2 |
-| Stormglass | 400 | 1,200 | 3,000 | 6,000 |
-
-A cell SHALL only be emptied while the grid still has one solution, so a grid can keep more given cells than aimed for. That is common at Master, where almost half of the grids have 25 or more.
+Sigil Matrix SHALL use a 9 by 9 Sudoku grid with digits 1 to 9 appearing once in every row, column and 3 by 3 box. Given cells are fixed. In other cells the player enters digits with 1 to 9 and clears them with Backspace or Delete. Repeated digits SHALL be marked, with no penalty for errors. Filling all 81 cells with the unique solution SHALL win. There are no lives and only giving up loses.
 
 #### Scenario: Wrong digit costs nothing
 
@@ -533,9 +648,29 @@ A cell SHALL only be emptied while the grid still has one solution, so a grid ca
 - **WHEN** the player fills the last empty cell and every cell holds the right digit
 - **THEN** the player wins
 
+### Requirement: Keep one solution in Sigil Matrix
+
+The game SHALL remove a given digit only if the remaining grid still has exactly one solution. A puzzle may keep more givens than its target. This is common at Master, where almost half the grids have 25 or more.
+
+#### Scenario: Set a target for the number of givens
+
+- **WHEN** the player starts a Sigil Matrix puzzle
+- **THEN** the chosen tier sets the target range for givens and the rewards for a solution
+
+| | Novice | Apprentice | Journeyman | Master |
+|---|---|---|---|---|
+| Given cells aimed for | 38 to 42 | 30 to 34 | 26 to 28 | 22 to 24 |
+| Prestige Ranks | 0 | 0 | 1 | 2 |
+| Stormglass | 400 | 1,200 | 3,000 | 6,000 |
+
 ### Requirement: Merge shards in Shard Fusion
 
-The system SHALL offer a grid of 4 by 4 cells that starts with two shards. An arrow key SHALL slide all shards that way as far as they go, and two equal shards that meet SHALL merge into one of twice the value. A shard SHALL merge at most once per move. After each move that changes the grid, a new shard SHALL appear on a random empty cell: a 2, or a 4 with the chance below. The player SHALL win as soon as a shard reaches the target, and SHALL lose when the grid is full and no neighboring shards are equal. There SHALL be no clock.
+The 4 by 4 grid SHALL start with two shards. An arrow slides all shards as far as possible that way. Two equal shards merge into one worth twice as much. Each can merge only once per move. Reaching the target SHALL win immediately. A changed grid adds a 2 or 4 on a random empty cell. A full grid with no equal neighbors horizontally or vertically SHALL lose. The game ignores arrows for 0.2 seconds while sliding, or 0.3 seconds if any shards merge.
+
+#### Scenario: Set the target in Shard Fusion
+
+- **WHEN** the player starts Shard Fusion
+- **THEN** the tier sets the target shard, chance of spawning a 4 and rewards
 
 | | Novice | Apprentice | Journeyman | Master |
 |---|---|---|---|---|
@@ -544,12 +679,10 @@ The system SHALL offer a grid of 4 by 4 cells that starts with two shards. An ar
 | Prestige Ranks | 0 | 0 | 1 | 2 |
 | Stormglass | 800 | 2,000 | 4,000 | 10,000 |
 
-Arrow keys SHALL be ignored while shards move, which takes 0.2 seconds, or 0.3 seconds after a merge.
-
 #### Scenario: One merge per move
 
 - **WHEN** a row holds 2, 2, 2, 2 and the player slides left
-- **THEN** the row becomes 4, 4 with two empty cells
+- **THEN** before a new shard appears, the row holds 4, 4 and two empty cells
 
 #### Scenario: Move that changes nothing
 
@@ -558,18 +691,7 @@ Arrow keys SHALL be ignored while shards move, which takes 0.2 seconds, or 0.3 s
 
 ### Requirement: Darken every rune in Runic Lights
 
-The system SHALL offer a square grid of runes, some of them lit. Space SHALL flip the rune under the cursor and the runes directly above, below, left, and right of it: lit runes go dark and dark runes light up. The player SHALL win when all runes are dark, also on the last allowed flip. The player SHALL lose when the last allowed flip leaves a rune lit. There SHALL be no clock and no way to take a flip back other than flipping the same rune again.
-
-| | Novice | Apprentice | Journeyman | Master |
-|---|---|---|---|---|
-| Grid | 3 by 3 | 4 by 4 | 5 by 5 | 6 by 6 |
-| Flips used to make the grid | 3 to 5 | 5 to 8 | 8 to 12 | 12 to 16 |
-| Par shown to the player | 5 | 8 | 12 | 16 |
-| Flips allowed | 15 | 24 | 36 | 48 |
-| Prestige Ranks | 0 | 0 | 1 | 2 |
-| Stormglass | 400 | 1,200 | 3,000 | 6,000 |
-
-A grid SHALL be made by flipping that many different runes on a dark grid, so it can always be solved within par. Beating par SHALL NOT change the reward.
+Space SHALL switch the rune at the cursor and those directly above, below, left and right from dark to lit or lit to dark. Leaving every rune dark SHALL win, even on the last allowed flip. Leaving any rune lit on the last flip SHALL lose. Reversing a flip requires spending another flip on the same rune.
 
 #### Scenario: Flip in a corner
 
@@ -581,11 +703,34 @@ A grid SHALL be made by flipping that many different runes on a dark grid, so it
 - **WHEN** the fifteenth flip at Novice leaves all runes dark
 - **THEN** the player wins
 
+### Requirement: Start Runic Lights with a solvable puzzle
+
+The game SHALL flip distinct random runes on a dark square board, leaving at least one lit. Reversing those flips solves the puzzle within the displayed par. Beating par SHALL NOT change the reward.
+
+Known gap: On an Apprentice board, eight setup flips can cancel out and leave the board dark. The game only checks for a win after a move. Flipping the same rune twice wins.
+
+#### Scenario: Set the par and move limit
+
+- **WHEN** the player starts Runic Lights
+- **THEN** the tier sets the grid size, number of setup flips, par, flip limit and rewards
+
+| | Novice | Apprentice | Journeyman | Master |
+|---|---|---|---|---|
+| Grid | 3 by 3 | 4 by 4 | 5 by 5 | 6 by 6 |
+| Flips used to make the grid | 3 to 5 | 5 to 8 | 8 to 12 | 12 to 16 |
+| Par shown to the player | 5 | 8 | 12 | 16 |
+| Flips allowed | 15 | 24 | 36 | 48 |
+| Prestige Ranks | 0 | 0 | 1 | 2 |
+| Stormglass | 400 | 1,200 | 3,000 | 6,000 |
+
 ### Requirement: Push the relics home in Vault Warden
 
-The system SHALL pick one vault at random from the tier's fixed set; the four sets hold 155 vaults together. The player SHALL win when every relic stands on a pedestal. The character walks with the arrow keys and pushes a relic by walking into it. It SHALL push only one relic at a time, SHALL NOT push it into a wall or another relic, and SHALL NOT pull. A relic in a corner, or along a wall where it can reach no pedestal, SHALL be marked as stuck, and the game SHALL go on. There SHALL be no clock, no limit on moves, and no way to take a single move back.
+The game SHALL draw one vault at random from the chosen tier's fixed set, with 155 vaults across all tiers. Arrow keys walk or push one relic at a time. The character cannot pull or push into a wall or another relic. Putting every relic on a pedestal SHALL win. A relic off its pedestal in a corner or along a wall with no reachable pedestal SHALL be marked as stuck. Play continues.
 
-R SHALL start the same vault again. A game SHALL allow 5 restarts on every tier, and pressing R once more SHALL lose the game at once.
+#### Scenario: Choose a vault
+
+- **WHEN** the player starts Vault Warden
+- **THEN** the game selects from the tier's set of vaults with these relic counts and rewards
 
 | | Novice | Apprentice | Journeyman | Master |
 |---|---|---|---|---|
@@ -598,6 +743,15 @@ R SHALL start the same vault again. A game SHALL allow 5 restarts on every tier,
 
 - **WHEN** the character walks into a relic with another relic right behind it
 - **THEN** nothing moves
+
+#### Scenario: A pedestal in a corner
+
+- **WHEN** the player pushes the last misplaced relic onto a pedestal in a corner
+- **THEN** the game counts the relic as home and the player wins
+
+### Requirement: Restart the same vault in Vault Warden
+
+There SHALL be no move limit and no way to undo one move. R SHALL reset the same vault, up to 5 times on any tier. Pressing R a sixth time SHALL lose the game immediately.
 
 #### Scenario: Restart puts everything back
 

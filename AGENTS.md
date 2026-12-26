@@ -17,12 +17,13 @@ make fmt               # Auto-fix formatting
 
 Development is **spec-driven** via [OpenSpec](https://github.com/Fission-AI/OpenSpec). `openspec/specs/` says *what the game does now*, one spec per capability — see [openspec/README.md](openspec/README.md) for the list and the rules for writing them.
 
-**Start non-trivial work from a spec, not from code:**
-1. `/opsx:propose "<idea>"` — scaffold a change (proposal + design + tasks + delta specs) under `openspec/changes/`, grounded in the affected capability spec(s).
-2. `/opsx:apply` — implement the change's tasks, then verify with the targeted commands in "How to Verify Your Change" below and finish with `make check`.
-3. `/opsx:sync` or `/opsx:archive` — fold the delta specs back into `openspec/specs/` so they stay true.
+**Start non-trivial work from the affected capability specs.** Use the OpenSpec skills by name, with `$` in Codex or `/` in Claude Code.
 
-Use `/opsx:explore` for read-only investigation before proposing. Requirements carry exact balance numbers — keep them in sync with "Key Constants" below. When a spec and the code disagree, one of them has a bug: find out which was intended, and fix the other. A bug that stays for now gets a `Known gap:` paragraph in the spec ([openspec/README.md](openspec/README.md) has the format); remove it when you fix the bug.
+1. `openspec-propose` creates a proposal, design, tasks and delta specs under `openspec/changes/`. Use `openspec-explore` for read-only investigation first, or `openspec-update-change` to revise an existing plan.
+2. `openspec-apply-change` implements the tasks. Verify with the targeted commands in "How to Verify Your Change" below and finish with `make check`.
+3. `openspec-archive-change` folds the delta specs into `openspec/specs/` and archives the change. Use `openspec-sync-specs` to sync while keeping the change open.
+
+Requirements carry exact balance numbers. Keep them in sync with "Key Constants" below. When a spec and the code disagree, find out which was intended and fix the other. For a bug that stays for now, add a `Known gap:` paragraph in the spec ([openspec/README.md](openspec/README.md) has the format). Remove it when you fix the bug.
 
 **Design-process docs** (the *how/why*, which the behavioral specs don't hold) — see [docs/README.md](docs/README.md) for the "where does this doc go?" map:
 - The design for one change lives in that change's `design.md`, which moves to `openspec/changes/archive/` when it ships. Design docs from before OpenSpec are there too. **Never delete an archived `design.md` or `proposal.md`**: they are the only record of why things were built the way they were. A build plan (`tasks.md`) can go once its change has shipped.
@@ -83,9 +84,9 @@ Two habits that make verification meaningful:
 
 **Key insight:** `scripts/ci-checks.sh` (run locally via `make check`) mirrors the PR jobs' commands but is not itself invoked by CI — the two are maintained in parallel, so keep them in sync when changing either. The coverage minimums are the exception: both call `scripts/coverage-check.sh`, which has the only copy of those settings.
 
-## Skills (`.claude/skills/`)
+## Skills
 
-Ask in natural language to trigger them.
+Ask in natural language to trigger them. Quest's own skills live in `.claude/skills/`. OpenSpec generates shared skills in `.agents/skills/` and links them into `.claude/skills/`.
 
 | Skill | What it does |
 |-------|--------------|
@@ -102,7 +103,7 @@ Ask in natural language to trigger them.
 | `drive-game` | Plays the real game against `mkstate` fixtures (isolated via `QUEST_DIR`): presses keys, checks the screen, takes PNG screenshots |
 | `clean-workspace` | Resets the repo to a fresh-clone-like state: removes stale branches and uncommitted files |
 | `ship` | Pushes, opens a PR with automerge, fixes conflicts and CI failures until it merges, then follows the release build |
-| `opsx:*` | The OpenSpec steps above: `explore`, `propose`, `apply`, `sync`, `archive` |
+| `openspec` | OpenSpec help, project configuration and choosing the right workflow |
 
 ## Architecture
 

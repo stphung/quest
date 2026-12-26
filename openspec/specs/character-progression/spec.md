@@ -1,14 +1,16 @@
-# Character Progression & Prestige Specification
+# Character progression
 
 ## Purpose
 
-Defines how a hero grows over a single run and across prestige cycles: the six RPG attributes and their per-modifier effects, the XP-to-level curve, the random attribute growth on each level-up, and the prestige loop that trades a reset run for a higher Prestige Rank. Prestige Rank belongs to one hero. It raises attribute caps, grants flat combat bonuses, multiplies XP, and gates nearly every endgame system, and it is also the currency that several of those systems spend. This capability owns the numbers behind that growth; it references combat, Ascension, Haven, and the Deep only as systems fed, gated, or paid for by Prestige Rank.
+A hero gains XP, levels and attribute points. Prestige resets the run and adds a rank. Other rewards and purchases change that same rank without resetting the hero. This spec defines the thresholds, bonuses and estimates shown during play.
+
+[Attributes](#requirement-turn-attributes-into-modifiers) · [Power Level](#requirement-show-power-level) · [Level costs](#requirement-convert-xp-into-levels) · [XP rate](#requirement-compute-the-xp-rate-for-kills-and-time-away) · [Time estimates](#requirement-estimate-time-to-the-next-level-and-prestige) · [Prestige](#requirement-qualify-for-the-next-prestige-rank) · [Spending ranks](#requirement-spend-prestige-ranks)
 
 ## Requirements
 
-### Requirement: Character Attributes And Modifiers
+### Requirement: Turn attributes into modifiers
 
-The system SHALL model every character with exactly six attributes — Strength (STR), Dexterity (DEX), Constitution (CON), Intelligence (INT), Wisdom (WIS), and Charisma (CHA) — each stored as a non-negative integer that starts at a base value of 10 on a fresh character. Each attribute contributes to gameplay through its modifier, computed as `(value − 10) / 2` using integer division that truncates toward zero (so values 9–11 give +0, 12–13 give +1, 7–8 give −1). Each point of modifier has a fixed effect: STR adds +2 physical damage, INT adds +2 magic damage, CON adds +10 maximum HP, DEX adds +1 defense and +1% critical-hit chance, WIS adds +5% XP from kills and offline time, and CHA adds +0.1 to the prestige XP multiplier used for that same XP.
+Every hero SHALL start with six nonnegative attributes at 10 each. Compute each modifier as `(value − 10) ÷ 2`, truncating toward zero. Values 7–8 give −1, 9–11 give 0, and 12–13 give +1.
 
 #### Scenario: Fresh character attribute baseline
 
@@ -20,13 +22,32 @@ The system SHALL model every character with exactly six attributes — Strength 
 - **WHEN** an attribute value is 7
 - **THEN** its modifier is −1 (because `(7 − 10) / 2` truncates to −1), and a value of 9 yields a modifier of +0
 
-### Requirement: Combat stats from attributes and equipment
+#### Scenario: Effect of one modifier point
 
-The system SHALL work out the hero's combat stats from the hero's attributes, the equipped items, and the enhancement level of each slot. With every modifier at +0 and no equipment, the hero SHALL have 50 maximum HP, 5 physical damage, 5 magic damage, 0 defense, a 5% critical-hit chance, and a critical multiplier of 2.0. An attack's base damage SHALL be physical damage plus magic damage.
+- **WHEN** a modifier rises by one
+- **THEN** its contribution changes as shown below before other multipliers
 
-STR, DEX, CON, and INT bonuses on equipped items SHALL be added to the hero's own attributes before the modifiers are worked out. Each bonus SHALL first be multiplied by its slot's enhancement multiplier (see the enhancement capability) and rounded to a whole number. The attribute cap does not limit bonuses from items. The affixes (extra bonuses) of equipped items SHALL then apply; the items capability says what each one does and how several of the same kind add up.
+| Attribute | Change per modifier point |
+|---|---|
+| Strength (STR) | +2 physical damage |
+| Dexterity (DEX) | +1 defense and +1 percentage point of critical chance |
+| Constitution (CON) | +10 maximum HP |
+| Intelligence (INT) | +2 magic damage |
+| Wisdom (WIS) | +5 percentage points to the Wisdom factor for kill and offline XP |
+| Charisma (CHA) | +0.1 to the prestige factor for kill and offline XP |
 
-Maximum HP, damage, defense, and critical-hit chance SHALL be rounded down to whole numbers. Maximum HP, physical damage, and magic damage SHALL be at least 1, and defense and critical-hit chance SHALL be at least 0. Bonuses from Prestige Rank, Haven, Storm Sigils, God Items, and Ascension come on top; the combat capability gives their order for damage and defense.
+### Requirement: Calculate base combat stats
+
+With neutral modifiers and no gear, the hero SHALL have 50 maximum HP, 5 physical damage, 5 magic damage, 0 defense, 5% critical chance and a 2.0× critical multiplier. Add physical and magic damage for attacks. Round HP, each damage type, defense and critical chance down. HP and each damage type have a minimum of 1, defense and critical chance a minimum of 0. See [`combat`](../combat/spec.md) for later bonuses.
+
+#### Scenario: First attack without bonuses
+
+- **WHEN** a new hero attacks before any equipment or account bonus
+- **THEN** the base hit is 10 before defense or critical hits
+
+### Requirement: Count equipment in all six attributes
+
+Quest SHALL multiply each item attribute bonus by the slot's enhancement multiplier, round it to the nearest whole point and add it to the hero's own attribute before computing modifiers. The hero's cap does not limit gear. Apply enhanced affixes after calculating the stats (see [`enhancement`](../enhancement/spec.md) and [`items`](../items/spec.md)).
 
 #### Scenario: Attributes on gear count toward the modifier
 
@@ -38,30 +59,48 @@ Maximum HP, damage, defense, and critical-hit chance SHALL be rounded down to wh
 - **WHEN** a hero with 55 physical damage from attributes equips one item with +10% damage and one with +20% damage, both in unenhanced slots
 - **THEN** physical damage is 72 (`55 × 1.10 × 1.20`, rounded down)
 
-### Requirement: Power Level
+#### Scenario: Wisdom and Charisma from gear
 
-The system SHALL show one number for the hero's combat strength, called Power Level: the square root of damage per second times effective HP, rounded to a whole number and brought up to date while the hero fights. Damage per second SHALL count the damage bonuses, critical hits, double strikes, and the attack speed that God Items and Storm Sigils give. Effective HP SHALL be maximum HP divided by the share of damage that damage reduction lets through.
+- **WHEN** an unenhanced item adds 2 WIS and 4 CHA to a P0 hero with 10 in both and no XP affixes
+- **THEN** the modifiers become +1 and +2, giving an XP rate of 1.26 per tick
 
-Power Level is a guide and changes nothing in a fight. It uses the larger of physical and magic damage, although an attack uses both, and it leaves out defense, HP regeneration, reflection, and attack speed from affixes on equipment. It is not the power number of an item, which the items capability owns.
+### Requirement: Show Power Level
+
+Power Level SHALL be the rounded square root of estimated damage per second times effective HP. Use fully boosted maximum HP divided by `1 − damage reduction`, with reduction as a fraction capped at 99%. Refresh the estimate during combat. It has no effect on fights and omits defense, regeneration and reflection. See [`items`](../items/spec.md) for the separate equipment comparison.
 
 #### Scenario: More HP and more damage both raise it
 
-- **WHEN** a hero's damage per second and maximum HP both double
-- **THEN** its Power Level doubles
+- **WHEN** a hero's estimated damage per second and effective HP both double
+- **THEN** its Power Level doubles before rounding
 
 #### Scenario: Damage reduction raises it
 
 - **WHEN** a hero gains 19% damage reduction and nothing else changes
 - **THEN** its Power Level rises by about 11% (the square root of `1 / 0.81`)
 
-### Requirement: Level-Up Grants Random Attribute Points Within Caps
+### Requirement: Estimate offense for Power Level
 
-The system SHALL grant exactly 3 attribute points on each level-up, distributing them one at a time to randomly chosen attributes among the six, and SHALL skip any attribute already at its cap and retry another attribute. The attribute cap SHALL equal `20 + 5 × prestige_rank`, so a Prestige Rank 0 character caps every attribute at 20 and each additional Prestige Rank raises the cap by 5. The system SHALL make at most 100 random picks per level-up; when no attribute is below the cap, all of them miss and no points are distributed. An attribute above the cap, which happens when Prestige Rank was spent, SHALL keep its value and gain nothing until the cap is above it again. Derived stats are recalculated after level-ups so the new attributes take effect.
+For Power Level, Quest SHALL start with the larger of physical and magic damage. Apply damage percentages, flat prestige damage and Ascension. Multiply by the average critical factor (total chance capped at 100%) and `1 + double strike chance`, using fractional chances. Divide by the 1.5-second interval adjusted for God Item and Storm Sigil speed. Exclude attack speed affixes and enemy defense. See [`terminal-interface`](../terminal-interface/spec.md) for the DPS beside a fight.
+
+#### Scenario: Fresh hero's Power Level
+
+- **WHEN** a hero has 5 damage of each type, 50 HP, 5% critical chance, 2× critical damage and no other bonuses
+- **THEN** the estimate uses `5 × 1.05 ÷ 1.5 = 3.5` damage per second
+- **AND** Power Level is `round(√(3.5 × 50)) = 13`
+
+#### Scenario: Attack speed on an item
+
+- **WHEN** the only change to a hero is an Attack Speed affix
+- **THEN** the attack interval shortens and the combat DPS estimate rises, while Power Level stays the same
+
+### Requirement: Distribute level-up points within the cap
+
+Each level SHALL give up to 3 points. Pick one of the six attributes at random for each attempt. Add 1 only below the cap `20 + 5 × current Prestige Rank` and stop after 3 successes or 100 attempts. A previously earned value at or above the cap stays in place until another point can fit. Recalculate derived stats before the next fight update.
 
 #### Scenario: Standard level-up distribution
 
-- **WHEN** a character with attributes below the cap gains a level
-- **THEN** exactly 3 points are added across the six attributes, none exceeding the cap of `20 + 5 × prestige_rank`
+- **WHEN** a level-up finds three eligible picks in the first 100 attempts
+- **THEN** exactly 3 points are added across the six attributes, none exceeding the cap of `20 + 5 × current Prestige Rank`
 
 #### Scenario: Cap scales with prestige rank
 
@@ -78,9 +117,14 @@ The system SHALL grant exactly 3 attribute points on each level-up, distributing
 - **WHEN** a hero with 60 STR spends Prestige Rank and the cap falls to 55
 - **THEN** STR stays 60 and later level-ups put no points into STR
 
-### Requirement: XP-To-Level Curve
+#### Scenario: Only one point fits
 
-The system SHALL require `floor(100 × level^1.5)` XP to advance from a given level to the next (base 100, exponent 1.5), yielding 100 XP for level 1→2, 282 for level 2→3, 3162 for level 10→11, and 100,000 for level 100→101. The curve SHALL be strictly increasing with level. Accumulated XP SHALL be applied in a loop: while current XP meets or exceeds the requirement for the next level, the requirement is subtracted, the level increments, and attribute points are distributed — so a single large XP award can produce multiple level-ups and any surplus XP carries over toward the following level. There is no maximum level.
+- **WHEN** a P0 hero has five attributes at 20 and one at 19 and the first pick is the latter
+- **THEN** that attribute reaches 20 and the other two points go unused
+
+### Requirement: Convert XP into levels
+
+Advancing from level L SHALL cost `floor(100 × L^1.5)` XP. The cost rises with level, including 3,162 XP at level 10 and 100,000 at level 100. While enough XP remains, subtract the cost, advance one level and distribute points. Keep the surplus. See “Preserve large ranks and attributes” for the level limit.
 
 #### Scenario: XP requirement at a given level
 
@@ -89,24 +133,31 @@ The system SHALL require `floor(100 × level^1.5)` XP to advance from a given le
 
 #### Scenario: Multiple level-ups from one award
 
-- **WHEN** a level-1 character with 0 XP receives 400 XP at once
+- **WHEN** a fresh level-1 character with 0 XP receives 400 XP at once
 - **THEN** it advances to level 3 (spending 100 then 282), gains 3 attribute points per level gained, and retains the leftover 18 XP toward level 4
 
-### Requirement: Kill XP is scaled by Prestige Rank, WIS, and CHA
+### Requirement: Compute the XP rate for kills and time away
 
-The system SHALL award XP for every enemy defeated, equal to the passive per-tick XP rate multiplied by a random 200–400 (inclusive) tick count, then increased by the Haven Training Yard percentage plus the Storm Sigil XP percentage (the two are added together), and rounded down. The rate only sets what a kill is worth: a tick without a kill grants no XP. The passive per-tick XP rate SHALL be `1.0 × prestige_multiplier × (1 + WIS_modifier × 0.05)`, where `prestige_multiplier = (1 + 0.5 × prestige_rank^0.7) + CHA_modifier × 0.1`. At Prestige Rank 0 with neutral WIS and CHA the per-tick rate is 1.0, so a kill yields 200–400 XP before the two percentages.
+The base prestige multiplier SHALL be `1 + 0.5 × rank^0.7` at every rank. The per-tick XP rate is `1.0 × (base prestige multiplier + 0.1 × CHA modifier) × (1 + 0.05 × WIS modifier) × (1 + XP Gain / 100)`. Count gear in both modifiers and add enhanced XP Gain percentages together (see [`items`](../items/spec.md)). This rate values a kill or time away. A tick by itself earns nothing.
 
-WIS and CHA on equipped items and XP Gain affixes also count here; the items capability owns that rule. The numbers in this capability are those without such items.
+#### Scenario: Wisdom and Charisma in the same calculation
+
+- **WHEN** a character has Prestige Rank 1 (base multiplier 1.5), +5 WIS modifier, a +3 CHA modifier and no XP Gain affixes
+- **THEN** the prestige multiplier is 1.8 (`1.5 + 3 × 0.1`) and the per-tick XP rate is 2.25 (`1.0 × 1.8 × 1.25`), scaling every kill accordingly
+
+#### Scenario: Base multiplier follows the rank
+
+- **WHEN** a hero's rank rises with no Charisma bonus
+- **THEN** P1 gives 1.5×, P5 about 2.543×, P10 about 3.506× and P20 about 5.071×
+
+### Requirement: Pay XP for every enemy defeated
+
+For each kill, Quest SHALL multiply the XP rate by a uniformly random whole number from 200 through 400 inclusive. Add the Haven Training Yard and Storm Sigil XP percentages, apply that combined increase once and round down to whole XP.
 
 #### Scenario: Baseline kill XP
 
-- **WHEN** a Prestige Rank 0 character with +0 WIS and +0 CHA defeats an enemy
+- **WHEN** a Prestige Rank 0 character with neutral WIS and CHA and no bonuses defeats an enemy
 - **THEN** the kill awards between 200 and 400 XP
-
-#### Scenario: Multipliers stack multiplicatively
-
-- **WHEN** a character has Prestige Rank 1 (base multiplier 1.5), +5 WIS modifier, and +3 CHA modifier
-- **THEN** the prestige multiplier is 1.8 (`1.5 + 3 × 0.1`) and the per-tick XP rate is 2.25 (`1.0 × 1.8 × 1.25`), scaling every kill accordingly
 
 #### Scenario: Account and sigil bonuses are added together
 
@@ -115,15 +166,18 @@ WIS and CHA on equipped items and XP Gain affixes also count here; the items cap
 
 ### Requirement: XP from activities other than kills
 
-The system SHALL also award XP for the activities below. WIS, CHA, the Training Yard, and Storm Sigils SHALL NOT change these amounts.
+Fishing and dungeon bosses SHALL award XP. Challenges also award XP until Stormglass discovery. Wisdom, Charisma, XP Gain affixes, Training Yard and Storm Sigils do not scale these awards. Process levels immediately for kills, dungeon bonuses and fishing. Challenge XP arrives at once, but the level check waits for a kill, fishing tick or another level check such as offline credit. Deep missions give no hero XP.
 
-| Activity | XP awarded | Numbers owned by |
+#### Scenario: Rewards outside ordinary kill XP
+
+- **WHEN** one of these activities succeeds
+- **THEN** the named capability determines the amount
+
+| Activity | XP awarded | Capability |
 |---|---|---|
-| Catching a fish | by rarity, multiplied by `1 + 0.5 × prestige_rank^0.7` | fishing |
-| Defeating a dungeon's boss | a bonus by dungeon size, on top of the kill XP | dungeon |
-| Winning a challenge before Stormglass is discovered | a percentage of the XP needed for the next level | challenges |
-
-Kill, dungeon, and fishing XP SHALL be turned into levels at once. Challenge XP SHALL be added at once, and any level it pays for SHALL come with the next kill or fishing tick. Missions in the Deep grant no XP to the hero.
+| Catching a fish | by rarity, multiplied by `1 + 0.5 × rank^0.7` | [`fishing`](../fishing/spec.md) |
+| Defeating a dungeon's boss | a bonus by dungeon size, on top of the kill XP | [`dungeon`](../dungeon/spec.md) |
+| Winning a challenge before Stormglass is discovered | a percentage of the XP needed for the next level | [`challenges`](../challenges/spec.md) |
 
 #### Scenario: Fish XP ignores CHA
 
@@ -133,20 +187,20 @@ Kill, dungeon, and fishing XP SHALL be turned into levels at once. Challenge XP 
 #### Scenario: Challenge XP waits for the next kill
 
 - **WHEN** a hero that is 200 XP short of a level wins a challenge worth 500 XP
-- **THEN** the hero's XP rises by 500 at once and the level-up happens with the next kill or fishing tick
+- **THEN** the hero's XP rises by 500 at once and the next kill or fishing tick processes the pending level if play continues
 
-### Requirement: Offline Progression Awards Reduced Kill-Based XP
+### Requirement: Apply offline XP
 
-The system SHALL grant XP for time away by simulating kills at a reduced rate. The game-loop capability owns the numbers: when time away is credited, how much of it counts, the rate of kills, and the bonuses that apply. Each simulated kill SHALL be worth the average kill, 300 ticks of the same per-tick XP rate as during play, so Prestige Rank, WIS, and CHA count. The Training Yard and the Storm Sigil XP bonus SHALL NOT apply to offline XP. Offline XP feeds the same level-up loop as online XP.
+Time away SHALL use the same XP rate as a kill with an average roll of 300 ticks. Apply the offline bonuses in [`game-loop`](../game-loop/spec.md). Exclude the Training Yard and regular Storm Sigil XP bonus. Convert the result into levels using the usual curve.
 
 #### Scenario: One hour away
 
-- **WHEN** a Prestige Rank 0 hero with +0 WIS and +0 CHA and no offline-XP bonus has been away for 1 hour
+- **WHEN** a Prestige Rank 0 hero with neutral WIS and CHA and no XP bonuses has been away for 1 hour
 - **THEN** the hero gains 54,000 XP (`3600 / 5 × 0.25` kills of 300 XP each)
 
-### Requirement: XP per hour estimate
+### Requirement: Estimate XP per hour
 
-The system SHALL show an XP-per-hour figure and the time it implies until the next level and, below the level needed to prestige, until that level. The figure SHALL be an estimate of what the hero earns now: the average XP per second over the last 900 recorded seconds, multiplied by 3600. Every second of play SHALL be recorded, also one without XP, except seconds spent fishing. XP for time away SHALL NOT count towards the figure. The figure and both times SHALL stay hidden until 10 seconds have been recorded. The recorded seconds SHALL NOT be saved, and a prestige SHALL clear them.
+Every tenth tick, Quest SHALL record XP from kills and dungeon boss bonuses, including zero. If that tick processes fishing, discard the entire second. Exclude fishing, challenge and offline XP. After 10 samples show `floor(3,600 × total XP ÷ sample count)` using the latest 900 recorded seconds. Clear the history on prestige and load.
 
 #### Scenario: Not enough data yet
 
@@ -163,9 +217,73 @@ The system SHALL show an XP-per-hour figure and the time it implies until the ne
 - **WHEN** a hero with a shown XP-per-hour figure prestiges
 - **THEN** the figure disappears until 10 new seconds have been recorded
 
-### Requirement: Prestige Requires Meeting The Next Tier's Level Threshold
+#### Scenario: Fishing at the sample boundary
 
-The system SHALL allow a prestige only when the character's level is at least the required level of the next Prestige Rank's tier. Required levels SHALL be: rank 1 = 10, 2 = 25, 3 = 50, 4 = 65, 5 = 80, 6 = 90, 7 = 100, 8 = 110, 9 = 120, 10 = 130, 11 = 140, 12 = 150, 13 = 160, 14 = 170, 15 = 180, 16 = 190, 17 = 200, 18 = 210, 19 = 220, and for ranks 20 and above `220 + (rank − 19) × 15`. Each Prestige Rank SHALL carry a display name — 1 Bronze, 2 Silver, 3 Gold, 4 Platinum, 5 Diamond, 6 Emerald, 7 Sapphire, 8 Ruby, 9 Obsidian, 10 Celestial, 11 Astral, 12 Cosmic, 13 Stellar, 14 Galactic, 15 Transcendent, 16 Divine, 17 Exalted, 18 Mythic, 19 Legendary, and 20+ Eternal. Attempting to prestige while below the threshold SHALL have no effect.
+- **WHEN** the hero made a kill earlier in the second and is fishing on the tenth tick
+- **THEN** that second contributes neither XP nor a sample to the rate
+
+### Requirement: Estimate time to the next level and prestige
+
+With a positive XP rate, Quest SHALL estimate time to level from the current XP shortfall. The large layouts also estimate time to prestige while the level is too low. For level L and target T, add `40 × ((T − 0.5)^2.5 − (L + 0.5)^2.5)` for levels after the current one. Divide XP by hourly rate, multiply by 3,600 and round down to whole seconds. Omit estimates until a positive rate is available.
+
+#### Scenario: No recent kills
+
+- **WHEN** ten recorded seconds contain zero XP
+- **THEN** the rate reads `0/hr` and neither estimate appears
+
+#### Scenario: Prestige at level 10
+
+- **WHEN** a P0 hero at level 3 has 18 current XP and earns 14,400 XP per hour
+- **THEN** the next level needs 501 XP and shows `~2m`
+- **AND** the first prestige needs about 10,711 XP, so the displayed estimate is `~44m`
+
+### Requirement: Preserve large ranks and attributes
+
+Prestige Rank, attributes, their caps and prestige level requirements SHALL keep values through 18,446,744,073,709,551,615. Additions and cap calculations stop at that limit. For an attribute modifier, values above 9,223,372,036,854,775,807 count as that value. A hero's level can reach at most 4,294,967,295. A higher level requirement SHALL remain out of reach even at that level.
+
+#### Scenario: A rank larger than the highest possible level
+
+- **WHEN** a hero has Prestige Rank 5,000,000,000
+- **THEN** each attribute has a cap of 25,000,000,020 and the next prestige requires level 74,999,999,950
+- **AND** even at level 4,294,967,295 the hero cannot prestige
+
+#### Scenario: Damage from large attributes
+
+- **WHEN** a hero has 10,000,000,010 each in Strength and Intelligence and wears no equipment
+- **THEN** physical and magic damage are each 10,000,000,005, for 20,000,000,010 base damage
+
+### Requirement: Qualify for the next Prestige Rank
+
+A hero SHALL qualify for manual prestige only at or above the level for the next rank. Use the current rank even if it came from rewards or fell after a purchase. Below the threshold the hero SHALL keep the current run and rank.
+
+#### Scenario: Look up a prestige tier
+
+- **WHEN** the player checks the current name or the level needed to enter another rank
+- **THEN** the tier follows this table
+
+| Target rank | Prestige name | Level required |
+|---|---|---|
+| 0 | None | 0 |
+| 1 | Bronze | 10 |
+| 2 | Silver | 25 |
+| 3 | Gold | 50 |
+| 4 | Platinum | 65 |
+| 5 | Diamond | 80 |
+| 6 | Emerald | 90 |
+| 7 | Sapphire | 100 |
+| 8 | Ruby | 110 |
+| 9 | Obsidian | 120 |
+| 10 | Celestial | 130 |
+| 11 | Astral | 140 |
+| 12 | Cosmic | 150 |
+| 13 | Stellar | 160 |
+| 14 | Galactic | 170 |
+| 15 | Transcendent | 180 |
+| 16 | Divine | 190 |
+| 17 | Exalted | 200 |
+| 18 | Mythic | 210 |
+| 19 | Legendary | 220 |
+| 20 and above | Eternal | `220 + (target rank − 19) × 15` |
 
 #### Scenario: Eligible to prestige into rank 1
 
@@ -177,9 +295,16 @@ The system SHALL allow a prestige only when the character's level is at least th
 - **WHEN** a prestige is attempted while the character's level is below the next tier's required level
 - **THEN** the character state is unchanged and no rank is gained
 
+#### Scenario: First Eternal tier
+
+- **WHEN** a P19 hero reaches level 235
+- **THEN** the hero can prestige to P20 and the following prestige will require level 250
+
 ### Requirement: Confirm a prestige
 
-The system SHALL ask for confirmation before a prestige. Pressing P in the main view SHALL open the question only when the hero meets the level for the next rank; otherwise P SHALL do nothing. The question SHALL list what is lost, and the current and next rank name, XP multiplier, and attribute cap. Y SHALL accept, N or Esc SHALL cancel without any change, and other keys SHALL be ignored. When the Haven Vault is built, Y SHALL open the choice of items to keep instead of prestiging at once.
+P SHALL ask only when eligible. Show losses and compare rank names, base XP multipliers and attribute caps. N or Esc cancels. Y confirms or opens Haven Vault selection. Ignore other keys. Recheck eligibility before applying any prestige effects.
+
+Known gap: If a passive rank raises the target beyond the hero's level during confirmation, the run stays intact but the game starts a new Deep generation, requests a prestige snapshot and remembers any submitted Vault choices.
 
 #### Scenario: Not yet eligible
 
@@ -191,13 +316,15 @@ The system SHALL ask for confirmation before a prestige. Pressing P in the main 
 - **WHEN** the player presses P at a sufficient level and then N
 - **THEN** the question closes and level, attributes, equipment, and Prestige Rank are unchanged
 
+#### Scenario: Passive rank changes the target
+
+- **WHEN** a P0 hero opens the question at level 10, receives a Power Core rank and confirms while still at level 10
+- **THEN** the hero stays at P1 and level 10 with no manual prestige because P2 requires level 25
+- **AND** the Deep generation, Time Vault history and remembered Vault choices should stay unchanged
+
 ### Requirement: Choose the items the Vault keeps
 
-When the Haven Vault is built, the system SHALL let the player pick which equipped items survive the prestige, up to the number of items the Vault holds (see the haven capability). The list SHALL show all seven equipment slots. Space SHALL add or remove the highlighted slot; an empty slot cannot be picked, and a pick beyond the limit SHALL be ignored.
-
-Enter SHALL prestige at once when the limit is reached. With fewer picks, the first Enter SHALL ask for a second Enter, and only a second Enter in a row SHALL prestige. Any other key SHALL withdraw that request. Esc SHALL first withdraw a pending request, and otherwise SHALL close the list without prestiging.
-
-The system SHALL remember the picks for all heroes and preselect the same slots at the next prestige, leaving out slots that are empty and any beyond the current limit. Picks SHALL be remembered only when the prestige happens.
+With the Haven Vault built, Quest SHALL list all seven slots. Up and Down move the highlight. Space toggles an occupied slot. Ignore additions beyond the Vault capacity (see [`haven`](../haven/spec.md)). Enter with a full selection confirms prestige. With fewer items, require two consecutive Enter presses. Any other key withdraws the request. Esc cancels that request first or, if none is pending, leaves without prestiging.
 
 #### Scenario: Picks fill the Vault
 
@@ -209,14 +336,28 @@ The system SHALL remember the picks for all heroes and preselect the same slots 
 - **WHEN** a Vault holds 3 items, the player has picked only the weapon, and presses Enter once
 - **THEN** the hero has not prestiged and the list asks for Enter again
 
+#### Scenario: Cancel a partial selection
+
+- **WHEN** the player presses Enter with space left and then presses Esc twice
+- **THEN** the first Esc withdraws confirmation and the second closes the list without a reset
+
+### Requirement: Remember Vault choices across heroes
+
+After a prestige, Quest SHALL remember the selected slots for the account. On the next selection preselect only occupied slots, up to the current limit. Cancelling SHALL leave the previous choices unchanged.
+
 #### Scenario: Picks are remembered
 
 - **WHEN** the player kept weapon and ring at the last prestige, now has a weapon but no ring equipped, and opens the list again
 - **THEN** only the weapon is preselected
 
-### Requirement: Prestige Resets Run Progress
+#### Scenario: Picks apply to another hero
 
-The system SHALL, on a successful prestige, reset the current run: character level to 1, XP to 0, all attributes to their base value of 10, equipment to a complete wipe, any active dungeon cleared, any active fishing session and active minigame cleared, combat state reset to a fresh 50 base HP, and zone progression reset to Zone 1 / subzone 1. The zones capability owns what happens to defeated bosses and unlocked zones. Items picked for the Haven Vault SHALL be the only equipment that is kept. Challenges waiting in the challenge menu SHALL NOT be cleared.
+- **WHEN** the last prestige kept the weapon and a second hero opens the Vault with a weapon equipped
+- **THEN** that hero's own weapon is selected
+
+### Requirement: Reset the current run
+
+On manual prestige the hero SHALL restart in Zone 1, subzone 1 at level 1, 0 XP, all attributes 10 and a fresh fight with 50 base HP. Clear equipment except Vault picks. End any active dungeon, fishing session and minigame but keep waiting challenges. See [`zones`](../zones/spec.md) for defeated bosses and account unlocks.
 
 #### Scenario: Run state wiped on prestige
 
@@ -228,18 +369,18 @@ The system SHALL, on a successful prestige, reset the current run: character lev
 - **WHEN** a hero with two challenges waiting in the challenge menu prestiges
 - **THEN** both challenges are still waiting
 
-### Requirement: Prestige Preserves And Advances Account Progression
+### Requirement: Keep progress across prestiges
 
-The system SHALL, on a successful prestige, increment Prestige Rank by 1 and increment the lifetime prestige count by 1, while preserving everything outside the run. The hero keeps fishing rank and lifetime fishing progression, Ascension level, Stormglass currency and Storm Sigils, identity, and accumulated play time. The progress shared by all heroes is kept too: achievements, Haven, Soulforge enhancement levels, the Deep, and the Loom. The lifetime prestige count SHALL track only manual prestige actions.
+A successful manual prestige SHALL add 1 to both the hero's Prestige Rank and lifetime prestige count. Keep identity, play time, fishing progress, Ascension, Stormglass, Storm Sigils and Vessel flags. Keep shared achievements, Haven, Soulforge, Deep and Loom progress. The Deep records a new generation (see [`deep`](../deep/spec.md)). Only manual prestige increases the lifetime count.
 
 #### Scenario: Rank and count advance while account state persists
 
 - **WHEN** a character prestiges from Prestige Rank 4
 - **THEN** its Prestige Rank becomes 5, its lifetime prestige count increases by 1, and its Ascension level, fishing rank, Haven, and achievements are unchanged
 
-### Requirement: Prestige Rank Grants Flat Combat Bonuses
+### Requirement: Gain combat bonuses from Prestige Rank
 
-The system SHALL derive four flat combat bonuses from Prestige Rank that are independent of attributes and equipment: flat damage `floor(5.0 × rank^0.7)`, flat defense `floor(3.0 × rank^0.6)`, bonus critical-hit chance `min(rank × 0.5, 15.0)` percent, and flat HP `floor(15.0 × rank^0.6)`. At Prestige Rank 0 all four bonuses SHALL be zero. These bonuses feed the combat pipeline — flat damage added after percentage multipliers and before enemy defense, flat defense and bonus crit added to the DEX-derived values, and flat HP added to maximum HP. The Ascension multiplier and then the Storm Sigil maximum-HP percentage apply to that sum.
+The current rank R SHALL give `floor(5 × R^0.7)` flat damage, `floor(3 × R^0.6)` flat defense, `min(0.5 × R, 15)` percentage points of critical chance and `floor(15 × R^0.6)` flat HP. Add damage after percentage bonuses. Add defense and HP before Ascension, and apply Storm Sigil HP after Ascension. See [`combat`](../combat/spec.md) for the full order.
 
 #### Scenario: Bonuses at rank 10
 
@@ -256,26 +397,36 @@ The system SHALL derive four flat combat bonuses from Prestige Rank that are ind
 - **WHEN** Prestige Rank is 0
 - **THEN** all four flat combat bonuses are zero
 
-### Requirement: Prestige Rank is earned and spent
+### Requirement: Earn Prestige Ranks
 
-The system SHALL treat Prestige Rank as one total that both earning and spending change. Prestige Rank SHALL be earned from multiple sources: the manual prestige action (+1 per prestige), winning challenge minigames (0 to 5 ranks, by minigame and difficulty), passive Power Core generation, and the Loom's Woven-Reality-to-Prestige-Rank conversion. Passive grants SHALL accrue over both online ticks and offline time and add to the same Prestige Rank total.
-
-Prestige Rank SHALL be spent on the purchases below. A purchase SHALL be refused when it costs more than the hero has, so the rank never falls below 0.
-
-| Purchase | Cost in ranks | Owned by |
-|---|---|---|
-| Build or upgrade a Haven room | by room and tier | haven |
-| Forge the Stormbreaker | 25 | haven |
-| Attempt a Soulforge enhancement | by target level | enhancement |
-| Gain an Ascension level | by level | ascension |
-| Launch the Vessel (Act 2, normally off) | 250,000 | vessel-act2 |
-
-Spending SHALL at once lower everything worked out from the current rank: the attribute cap, the XP multiplier, the flat combat bonuses, the mob item-drop chance, and the level needed for the next prestige. It SHALL NOT change the hero's level, attributes, or lifetime prestige count. The hero SHALL stay in the zone it is in; the zones capability says which rank each later step needs.
+Manual prestige, challenge wins (0–5 ranks by game and difficulty), Power Cores and the Loom's Woven Reality conversion SHALL increase the same hero's rank. The two passive sources include real time away under their own rules. Only manual prestige resets the run.
 
 #### Scenario: Challenge win grants ranks
 
 - **WHEN** a character at Prestige Rank 3 wins a Master-difficulty chess challenge
 - **THEN** its Prestige Rank becomes 8 without any run reset
+
+#### Scenario: Passive ranks
+
+- **WHEN** a hero receives 2 ranks from Power Cores and 1 from Woven Reality
+- **THEN** the rank rises by 3 without changing the lifetime prestige count
+
+### Requirement: Spend Prestige Ranks
+
+A purchase SHALL require the full price and reduce current rank immediately. Recompute caps, XP multiplier, combat bonuses, drop chance and next prestige threshold from the new rank. Keep the hero's level, attributes, lifetime prestige count and current zone. Further movement follows zones.
+
+#### Scenario: Where ranks can be spent
+
+- **WHEN** the hero makes one of these purchases
+- **THEN** the named capability sets the price and any other requirements
+
+| Purchase | Cost in ranks | Capability |
+|---|---|---|
+| Build or upgrade a Haven room | by room and tier | [`haven`](../haven/spec.md) |
+| Forge the Stormbreaker | 25 | [`haven`](../haven/spec.md) |
+| Attempt a Soulforge enhancement | by target level | [`enhancement`](../enhancement/spec.md) |
+| Gain an Ascension level | by level | [`ascension`](../ascension/spec.md) |
+| Launch the Vessel (Act 2, normally off) | 250,000 | [`vessel-act2`](../vessel-act2/spec.md) |
 
 #### Scenario: Spending lowers the bonuses
 
@@ -288,23 +439,28 @@ Spending SHALL at once lower everything worked out from the current rank: the at
 - **WHEN** a hero at Prestige Rank 2 tries to build a Haven room that costs 3 ranks
 - **THEN** the room is not built and the Prestige Rank stays 2
 
-### Requirement: Prestige Rank Gates Endgame Systems And Multiplies XP
+### Requirement: Use current rank at progression gates
 
-The system SHALL use Prestige Rank as the primary gate for progression and endgame systems: challenge discovery requires Prestige Rank 1+, Haven discovery requires 10+, Soulforge, the Deep, and Stormglass require 15+, the Stormbreaker weapon requires 25, and individual zones unlock at their own prestige requirements. The hero's current rank counts, so a hero that has spent ranks can fall below a gate again, but a system that has been discovered SHALL stay available. Prestige Rank SHALL also raise the attribute cap (`20 + 5 × rank`), improve mob item-drop chance (+1% per rank over a 15% base, capped at 25%), and multiply XP gain via the prestige multiplier `1 + 0.5 × rank^0.7` (P1 = 1.5×, P5 ≈ 2.543×, P10 ≈ 3.506×, P20 ≈ 5.071×). The same formula SHALL apply at every rank.
+Use current Prestige Rank for discovery checks. Challenges SHALL require P1, Haven P10, and Soulforge, Deep and Stormglass P15, with additional conditions in those capabilities. Spending can block future discoveries and zone entry but keeps discovered systems. Forging Stormbreaker costs 25 ranks (see [`haven`](../haven/spec.md)). Each rank adds 1 percentage point to the base 15% mob drop chance, up to 25% (see [`items`](../items/spec.md)).
 
 #### Scenario: System gated below its rank requirement
 
 - **WHEN** a character is Prestige Rank 9
 - **THEN** Haven discovery (requires 10+) cannot occur yet
 
-#### Scenario: XP multiplier grows with rank
+#### Scenario: Spend below the discovery threshold
 
-- **WHEN** Prestige Rank rises from 0 to 1
-- **THEN** the base XP multiplier rises from 1.0× to 1.5×
+- **WHEN** the hero forges Stormbreaker at P25 and falls to P0
+- **THEN** the discovered Haven stays accessible but the hero cannot discover new challenges at P0
 
 ### Requirement: Character identity and rank names
 
-The system SHALL assign each character a stable unique identifier and a player-chosen display name, persisting both across every prestige. The character-roster capability owns which names are allowed and how a hero is renamed. The system SHALL also show two names that follow from progress: the prestige rank name from the current Prestige Rank, and an adventurer rank from the hero's level:
+Quest SHALL give each hero a stable unique ID and a chosen name that persist through prestige (see [`character-roster`](../character-roster/spec.md)). The prestige name follows current rank. The adventurer rank SHALL follow the hero's level.
+
+#### Scenario: Determine the adventurer rank
+
+- **WHEN** the stats panel shows an adventurer rank
+- **THEN** it uses these level ranges
 
 | Level | Adventurer rank |
 |---|---|

@@ -1,14 +1,16 @@
-# Items, Drops & Equipment Specification
+# Items, drops and equipment
 
 ## Purpose
 
-Defines how the game generates, drops, scores, and equips loot. Items are produced through a single seeded generation path that stamps each one with an equipment slot, a rarity, an item level derived from the zone, and a quality tier rolled on an exponential curve. Item level and tier together scale the item's attributes and affixes, and an intrinsic, character-independent power score drives automatic equipping of upgrades. This capability covers mob and boss drop rates and rarity tables, the tier curve and multiplier table, what each affix does, item scoring, auto-equip, what happens to items that are not equipped, how items are named and shown, and the seven equipment slots. Enhancement and god items are separate capabilities that extend items rather than replace these rules.
+Define how ordinary loot is rolled, named, scored and equipped, how its bonuses stack, and where discarded items go. The [`enhancement`](../enhancement/spec.md) and [`god-items`](../god-items/spec.md) capabilities cover the Soulforge and fixed artifacts.
+
+[Quality tiers](#requirement-roll-a-quality-tier-on-an-exponential-curve) · [Affixes](#requirement-roll-affix-types-and-values-independently) · [Rarity](#requirement-take-rarity-from-the-items-source) · [Drop rates](#requirement-raise-the-mob-drop-chance-with-prestige) · [Power](#requirement-score-item-power-independently-of-the-hero) · [Auto-equip](#requirement-equip-a-stronger-item-automatically) · [Names](#requirement-name-items-from-slot-rarity-and-first-affix)
 
 ## Requirements
 
-### Requirement: Generate Items Through a Single Seeded Entry Point
+### Requirement: Generate ordinary items from one seed
 
-The system SHALL generate every item through one generation routine driven by a caller-provided random number generator, so that the same seed produces the same item. Each generated item SHALL carry an equipment slot, a rarity, an item level (ilvl), a quality tier (T0–T9), attribute bonuses, a (possibly empty) list of affixes, and a procedurally generated display name. God items are the exception: they are fixed, not rolled (see `god-items`).
+All ordinary items SHALL use one generation routine with the caller's random number generator. Given the same seed, slot, rarity and item level (ilvl), it SHALL produce the same quality tier (T0–T9), attribute bonuses, affixes and display name. God Items have fixed properties (see [`god-items`](../god-items/spec.md)).
 
 #### Scenario: Reproducible generation from a seed
 
@@ -20,39 +22,48 @@ The system SHALL generate every item through one generation routine driven by a 
 - **WHEN** an item is generated
 - **THEN** it has the requested slot, the requested rarity, the requested item level, a tier in the range T0–T9, and a non-empty display name
 
-### Requirement: Scale Item Level From Zone
+### Requirement: Set item level from the zone
 
-The system SHALL set an item's level (ilvl) to the number of the hero's current zone multiplied by 10, so Zone 1 yields ilvl 10, Zone 10 yields ilvl 100, and Zone 50 yields ilvl 500. The same rule SHALL apply to every source of items. A boss's item SHALL have the level of the boss's zone, also when the defeat takes the hero to another zone. Item level SHALL contribute an ilvl multiplier of `1.0 + (ilvl − 10) / 30.0`, giving 1.0× at ilvl 10, ~2.33× at ilvl 50, 4.0× at ilvl 100, and ~17.33× at ilvl 500. An item level below 10 SHALL count as 10. Items from saves older than item levels SHALL load as ilvl 10. Those saves hold Crit Multiplier affixes in percent (5 to 50), and they SHALL load as the same bonus in today's numbers (0.05 to 0.50).
+Every ordinary drop SHALL have an item level of 10 times the hero's zone number. A boss's drop uses the zone where the fight took place even if the hero advances. The multiplier for stats SHALL be `1 + (ilvl − 10) / 30`, treating levels below 10 as 10. It gives 1.0× at ilvl 10, about 2.33× at 50, 4.0× at 100 and about 17.33× at 500.
 
 #### Scenario: Zone determines item level
 
-- **WHEN** an item drops in Zone 1
-- **THEN** the item's ilvl is 10
-
-- **WHEN** an item drops in Zone 10
-- **THEN** the item's ilvl is 100
-
-- **WHEN** an item drops in Zone 50
-- **THEN** the item's ilvl is 500, the highest any drop can have
+- **WHEN** the hero finds one item each in Zones 1, 10 and 50
+- **THEN** their item levels are 10, 100 and 500 respectively
+- **AND** no ordinary drop has an item level above 500
 
 #### Scenario: Boss that opens the next zone
 
 - **WHEN** the zone boss of Zone 5 falls and the hero moves on to Zone 6
 - **THEN** the boss's item is ilvl 50
 
-#### Scenario: Crit Multiplier from a save without item levels
-
-- **WHEN** an old save holds a weapon without an item level and with a Crit Multiplier affix of 30
-- **THEN** it loads as ilvl 10 with a Crit Multiplier affix of 0.30, and the hero's critical hits deal 2.30× damage
-
 #### Scenario: Higher item level yields stronger items on average
 
 - **WHEN** many items of the same rarity are generated at ilvl 100 versus ilvl 10
 - **THEN** the ilvl 100 items have a higher average attribute total because of the larger ilvl multiplier
 
-### Requirement: Roll Item Tier On An Exponential Quality Curve
+### Requirement: Read equipment from older saves
 
-The system SHALL roll a quality tier from T0 through T9 using a fixed exponential distribution where lower tiers are common and T9 is exceedingly rare. The per-tier probabilities SHALL be:
+An item with no recorded level SHALL load at ilvl 10. One with no tier SHALL load at T1. On equipped items at ilvl 10, a Crit Multiplier value of 1.0 or more SHALL be divided by 100 on load. This converts the old 5–50 percent range to 0.05–0.50. Retired affixes remain on old items and have no effect.
+
+#### Scenario: Crit Multiplier from a save without item levels
+
+- **WHEN** an old save holds a weapon without an item level and with a Crit Multiplier affix of 30
+- **THEN** it loads as ilvl 10 with a Crit Multiplier affix of 0.30, and the hero's critical hits deal 2.30× damage
+
+#### Scenario: A modern Crit Multiplier survives a reload
+
+- **WHEN** a saved ilvl 100 item has a Crit Multiplier of 1.40
+- **THEN** the item keeps its full 1.40 bonus
+
+### Requirement: Roll a quality tier on an exponential curve
+
+Each ordinary item SHALL roll a tier from T0 to T9 using the same exponential distribution regardless of rarity or zone. For a recorded tier outside that range the game SHALL use the T5 multiplier.
+
+#### Scenario: Choose the tier of a new drop
+
+- **WHEN** the game rolls the quality of an ordinary item
+- **THEN** the chance of each tier is given by its row
 
 | Tier | Probability |
 |------|-------------|
@@ -67,8 +78,6 @@ The system SHALL roll a quality tier from T0 through T9 using a fixed exponentia
 | T8 | 0.4% |
 | T9 | 0.1% |
 
-An item whose recorded tier is outside the range T0–T9 SHALL be treated as T5. Items loaded from older saves that predate the tier system SHALL default to tier T1.
-
 #### Scenario: Tier distribution over many rolls
 
 - **WHEN** the tier roll is sampled a large number of times
@@ -79,9 +88,14 @@ An item whose recorded tier is outside the range T0–T9 SHALL be treated as T5.
 - **WHEN** an item's tier value is greater than 9
 - **THEN** its quality multiplier is resolved as if it were T5
 
-### Requirement: Apply The Tier Quality Multiplier
+### Requirement: Scale attributes and affixes by tier
 
-The system SHALL map each tier to a stat multiplier ranging from 0.40× at T0 to 1.00× at T9, and SHALL scale both attribute values and affix values by the effective multiplier `ilvl_multiplier × tier_multiplier`. The tier multipliers SHALL be:
+The game SHALL multiply each attribute boost and affix by the item level multiplier and the tier multiplier. It SHALL round boosts to whole numbers with a minimum of 1. It SHALL round Crit Multiplier to two decimals and other affixes to whole numbers. Affixes can round down to 0.
+
+#### Scenario: Apply the item's tier
+
+- **WHEN** an item has a tier in the table
+- **THEN** its unrounded attribute and affix values use the corresponding multiplier
 
 | Tier | Multiplier |
 |------|-----------|
@@ -95,8 +109,6 @@ The system SHALL map each tier to a stat multiplier ranging from 0.40× at T0 to
 | T7 | 0.86× |
 | T8 | 0.93× |
 | T9 | 1.00× |
-
-Each scaled attribute boost SHALL be rounded to a whole number and SHALL be at least 1. Affix values SHALL be rounded to a whole number, except Crit Multiplier, which SHALL be rounded to two decimals. Affix values have no minimum, so a weak affix can round down to 0.
 
 #### Scenario: Tier scales item strength
 
@@ -118,9 +130,14 @@ Each scaled attribute boost SHALL be rounded to a whole number and SHALL be at l
 - **WHEN** a T0 Magic item with an Attack Speed affix is generated at ilvl 10, where the base roll of 0.3 to 1.0 is multiplied by 0.40
 - **THEN** the affix value rounds to 0 and the affix adds nothing
 
-### Requirement: Assign Attributes And Affixes By Rarity
+### Requirement: Roll attributes and affixes by rarity
 
-The system SHALL give each item 1 to 3 attribute boosts (each count equally likely) with per-rarity base value ranges, and a per-rarity number of affixes drawn from a pool of nine affix types. Each boost SHALL roll its own value and SHALL land on STR, DEX, CON, INT, WIS, or CHA with equal chance, so several boosts can add up on the same attribute. Where the table gives a range of affix counts, each count SHALL be equally likely. Each affix SHALL pick its type with equal chance and independently of the others, so one item can carry the same affix type more than once. The slot SHALL NOT influence which attributes or affixes an item rolls. Common items SHALL never receive affixes.
+An ordinary item SHALL receive 1, 2 or 3 attribute boosts with equal chances. Each boost rolls its own whole base value and independently picks STR, DEX, CON, INT, WIS or CHA with equal chances. Repeats add up. The slot does not affect these rolls or the affixes. Rarity SHALL set the base range per boost and the affix count, with equal chances within each range. Mythic ranges serve only to score God Items.
+
+#### Scenario: Choose bonuses for an item
+
+- **WHEN** the game generates an ordinary item of a given rarity
+- **THEN** the value of each boost before scaling and the number of affixes fall in its row
 
 | Rarity | Base range per attribute boost (at ilvl 10, T9) | Affix count |
 |--------|-------------------------------------------------|-------------|
@@ -129,15 +146,6 @@ The system SHALL give each item 1 to 3 attribute boosts (each count equally like
 | Rare | 2–3 | 2–3 |
 | Epic | 3–4 | 3–4 |
 | Legendary/Mythic | 4–6 | 4–5 |
-
-Affix values SHALL be drawn evenly from these base ranges and scaled by the effective ilvl × tier multiplier. Ordinary items are never Mythic, so the Mythic ranges are only used to score god items.
-
-| Affix type | Magic | Rare | Epic | Legendary/Mythic |
-|------------|-------|------|------|------------------|
-| Damage, Crit Chance, Damage Reduction, HP Regen, Damage Reflection, XP Gain (each in %) | 1–3 | 2–4 | 4–6 | 6–10 |
-| Attack Speed (%) | 0.3–1.0 | 0.7–1.3 | 1.3–2.0 | 2.0–3.3 |
-| HP Bonus (HP) | 10–20 | 20–35 | 30–50 | 50–80 |
-| Crit Multiplier | 0.05–0.10 | 0.10–0.15 | 0.15–0.25 | 0.20–0.35 |
 
 #### Scenario: Boosts add up on one attribute
 
@@ -151,15 +159,33 @@ Affix values SHALL be drawn evenly from these base ranges and scaled by the effe
 
 #### Scenario: Rarity governs affix count
 
-- **WHEN** a Magic item is generated
-- **THEN** it has exactly 1 affix
+- **WHEN** the hero finds a Magic item and a Legendary item
+- **THEN** the Magic item has exactly 1 affix and the Legendary item has 4 or 5
 
-- **WHEN** a Legendary item is generated
-- **THEN** it has between 4 and 5 affixes
+### Requirement: Roll affix types and values independently
 
-### Requirement: Rank Rarity Tiers In A Fixed Order
+Each affix SHALL choose one of nine types with equal chances, including types already on the item. Its base value SHALL be uniform over the range for its type and rarity before item level and tier scaling. Mythic ranges serve only to score God Items.
 
-The system SHALL define six rarity tiers ordered Common < Magic < Rare < Epic < Legendary < Mythic. The Mythic tier SHALL display as "God" and SHALL be reserved exclusively for god items; ordinary generation and drops SHALL never produce Mythic items.
+#### Scenario: An item rolls a particular affix
+
+- **WHEN** a Magic, Rare, Epic or Legendary item rolls an affix
+- **THEN** the game draws its base value from the matching row and rarity column
+
+| Affix type | Magic | Rare | Epic | Legendary/Mythic |
+|------------|-------|------|------|------------------|
+| Damage, Crit Chance, Damage Reduction, HP Regen, Damage Reflection, XP Gain (each in %) | 1–3 | 2–4 | 4–6 | 6–10 |
+| Attack Speed (%) | 0.3–1.0 | 0.7–1.3 | 1.3–2.0 | 2.0–3.3 |
+| HP Bonus (HP) | 10–20 | 20–35 | 30–50 | 50–80 |
+| Crit Multiplier | 0.05–0.10 | 0.10–0.15 | 0.15–0.25 | 0.20–0.35 |
+
+#### Scenario: Two affixes of the same type
+
+- **WHEN** a Rare item rolls Damage on its first affix
+- **THEN** its second affix still has a 1 in 9 chance to be Damage
+
+### Requirement: Order rarities from Common to God
+
+Rarities SHALL rank Common < Magic < Rare < Epic < Legendary < Mythic. Only God Items can be Mythic, shown as “God” (see [`god-items`](../god-items/spec.md)).
 
 #### Scenario: Rarity ordering
 
@@ -173,7 +199,12 @@ The system SHALL define six rarity tiers ordered Common < Magic < Rare < Epic < 
 
 ### Requirement: Take rarity from the item's source
 
-The system SHALL give items only from the four sources below, and each source SHALL set the item's rarity in its own way. The chance to get an item from an enemy is set in this capability; Treasure rooms and fish catches set theirs in `dungeon` and `fishing`.
+Ordinary loot SHALL come only from the four sources in the table. The source determines its rarity. This capability sets enemy drop chances. See [`dungeon`](../dungeon/spec.md) and [`fishing`](../fishing/spec.md) for the chances from Treasure rooms and catches. Dungeon Elites, dungeon bosses, challenges, the Deep, the Loom and time away SHALL NOT give items.
+
+#### Scenario: Identify the rarity roll for a drop
+
+- **WHEN** an ordinary item drops
+- **THEN** its source determines which rule sets the rarity
 
 | Source | Rarity |
 |--------|--------|
@@ -181,8 +212,6 @@ The system SHALL give items only from the four sources below, and each source SH
 | The boss of any subzone | Fixed boss table |
 | Dungeon Treasure room | Mob rarity roll, then raised by the dungeon's size, at most Legendary |
 | Fish catch | The same step as the fish's rarity, from Common to Legendary |
-
-Dungeon Elites, dungeon bosses, challenges, the Deep, the Loom, and time spent away from the game SHALL NOT give items.
 
 #### Scenario: Items inside a dungeon
 
@@ -194,9 +223,9 @@ Dungeon Elites, dungeon bosses, challenges, the Deep, the Loom, and time spent a
 - **WHEN** a hero comes back after 7 days away
 - **THEN** the simulated kills gave experience but no items
 
-### Requirement: Drop Items From Mobs With Prestige-Scaled Chance
+### Requirement: Raise the mob drop chance with prestige
 
-The system SHALL, on a normal (non-boss) enemy kill, drop an item with probability `0.15 + prestige_rank × 0.01`, capped at 0.25 (15% base, +1% per prestige rank, hard ceiling 25%). The Trophy Hall (Haven) drop-rate bonus and the Drop Rate bonus of etched Storm Sigils SHALL be added together and applied multiplicatively to this chance, but the final drop chance SHALL never exceed 0.25. From prestige rank 10 on, the chance is 25% without any bonus, so these bonuses add nothing. Mob drops SHALL be capped at Epic rarity and SHALL never be Legendary. When an item drops, its slot SHALL be chosen at random and its item level SHALL be the current zone's ilvl.
+An ordinary enemy SHALL have a 15% chance to drop an item, plus 1 percentage point per Prestige Rank up to 25%. Multiply that chance by `1 + (Trophy Hall % + etched Drop Rate sigil %) / 100`, again capped at 25%. The bonuses have no effect from P10 on. Mob drops SHALL be at most Epic and use a random slot and the current zone's item level.
 
 #### Scenario: Base drop chance at prestige 0
 
@@ -218,9 +247,9 @@ The system SHALL, on a normal (non-boss) enemy kill, drop an item with probabili
 - **WHEN** a mob drops an item, even at maximum prestige and Haven rarity bonus
 - **THEN** the item's rarity is Common, Magic, Rare, or Epic — never Legendary
 
-### Requirement: Roll Mob Drop Rarity With Prestige And Haven Modifiers
+### Requirement: Improve mob rarity with prestige and the Workshop
 
-The system SHALL roll mob drop rarity from a base distribution of 60% Common, 28% Magic, 10% Rare, 2% Epic. A prestige bonus of 0.5% per rank (capped at 10%, reached at rank 20) SHALL shift weight out of Common: it lowers the Common weight (floored at 20%) and raises the Rare weight (by 60% of the bonus) with the remainder going to Epic. A Haven Workshop rarity bonus SHALL apply multiplicatively to the non-Common rates, capped at +25%, with Common absorbing the remainder (floored at 20%). With both bonuses at their maximum the rates are 37.5% Common, 35% Magic, 20% Rare, and 7.5% Epic, so Common never comes down to its 20% floor. Dungeon Treasure rooms SHALL make the same roll before their own rarity boost (see `dungeon`).
+Mob rarity SHALL start at 60% Common, 28% Magic, 10% Rare and 2% Epic. Each Prestige Rank through P20 shifts 0.5 percentage points from Common, 60% to Rare and 40% to Epic. The Haven Workshop then raises every non-Common rate by its percentage, capped at +25%. Common takes the remainder with a 20% floor at both steps. Treasure rooms use this roll before their own boost (see [`dungeon`](../dungeon/spec.md)).
 
 #### Scenario: Base rarity distribution
 
@@ -237,9 +266,15 @@ The system SHALL roll mob drop rarity from a base distribution of 60% Common, 28
 - **WHEN** mob rarity is rolled at prestige rank 0 with a +25% Workshop rarity bonus
 - **THEN** the rates are 50% Common, 35% Magic, 12.5% Rare, and 2.5% Epic
 
-### Requirement: Guarantee Boss Drops With Fixed Rarity Tables
+#### Scenario: Both rarity bonuses reach their limits
 
-The system SHALL always drop exactly one item when the boss of any subzone is defeated, independent of drop-chance rolls. Boss drops SHALL ignore Haven, sigil, and prestige bonuses and SHALL use fixed rarity tables. A normal boss SHALL roll 40% Magic, 35% Rare, 23% Epic, 2% Legendary. Every boss in Zone 10 SHALL roll 20% Magic, 40% Rare, 35% Epic, 5% Legendary. Bosses in Zones 11 to 50 SHALL use the normal table. Bosses SHALL never drop Common items.
+- **WHEN** the hero is at P20 or higher with a +25% Workshop bonus
+- **THEN** the rates are 37.5% Common, 35% Magic, 20% Rare and 7.5% Epic
+- **AND** even here Common stays above the 20% floor
+
+### Requirement: Guarantee one item from each subzone boss
+
+Defeating any subzone or zone boss SHALL yield one item regardless of Haven, sigil, prestige or drop chance bonuses. Every Zone 10 boss rolls 20% Magic, 40% Rare, 35% Epic and 5% Legendary. All other zones, including 11–50, roll 40% Magic, 35% Rare, 23% Epic and 2% Legendary. No boss drops Common. The weapon gate in [`zones`](../zones/spec.md) can prevent a defeat.
 
 #### Scenario: Boss always drops
 
@@ -256,9 +291,14 @@ The system SHALL always drop exactly one item when the boss of any subzone is de
 - **WHEN** a boss drop rarity is rolled
 - **THEN** the result is Magic, Rare, Epic, or Legendary — never Common
 
-### Requirement: Provide Seven Equipment Slots
+#### Scenario: Reflection without the Stormbreaker
 
-The system SHALL define exactly seven equipment slots — Weapon, Armor, Helmet, Gloves, Boots, Amulet, Ring — each holding at most one item. Items SHALL be assigned a slot chosen uniformly at random from these seven, whatever their source, and each slot SHALL be independently equippable. Any hero SHALL be able to wear any item: there is no level or attribute requirement. The Stormbreaker is not one of these items. It is an account achievement that takes no slot and gives no stats (see `haven` and `zones`).
+- **WHEN** reflection takes the last boss of Zone 10 to zero HP while the weapon gate still holds
+- **THEN** the kill grants XP but no boss item
+
+### Requirement: Provide seven equipment slots
+
+Each hero SHALL have seven independent slots holding one item each at most. Ordinary drops SHALL choose uniformly among Weapon, Armor, Helmet, Gloves, Boots, Amulet and Ring. God Items have fixed slots. No item requires a level or attributes. The Stormbreaker is an account achievement, takes no slot and gives no stats (see [`haven`](../haven/spec.md) and [`zones`](../zones/spec.md)).
 
 #### Scenario: All slots reachable on drops
 
@@ -272,21 +312,24 @@ The system SHALL define exactly seven equipment slots — Weapon, Armor, Helmet,
 
 ### Requirement: Apply the stats of equipped items
 
-Every equipped item SHALL add its attributes to the hero's own attributes before the hero's combat stats are worked out (see `character-progression`). The attribute cap limits only the hero's own attributes, so items can take the total above it. A newly equipped item SHALL count from the next tick. Attributes and affix values SHALL first be scaled by the slot's Soulforge level (see `enhancement`), and each affix type SHALL then act as follows:
+From the next tick, the hero SHALL gain the equipped item's attributes and affixes scaled by that slot's Soulforge level (see [`enhancement`](../enhancement/spec.md)). Item attributes add to the hero's own before combat stats are calculated and can exceed the hero's attribute cap. Wisdom and Charisma on equipment affect XP just like the hero's own (see [`character-progression`](../character-progression/spec.md)).
+
+#### Scenario: Combine affixes across equipped items
+
+- **WHEN** one or more equipped items have affixes of the same type
+- **THEN** their scaled values combine and affect the hero as shown in the matching row
 
 | Affix type | Effect | Several of the same type |
 |------------|--------|--------------------------|
-| Damage | Raises the hero's physical and magic damage by its percentage, before every other damage bonus (see `combat`) | Multiply |
-| Crit Chance | Adds its value to the hero's critical chance in percentage points; the sum of base chance, Dexterity, and items is rounded down to a whole percent | Add up |
+| Damage | Multiplies physical and magic damage before other bonuses. Round each down after all Damage affixes (see [`combat`](../combat/spec.md)) | Multiply |
+| Crit Chance | Adds its value to the hero's critical chance in percentage points. The sum of base chance, Dexterity, and items is rounded down to a whole percent | Add up |
 | Crit Multiplier | Adds its value to the 2.0× critical multiplier | Add up |
-| Attack Speed | Divides the 1.5-second attack interval by (1 + total ÷ 100); the total includes other attack speed bonuses, such as Storm Sigils | Add up |
-| HP Bonus | Adds its value to maximum HP, before the prestige HP bonus and the Ascension and sigil multipliers | Add up |
+| Attack Speed | Divides the 1.5-second attack interval by (1 + total ÷ 100). The total includes other attack speed bonuses, such as Storm Sigils | Add up |
+| HP Bonus | Adds to maximum HP. Round down before the prestige HP bonus and the Ascension and sigil multipliers | Add up |
 | Damage Reduction | Raises the defense the hero gets from Dexterity by its percentage, rounded down. It does not lower hits by a percentage, does not raise the flat prestige defense, and does nothing for a hero without a Dexterity bonus | Multiply |
 | HP Regen | Divides the recovery time after a kill by (1 + total ÷ 100) | Add up |
-| Damage Reflection | Deals its percentage of the damage the hero just took back to the attacker, rounded down; this can kill the attacker | Add up |
+| Damage Reflection | Deals its percentage of the damage the hero just took back to the attacker, rounded down. This can kill the attacker | Add up |
 | XP Gain | Raises the experience from kills and from time away by its percentage | Add up |
-
-Wisdom and Charisma on items SHALL raise experience in the same way as the hero's own. Affix types that were removed from the game SHALL stay on items from old saves and do nothing.
 
 #### Scenario: Item attributes count in combat
 
@@ -295,8 +338,8 @@ Wisdom and Charisma on items SHALL raise experience in the same way as the hero'
 
 #### Scenario: Damage affixes multiply
 
-- **WHEN** two equipped items each carry a Damage affix of 10%
-- **THEN** the hero's physical and magic damage are 1.21× what they would be without them
+- **WHEN** two equipped items each give 10% Damage and no other damage bonuses apply
+- **THEN** physical and magic damage each multiply by 1.21 before rounding down, so 5 of each becomes 6 of each
 
 #### Scenario: Attack Speed affixes add up
 
@@ -305,22 +348,27 @@ Wisdom and Charisma on items SHALL raise experience in the same way as the hero'
 
 #### Scenario: A Crit Multiplier affix raises critical hits
 
-- **WHEN** a hero equips an item with a Crit Multiplier affix of 1.40, the best roll in Zone 10
+- **WHEN** a hero equips an item with a Crit Multiplier affix of 1.40, the best single roll in Zone 10, with no other critical damage bonuses or enhancement
 - **THEN** the hero's critical hits deal 3.40× damage instead of 2.0×
 
 #### Scenario: XP Gain raises experience
 
-- **WHEN** a hero equips an item with a 40% XP Gain affix and no attributes
-- **THEN** each kill gives 1.4× the experience it would give without the item
+- **WHEN** a hero gains 40% XP Gain from one item, with no other XP Gain affixes or change in Wisdom or Charisma
+- **THEN** the same kill roll gives 1.4× the XP before rounding down
 
 #### Scenario: XP Gain affixes add up
 
-- **WHEN** a hero wears two items without attributes, one with a 40% and one with a 50% XP Gain affix
-- **THEN** each kill gives 1.9× the experience it would give without them
+- **WHEN** the hero's only XP Gain bonuses are 40% and 50% from two items
+- **THEN** the same kill roll gives 1.9× the XP before rounding down, with other bonuses unchanged
 
-### Requirement: Score Item Power Intrinsically
+### Requirement: Score item power independently of the hero
 
-The system SHALL compute an intrinsic, character-independent power score for each item, on the fly and without storing it, as `rarity base × ilvl multiplier × tier multiplier × (1 + 0.25 × roll quality)`, rounded to an integer. The same item SHALL always produce the same power score regardless of who holds it. The rarity bases SHALL be:
+The game SHALL compute power when needed without storing it. Round `rarity base × ilvl multiplier × tier multiplier × (1 + 0.25 × roll quality)` to the nearest integer. For ordinary items the base power uses at most ilvl 500, the highest drop level. God Items use the ceiling rule in [`god-items`](../god-items/spec.md). The same item SHALL always score the same for every hero.
+
+#### Scenario: Choose the base for a power score
+
+- **WHEN** an item is scored
+- **THEN** the game uses the base for its rarity before applying multipliers
 
 | Rarity | Base |
 |--------|------|
@@ -330,8 +378,6 @@ The system SHALL compute an intrinsic, character-independent power score for eac
 | Epic | 55 |
 | Legendary | 80 |
 | God (Mythic) | 120 |
-
-Roll quality SHALL range from 0 to 1. It is the sum of the item's attribute total and each affix value, each divided by the highest value the generator could have rolled for that item's rarity, item level, and tier, divided by the number of rolls the rarity can have (one for attributes plus its maximum affix count). Each ordinary roll SHALL count for at most 1 and at least 0, an affix the item did not roll SHALL count as 0, and unknown affixes SHALL count as 0. The highest possible rolls SHALL come from the same range definitions the generator uses. An item level above the last zone's drop level (500) SHALL score as that level. God items are scored by the `god-items` capability's ceiling rule.
 
 #### Scenario: Perfect roll adds a quarter
 
@@ -353,6 +399,15 @@ Roll quality SHALL range from 0 to 1. It is the sum of the item's attribute tota
 - **WHEN** the median power of generated Legendary items is taken for each of the 50 zones
 - **THEN** it strictly increases from each zone to the next
 
+#### Scenario: Power is build-independent
+
+- **WHEN** the same item is scored for two different characters
+- **THEN** both compute the identical power number
+
+### Requirement: Measure the quality of an item's rolls
+
+Roll quality SHALL average the attribute total and each affix as fractions of their maximum rolls. Use the generator's ranges at the item's own rarity, level and tier. Count the attribute total once and divide the sum by 1 plus the maximum affix count. Each ordinary fraction and the final quality SHALL be limited to 0–1. Missing or unknown affixes and affixes with a maximum of zero count as zero.
+
 #### Scenario: Gaining an affix never lowers power
 
 - **WHEN** an affix of any type and value is added to an item
@@ -363,18 +418,13 @@ Roll quality SHALL range from 0 to 1. It is the sum of the item's attribute tota
 - **WHEN** an item from an old save has an unknown affix, or a value above what the generator can roll today
 - **THEN** the unknown affix adds nothing and the oversized value counts as a perfect roll
 
-#### Scenario: Power is build-independent
+### Requirement: Equip a stronger item automatically
 
-- **WHEN** the same item is scored for two different characters
-- **THEN** both compute the identical power number
-
-### Requirement: Auto-Equip Higher-Power Items
-
-The system SHALL automatically equip a newly acquired item into its slot when the item's intrinsic power is strictly greater than the currently equipped item's power (treating an empty slot as power 0); on equal power it SHALL keep the incumbent. An item that would replace another one SHALL also not make the hero weaker: the hero's average damage over time multiplied by its maximum HP SHALL be at least as high with the new item as with the old one. Damage over time counts critical hits, attack speed, the slot's Soulforge level, and the hero's other bonuses. Defense, HP regeneration, reflection, and experience do not count. An empty slot SHALL take any item, and a God Item SHALL replace any ordinary one. A Mythic ("God") item SHALL never be auto-replaced by an item of any lower rarity.
+An empty slot SHALL take any drop. For an ordinary replacement, the new item MUST have strictly more power and keep or raise the hero's average damage per second times maximum HP. The hero keeps the old item on equal power. A God Item SHALL replace any ordinary item and can never be displaced by one.
 
 #### Scenario: Upgrade replaces incumbent
 
-- **WHEN** a new item has strictly higher power than the item in its slot
+- **WHEN** a new ordinary item has strictly higher power and leaves average damage per second times maximum HP unchanged
 - **THEN** the new item is equipped, replacing the old one
 
 #### Scenario: Equal or lower power is rejected
@@ -382,9 +432,18 @@ The system SHALL automatically equip a newly acquired item into its slot when th
 - **WHEN** a new item has power equal to or lower than the equipped item
 - **THEN** the equipped item is kept and the new item is not auto-equipped
 
+#### Scenario: God items are protected
+
+- **WHEN** a Mythic (God) item is equipped and a higher-power Legendary item is offered for the same slot
+- **THEN** the Mythic item is retained and the Legendary is not auto-equipped
+
+### Requirement: Compare the hero's strength before replacing equipment
+
+The comparison SHALL include physical and magic damage together, critical chance capped at 100%, critical damage, attack speed, slot enhancements and the hero's other damage and maximum HP bonuses. It SHALL ignore defense, HP regeneration, reflection and XP.
+
 #### Scenario: An upgrade that weakens the hero is refused
 
-- **WHEN** a hero wears a Common weapon with +20 Strength and finds an Epic weapon with more power, no attributes, and only an XP Gain affix
+- **WHEN** a hero wears a Common weapon with +20 Strength and finds an Epic weapon with more power, only Wisdom boosts and only XP Gain affixes
 - **THEN** the Common weapon is kept, and the Epic one is treated like any other item that is not equipped
 
 #### Scenario: Damage can be traded for HP
@@ -392,14 +451,14 @@ The system SHALL automatically equip a newly acquired item into its slot when th
 - **WHEN** an item with more power lowers the hero's damage over time by 10% and raises its maximum HP by 20%
 - **THEN** the item is equipped, because the product of the two rises by 8%
 
-#### Scenario: God items are protected
+#### Scenario: Higher damage with lower item power
 
-- **WHEN** a Mythic (God) item is equipped and a higher-power Legendary item is offered for the same slot
-- **THEN** the Mythic item is retained and the Legendary is not auto-equipped
+- **WHEN** a weapon would increase the hero's damage and leave HP unchanged but has less item power
+- **THEN** the hero keeps the current weapon
 
 ### Requirement: Keep no spare items
 
-The system SHALL have no inventory, and the player SHALL NOT be able to equip or remove an item by hand. An item that is not equipped, whether from an enemy, a Treasure room, or a fish, SHALL be gone at once, and SHALL be salvaged for Stormglass if the hero can earn it (see `stormglass`). An item that an upgrade replaces SHALL be gone as well, without any Stormglass.
+The system SHALL have no inventory, and the player SHALL NOT be able to equip or remove an item by hand. An item that is not equipped, whether from an enemy, a Treasure room, or a fish, SHALL be gone at once, and SHALL be salvaged for Stormglass if the hero can earn it (see [`stormglass`](../stormglass/spec.md)). An item that an upgrade replaces SHALL be gone as well, without any Stormglass.
 
 #### Scenario: Weaker drop is salvaged
 
@@ -418,7 +477,7 @@ The system SHALL have no inventory, and the player SHALL NOT be able to equip or
 
 ### Requirement: Show an item's quality
 
-When an enemy or a Treasure room gives an item, the system SHALL show its rarity, tier, name, zone (item level ÷ 10), and power, and SHALL mark it if it was equipped. A fishing find SHALL show only its name. The equipment list SHALL show the same details for every worn item (see `terminal-interface`), and next to its power what the slot's Soulforge level adds to it (power × Soulforge multiplier, rounded, minus the power).
+When an enemy or a Treasure room gives an item, the system SHALL show its rarity, tier, name, zone (item level ÷ 10), and power, and SHALL mark it if it was equipped. A fishing find SHALL show only its name. The equipment list SHALL show the same details for every worn item (see [`terminal-interface`](../terminal-interface/spec.md)), and next to its power what the slot's Soulforge level adds to it (power × Soulforge multiplier, rounded, minus the power).
 
 #### Scenario: Equipment list shows the Soulforge share of power
 
@@ -432,7 +491,7 @@ When an enemy or a Treasure room gives an item, the system SHALL show its rarity
 
 ### Requirement: Name items from slot, rarity, and first affix
 
-The system SHALL pick each item's base name at random from the names for its slot: six for a Weapon and four for every other slot. A Common item SHALL carry only the base name, and a Magic item SHALL carry the base name after a fixed quality word. A Rare, Epic, or Legendary item SHALL also carry a word or a phrase that belongs to the type of its first affix, as a word before or a phrase after the base name with equal chance.
+The game SHALL pick an ordinary item's base name at random from six names for Weapon or four for each other slot. Common items use just that name. Magic items put “Fine” before it. Rare, Epic and Legendary items add a word before or a phrase after it with equal chances, chosen by the first affix.
 
 #### Scenario: Name reveals the first affix
 
