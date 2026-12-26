@@ -10,6 +10,7 @@ use quest::deep::DeepState;
 use quest::enhancement::EnhancementProgress;
 use quest::haven::{Haven, HavenRoomId};
 use quest::items::EquipmentSlot;
+use quest::loom::recipes::Recipe;
 use quest::loom::{
     build_shuttle, eligible_sources_for_tier, try_upgrade_node, LoomState, NodeId, Resource,
 };
@@ -336,19 +337,7 @@ pub fn inject_outcomes(
             }
 
             // Sync zone unlocks with new fracture cap
-            let storms_end_unlocked =
-                achievements.is_unlocked(quest::achievements::AchievementId::StormsEnd);
-            let loom_zone_cap =
-                quest::loom::loom_zone_cap_for_patterns(loom.persistent.completed_pattern_count());
-            sync_account_zone_unlocks(
-                &mut state.zone_progression,
-                storms_end_unlocked,
-                deep.persistent.fracture_zone_cap,
-                state.prestige_rank,
-                loom_zone_cap,
-                state.ascension_level,
-            );
-            state.invalidate_bonuses();
+            sync_zones(state, deep, loom, achievements);
 
             if verbose {
                 println!(
@@ -403,19 +392,7 @@ pub fn inject_outcomes(
         {
             injection.pr_spent += ascension_cost(*new_level);
             state.invalidate_derived_stats();
-            let storms_end_unlocked =
-                achievements.is_unlocked(quest::achievements::AchievementId::StormsEnd);
-            let loom_zone_cap =
-                quest::loom::loom_zone_cap_for_patterns(loom.persistent.completed_pattern_count());
-            sync_account_zone_unlocks(
-                &mut state.zone_progression,
-                storms_end_unlocked,
-                deep.persistent.fracture_zone_cap,
-                state.prestige_rank,
-                loom_zone_cap,
-                state.ascension_level,
-            );
-            state.invalidate_bonuses();
+            sync_zones(state, deep, loom, achievements);
 
             if verbose {
                 println!("[t={tick:>6}] INJECT: Ascension -> level {new_level} ({multiplier:.0}x)");
@@ -454,6 +431,28 @@ pub fn inject_outcomes(
     }
 }
 
+/// Open the zones that the current fracture cap, patterns, Ascension and rank allow.
+fn sync_zones(
+    state: &mut GameState,
+    deep: &DeepState,
+    loom: &LoomState,
+    achievements: &Achievements,
+) {
+    let storms_end_unlocked =
+        achievements.is_unlocked(quest::achievements::AchievementId::StormsEnd);
+    let loom_zone_cap =
+        quest::loom::loom_zone_cap_for_patterns(loom.persistent.completed_pattern_count());
+    sync_account_zone_unlocks(
+        &mut state.zone_progression,
+        storms_end_unlocked,
+        deep.persistent.fracture_zone_cap,
+        state.prestige_rank,
+        loom_zone_cap,
+        state.ascension_level,
+    );
+    state.invalidate_bonuses();
+}
+
 /// Challenge rewards by difficulty. PR values reflect that most game
 /// types award 0 PR at lower difficulties; we use conservative averages.
 fn challenge_reward_for_difficulty(diff: &MinigameDifficulty) -> (u64, u64) {
@@ -468,10 +467,7 @@ fn challenge_reward_for_difficulty(diff: &MinigameDifficulty) -> (u64, u64) {
 // ── Loom Auto-Build ──────────────────────────────────────────────────────
 
 /// Best recipe to produce each non-base resource, preferring highest yield at lowest tier.
-fn best_recipe_for(
-    resource: Resource,
-    completed_patterns: usize,
-) -> Option<quest::loom::recipes::Recipe> {
+fn best_recipe_for(resource: Resource, completed_patterns: usize) -> Option<Recipe> {
     let mut candidates = quest::loom::recipes::recipes_producing(resource);
     // Filter to unlocked tiers (T1=1 pattern, T2=8, T3=15)
     candidates.retain(|r| completed_patterns >= tier_unlock_threshold(r.tier));
@@ -565,7 +561,25 @@ fn ensure_resource_production(
         return false;
     }
 
-    // Ensure buffer has build cost
+    match build_ready_shuttle(loom, &recipe) {
+        Some(idx) => {
+            if verbose {
+                println!(
+                    "[t={tick:>6}] LOOM: Built T{} shuttle #{idx} ({:?}+{:?}->{:?}, amount={:.1})",
+                    recipe.tier, recipe.input_a, recipe.input_b, recipe.output, recipe.amount
+                );
+            }
+            true
+        }
+        None => false,
+    }
+}
+
+/// Build a shuttle for `recipe` that runs at once, without the construction
+/// delay. Returns its index, or `None` if it can't be built.
+///
+/// The build cost goes into the buffer first, and stays there if the build fails.
+fn build_ready_shuttle(loom: &mut LoomState, recipe: &Recipe) -> Option<usize> {
     let cost = match recipe.tier {
         1 => 250.0,
         2 => 150.0,
@@ -575,35 +589,23 @@ fn ensure_resource_production(
 
     let sources_a = eligible_sources_for_tier(loom, recipe.tier, recipe.input_a);
     let sources_b = eligible_sources_for_tier(loom, recipe.tier, recipe.input_b);
-
     if sources_a.is_empty() || sources_b.is_empty() {
-        return false;
+        return None;
     }
 
-    match build_shuttle(
+    let idx = build_shuttle(
         loom,
         recipe.input_a,
         recipe.input_b,
         recipe.node_nature,
         sources_a,
         sources_b,
-    ) {
-        Ok(idx) => {
-            // Skip construction delay — make shuttle immediately operational
-            let shuttle = &mut loom.persistent.shuttles[idx];
-            shuttle.under_construction = false;
-            shuttle.construction_secs_remaining = 0.0;
-
-            if verbose {
-                println!(
-                    "[t={tick:>6}] LOOM: Built T{} shuttle #{idx} ({:?}+{:?}->{:?}, amount={:.1})",
-                    recipe.tier, recipe.input_a, recipe.input_b, recipe.output, recipe.amount
-                );
-            }
-            true
-        }
-        Err(_) => false,
-    }
+    )
+    .ok()?;
+    let shuttle = &mut loom.persistent.shuttles[idx];
+    shuttle.under_construction = false;
+    shuttle.construction_secs_remaining = 0.0;
+    Some(idx)
 }
 
 /// Auto-build Loom infrastructure: build shuttles for active pattern requirements,
@@ -654,32 +656,12 @@ fn auto_build_loom(loom: &mut LoomState, verbose: bool, tick: u64) {
         let current_count = shuttle_count_for(loom, resource);
         if current_count < 3 && loom.persistent.shuttles.len() < max_shuttles {
             if let Some(recipe) = best_recipe_for(resource, completed) {
-                let cost = match recipe.tier {
-                    1 => 250.0,
-                    2 => 150.0,
-                    _ => 100.0,
-                };
-                inject_resource_to_buffer(loom, recipe.input_a, cost);
-                let sources_a = eligible_sources_for_tier(loom, recipe.tier, recipe.input_a);
-                let sources_b = eligible_sources_for_tier(loom, recipe.tier, recipe.input_b);
-                if !sources_a.is_empty() && !sources_b.is_empty() {
-                    if let Ok(idx) = build_shuttle(
-                        loom,
-                        recipe.input_a,
-                        recipe.input_b,
-                        recipe.node_nature,
-                        sources_a,
-                        sources_b,
-                    ) {
-                        let shuttle = &mut loom.persistent.shuttles[idx];
-                        shuttle.under_construction = false;
-                        shuttle.construction_secs_remaining = 0.0;
-                        if verbose {
-                            println!(
-                                "[t={tick:>6}] LOOM: Built extra T{} shuttle #{idx} for {:?} (rate target: {:.0}/hr)",
-                                recipe.tier, recipe.output, required_rate
-                            );
-                        }
+                if let Some(idx) = build_ready_shuttle(loom, &recipe) {
+                    if verbose {
+                        println!(
+                            "[t={tick:>6}] LOOM: Built extra T{} shuttle #{idx} for {:?} (rate target: {:.0}/hr)",
+                            recipe.tier, recipe.output, required_rate
+                        );
                     }
                 }
             }
