@@ -3,7 +3,7 @@
 use crate::haven::{can_afford, tier_cost, Haven, HavenRoomId};
 use ratatui::style::Color;
 
-use super::scene_fx::{put_cell, put_text_until, wrap_text, SceneCell};
+use super::scene_fx::{put_panel_border, put_text_until, wrap_text, SceneCell};
 
 /// Render the room detail panel into a scene buffer.
 #[allow(clippy::too_many_arguments)]
@@ -27,22 +27,10 @@ pub(super) fn render_room_detail(
     } else {
         Color::DarkGray
     };
-    let glyphs = super::panel_border_chars();
 
     let right = left + panel_width as i32 - 1;
     let bottom = top + panel_height as i32 - 1;
-    put_cell(buffer, top, left, glyphs.tl, border_fg);
-    put_cell(buffer, top, right, glyphs.tr, border_fg);
-    put_cell(buffer, bottom, left, glyphs.bl, border_fg);
-    put_cell(buffer, bottom, right, glyphs.br, border_fg);
-    for c in (left + 1)..right {
-        put_cell(buffer, top, c, glyphs.h, border_fg);
-        put_cell(buffer, bottom, c, glyphs.h, border_fg);
-    }
-    for r in (top + 1)..bottom {
-        put_cell(buffer, r, left, glyphs.v, border_fg);
-        put_cell(buffer, r, right, glyphs.v, border_fg);
-    }
+    put_panel_border(buffer, left, top, right, bottom, border_fg);
     // Text that is too long ends at the frame.
     let put = |buffer: &mut [Vec<SceneCell>], row, col: i32, text: &str, fg| {
         put_text_until(buffer, row, col, right, text, fg);

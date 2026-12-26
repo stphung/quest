@@ -132,6 +132,31 @@ pub fn put_text_until(
     put_text(buffer, row, col, &text, fg);
 }
 
+/// Draw the outline of a panel in the border style the player chose. The
+/// coordinates are those of its corners.
+pub fn put_panel_border(
+    buffer: &mut [Vec<SceneCell>],
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+    fg: Color,
+) {
+    let glyphs = super::panel_border_chars();
+    put_cell(buffer, top, left, glyphs.tl, fg);
+    put_cell(buffer, top, right, glyphs.tr, fg);
+    put_cell(buffer, bottom, left, glyphs.bl, fg);
+    put_cell(buffer, bottom, right, glyphs.br, fg);
+    for col in (left + 1)..right {
+        put_cell(buffer, top, col, glyphs.h, fg);
+        put_cell(buffer, bottom, col, glyphs.h, fg);
+    }
+    for row in (top + 1)..bottom {
+        put_cell(buffer, row, left, glyphs.v, fg);
+        put_cell(buffer, row, right, glyphs.v, fg);
+    }
+}
+
 /// Display width of a string in terminal columns (accounts for wide characters).
 pub fn display_width(text: &str) -> usize {
     text.chars()

@@ -4,7 +4,7 @@ use crate::haven::{Haven, HavenRoomId};
 use ratatui::style::Color;
 
 use super::list_scroll::{put_scroll_arrows, scroll_offset};
-use super::scene_fx::{put_cell, put_text, put_text_until, SceneCell};
+use super::scene_fx::{put_panel_border, put_text, put_text_until, SceneCell};
 
 /// Columns before the indent: the cursor, a star for each tier, and a space.
 fn stars_width(room: HavenRoomId) -> usize {
@@ -42,23 +42,11 @@ pub(super) fn render_skill_tree(
     selected_room: usize,
 ) {
     let border_fg = Color::DarkGray;
-    let glyphs = super::panel_border_chars();
     let right = left + panel_width as i32 - 1;
     let bottom = top + panel_height as i32 - 1;
 
     // Draw border
-    put_cell(buffer, top, left, glyphs.tl, border_fg);
-    put_cell(buffer, top, right, glyphs.tr, border_fg);
-    put_cell(buffer, bottom, left, glyphs.bl, border_fg);
-    put_cell(buffer, bottom, right, glyphs.br, border_fg);
-    for c in (left + 1)..right {
-        put_cell(buffer, top, c, glyphs.h, border_fg);
-        put_cell(buffer, bottom, c, glyphs.h, border_fg);
-    }
-    for r in (top + 1)..bottom {
-        put_cell(buffer, r, left, glyphs.v, border_fg);
-        put_cell(buffer, r, right, glyphs.v, border_fg);
-    }
+    put_panel_border(buffer, left, top, right, bottom, border_fg);
     put_text(buffer, top, left + 1, " Buildings ", border_fg);
 
     let inner_left = left + 1;
