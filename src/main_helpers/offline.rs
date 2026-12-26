@@ -160,4 +160,96 @@ mod tests {
         asleep.notice(&mut state, now);
         assert!(!asleep.hand_over(&mut state, now), "only once");
     }
+
+    /// A Deep with one finished mission of a crew that is almost sure to win.
+    fn deep_with_finished_mission(
+        mission_type: crate::deep::MissionType,
+        layer: u32,
+    ) -> crate::deep::DeepState {
+        use crate::core::clock::SignedDuration;
+        use crate::deep::{MercArchetype, MercQuality, MercStatus, Mission, MissionStatus};
+
+        let mut deep = crate::deep::DeepState::new();
+        deep.persistent.discovered = true;
+        let mut merc = crate::deep::generate_mercenary(
+            1,
+            MercArchetype::Vanguard,
+            MercQuality::Common,
+            &mut rand::rng(),
+        );
+        merc.power = 999_999;
+        merc.resilience = 999_999;
+        merc.status = MercStatus::OnMission(1);
+        deep.session.roster.insert(1, merc);
+        let now = UtcTime::now();
+        deep.session.active_missions.push(Mission {
+            id: 1,
+            mission_type,
+            layer,
+            squad: vec![1],
+            started_at: now - SignedDuration::from_hours(4),
+            ends_at: now - SignedDuration::from_secs(5),
+            events: Vec::new(),
+            pending_event_index: 0,
+            status: MissionStatus::Active,
+            result: None,
+            is_first_orders: false,
+        });
+        deep
+    }
+
+    /// Resolves finished missions, each in a new Deep whose fracture cap is `cap`,
+    /// until one of them succeeds: even the best crew can fail.
+    fn succeed_offline(
+        mission_type: crate::deep::MissionType,
+        layer: u32,
+        cap: u32,
+    ) -> (crate::deep::DeepState, crate::achievements::Achievements) {
+        let state = crate::fixtures::fresh("Hero", 0);
+        for _ in 0..500 {
+            let mut deep = deep_with_finished_mission(mission_type, layer);
+            deep.persistent.fracture_zone_cap = cap;
+            let mut achievements = crate::achievements::Achievements::default();
+            resolve_deep_offline(&mut deep, &mut achievements, &state);
+            assert_eq!(achievements.total_deep_missions_completed, 1);
+            let result = deep.session.pending_results[0].result.as_ref().unwrap();
+            if matches!(result.outcome, crate::deep::MissionOutcome::Success) {
+                return (deep, achievements);
+            }
+        }
+        panic!("no {mission_type:?} succeeded");
+    }
+
+    #[test]
+    fn a_breakthrough_while_away_counts_and_opens_its_region() {
+        use crate::achievements::AchievementId;
+        use crate::deep::MissionType::Breakthrough;
+
+        let (deep, achievements) = succeed_offline(Breakthrough, 3, 0);
+        assert_eq!(deep.persistent.fracture_zone_cap, 14);
+        assert!(deep.persistent.pending_fracture_region_unlock.is_some());
+        assert_eq!(achievements.highest_deep_layer, 3);
+        let first = &achievements.unlocked[&AchievementId::FirstBreakthrough];
+        assert_eq!(first.character_name.as_deref(), Some("Hero"));
+
+        // The region is announced only if it is new.
+        let (deep, _) = succeed_offline(Breakthrough, 3, 17);
+        assert_eq!(deep.persistent.fracture_zone_cap, 17);
+        assert!(deep.persistent.pending_fracture_region_unlock.is_none());
+
+        // Layer 4 opens none.
+        let (deep, achievements) = succeed_offline(Breakthrough, 4, 0);
+        assert_eq!(deep.persistent.fracture_zone_cap, 0);
+        assert!(deep.persistent.pending_fracture_region_unlock.is_none());
+        assert_eq!(achievements.highest_deep_layer, 4);
+    }
+
+    #[test]
+    fn a_gateway_opened_while_away_is_an_achievement() {
+        use crate::achievements::AchievementId;
+
+        let gateway = crate::deep::MissionType::GatewayExpedition;
+        let (_, achievements) = succeed_offline(gateway, 30, 30);
+        assert!(achievements.is_unlocked(AchievementId::GatewayOpened));
+    }
 }
