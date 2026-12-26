@@ -1,8 +1,9 @@
 //! `Serialize` and `Deserialize` for GameState, through a struct that holds only
 //! the fields a save keeps.
 //!
-//! Bug reports and tests use this. Hero saves don't: they go through
-//! `character::persistence`.
+//! Bug reports and tests use this. Hero saves have their own format, in
+//! `character::persistence`, but a loaded hero also becomes a GameState through
+//! [`FlatGameState::into_game_state`].
 
 use serde::{Deserialize, Serialize};
 

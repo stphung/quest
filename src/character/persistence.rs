@@ -10,6 +10,7 @@ use crate::core::clock;
 use super::manager::{CharacterHeader, CharacterInfo, CharacterManager, CharacterSaveData};
 use super::name_validation::{sanitize_name, validate_name};
 use crate::core::constants::SAVE_FILE_VERSION;
+use crate::core::game_state_serde::FlatGameState;
 
 impl CharacterManager {
     /// Save a hero that was played until now. Time away counts from here.
@@ -76,11 +77,11 @@ impl CharacterManager {
         let filepath = self.quest_dir.join(filename);
         let json_content = fs::read_to_string(filepath)?;
 
-        let mut save_data: CharacterSaveData = serde_json::from_str(&json_content)
+        let save_data: CharacterSaveData = serde_json::from_str(&json_content)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-        save_data.equipment.upgrade_old_items();
 
-        Ok(crate::core::game_state::GameState {
+        // Upgrades old items, and sets every field that a save doesn't keep.
+        Ok(FlatGameState {
             character_id: save_data.character_id,
             character_name: save_data.character_name,
             character_level: save_data.character_level,
@@ -94,30 +95,7 @@ impl CharacterManager {
             equipment: save_data.equipment,
             active_dungeon: save_data.active_dungeon,
             fishing: save_data.fishing,
-            active_fishing: None,
             zone_progression: save_data.zone_progression,
-            challenge_menu: crate::challenges::menu::ChallengeMenu::new(),
-            chess_stats: Default::default(),
-            active_minigame: None,
-            session_kills: 0,
-            consecutive_deaths: 0,
-            recent_drops: std::collections::VecDeque::new(),
-            ticker: crate::core::game_state::Ticker::new(),
-            last_minigame_win: None,
-            cached_derived_stats: Default::default(),
-            cached_enhancement_levels: [0; 7],
-            cached_prestige_bonuses: Default::default(),
-            derived_stats_dirty: true,
-            xp_rate_samples: std::collections::VecDeque::new(),
-            xp_this_second: 0,
-            game_over_shown_at: None,
-            cached_power_rating: 0.0,
-            cached_fracture_zone_cap: 0,
-            cached_loom_zone_cap: 0,
-            cached_haven_bonuses: Default::default(),
-            cached_sigil_bonuses: Default::default(),
-            bonuses_dirty: true,
-            cached_god_item_bonuses: Default::default(),
             stormglass: save_data.stormglass,
             stormglass_discovered: save_data.stormglass_discovered,
             storm_sigils: save_data.storm_sigils,
@@ -127,10 +105,8 @@ impl CharacterManager {
             vessel_arrived: save_data.vessel_arrived,
             last_crossing_complete: save_data.last_crossing_complete,
             vessel_transition_played: save_data.vessel_transition_played,
-            vessel_last_whisper_at: 0,
-            chrono_surge_active: false,
-            debug_force_overcharge: false,
-        })
+        }
+        .into_game_state())
     }
 
     /// Probes a JSON file to determine if it is a character save.
