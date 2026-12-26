@@ -1,5 +1,6 @@
 use crate::character::manager::CharacterInfo;
 use crate::character::prestige::get_prestige_tier;
+use crate::ui::character_panels::{draw_character_details, render_input_field};
 use crate::ui::responsive::SizeTier;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -60,7 +61,7 @@ impl CharacterDeleteScreen {
         f.render_widget(title, chunks[0]);
 
         // Character details
-        self.draw_character_details(f, chunks[2], character);
+        draw_character_details(f, chunks[2], "Character to Delete", character);
 
         // Warning box
         self.render_warning_box(f, chunks[4]);
@@ -81,7 +82,12 @@ impl CharacterDeleteScreen {
             height: 3,
         };
 
-        self.render_input_field(f, input_area);
+        render_input_field(
+            f,
+            input_area,
+            &self.confirmation_input,
+            self.cursor_position,
+        );
 
         // Controls
         let controls = Paragraph::new("[Enter] Confirm Delete    [Esc] Cancel")
@@ -110,7 +116,7 @@ impl CharacterDeleteScreen {
         f.render_widget(title, chunks[0]);
 
         // Character details
-        self.draw_character_details(f, chunks[1], character);
+        draw_character_details(f, chunks[1], "Character to Delete", character);
 
         // Warning (compact)
         self.render_warning_box(f, chunks[2]);
@@ -128,7 +134,12 @@ impl CharacterDeleteScreen {
             height: 3,
         };
 
-        self.render_input_field(f, input_area);
+        render_input_field(
+            f,
+            input_area,
+            &self.confirmation_input,
+            self.cursor_position,
+        );
 
         // Controls
         let controls = Paragraph::new("[Enter] Delete    [Esc] Cancel")
@@ -191,7 +202,7 @@ impl CharacterDeleteScreen {
         f.render_widget(label, chunks[3]);
 
         // Input field
-        self.render_input_field(f, chunks[4]);
+        render_input_field(f, chunks[4], &self.confirmation_input, self.cursor_position);
 
         // Controls
         let controls = Paragraph::new("[Enter] Delete  [Esc] Cancel")
@@ -218,71 +229,6 @@ impl CharacterDeleteScreen {
         let inner = super::render_themed_block(f, area, block, Color::Red, super::BorderFxContext);
         let warning_widget = Paragraph::new(warning_lines).alignment(Alignment::Center);
         f.render_widget(warning_widget, inner);
-    }
-
-    fn render_input_field(&self, f: &mut Frame, area: Rect) {
-        let input_text = {
-            let char_count = self.confirmation_input.chars().count();
-            if self.cursor_position < char_count {
-                let byte_pos = self
-                    .confirmation_input
-                    .char_indices()
-                    .nth(self.cursor_position)
-                    .map(|(i, _)| i)
-                    .unwrap_or(self.confirmation_input.len());
-                let before = &self.confirmation_input[..byte_pos];
-                let after = &self.confirmation_input[byte_pos..];
-                format!("{}{}{}", before, "_", after)
-            } else {
-                format!("{}_", self.confirmation_input)
-            }
-        };
-
-        let block = Block::default()
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(super::themed_border_color(Color::DarkGray)));
-        let inner =
-            super::render_themed_block(f, area, block, Color::DarkGray, super::BorderFxContext);
-        let input_widget = Paragraph::new(input_text)
-            .style(Style::default().fg(Color::White))
-            .alignment(Alignment::Center);
-        f.render_widget(input_widget, inner);
-    }
-
-    fn draw_character_details(&self, f: &mut Frame, area: Rect, character: &CharacterInfo) {
-        let block = Block::default()
-            .borders(Borders::ALL)
-            .title("Character to Delete")
-            .border_style(Style::default().fg(super::themed_border_color(Color::DarkGray)));
-        let inner_area =
-            super::render_themed_block(f, area, block, Color::DarkGray, super::BorderFxContext);
-
-        let prestige_name = get_prestige_tier(character.prestige_rank).name;
-
-        // Format playtime
-        let hours = character.play_time_seconds / 3600;
-        let minutes = (character.play_time_seconds % 3600) / 60;
-        let playtime_str = if hours > 0 {
-            format!("{}h {}m", hours, minutes)
-        } else {
-            format!("{}m", minutes)
-        };
-
-        let lines = vec![
-            Line::from(Span::styled(
-                &character.character_name,
-                Style::default()
-                    .fg(Color::Cyan)
-                    .add_modifier(Modifier::BOLD),
-            )),
-            Line::from(""),
-            Line::from(format!("Level: {}", character.character_level)),
-            Line::from(format!("Prestige: {}", prestige_name)),
-            Line::from(format!("Playtime: {}", playtime_str)),
-        ];
-
-        let details_widget = Paragraph::new(lines).alignment(Alignment::Center);
-        f.render_widget(details_widget, inner_area);
     }
 
     pub fn handle_char_input(&mut self, c: char) {

@@ -7,6 +7,7 @@ pub mod bug_report_scene;
 pub mod challenge_menu_scene;
 pub mod character_creation;
 pub mod character_delete;
+mod character_panels;
 pub mod character_rename;
 pub mod character_select;
 pub mod chess_scene;
