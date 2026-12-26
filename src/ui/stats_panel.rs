@@ -599,15 +599,6 @@ pub(super) fn draw_zone_info(
             11
         };
 
-        // Find the highest zone the player can actually enter
-        // (meets prestige + ascension requirements)
-        let mut highest_accessible: u32 = 0;
-        for zid in 1..=max_zone {
-            if prog.is_zone_unlocked(zid) {
-                highest_accessible = zid;
-            }
-        }
-
         // Count completed zones (all subzone bosses defeated)
         let mut completed_zones: u32 = 0;
         for zid in 1..=max_zone {
@@ -649,60 +640,27 @@ pub(super) fn draw_zone_info(
             .ratio(ratio);
         frame.render_widget(gauge, gauge_area);
 
-        // --- Row 5: Gate hint (show first unmet requirement) ---
-        if height > 5 && highest_accessible < max_zone {
-            let first_gated = highest_accessible + 1;
-            let gate_hint = zone_gate_hint(
-                first_gated,
-                game_state.prestige_rank,
-                game_state.ascension_level,
-            );
-            if let Some(hint) = gate_hint {
-                let hint_area = Rect {
-                    x: area.x + 1,
-                    y: area.y + 5,
-                    width: area.width.saturating_sub(2),
-                    height: 1,
-                };
-                let hint_paragraph = Paragraph::new(Line::from(Span::styled(
-                    hint,
-                    Style::default().fg(Color::DarkGray),
-                )))
-                .alignment(Alignment::Center);
-                frame.render_widget(hint_paragraph, hint_area);
-            }
+        // --- Row 5: the next zone that the rank held now doesn't open ---
+        let gate = prog.next_closed_gate(
+            game_state.prestige_rank,
+            game_state.ascension_level,
+            fracture_cap,
+            loom_cap,
+        );
+        if let (true, Some(gate)) = (height > 5, gate) {
+            let hint_area = Rect {
+                x: area.x + 1,
+                y: area.y + 5,
+                width: area.width.saturating_sub(2),
+                height: 1,
+            };
+            let hint_paragraph = Paragraph::new(Line::from(Span::styled(
+                gate.hint(),
+                Style::default().fg(Color::DarkGray),
+            )))
+            .alignment(Alignment::Center);
+            frame.render_widget(hint_paragraph, hint_area);
         }
-    }
-}
-
-/// Build a gate hint string for the first zone the player can't enter.
-fn zone_gate_hint(zone_id: u32, prestige_rank: u64, ascension_level: u32) -> Option<String> {
-    let zone = crate::zones::get_zone(zone_id)?;
-    let mut reasons: Vec<String> = Vec::new();
-
-    // Beating Zone 10 opens the Expanse at any rank.
-    let needs_rank = zone_id != crate::core::constants::EXPANSE_ZONE_ID;
-    if needs_rank && prestige_rank < zone.prestige_requirement {
-        reasons.push(format!("P{}", zone.prestige_requirement));
-    }
-
-    // Ascension gate for Loom zones
-    let required_ascension = crate::zones::access::required_ascension(zone_id);
-    if required_ascension > 0 && ascension_level < required_ascension {
-        reasons.push(format!(
-            "Asc {}",
-            crate::ui::stats_prestige::to_roman(required_ascension)
-        ));
-    }
-
-    if reasons.is_empty() {
-        None
-    } else {
-        Some(format!(
-            "Z{} locked \u{2014} need {}",
-            zone_id,
-            reasons.join(", ")
-        ))
     }
 }
 
@@ -919,16 +877,7 @@ fn format_play_time(total_seconds: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{format_play_time, prestige_unlock_names, zone_gate_hint};
-
-    #[test]
-    fn zone_11_is_not_said_to_need_a_rank() {
-        assert_eq!(zone_gate_hint(11, 20, 0), None);
-        let zone_3 = zone_gate_hint(3, 4, 0).unwrap();
-        assert!(zone_3.contains("need P5"), "{zone_3}");
-        let zone_12 = zone_gate_hint(12, 49, 0).unwrap();
-        assert!(zone_12.contains("need P50"), "{zone_12}");
-    }
+    use super::{format_play_time, prestige_unlock_names};
 
     /// Beating the boss of Zone 10 opens Zone 11 at any rank.
     #[test]

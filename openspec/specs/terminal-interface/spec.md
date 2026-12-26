@@ -163,12 +163,17 @@ Show the first active entry in this order. An open minigame SHALL take priority 
 
 ### Requirement: Show the zone's progress and the next gate
 
-The large and extra large zone panel SHALL show the subzone name, description, number and total, and kills to the boss. During a boss fight show its name and any missing required weapon. The bar runs to Zone 11 or the highest zone revealed by Deep or Loom progress and fills by the share with every boss defeated. For the zone after the highest unlocked one, show unmet Prestige Rank and Ascension requirements within that range (see [`zones`](../zones/spec.md)).
+The large and extra large zone panel SHALL show the subzone name, description, number and total, and kills to the boss. During a boss fight show its name and any missing required weapon. The bar runs to Zone 11 or the highest zone revealed by Deep or Loom progress and fills by the share with every boss defeated. Name the first zone ahead, within that range, that the Prestige Rank and Ascension level held now do not open, and what it needs (see [`zones`](../zones/spec.md)).
 
 #### Scenario: Prestige Rank too low
 
 - **WHEN** a hero at Prestige Rank 4 can enter only Zones 1 and 2
 - **THEN** the main view says that Zone 3 is locked and needs Prestige Rank 5
+
+#### Scenario: Ranks spent since the last prestige
+
+- **WHEN** a hero prestiges to P60, spends down to P25 and stands in Zone 12, with the Deep open to Zone 14
+- **THEN** the main view says that Zone 13 is locked and needs Prestige Rank 50
 
 #### Scenario: Zone 11 needs no rank
 

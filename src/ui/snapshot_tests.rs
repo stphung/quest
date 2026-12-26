@@ -350,6 +350,21 @@ fn snapshot_fishing_active() {
     assert_frame_snapshot("fishing_active_l_80x30", &state, 80, 30);
 }
 
+/// Ranks spent since the last prestige count for the locked zone that is named,
+/// also when every zone up to the last open one was unlocked before.
+#[test]
+fn the_locked_zone_is_the_one_that_stops_the_hero_now() {
+    let mut state = fixtures::midgame("Spender", CREATED_AT, &mut gear_rng());
+    state.zone_progression.reset_for_prestige(60);
+    state.zone_progression.current_zone_id = 12;
+    state.prestige_rank = 25;
+    for fracture_zone_cap in [14, 17] {
+        state.cached_fracture_zone_cap = fracture_zone_cap;
+        let screen = render_rows(&Scene::new(&state), 160, 45).join("\n");
+        assert!(screen.contains("Z13 locked \u{2014} need P50"), "{screen}");
+    }
+}
+
 /// After 10 seconds of play the XP rate and the time to the next level show, in
 /// the hero panel and in the XP bar of the smaller layouts.
 #[test]

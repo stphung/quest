@@ -149,7 +149,7 @@ Zone 10 (Storm Citadel) final boss requires Stormbreaker:
 Infinite endgame zone unlocked by completing Zone 10:
 - `on_boss_defeated_with_cap()` unlocks zone 11 and moves the player there, at any prestige rank. `process_zone_achievements()` in `core/tick_stages.rs` then unlocks `AchievementId::StormsEnd`, with the hero's name
 - Has 4 subzones that cycle infinitely (`ExpanseCycle` result loops to subzone 1)
-- `prestige_requirement: 25` -- only used by `sync_account_zone_unlocks()` (together with StormsEnd), `reset_for_prestige()`, and the gate hint in the zone panel; it does not hold back a player who completes Zone 10
+- `prestige_requirement: 25` -- only used by `sync_account_zone_unlocks()` (together with StormsEnd) and `reset_for_prestige()`; it does not hold back a player who completes Zone 10
 - Enemy stats are static like in every other zone; they do not grow from cycle to cycle
 - When fracture zones are unlocked (`fracture_zone_cap > 11`) and Zone 12 is in `unlocked_zones`, Expanse stops cycling and advances to Zone 12
 
@@ -230,4 +230,4 @@ Twenty zones across five chapters, triple-gated by pattern completion, ascension
 - **Ascension** (`ascension/`): Ascension multiplier provides the combat power to progress through fracture zones
 - **Deep** (`deep/types.rs`): `DeepPersistent.fracture_zone_cap` and `pending_fracture_region_unlock` control zone access
 - **Loom** (`loom/logic.rs`): `loom_zone_cap_for_patterns()` controls Loom Zone 31-50 access based on completed pattern count
-- **UI** (`ui/stats_panel.rs`): Displays current zone/subzone names, kill progress via a `Zone {current} / {max}` gauge (colored by era: Green=Expanse, Cyan=fracture Z12-30, Magenta=Loom Z31-50), and a gate-hint row (`zone_gate_hint()`) showing the first unmet prestige/ascension requirement
+- **UI** (`ui/stats_panel.rs`): Displays current zone/subzone names, kill progress via a `Zone {current} / {max}` gauge (colored by era: Green=Expanse, Cyan=fracture Z12-30, Magenta=Loom Z31-50), and a gate-hint row (`next_closed_gate()` and `ClosedGate::hint()` in `gates.rs`) with the first zone ahead that the rank and Ascension level held now don't open. Don't go by `unlocked_zones` for this: spending ranks closes a zone without taking it out of the set. Only Zones 12 and 31 stay open
