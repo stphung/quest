@@ -828,11 +828,6 @@ pub(super) fn draw_compact_stats_bar(
     frame.render_widget(paragraph, area);
 }
 
-/// Draws all 6 attributes on a single line for M tier.
-pub(super) fn draw_attributes_single_line(frame: &mut Frame, area: Rect, game_state: &GameState) {
-    super::stats_attributes::draw_attributes_single_line(frame, area, game_state);
-}
-
 /// The XP rate and the time to the next level, as in " | 12.3K/hr (~5m)". Empty
 /// until there are enough samples for a rate.
 fn xp_rate_suffix(game_state: &GameState, xp_needed: u64) -> String {
