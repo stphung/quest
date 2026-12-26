@@ -6,7 +6,7 @@
 use super::drops::try_fishing_item_drop;
 use super::generation::{self as fishing_generation, is_storm_leviathan, LeviathanResult};
 use super::rank::get_max_fishing_rank;
-use super::types::{CaughtFish, FishRarity, FishingPhase};
+use super::types::{CaughtFish, FishRarity, FishingPhase, FishingState};
 use crate::character::prestige::get_prestige_tier;
 use crate::core::game_state::GameState;
 use crate::items::Item;
@@ -99,6 +99,12 @@ pub fn tick_fishing_with_haven_result(
 
     let mut session = session;
 
+    // Apply Garden bonus then god item bonus (multiplicative)
+    let reduce = |base_ticks| {
+        let after_haven = apply_timer_reduction(base_ticks, haven.timer_reduction_percent);
+        apply_timer_reduction(after_haven, god_item_fishing_reduction_percent)
+    };
+
     // Decrement tick counter
     if session.ticks_remaining > 0 {
         session.ticks_remaining -= 1;
@@ -110,21 +116,13 @@ pub fn tick_fishing_with_haven_result(
             FishingPhase::Casting => {
                 // Casting complete, start waiting for bite
                 session.phase = FishingPhase::Waiting;
-                let base_ticks = fishing_generation::roll_waiting_ticks(rng);
-                // Apply Garden bonus then god item bonus (multiplicative)
-                let after_haven = apply_timer_reduction(base_ticks, haven.timer_reduction_percent);
-                session.ticks_remaining =
-                    apply_timer_reduction(after_haven, god_item_fishing_reduction_percent);
+                session.ticks_remaining = reduce(fishing_generation::roll_waiting_ticks(rng));
                 result.info("Line cast... waiting for a bite...");
             }
             FishingPhase::Waiting => {
                 // Got a bite! Start reeling
                 session.phase = FishingPhase::Reeling;
-                let base_ticks = fishing_generation::roll_reeling_ticks(rng);
-                // Apply Garden bonus then god item bonus (multiplicative)
-                let after_haven = apply_timer_reduction(base_ticks, haven.timer_reduction_percent);
-                session.ticks_remaining =
-                    apply_timer_reduction(after_haven, god_item_fishing_reduction_percent);
+                session.ticks_remaining = reduce(fishing_generation::roll_reeling_ticks(rng));
                 result.info("🐟 Got a bite! Reeling in...");
             }
             FishingPhase::Reeling => {
@@ -159,49 +157,12 @@ pub fn tick_fishing_with_haven_result(
                         rng,
                     );
 
-                    match leviathan_result {
-                        LeviathanResult::Caught => {
-                            result.caught_storm_leviathan = true;
-                            if state.fishing.storm_lure_active {
-                                state.fishing.storm_lure_active = false;
-                                state.fishing.lure_miss_ramp = 0.0;
-                                result.lure_consumed = true;
-                            }
-                        }
-                        LeviathanResult::Escaped { encounter_number } => {
-                            // Increment encounters and signal modal should show
-                            state.fishing.leviathan_encounters = encounter_number;
-                            result.leviathan_encounter = Some(encounter_number);
-                            if state.fishing.storm_lure_active {
-                                state.fishing.storm_lure_active = false;
-                                state.fishing.lure_tracking_bonus += 0.015; // +1.5% tracking
-                                state.fishing.lure_miss_ramp = 0.0; // reset miss ramp
-                                result.lure_consumed = true;
-                            }
-                        }
-                        LeviathanResult::CatchMiss => {
-                            // Leviathan appeared during catch phase but wasn't caught
-                            result.leviathan_catch_miss = true;
-                            if state.fishing.storm_lure_active {
-                                state.fishing.storm_lure_active = false;
-                                // Miss ramp increases (persists even without lure)
-                                state.fishing.lure_miss_ramp =
-                                    (state.fishing.lure_miss_ramp + 0.005).min(0.10);
-                                result.lure_consumed = true;
-                            }
-                        }
-                        LeviathanResult::None => {
-                            // In encounter phase: if legendary at rank 40+ with lure, no encounter → miss ramp
-                            if rarity == FishRarity::Legendary
-                                && state.fishing.rank >= 40
-                                && state.fishing.storm_lure_active
-                                && state.fishing.leviathan_encounters < 10
-                            {
-                                state.fishing.lure_miss_ramp =
-                                    (state.fishing.lure_miss_ramp + 0.005).min(0.10);
-                            }
-                        }
-                    }
+                    apply_leviathan_result(
+                        &mut state.fishing,
+                        &mut result,
+                        rarity,
+                        leviathan_result,
+                    );
 
                     // Calculate XP with prestige multiplier
                     let prestige_multiplier = get_prestige_tier(state.prestige_rank).multiplier;
@@ -285,11 +246,7 @@ pub fn tick_fishing_with_haven_result(
 
                 // Start casting again for next fish
                 session.phase = FishingPhase::Casting;
-                let base_ticks = fishing_generation::roll_casting_ticks(rng);
-                // Apply Garden bonus then god item bonus (multiplicative)
-                let after_haven = apply_timer_reduction(base_ticks, haven.timer_reduction_percent);
-                session.ticks_remaining =
-                    apply_timer_reduction(after_haven, god_item_fishing_reduction_percent);
+                session.ticks_remaining = reduce(fishing_generation::roll_casting_ticks(rng));
             }
         }
     }
@@ -298,6 +255,57 @@ pub fn tick_fishing_with_haven_result(
     state.active_fishing = Some(session);
 
     result
+}
+
+/// Record what a catch did for the Storm Leviathan hunt: the encounter, the lure
+/// it used up, and the lure bonuses that grow from it.
+fn apply_leviathan_result(
+    fishing: &mut FishingState,
+    result: &mut FishingTickResult,
+    rarity: FishRarity,
+    leviathan_result: LeviathanResult,
+) {
+    match leviathan_result {
+        LeviathanResult::Caught => {
+            result.caught_storm_leviathan = true;
+            if fishing.storm_lure_active {
+                fishing.storm_lure_active = false;
+                fishing.lure_miss_ramp = 0.0;
+                result.lure_consumed = true;
+            }
+        }
+        LeviathanResult::Escaped { encounter_number } => {
+            // Increment encounters and signal modal should show
+            fishing.leviathan_encounters = encounter_number;
+            result.leviathan_encounter = Some(encounter_number);
+            if fishing.storm_lure_active {
+                fishing.storm_lure_active = false;
+                fishing.lure_tracking_bonus += 0.015; // +1.5% tracking
+                fishing.lure_miss_ramp = 0.0; // reset miss ramp
+                result.lure_consumed = true;
+            }
+        }
+        LeviathanResult::CatchMiss => {
+            // Leviathan appeared during catch phase but wasn't caught
+            result.leviathan_catch_miss = true;
+            if fishing.storm_lure_active {
+                fishing.storm_lure_active = false;
+                // Miss ramp increases (persists even without lure)
+                fishing.lure_miss_ramp = (fishing.lure_miss_ramp + 0.005).min(0.10);
+                result.lure_consumed = true;
+            }
+        }
+        LeviathanResult::None => {
+            // In encounter phase: if legendary at rank 40+ with lure, no encounter → miss ramp
+            if rarity == FishRarity::Legendary
+                && fishing.rank >= 40
+                && fishing.storm_lure_active
+                && fishing.leviathan_encounters < 10
+            {
+                fishing.lure_miss_ramp = (fishing.lure_miss_ramp + 0.005).min(0.10);
+            }
+        }
+    }
 }
 
 /// [`tick_fishing_with_haven_result`] without a god item, returning only the
