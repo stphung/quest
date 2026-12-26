@@ -257,6 +257,87 @@ pub fn zone_palette(zone_id: u32) -> ZoneColorPalette {
             primary: Color::LightRed,
             secondary: Color::White,
         }, // The Origin Wound
+        // Loom Zones
+        31 => ZoneColorPalette {
+            primary: Color::LightYellow,
+            secondary: Color::DarkGray,
+        }, // Threadbare Wastes
+        32 => ZoneColorPalette {
+            primary: Color::LightCyan,
+            secondary: Color::Gray,
+        }, // Spindle Hollow
+        33 => ZoneColorPalette {
+            primary: Color::LightGreen,
+            secondary: Color::Yellow,
+        }, // The Weft Expanse
+        34 => ZoneColorPalette {
+            primary: Color::Yellow,
+            secondary: Color::LightGreen,
+        }, // Heart of the Thread Wilds
+        35 => ZoneColorPalette {
+            primary: Color::LightBlue,
+            secondary: Color::LightYellow,
+        }, // Loom's Edge
+        36 => ZoneColorPalette {
+            primary: Color::Cyan,
+            secondary: Color::LightMagenta,
+        }, // Shuttle Run
+        37 => ZoneColorPalette {
+            primary: Color::LightMagenta,
+            secondary: Color::White,
+        }, // The Pattern Gate
+        38 => ZoneColorPalette {
+            primary: Color::LightCyan,
+            secondary: Color::Yellow,
+        }, // Heart of the Woven Frontier
+        39 => ZoneColorPalette {
+            primary: Color::LightRed,
+            secondary: Color::DarkGray,
+        }, // Frayed Reaches
+        40 => ZoneColorPalette {
+            primary: Color::Gray,
+            secondary: Color::LightRed,
+        }, // The Loose Ends
+        41 => ZoneColorPalette {
+            primary: Color::Magenta,
+            secondary: Color::LightCyan,
+        }, // Tangle of Fates
+        42 => ZoneColorPalette {
+            primary: Color::Red,
+            secondary: Color::LightMagenta,
+        }, // Heart of the Unraveling
+        43 => ZoneColorPalette {
+            primary: Color::LightBlue,
+            secondary: Color::White,
+        }, // The Blueprint Halls
+        44 => ZoneColorPalette {
+            primary: Color::Yellow,
+            secondary: Color::LightBlue,
+        }, // Architect's Loom
+        45 => ZoneColorPalette {
+            primary: Color::Blue,
+            secondary: Color::LightYellow,
+        }, // Tapestry of Stars
+        46 => ZoneColorPalette {
+            primary: Color::White,
+            secondary: Color::Yellow,
+        }, // Heart of the Grand Design
+        47 => ZoneColorPalette {
+            primary: Color::LightCyan,
+            secondary: Color::White,
+        }, // The Last Shuttle
+        48 => ZoneColorPalette {
+            primary: Color::Magenta,
+            secondary: Color::White,
+        }, // Reality's Seam
+        49 => ZoneColorPalette {
+            primary: Color::LightGreen,
+            secondary: Color::White,
+        }, // The World Loom
+        50 => ZoneColorPalette {
+            primary: Color::LightYellow,
+            secondary: Color::White,
+        }, // The Origin Thread
         _ => ZoneColorPalette {
             primary: Color::Red,
             secondary: Color::Yellow,
@@ -457,7 +538,7 @@ mod tests {
     #[test]
     fn test_zone_palette() {
         // Verify each zone returns a palette with ANSI-16 colors
-        for zone_id in 1..=30 {
+        for zone_id in 1..=50 {
             let palette = zone_palette(zone_id);
             // Just verify primary and secondary are assigned
             assert!(
@@ -470,7 +551,7 @@ mod tests {
 
     #[test]
     fn test_unknown_enemies_get_the_zone_default() {
-        for zone_id in 1..=30 {
+        for zone_id in 1..=50 {
             assert_eq!(
                 get_archetype_for_enemy("SomeUnknown Enemy", zone_id),
                 zone_default_archetype(zone_id),
@@ -920,5 +1001,29 @@ mod tests {
                 archetypes
             );
         }
+    }
+
+    #[test]
+    fn test_loom_zone_enemies_have_their_own_look() {
+        for (name, zone_id, archetype) in [
+            ("Frayed Bobbin", 31, SpriteArchetype::Automaton),
+            ("Woven Weftwalker", 35, SpriteArchetype::Spectral),
+            ("Loose Unmaker", 40, SpriteArchetype::Devouring),
+            ("Grand Designer", 46, SpriteArchetype::Mirrored),
+            ("First Loombinder", 50, SpriteArchetype::Abyssal),
+        ] {
+            assert_eq!(get_archetype_for_enemy(name, zone_id), archetype, "{name}");
+        }
+    }
+
+    #[test]
+    fn test_short_boss_keywords_match_whole_words_only() {
+        assert_eq!(boss_name_archetype("Fray Hunter"), None);
+        assert_eq!(boss_name_archetype("The Stone Procession"), None);
+        assert_eq!(boss_name_archetype("Giant Ray").map(|_| ()), Some(()));
+        assert_eq!(
+            boss_name_archetype("Storm Roc"),
+            Some(SpriteArchetype::Avian)
+        );
     }
 }

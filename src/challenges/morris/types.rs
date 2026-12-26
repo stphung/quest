@@ -145,10 +145,9 @@ pub enum MorrisResult {
 pub enum MorrisPhase {
     /// Players are placing their 9 pieces on the board
     Placing,
-    /// Players move pieces to adjacent positions
+    /// Players move pieces to adjacent positions. With 3 pieces left, a player
+    /// can "fly" to any empty one: see `MorrisGame::can_fly()`
     Moving,
-    /// A player with 3 pieces can "fly" (move to any empty position)
-    Flying,
 }
 
 /// A move in Nine Men's Morris
@@ -156,7 +155,7 @@ pub enum MorrisPhase {
 pub enum MorrisMove {
     /// Place a piece at the given position (during Placing phase)
     Place(usize),
-    /// Move a piece from one position to another (during Moving/Flying phase)
+    /// Move a piece from one position to another (during the Moving phase)
     Move { from: usize, to: usize },
     /// Capture an opponent's piece at the given position (after forming a mill)
     Capture(usize),
@@ -678,7 +677,6 @@ mod tests {
         // Just verify the phases can be compared
         assert_eq!(MorrisPhase::Placing, MorrisPhase::Placing);
         assert_eq!(MorrisPhase::Moving, MorrisPhase::Moving);
-        assert_eq!(MorrisPhase::Flying, MorrisPhase::Flying);
         assert_ne!(MorrisPhase::Placing, MorrisPhase::Moving);
     }
 

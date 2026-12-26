@@ -337,7 +337,7 @@ pub fn inject_outcomes(
 
             // Sync zone unlocks with new fracture cap
             let storms_end_unlocked =
-                achievements.is_unlocked(quest::achievements::AchievementId::TheStormbreaker);
+                achievements.is_unlocked(quest::achievements::AchievementId::StormsEnd);
             let loom_zone_cap =
                 quest::loom::loom_zone_cap_for_patterns(loom.persistent.completed_pattern_count());
             sync_account_zone_unlocks(
@@ -404,7 +404,7 @@ pub fn inject_outcomes(
             injection.pr_spent += ascension_cost(*new_level);
             state.invalidate_derived_stats();
             let storms_end_unlocked =
-                achievements.is_unlocked(quest::achievements::AchievementId::TheStormbreaker);
+                achievements.is_unlocked(quest::achievements::AchievementId::StormsEnd);
             let loom_zone_cap =
                 quest::loom::loom_zone_cap_for_patterns(loom.persistent.completed_pattern_count());
             sync_account_zone_unlocks(
@@ -800,7 +800,7 @@ fn inject_pattern_completions(
     let loom_zone_cap = quest::loom::loom_zone_cap_for_patterns(completed_count);
     state.cached_loom_zone_cap = loom_zone_cap;
     let storms_end_unlocked =
-        achievements.is_unlocked(quest::achievements::AchievementId::TheStormbreaker);
+        achievements.is_unlocked(quest::achievements::AchievementId::StormsEnd);
     sync_account_zone_unlocks(
         &mut state.zone_progression,
         storms_end_unlocked,

@@ -79,7 +79,7 @@ The game calls these in `missions.rs`:
 - `resolve_mission()` — Outcome, Marks, casualties, levels, familiarity, clearing, infrastructure, Gateway
 - `accelerate_missions()` — Chrono Surge: move running missions closer to their end. Called after every batch of a surge, also when Esc skips the show
 
-Only the Deep simulator and the tests call `start_mission()`, `validate_squad_assignment()`, `tick_mission()`, `resolve_offline_missions()`, `is_daily_supply_run_available()` and everything in `events.rs`.
+Only the Deep simulator and the tests call `start_mission()`, `validate_squad_assignment()`, `tick_mission()`, `resolve_offline_missions()` and everything in `events.rs`. Only tests call `is_daily_supply_run_available()`: the game has no free daily run.
 
 ## Discovery
 

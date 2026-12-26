@@ -24,9 +24,10 @@ pub fn render_vault_warden(
     game: &VaultWardenGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
+    stormglass_discovered: bool,
 ) {
     if game.game_result.is_some() {
-        render_game_over(frame, area, game, show_dismiss_hint);
+        render_game_over(frame, area, game, show_dismiss_hint, stormglass_discovered);
         return;
     }
 
@@ -178,25 +179,21 @@ fn render_game_over(
     area: Rect,
     game: &VaultWardenGame,
     show_dismiss_hint: bool,
+    stormglass_discovered: bool,
 ) {
     let (result_type, title, message, reward) = match game.game_result {
-        Some(VaultWardenResult::Win) => {
-            let r = game.difficulty.reward();
-            let reward_text = if r.prestige_ranks > 0 {
-                format!(
-                    "+{} Prestige Ranks, +{} Stormglass",
-                    r.prestige_ranks, r.stormglass
-                )
-            } else {
-                format!("+{} Stormglass", r.stormglass)
-            };
-            (
-                GameResultType::Win,
-                "VAULT SEALED!".to_string(),
-                format!("Solved in {} moves", game.moves),
-                reward_text,
-            )
-        }
+        Some(VaultWardenResult::Win) => (
+            GameResultType::Win,
+            "VAULT SEALED!".to_string(),
+            format!("Solved in {} moves", game.moves),
+            game.difficulty.reward().description(stormglass_discovered),
+        ),
+        _ if game.forfeit_pending => (
+            GameResultType::Forfeit,
+            "VAULT ABANDONED".to_string(),
+            "You walked away from the vault.".to_string(),
+            "No penalty incurred.".to_string(),
+        ),
         _ => (
             GameResultType::Loss,
             "VAULT BREACHED!".to_string(),

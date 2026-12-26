@@ -20,10 +20,11 @@ pub fn render_runic_lights(
     game: &RunicLightsGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
+    stormglass_discovered: bool,
 ) {
     // Game over overlay
     if game.game_result.is_some() {
-        render_game_over(frame, area, game, show_dismiss_hint);
+        render_game_over(frame, area, game, show_dismiss_hint, stormglass_discovered);
         return;
     }
 
@@ -180,20 +181,12 @@ fn render_game_over(
     area: Rect,
     game: &RunicLightsGame,
     show_dismiss_hint: bool,
+    stormglass_discovered: bool,
 ) {
     use crate::challenges::menu::DifficultyInfo;
 
     let (result_type, title, message, reward) = match game.game_result {
         Some(RunicLightsResult::Win) => {
-            let r = game.difficulty.reward();
-            let reward_text = if r.prestige_ranks > 0 {
-                format!(
-                    "+{} Prestige Ranks, +{} Stormglass",
-                    r.prestige_ranks, r.stormglass
-                )
-            } else {
-                format!("+{} Stormglass", r.stormglass)
-            };
             let msg = if game.moves <= game.par {
                 format!("Solved in {} moves (par {}) \u{2605}", game.moves, game.par)
             } else {
@@ -203,9 +196,15 @@ fn render_game_over(
                 GameResultType::Win,
                 "ALL RUNES EXTINGUISHED!".to_string(),
                 msg,
-                reward_text,
+                game.difficulty.reward().description(stormglass_discovered),
             )
         }
+        _ if game.forfeit_pending => (
+            GameResultType::Forfeit,
+            "RUNES STILL ABLAZE!".to_string(),
+            "You left the runes burning.".to_string(),
+            "No penalty incurred.".to_string(),
+        ),
         _ => (
             GameResultType::Loss,
             "RUNES STILL ABLAZE!".to_string(),

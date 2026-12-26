@@ -515,14 +515,14 @@ fn notice_lines(
     width: usize,
     height: usize,
 ) -> Vec<String> {
-    use crate::history::cloud::{sanitize_cloud_error, CloudStatus};
+    use crate::history::cloud::{explain_cloud_error, CloudStatus};
     let text = [&state.error, &state.news, &state.snapshot_error];
     let text = text.into_iter().flatten().next();
     let message = match (text, &state.cloud_status) {
         (Some(text), _) => text.clone(),
         // Nothing to add if the message fits next to the title.
         (None, CloudStatus::Error(_)) if cloud_status_fits(state, snapshot_width) => String::new(),
-        (None, CloudStatus::Error(error)) => sanitize_cloud_error(error),
+        (None, CloudStatus::Error(error)) => explain_cloud_error(error),
         _ => String::new(),
     };
     // One column is free on both sides. The space after the last word of a row
@@ -1513,7 +1513,7 @@ fn cloud_status_label(state: &TimeVaultState) -> (String, Color) {
         CloudStatus::OutOfSync => ("\u{2601} \u{26a0} out of sync".to_string(), Color::Yellow),
         CloudStatus::TokenExpired => ("\u{2601} \u{2717} token expired".to_string(), Color::Red),
         CloudStatus::Error(msg) => {
-            let friendly = crate::history::cloud::sanitize_cloud_error(msg);
+            let friendly = crate::history::cloud::explain_cloud_error(msg);
             let label = format!("\u{2601} \u{2717} {friendly}");
             (label, Color::Red)
         }
@@ -1982,7 +1982,7 @@ mod tests {
     /// #879: only a part of a message fits next to the title.
     #[test]
     fn every_cloud_error_can_be_read_in_full() {
-        use crate::history::cloud::{sanitize_cloud_error, CloudStatus};
+        use crate::history::cloud::{explain_cloud_error, CloudStatus};
         for raw in [
             "API rate limit exceeded",
             "status code 503",
@@ -1996,7 +1996,7 @@ mod tests {
                 for selected in [0, 3] {
                     let mut state = vault_with(&NAMES[..4], selected);
                     state.cloud_status = CloudStatus::Error(raw.to_string());
-                    let message = sanitize_cloud_error(raw);
+                    let message = explain_cloud_error(raw);
                     let shown = words(&screen_rows(&state, width, height));
                     assert!(shown.contains(&message), "{width}x{height}: {shown}");
                 }

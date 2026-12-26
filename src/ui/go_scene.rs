@@ -281,6 +281,11 @@ fn render_go_game_over(
 
     let (result_type, title, message) = match result {
         GoResult::Win => (GameResultType::Win, "VICTORY!", score_msg),
+        GoResult::Loss if game.forfeit_pending => (
+            GameResultType::Forfeit,
+            "FORFEIT",
+            "You conceded the game".to_string(),
+        ),
         GoResult::Loss => (GameResultType::Loss, "DEFEAT", score_msg),
         GoResult::Draw => (GameResultType::Draw, "DRAW", score_msg),
     };

@@ -1,8 +1,8 @@
 #!/bin/bash
 # Worktree-aware cargo fmt hook for Claude Code.
-# Extracts file_path from TOOL_INPUT and runs cargo fmt from the correct directory.
+# Claude Code sends the tool call as JSON on stdin. This takes file_path from it and runs cargo fmt from the correct directory.
 
-FILE_PATH=$(echo "$TOOL_INPUT" | grep -o '"file_path":"[^"]*"' | head -1 | cut -d'"' -f4)
+FILE_PATH=$(grep -oE '"file_path" *: *"[^"]*"' | head -1 | cut -d'"' -f4)
 
 if [ -z "$FILE_PATH" ]; then
     cargo fmt 2>/dev/null

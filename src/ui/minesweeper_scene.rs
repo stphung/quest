@@ -233,6 +233,12 @@ fn render_minesweeper_game_over(
             "You detected all the traps!",
             game.difficulty.reward().description(stormglass_discovered),
         ),
+        MinesweeperResult::Loss if game.forfeit_pending => (
+            GameResultType::Forfeit,
+            "SEARCH ABANDONED",
+            "You left the traps where they are.",
+            "No penalty incurred.".to_string(),
+        ),
         MinesweeperResult::Loss => (
             GameResultType::Loss,
             "TRAP TRIGGERED!",

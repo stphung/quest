@@ -302,7 +302,7 @@ fn get_legal_destinations(game: &MorrisGame) -> Vec<usize> {
                 .map(|(pos, _)| pos)
                 .collect()
         }
-        MorrisPhase::Moving | MorrisPhase::Flying => {
+        MorrisPhase::Moving => {
             // Only show destinations if a piece is selected
             if let Some(from) = game.selected_position {
                 let can_fly = game.can_fly(Player::Human);
@@ -370,8 +370,10 @@ fn render_status(frame: &mut Frame, area: Rect, game: &MorrisGame) {
     } else {
         match game.phase {
             MorrisPhase::Placing => ("Place a piece", Color::White),
+            MorrisPhase::Moving if game.can_fly(Player::Human) => {
+                ("Select piece (flying!)", Color::Magenta)
+            }
             MorrisPhase::Moving => ("Select piece to move", Color::White),
-            MorrisPhase::Flying => ("Select piece (flying!)", Color::Magenta),
         }
     };
 

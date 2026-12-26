@@ -245,6 +245,9 @@ fn render_gomoku_game_over(
         crate::challenges::gomoku::GomokuResult::Win => {
             (GameResultType::Win, "VICTORY!", "Five in a row!")
         }
+        crate::challenges::gomoku::GomokuResult::Loss if game.forfeit_pending => {
+            (GameResultType::Forfeit, "FORFEIT", "You conceded the game")
+        }
         crate::challenges::gomoku::GomokuResult::Loss => {
             (GameResultType::Loss, "DEFEAT", "Opponent got five in a row")
         }

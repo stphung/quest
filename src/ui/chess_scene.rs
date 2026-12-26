@@ -6,6 +6,7 @@ use super::game_common::{
     render_thinking_status_bar, GameResultType,
 };
 use crate::challenges::chess::{ChessGame, ChessResult};
+use crate::challenges::menu::DifficultyInfo;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
@@ -21,10 +22,18 @@ pub fn render_chess_scene(
     game: &ChessGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
+    stormglass_discovered: bool,
 ) {
     // Check for game over - show board with banner
     if game.game_result.is_some() {
-        render_chess_game_over(frame, area, game, ctx, show_dismiss_hint);
+        render_chess_game_over(
+            frame,
+            area,
+            game,
+            ctx,
+            show_dismiss_hint,
+            stormglass_discovered,
+        );
         return;
     }
 
@@ -364,6 +373,7 @@ fn render_chess_game_over(
     game: &ChessGame,
     ctx: &super::responsive::LayoutContext,
     show_dismiss_hint: bool,
+    stormglass_discovered: bool,
 ) {
     // First render the board showing checkmate position
     let layout = create_game_layout(frame, area, " Chess ", Color::Cyan, 19, 26, ctx);
@@ -382,13 +392,15 @@ fn render_chess_game_over(
     render_info_panel(frame, layout.info_panel, game);
 
     let result = game.game_result.unwrap();
-    let prestige = game.difficulty.reward_prestige();
     let (result_type, title, message, reward) = match result {
         ChessResult::Win => (
             GameResultType::Win,
             "VICTORY!",
             "Checkmate!",
-            format!("+{} Prestige Ranks", prestige),
+            game.difficulty
+                .reward()
+                .description(stormglass_discovered)
+                .replace("Win: ", ""),
         ),
         ChessResult::Loss => {
             if game.forfeit_pending {

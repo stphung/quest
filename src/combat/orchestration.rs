@@ -3,7 +3,7 @@ use crate::core::constants::*;
 use crate::core::game_state::GameState;
 use rand::Rng;
 
-use super::attacks::effective_enemy_attack_interval;
+use super::attacks::{effective_enemy_attack_interval, effective_player_attack_interval};
 use super::events::{CombatBonuses, CombatEvent};
 
 /// Updates combat state, returns events that occurred
@@ -61,9 +61,10 @@ pub fn update_combat<R: Rng>(
         }
     }
 
-    // Attack speed multiplier: higher = faster attacks
-    let player_interval = ATTACK_INTERVAL_SECONDS
-        / (derived.attack_speed_multiplier + bonuses.attack_speed_percent / 100.0);
+    let player_interval = effective_player_attack_interval(
+        derived.attack_speed_multiplier,
+        bonuses.attack_speed_percent,
+    );
     let enemy_interval = effective_enemy_attack_interval(state);
 
     // --- Phase 2: Determine who attacks this tick ---

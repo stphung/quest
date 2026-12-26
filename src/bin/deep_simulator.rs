@@ -21,14 +21,13 @@
 
 use quest::core::clock::{SignedDuration, UtcTime};
 use quest::deep::{
-    build_infrastructure, check_injury_recovery, effective_concurrent_missions,
-    effective_duration_secs, generate_mercenary, generate_mission_pool, generate_recruit_pool,
-    generate_starter_roster, guild_upgrade_cost, is_daily_supply_run_available, mark_layer_cleared,
-    mission_launch_cost, mission_power_threshold, purge_lost_mercs, roster_has_capacity,
-    start_mission, tick_all_missions, try_upgrade_guild_rank, validate_squad_assignment,
-    AvailableMission, DeepPersistent, DeepSession, GuildRank, Infrastructure, LayerTier,
-    MercArchetype, MercQuality, MercStatus, MissionOutcome, MissionStatus, MissionType,
-    RecruitPool,
+    check_injury_recovery, effective_concurrent_missions, effective_duration_secs,
+    generate_mercenary, generate_mission_pool, generate_recruit_pool, generate_starter_roster,
+    guild_upgrade_cost, mark_layer_cleared, mission_launch_cost, mission_power_threshold,
+    purge_lost_mercs, roster_has_capacity, start_mission, tick_all_missions,
+    try_upgrade_guild_rank, validate_squad_assignment, AvailableMission, DeepPersistent,
+    DeepSession, GuildRank, Infrastructure, LayerTier, MercArchetype, MercQuality, MercStatus,
+    MissionOutcome, MissionStatus, MissionType, RecruitPool,
 };
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
@@ -727,10 +726,9 @@ fn ai_launch_missions(
         for &(idx, _) in &indexed {
             let avail = &session.available_missions[idx];
 
-            // Check if we can afford it.
-            let is_free = matches!(avail.mission_type, MissionType::SupplyRun)
-                && is_daily_supply_run_available(Some(session.recruit_pool.refreshed_at), now);
-            if !is_free && avail.marks_cost > session.warband_marks {
+            // Check if we can afford it. The game has no free daily run: a free
+            // Supply Run is an offer that costs no Marks.
+            if avail.marks_cost > session.warband_marks {
                 continue;
             }
 
@@ -740,15 +738,14 @@ fn ai_launch_missions(
             };
 
             // Validate.
-            if validate_squad_assignment(avail, &squad, session, persistent, is_free).is_err() {
+            if validate_squad_assignment(avail, &squad, session, persistent, false).is_err() {
                 continue;
             }
 
             let avail_clone = session.available_missions.remove(idx);
-            let cost = if is_free { 0 } else { avail_clone.marks_cost };
+            let cost = avail_clone.marks_cost;
 
-            let mission =
-                start_mission(&avail_clone, &squad, session, persistent, is_free, now, rng);
+            let mission = start_mission(&avail_clone, &squad, session, persistent, false, now, rng);
 
             stats.total_missions_launched += 1;
             stats.record_mission_type(mission.mission_type);
@@ -832,6 +829,13 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
 
         // ── Phase B: Collect completed missions from pending_results ──
         let completed: Vec<_> = std::mem::take(&mut session.pending_results);
+        // `resolve_mission()` has already built what a Construction finished.
+        stats.infrastructure_built = persistent
+            .layers
+            .iter()
+            .map(|layer| layer.infrastructure.len() as u32)
+            .sum();
+
         for mission in &completed {
             if let Some(ref result) = mission.result {
                 stats.record_outcome(&result.outcome);
@@ -847,19 +851,6 @@ fn run_simulation(config: &DeepSimConfig, seed: u64) -> DeepSimStats {
                     if let Some(merc) = session.find_merc(merc_id) {
                         if merc.level > stats.max_merc_level {
                             stats.max_merc_level = merc.level;
-                        }
-                    }
-                }
-
-                // Handle Construction infrastructure building.
-                if let MissionType::Construction(infra) = mission.mission_type {
-                    if matches!(
-                        result.outcome,
-                        MissionOutcome::Success | MissionOutcome::PartialSuccess
-                    ) {
-                        let record = persistent.layer_record_mut(mission.layer);
-                        if build_infrastructure(record, infra).is_ok() {
-                            stats.infrastructure_built += 1;
                         }
                     }
                 }

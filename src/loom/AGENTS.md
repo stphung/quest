@@ -173,7 +173,7 @@ Debug actions in `utils/debug_menu.rs` (`LOOM_ACTIONS`):
 - `LoomUnlockAllNodes`, `LoomGrantResources`: unlock every extractor, add 100 to every extractor buffer
 - `LoomCompletePattern`, `LoomAdvanceToPattern(n)`: complete the active pattern, or every pattern before `n`
 - `LoomBuildTestShuttleT1` — instantly build a T1 test shuttle
-- `LoomBuildTestShuttleT2` — meant to build a T2 test shuttle, but asks for a recipe that no longer exists (Forged Light + Reflection), so it only reports "No T2 recipe found."
+- `LoomBuildTestShuttleT2` — Adds an Ember Echo shuttle (Forged Light + Memory). It takes its Forged Light from the first shuttle, so build the T1 test shuttle before it
 - `LoomClearShuttles` — remove all shuttles
 
 ## Shuttle Upgrades

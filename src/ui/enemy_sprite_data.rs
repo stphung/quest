@@ -541,6 +541,43 @@ pub fn archetype_for_suffix(zone_id: u32, suffix: &str) -> Option<SpriteArchetyp
             "final" => Some(SpriteArchetype::Primordial),
             _ => None,
         },
+        31..=34 => match s.as_str() {
+            "weaver" | "spinner" => Some(SpriteArchetype::Insect),
+            "threader" => Some(SpriteArchetype::Serpent),
+            "bobbin" | "shuttle" => Some(SpriteArchetype::Automaton),
+            _ => None,
+        },
+        35..=38 => match s.as_str() {
+            "loomguard" => Some(SpriteArchetype::Titan),
+            "weftwalker" => Some(SpriteArchetype::Spectral),
+            "patternborn" => Some(SpriteArchetype::Crystalline),
+            "fabricant" => Some(SpriteArchetype::Automaton),
+            "threadseeker" => Some(SpriteArchetype::Insect),
+            _ => None,
+        },
+        39..=42 => match s.as_str() {
+            "unmaker" => Some(SpriteArchetype::Devouring),
+            "raveler" => Some(SpriteArchetype::Fractured),
+            "tanglefoe" => Some(SpriteArchetype::Horror),
+            "knotter" => Some(SpriteArchetype::Serpent),
+            "splicer" => Some(SpriteArchetype::Insect),
+            _ => None,
+        },
+        43..=46 => match s.as_str() {
+            "architect" => Some(SpriteArchetype::Regal),
+            "designer" => Some(SpriteArchetype::Mirrored),
+            "schemer" | "crafter" => Some(SpriteArchetype::Humanoid),
+            "artificer" => Some(SpriteArchetype::Automaton),
+            _ => None,
+        },
+        47..=50 => match s.as_str() {
+            "worldweaver" => Some(SpriteArchetype::Primordial),
+            "realityborn" => Some(SpriteArchetype::Resonant),
+            "originkeeper" => Some(SpriteArchetype::Regal),
+            "threadmaster" => Some(SpriteArchetype::Insect),
+            "loombinder" => Some(SpriteArchetype::Abyssal),
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -561,6 +598,11 @@ pub fn zone_default_archetype(zone_id: u32) -> SpriteArchetype {
         21..=23 => SpriteArchetype::Regal,     // Ch.4 Hollow Throne
         24..=26 => SpriteArchetype::Spectral,  // Ch.5 Wailing Reach
         27..=30 => SpriteArchetype::Primordial, // Ch.6 Origin Wound
+        31..=34 => SpriteArchetype::Insect,    // Thread Wilds
+        35..=38 => SpriteArchetype::Automaton, // Woven Frontier
+        39..=42 => SpriteArchetype::Fractured, // The Unraveling
+        43..=46 => SpriteArchetype::Regal,     // Grand Design
+        47..=50 => SpriteArchetype::Primordial, // Origin Thread
         _ => SpriteArchetype::Quadruped,
     }
 }
@@ -582,6 +624,8 @@ pub fn dungeon_generic_archetype(suffix: &str) -> Option<SpriteArchetype> {
 /// Archetype matching for boss enemies using keyword matching on the boss name.
 pub fn boss_name_archetype(boss_name: &str) -> Option<SpriteArchetype> {
     let name = boss_name.to_lowercase();
+    // Short keywords must be whole words: "Fray Hunter" is not a ray.
+    let has_word = |word: &str| name.split_whitespace().any(|w| w == word);
     // Check specific creature keywords first (before generic title keywords)
     if name.contains("spider") || name.contains("sporeling") || name.contains("arachne") {
         Some(SpriteArchetype::Insect)
@@ -605,7 +649,7 @@ pub fn boss_name_archetype(boss_name: &str) -> Option<SpriteArchetype> {
         Some(SpriteArchetype::Serpent)
     } else if name.contains("revenant") || name.contains("lich") || name.contains("mummy") {
         Some(SpriteArchetype::Undead)
-    } else if name.contains("shark") || name.contains("lurker") || name.contains("ray") {
+    } else if name.contains("shark") || name.contains("lurker") || has_word("ray") {
         Some(SpriteArchetype::Aquatic)
     } else if name.contains("shambler") || name.contains("sprout") {
         Some(SpriteArchetype::Plant)
@@ -622,7 +666,7 @@ pub fn boss_name_archetype(boss_name: &str) -> Option<SpriteArchetype> {
     } else if name.contains("drake")
         || name.contains("phoenix")
         || name.contains("harpy")
-        || name.contains("roc")
+        || has_word("roc")
     {
         Some(SpriteArchetype::Avian)
     } else if name.contains("elemental")
