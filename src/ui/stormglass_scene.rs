@@ -609,6 +609,45 @@ fn render_flavor_text(frame: &mut Frame, inner: Rect, h: usize, millis: u128, te
     }
 }
 
+/// What the player has, what this costs, and what is left (rows 4-6).
+fn put_price_rows(buffer: &mut [Vec<SceneCell>], balance: u64, cost: u64) {
+    let after = balance.saturating_sub(cost);
+    for (row, text, fg) in [
+        (
+            4,
+            format!("Balance:  {} SG", format_number(balance)),
+            Color::White,
+        ),
+        (
+            5,
+            format!("Cost:    -{} SG", format_number(cost)),
+            Color::LightRed,
+        ),
+        (
+            6,
+            format!("After:    {} SG", format_number(after)),
+            ELECTRIC_BLUE,
+        ),
+    ] {
+        put_text(buffer, row, 4, &text, fg);
+    }
+}
+
+/// The keys of a purchase, such as "[Y] Invoke  [N] Cancel".
+fn put_yes_no_keys(buffer: &mut [Vec<SceneCell>], row: i32, yes: &str) {
+    let mut col = 4;
+    for (text, fg) in [
+        ("[", Color::DarkGray),
+        ("Y", Color::Green),
+        (&format!("] {yes}  ["), Color::DarkGray),
+        ("N", Color::LightRed),
+        ("] Cancel", Color::DarkGray),
+    ] {
+        put_text(buffer, row, col, text, fg);
+        col += text.len() as i32;
+    }
+}
+
 /// What the Storm Lure does, or why it is not for sale (two rows of 50 at most).
 fn storm_lure_description(block: Option<StormLureBlock>) -> String {
     match block {
@@ -690,17 +729,7 @@ fn render_invoke_trial_confirm(frame: &mut Frame, area: Rect, state: &GameState)
     clear_row_chars(&mut buffer, (h as i32) - 1); // help
 
     // Balance / Cost / After breakdown (rows 4-6)
-    let balance = state.stormglass;
-    let after = balance.saturating_sub(INVOKE_TRIAL_COST);
-
-    let balance_str = format!("Balance:  {} SG", format_number(balance));
-    put_text(&mut buffer, 4, 4, &balance_str, Color::White);
-
-    let cost_str = format!("Cost:    -{} SG", format_number(INVOKE_TRIAL_COST));
-    put_text(&mut buffer, 5, 4, &cost_str, Color::LightRed);
-
-    let after_str = format!("After:    {} SG", format_number(after));
-    put_text(&mut buffer, 6, 4, &after_str, ELECTRIC_BLUE);
+    put_price_rows(&mut buffer, state.stormglass, INVOKE_TRIAL_COST);
 
     // Description
     put_text_centered(
@@ -712,26 +741,7 @@ fn render_invoke_trial_confirm(frame: &mut Frame, area: Rect, state: &GameState)
     );
 
     // Help row
-    let help_row = (h as i32) - 1;
-    // Build the help text with colored segments
-    let help_y_col = 4i32;
-    put_text(&mut buffer, help_row, help_y_col, "[", Color::DarkGray);
-    put_text(&mut buffer, help_row, help_y_col + 1, "Y", Color::Green);
-    put_text(
-        &mut buffer,
-        help_row,
-        help_y_col + 2,
-        "] Invoke  [",
-        Color::DarkGray,
-    );
-    put_text(&mut buffer, help_row, help_y_col + 13, "N", Color::LightRed);
-    put_text(
-        &mut buffer,
-        help_row,
-        help_y_col + 14,
-        "] Cancel",
-        Color::DarkGray,
-    );
+    put_yes_no_keys(&mut buffer, (h as i32) - 1, "Invoke");
 
     render_buffer(frame, inner, &buffer);
 
@@ -1973,30 +1983,10 @@ fn render_sigil_unlock_confirm(frame: &mut Frame, area: Rect, state: &GameState)
     clear_row_chars(&mut buffer, 8);
     clear_row_chars(&mut buffer, (h as i32) - 1);
 
-    let cost = state.storm_sigils.next_unlock_cost().unwrap_or(0);
-    let balance = state.stormglass;
-    let after = balance.saturating_sub(cost);
-
-    put_text(
+    put_price_rows(
         &mut buffer,
-        4,
-        4,
-        &format!("Balance:  {} SG", format_number(balance)),
-        Color::White,
-    );
-    put_text(
-        &mut buffer,
-        5,
-        4,
-        &format!("Cost:    -{} SG", format_number(cost)),
-        Color::LightRed,
-    );
-    put_text(
-        &mut buffer,
-        6,
-        4,
-        &format!("After:    {} SG", format_number(after)),
-        ELECTRIC_BLUE,
+        state.stormglass,
+        state.storm_sigils.next_unlock_cost().unwrap_or(0),
     );
 
     put_text_centered(
@@ -2007,25 +1997,7 @@ fn render_sigil_unlock_confirm(frame: &mut Frame, area: Rect, state: &GameState)
         Color::DarkGray,
     );
 
-    let help_row = (h as i32) - 1;
-    let help_y_col = 4i32;
-    put_text(&mut buffer, help_row, help_y_col, "[", Color::DarkGray);
-    put_text(&mut buffer, help_row, help_y_col + 1, "Y", Color::Green);
-    put_text(
-        &mut buffer,
-        help_row,
-        help_y_col + 2,
-        "] Unlock  [",
-        Color::DarkGray,
-    );
-    put_text(&mut buffer, help_row, help_y_col + 13, "N", Color::LightRed);
-    put_text(
-        &mut buffer,
-        help_row,
-        help_y_col + 14,
-        "] Cancel",
-        Color::DarkGray,
-    );
+    put_yes_no_keys(&mut buffer, (h as i32) - 1, "Unlock");
 
     render_buffer(frame, inner, &buffer);
 
@@ -2070,30 +2042,10 @@ fn render_sigil_etch_confirm(frame: &mut Frame, area: Rect, state: &GameState) {
     clear_row_chars(&mut buffer, 11);
     clear_row_chars(&mut buffer, (h as i32) - 1);
 
-    let cost = crate::stormglass::sigils::ETCH_COST;
-    let balance = state.stormglass;
-    let after = balance.saturating_sub(cost);
-
-    put_text(
+    put_price_rows(
         &mut buffer,
-        4,
-        4,
-        &format!("Balance:  {} SG", format_number(balance)),
-        Color::White,
-    );
-    put_text(
-        &mut buffer,
-        5,
-        4,
-        &format!("Cost:    -{} SG", format_number(cost)),
-        Color::LightRed,
-    );
-    put_text(
-        &mut buffer,
-        6,
-        4,
-        &format!("After:    {} SG", format_number(after)),
-        ELECTRIC_BLUE,
+        state.stormglass,
+        crate::stormglass::sigils::ETCH_COST,
     );
 
     put_text_centered(
@@ -2185,30 +2137,10 @@ fn render_sigil_reroll_confirm(
     clear_row_chars(&mut buffer, 9);
     clear_row_chars(&mut buffer, (h as i32) - 1);
 
-    let cost = crate::stormglass::sigils::ETCH_COST;
-    let balance = state.stormglass;
-    let after = balance.saturating_sub(cost);
-
-    put_text(
+    put_price_rows(
         &mut buffer,
-        4,
-        4,
-        &format!("Balance:  {} SG", format_number(balance)),
-        Color::White,
-    );
-    put_text(
-        &mut buffer,
-        5,
-        4,
-        &format!("Cost:    -{} SG", format_number(cost)),
-        Color::LightRed,
-    );
-    put_text(
-        &mut buffer,
-        6,
-        4,
-        &format!("After:    {} SG", format_number(after)),
-        ELECTRIC_BLUE,
+        state.stormglass,
+        crate::stormglass::sigils::ETCH_COST,
     );
 
     // Show current sigil being destroyed
@@ -2230,25 +2162,7 @@ fn render_sigil_reroll_confirm(
         Color::DarkGray,
     );
 
-    let help_row = (h as i32) - 1;
-    let help_y_col = 4i32;
-    put_text(&mut buffer, help_row, help_y_col, "[", Color::DarkGray);
-    put_text(&mut buffer, help_row, help_y_col + 1, "Y", Color::Green);
-    put_text(
-        &mut buffer,
-        help_row,
-        help_y_col + 2,
-        "] Reroll  [",
-        Color::DarkGray,
-    );
-    put_text(&mut buffer, help_row, help_y_col + 13, "N", Color::LightRed);
-    put_text(
-        &mut buffer,
-        help_row,
-        help_y_col + 14,
-        "] Cancel",
-        Color::DarkGray,
-    );
+    put_yes_no_keys(&mut buffer, (h as i32) - 1, "Reroll");
 
     render_buffer(frame, inner, &buffer);
 
@@ -2766,17 +2680,7 @@ fn render_storm_lure_confirm(frame: &mut Frame, area: Rect, state: &GameState) {
     clear_row_chars(&mut buffer, (h as i32) - 1);
 
     // Balance / Cost / After (rows 4-6)
-    let balance = state.stormglass;
-    let after = balance.saturating_sub(STORM_LURE_COST);
-
-    let balance_str = format!("Balance:  {} SG", format_number(balance));
-    put_text(&mut buffer, 4, 4, &balance_str, Color::White);
-
-    let cost_str = format!("Cost:    -{} SG", format_number(STORM_LURE_COST));
-    put_text(&mut buffer, 5, 4, &cost_str, Color::LightRed);
-
-    let after_str = format!("After:    {} SG", format_number(after));
-    put_text(&mut buffer, 6, 4, &after_str, ELECTRIC_BLUE);
+    put_price_rows(&mut buffer, state.stormglass, STORM_LURE_COST);
 
     // Tracking / Miss bonus (row 8)
     let tracking = format!(
@@ -2787,25 +2691,7 @@ fn render_storm_lure_confirm(frame: &mut Frame, area: Rect, state: &GameState) {
     put_text_centered(&mut buffer, 8, w, &tracking, Color::Rgb(80, 160, 220));
 
     // Help row
-    let help_row = (h as i32) - 1;
-    let help_y_col = 4i32;
-    put_text(&mut buffer, help_row, help_y_col, "[", Color::DarkGray);
-    put_text(&mut buffer, help_row, help_y_col + 1, "Y", Color::Green);
-    put_text(
-        &mut buffer,
-        help_row,
-        help_y_col + 2,
-        "] Confirm  [",
-        Color::DarkGray,
-    );
-    put_text(&mut buffer, help_row, help_y_col + 14, "N", Color::LightRed);
-    put_text(
-        &mut buffer,
-        help_row,
-        help_y_col + 15,
-        "] Cancel",
-        Color::DarkGray,
-    );
+    put_yes_no_keys(&mut buffer, (h as i32) - 1, "Confirm");
 
     render_buffer(frame, inner, &buffer);
 
