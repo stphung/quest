@@ -6,11 +6,44 @@
 //! cycles are each counted individually (batched offline catchup).
 
 use super::types::{fill_duration_secs, get_unlocked_cores};
-use crate::achievements::Achievements;
+use crate::achievements::{AchievementId, Achievements};
 use crate::core::clock;
 use crate::core::game_state::GameState;
 use crate::core::tick_types::{TickEvent, TickResult};
 use crate::deep::DeepState;
+
+/// What [`claim_cycles`] found for one core.
+enum Claim {
+    /// The core had never run. Its first cycle starts now.
+    Started,
+    /// The current cycle is not full yet.
+    Filling,
+    /// This many cycles, at least one, were full.
+    Completed(u64),
+}
+
+/// Take the full cycles of a core and move its `last_granted_at` forward by
+/// exactly those, so the time since the last one still counts.
+///
+/// A `last_granted_at` of 0 means the core was just unlocked (or the save is
+/// brand-new). It is set to `now`, so the first cycle starts from there.
+fn claim_cycles(deep: &mut DeepState, core: AchievementId, fill_secs: i64, now: i64) -> Claim {
+    let last_granted = &mut deep.persistent.power_core_last_granted;
+    let last = last_granted.get(&core).copied().unwrap_or(0);
+    if last == 0 {
+        last_granted.insert(core, now);
+        return Claim::Started;
+    }
+
+    let elapsed = now - last;
+    if elapsed < fill_secs {
+        return Claim::Filling;
+    }
+
+    let cycles = elapsed / fill_secs;
+    last_granted.insert(core, last + fill_secs * cycles);
+    Claim::Completed(cycles as u64)
+}
 
 /// Process one game tick for all Power Cores.
 ///
@@ -31,44 +64,21 @@ pub fn tick_power_cores(
 
     for def in unlocked {
         let fill_secs = fill_duration_secs(def.pr_per_day);
-        let last = deep
-            .persistent
-            .power_core_last_granted
-            .get(&def.achievement_id)
-            .copied()
-            .unwrap_or(0);
+        let completed_cycles = match claim_cycles(deep, def.achievement_id, fill_secs, now) {
+            Claim::Started => {
+                result.deep_changed = true;
+                continue;
+            }
+            Claim::Filling => continue,
+            Claim::Completed(cycles) => cycles,
+        };
 
-        // last == 0 means the core was just unlocked (or the save is brand-new).
-        // In that case, initialise last_granted_at to now so the first cycle
-        // starts from the moment of unlock.
-        if last == 0 {
-            deep.persistent
-                .power_core_last_granted
-                .insert(def.achievement_id, now);
-            result.deep_changed = true;
-            continue;
-        }
-
-        let elapsed = now - last;
-        if elapsed < fill_secs {
-            continue;
-        }
-
-        // Grant one PR per completed fill cycle.
-        let completed_cycles = (elapsed / fill_secs) as u64;
-        let pr_to_grant = completed_cycles; // 1 PR per cycle by design
-
-        state.prestige_rank = state.prestige_rank.saturating_add(pr_to_grant);
+        // 1 PR per cycle by design
+        state.prestige_rank = state.prestige_rank.saturating_add(completed_cycles);
         // Recalculate prestige bonuses; mark derived stats dirty so Stage 3
         // of the next tick recalculates them with the correct enhancement levels.
         state.recalculate_prestige_bonuses();
         state.derived_stats_dirty = true;
-
-        // Advance last_granted_at by exactly the cycles that completed.
-        let new_last = last + fill_secs * completed_cycles as i64;
-        deep.persistent
-            .power_core_last_granted
-            .insert(def.achievement_id, new_last);
 
         // Emit one event per cycle so the ticker reflects each grant.
         for _ in 0..completed_cycles {
@@ -100,36 +110,10 @@ pub fn apply_offline_power_cores(
 
     for def in unlocked {
         let fill_secs = fill_duration_secs(def.pr_per_day);
-        let last = deep
-            .persistent
-            .power_core_last_granted
-            .get(&def.achievement_id)
-            .copied()
-            .unwrap_or(0);
-
-        if last == 0 {
-            // Core was never initialised — set to now, no offline grant.
-            deep.persistent
-                .power_core_last_granted
-                .insert(def.achievement_id, now);
-            continue;
+        if let Claim::Completed(cycles) = claim_cycles(deep, def.achievement_id, fill_secs, now) {
+            state.prestige_rank = state.prestige_rank.saturating_add(cycles);
+            total_pr_granted += cycles;
         }
-
-        let elapsed = now - last;
-        if elapsed < fill_secs {
-            continue;
-        }
-
-        let completed_cycles = (elapsed / fill_secs) as u64;
-        let pr_to_grant = completed_cycles;
-
-        state.prestige_rank = state.prestige_rank.saturating_add(pr_to_grant);
-        total_pr_granted += pr_to_grant;
-
-        let new_last = last + fill_secs * completed_cycles as i64;
-        deep.persistent
-            .power_core_last_granted
-            .insert(def.achievement_id, new_last);
     }
 
     if total_pr_granted > 0 {
