@@ -11,6 +11,9 @@ pub fn effective_player_attack_interval(item_multiplier: f64, bonus_percent: f64
     ATTACK_INTERVAL_SECONDS / (item_multiplier + bonus_percent / 100.0)
 }
 
+/// What the player is told about crit above 100%. See [`CritStats`].
+pub const CRIT_EXCESS_NOTE: &str = "Crit above 100% adds to critical damage";
+
 /// The hero's critical hits with every source counted.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CritStats {

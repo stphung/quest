@@ -2759,11 +2759,11 @@ fn render_sigil_result(frame: &mut Frame, area: Rect, exchange_ui: &ExchangeUiSt
         put_text_centered(&mut buffer, 3, w, &name, grade_fg);
 
         // Value centered
-        let value_str = sigil
-            .effect
-            .explanation(sigil.value)
-            .unwrap_or_else(|| sigil.effect.format_value(sigil.value));
+        let value_str = sigil.effect.format_value(sigil.value);
         put_text_centered(&mut buffer, 5, w, &value_str, Color::White);
+        if let Some(text) = sigil.effect.explanation(sigil.value) {
+            put_text_centered(&mut buffer, 6, w, &text, Color::Gray);
+        }
 
         // Grade centered with color
         let grade_str = sigil.grade.label();

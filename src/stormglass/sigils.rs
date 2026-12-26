@@ -105,10 +105,16 @@ impl SigilEffectType {
 
     /// A sentence for an effect whose short label doesn't explain itself.
     pub fn explanation(self, value: f64) -> Option<String> {
-        (self == Self::ChronoOverchargePercent).then(|| {
-            let bonus = super::types::OVERCHARGE_BONUS_PERCENT;
-            format!("{value:.1}% chance that a Chrono Surge runs {bonus}% longer")
-        })
+        match self {
+            Self::ChronoOverchargePercent => {
+                let bonus = super::types::OVERCHARGE_BONUS_PERCENT;
+                Some(format!(
+                    "{value:.1}% chance that a Chrono Surge runs {bonus}% longer"
+                ))
+            }
+            Self::CritChancePercent => Some(crate::combat::logic::CRIT_EXCESS_NOTE.to_string()),
+            _ => None,
+        }
     }
 
     /// Short label for display (e.g., "+12.3% Damage").

@@ -583,11 +583,26 @@ fn snapshot_stormglass_overlay_etched_sigils() {
     });
 }
 
-/// The Sigil of Overcharge is the one whose short label needs a sentence: on
-/// the list, on the choice of three, and once it is etched.
+/// Overcharge and crit need a sentence beside their short label: on the list, on
+/// the choice of three, and once the sigil is etched.
 #[test]
-fn an_overcharge_sigil_is_explained_when_selected() {
-    let sigil = best_sigil(SigilEffectType::ChronoOverchargePercent);
+fn a_sigil_is_explained_when_selected() {
+    for (effect, sentence) in [
+        (
+            SigilEffectType::ChronoOverchargePercent,
+            "20.0% chance that a Chrono Surge runs 50% longer",
+        ),
+        (
+            SigilEffectType::CritChancePercent,
+            "Crit above 100% adds to critical damage",
+        ),
+    ] {
+        assert_sigil_shows_value_and_sentence(best_sigil(effect), sentence);
+    }
+}
+
+fn assert_sigil_shows_value_and_sentence(sigil: Sigil, sentence: &str) {
+    let value = sigil.effect.format_value(sigil.value);
     let mut state = fixtures::fresh("Stormglass", CREATED_AT);
     state.storm_sigils.slots_unlocked = 1;
     state.storm_sigils.sigils[0] = Some(sigil.clone());
@@ -616,10 +631,8 @@ fn an_overcharge_sigil_is_explained_when_selected() {
             .iter()
             .map(|c| c.symbol())
             .collect();
-        assert!(
-            screen.contains("20.0% chance that a Chrono Surge runs 50% longer"),
-            "{phase:?}"
-        );
+        assert!(screen.contains(sentence), "{phase:?}: {sentence}");
+        assert!(screen.contains(&value), "{phase:?}: {value}");
     }
 }
 

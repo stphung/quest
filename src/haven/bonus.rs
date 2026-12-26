@@ -109,9 +109,7 @@ impl HavenRoomId {
     /// What a player has to know to understand the bonus, if anything.
     pub fn bonus_note(&self) -> Option<&'static str> {
         match self.bonus().bonus_type {
-            HavenBonusType::CritChancePercent => {
-                Some("Crit above 100% adds to the damage of critical hits.")
-            }
+            HavenBonusType::CritChancePercent => Some(crate::combat::logic::CRIT_EXCESS_NOTE),
             _ => None,
         }
     }
