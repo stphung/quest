@@ -70,10 +70,12 @@ Contributions welcome. The wiki covers gameplay; this section and [AGENTS.md](AG
 ### Setup
 
 ```bash
-make setup             # First time: git hooks, and the OpenSpec CLI (through npm, if you have it)
+make setup             # Configure Git hooks and set up the pinned OpenSpec CLI
 cargo build            # Build
 cargo run              # Run the game
 ```
+
+See the [OpenSpec workflow](openspec/README.md#working-from-specs) for installation options and the project skills.
 
 ### Build & Test
 

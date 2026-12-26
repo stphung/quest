@@ -1,29 +1,50 @@
-# The Loom — Resource Production Specification
+# The Loom and resource production
 
 ## Purpose
 
-Define the Loom of Worlds, a late-game resource-production and crafting system in which six fixed Extractor nodes feed buildable Shuttle nodes through a direct-pull network to combine base resources into higher-tier materials. Sustained production rates satisfy Woven Patterns, whose completion gates Ascension VII-X, unlocks the Loom zone bands, expands Shuttle capacity, and, once all 28 patterns are complete, converts Weave Rate into Prestige Ranks. The Loom belongs to the account: every hero shares it, and neither a prestige nor an ascension changes it (see persistence). This capability owns production, Shuttles, and patterns; it references Ascension, Prestige Rank, and zone unlocks only as consumers or gates.
+The Loom of Worlds turns six base resources into more complex materials. Extractors and Shuttles sustain the rates required by Woven Patterns. Patterns increase Shuttle capacity, help unlock zones and Ascension tiers VII–X, and eventually let the hero earn Prestige Ranks from Woven Reality.
+
+[Controls](#requirement-navigate-the-loom-graph) · [Extractors](#requirement-six-extractors-in-a-cycle) · [Recipes](#requirement-seven-recipes-in-three-tiers) · [Shuttles](#requirement-build-a-shuttle-of-an-unlocked-tier) · [Patterns](#requirement-woven-patterns-in-order) · [Rank income](#requirement-convert-the-weave-rate-into-prestige-ranks) · [Time away](#requirement-share-one-real-time-clock-across-the-account)
 
 ## Requirements
 
-### Requirement: Loom Discovery And Activation
+### Requirement: Discover the Loom through the Gateway
 
-The system SHALL keep the Loom undiscovered until The Deep has been discovered AND its Gateway (Deep Layer 30) has been opened, at which point the Loom SHALL become discovered exactly once. On discovery the system SHALL seed the full sequence of 29 Woven Patterns (28 completable plus 1 eternal), set the active pattern to the first pattern, and unlock only the Ember Spindle Extractor, leaving the other five Extractors locked until the neighbor-unlock process reaches them.
+Once the account discovers the Deep and opens the Layer 30 Gateway, the next Loom check SHALL discover the Loom exactly once. It SHALL create 28 completable patterns and one eternal pattern, activate the first and unlock only the Ember Spindle. The account shares the Loom. Neither prestige nor Ascension changes its progress (see [`persistence`](../persistence/spec.md)).
 
 #### Scenario: Discovery fires when the Gateway opens
 
-- **WHEN** The Deep is discovered and its Gateway at Layer 30 is opened while the Loom is not yet discovered
-- **THEN** the Loom becomes discovered, the 29-pattern sequence is created with the first pattern active, and the Ember Spindle is the only unlocked Extractor
-- **AND** a popup announces the new system
+- **WHEN** The Deep is discovered and its Gateway at Layer 30 is opened during ordinary play while the Loom is undiscovered
+- **THEN** the next Loom check discovers it, the 29-pattern sequence is created with the first pattern active, and the Ember Spindle is the only unlocked Extractor
+- **AND** a pop-up announces the new system
 
 #### Scenario: Discovery does not repeat
 
 - **WHEN** the discovery trigger is evaluated again after the Loom is already discovered
 - **THEN** the Loom state is left unchanged and existing pattern progress is preserved
 
-### Requirement: Extractors and the order they unlock
+#### Scenario: Switch heroes after discovery
 
-The system SHALL provide six fixed Extractors arranged in a cycle, each producing one base resource. The position after 6 is 1 again:
+- **WHEN** one hero has upgraded the Ember Spindle to level 3 and another Act 1 hero opens the Loom
+- **THEN** the Ember Spindle is still level 3 with the account’s progress intact
+
+### Requirement: Navigate the Loom graph
+
+L SHALL open the discovered Loom during Act 1 play. Up and Down SHALL wrap within the current column. Left and Right SHALL follow the vertically closest connection upstream or downstream. Without such a connection, selection moves to the closest row in the next occupied column in that direction. Esc closes the graph.
+
+#### Scenario: Follow a connected source
+
+- **WHEN** a Shuttle has one incoming connection from the column on its left and the player presses Left
+- **THEN** selection moves to that source
+
+#### Scenario: Wrap within the Extractor column
+
+- **WHEN** the top Extractor is selected and the player presses Up
+- **THEN** selection moves to the bottom Extractor
+
+### Requirement: Six Extractors in a cycle
+
+Each Extractor SHALL produce one base resource. Positions 6 and 1 are adjacent. The graph SHALL show only unlocked Extractors.
 
 | Position | Extractor | Resource |
 |---|---|---|
@@ -34,7 +55,15 @@ The system SHALL provide six fixed Extractors arranged in a cycle, each producin
 | 5 | Silence Well | Silence |
 | 6 | Resonance Forge | Resonance |
 
-A locked Extractor SHALL gain unlock progress in real time while an Extractor next to it in the cycle is unlocked and has a buffer at least 50% full, and SHALL unlock at 2 hours of progress. When both neighbors qualify, both SHALL count, so the unlock takes 1 hour. Progress SHALL pause while no neighbor qualifies and SHALL never be lost. An Extractor that is being upgraded SHALL still count while its buffer is at least 50% full. The Loom screen SHALL show only unlocked Extractors.
+#### Scenario: Neighbors of the first Extractor
+
+- **WHEN** only the Ember Spindle is unlocked
+- **THEN** its neighbors in the cycle are the Reflection Lens and the Resonance Forge
+- **AND** only the Ember Spindle appears among the graph’s Extractors
+
+### Requirement: Unlock neighboring Extractors
+
+A locked Extractor SHALL unlock after 2 hours of progress. Each unlocked neighbor with a buffer at least half full contributes one hour per real hour, even while upgrading. Two qualifying neighbors halve the wait. Progress SHALL pause without a qualifying neighbor and resume without loss.
 
 #### Scenario: First neighbors unlock together
 
@@ -52,14 +81,23 @@ A locked Extractor SHALL gain unlock progress in real time while an Extractor ne
 - **WHEN** a locked Extractor has 1.5 hours of progress and its only unlocked neighbor drops below 50% because the player spent its buffer on an upgrade
 - **THEN** the progress stays at 1.5 hours and continues once that buffer is at least 50% full again
 
-### Requirement: Extractor Base Production And Upgrades
+### Requirement: Extractor output and capacity
 
-An unlocked, non-upgrading Extractor SHALL produce its base resource at 25 units/hr at level 1, multiplied by `1 + (level - 1) × 0.5`, capped at level 20 (262.5 units/hr). Production SHALL accumulate into the node's buffer up to a capacity of ten hours of production at the current rate. Starting an upgrade SHALL consume 50% of the buffer's capacity (and SHALL be refused if the current buffer holds less than that amount), begin a lockout of `level × 2 hours`, using the level before the upgrade, during which the node produces nothing, and on completion raise the node's level by one. The measured rate of its resource SHALL drop to 0 as soon as the upgrade starts. The stored amount SHALL stay as it is when the capacity grows. The system SHALL also refuse to upgrade an Extractor that is already being upgraded.
+An unlocked Extractor that is producing SHALL generate `25 × (1 + (level − 1) × 0.5)` units per hour. Level 1 produces 25 units/hr and level 20, the maximum, produces 262.5. Its buffer SHALL hold ten hours of output at its current level.
 
 #### Scenario: Level scales the production rate
 
 - **WHEN** an unlocked Extractor at level 1 produces its native resource
 - **THEN** it produces at 25 units/hr, and at level 3 it produces at 50 units/hr (25 × 2.0)
+
+#### Scenario: Level 20 is the maximum
+
+- **WHEN** an Extractor finishes its upgrade from level 19, which takes 38 hours
+- **THEN** it produces 262.5 units/hr, its buffer holds up to 2,625 units, and it cannot be upgraded again
+
+### Requirement: Upgrade an Extractor
+
+U SHALL spend half the selected Extractor’s buffer capacity to start an upgrade. The game SHALL refuse if the Extractor is already upgrading, is at level 20 or holds less than the price. Production and the measured rate of that resource SHALL immediately fall to zero for `2 × current level` hours. At completion the level rises by one and capacity grows without changing the amount stored.
 
 #### Scenario: Upgrade drains buffer and halts production
 
@@ -71,14 +109,15 @@ An unlocked, non-upgrading Extractor SHALL produce its base resource at 25 units
 - **WHEN** an upgrade is attempted but the current buffer is below 50% of capacity
 - **THEN** the upgrade does not start and the node keeps producing at its current level
 
-#### Scenario: Level 20 is the maximum
+#### Scenario: The stored amount survives a capacity change
 
-- **WHEN** an Extractor finishes its upgrade from level 19, which takes 38 hours
-- **THEN** it produces 262.5 units/hr, its buffer holds up to 2,625 units, and it cannot be upgraded again
+- **WHEN** a level-1 Extractor starts an upgrade with 250 units stored
+- **THEN** it spends 125 units and stops producing for 2 hours
+- **AND** at level 2 its capacity rises to 375 units and it keeps the remaining 125
 
-### Requirement: Buffers store output and never stop production
+### Requirement: Buffers store output without limiting production
 
-Every Extractor and every finished Shuttle SHALL store its own output in a buffer. A Shuttle's buffer SHALL hold 500 units; the size of an Extractor's buffer is given above. When a buffer is full, production SHALL go on and SHALL still count toward the measured rate, and the amount that does not fit SHALL be lost. Buffers SHALL be spent only on Extractor upgrades and Shuttle builds. Shuttles SHALL NOT draw their inputs from buffers, and patterns SHALL NOT use up stored resources.
+Every Extractor and finished Shuttle SHALL store its own output. A Shuttle holds 500 units. A full buffer SHALL discard overflow without stopping production or lowering the measured rate. Only Extractor upgrades and Shuttle builds spend stored resources. Shuttles use current production as input, and patterns measure rates without consuming the stored amounts.
 
 #### Scenario: A full buffer still counts for patterns
 
@@ -90,9 +129,14 @@ Every Extractor and every finished Shuttle SHALL store its own output in a buffe
 - **WHEN** a Forged Light Shuttle uses the Ember Spindle as a source
 - **THEN** the amount stored in the Ember Spindle still rises by its full production
 
-### Requirement: Recipe Registry And Production Tiers
+### Requirement: Seven recipes in three tiers
 
-The system SHALL define exactly 7 recipes. Each combines two different resources into one output that no other recipe makes, and yields 1.0 unit of output for one unit of each input. Tier 1 combines base resources into confluences, Tier 2 combines a confluence with a base resource into a reaction product, and Tier 3 combines two Tier 2 products into Woven Reality:
+Each recipe SHALL combine one unit each of two different inputs into one unit of its unique output. Tier 1 combines base resources into confluences. Tier 2 combines a confluence and a base resource into a reaction product. Tier 3 combines two reaction products into Woven Reality. Only patterns require Reflection.
+
+#### Scenario: Look up a recipe
+
+- **WHEN** the player selects an output
+- **THEN** the recipe uses the tier and ordered inputs in that output’s row
 
 | Tier | Input A | Input B | Output |
 |---|---|---|---|
@@ -104,31 +148,34 @@ The system SHALL define exactly 7 recipes. Each combines two different resources
 | 2 | Echo Glass | Void Essence | Purified Void |
 | 3 | Purified Void | Ember Echo | Woven Reality |
 
-The player SHALL choose from a list of every recipe in the unlocked tiers. There are no hidden recipes and nothing to find by experiment. Reflection SHALL NOT be an input of any recipe; only patterns ask for it.
-
 #### Scenario: Seven recipes across three tiers
 
 - **WHEN** the recipes of all three tiers are counted
 - **THEN** Tier 1 has 3 recipes, Tier 2 has 3 recipes, Tier 3 has 1 recipe, for 7 total, and each output resource is produced by exactly one recipe
-
-#### Scenario: Recipes are listed, not discovered
-
-- **WHEN** the player starts a build with 8 completed patterns
-- **THEN** all 3 Tier 1 recipes and all 3 Tier 2 recipes are listed, including ones never built before
 
 #### Scenario: Woven Reality is terminal
 
 - **WHEN** the Tier 3 recipe runs
 - **THEN** it produces Woven Reality, which is never consumed as an input by any recipe
 
-### Requirement: Direct-Pull Shuttle Processing
+### Requirement: Browse every unlocked recipe
 
-The system SHALL, each tick, drive Shuttle production by having every operational Shuttle pull directly from its declared source nodes rather than through discrete pipe objects. When multiple Shuttles share a source, the source's current production rate SHALL be split equally among its consumers (`share = source_rate / consumer_count`). A Shuttle under construction SHALL NOT take a share, and a share that a Shuttle cannot use SHALL NOT go to the others. An input with several sources SHALL receive the sum of its shares. A source that is being upgraded has a rate of 0. A Shuttle's output rate SHALL equal `min(total_pull_a, total_pull_b) × recipe_amount`, and there SHALL be no per-tier intake cap gating throughput. Shuttles SHALL be processed in tier order (Tier 1, then Tier 2, then Tier 3) so lower-tier output is available to higher-tier consumers within the same tick. Extractors SHALL be valid sources for any Shuttle tier, while a Shuttle SHALL be a valid source only for consuming Shuttles of strictly higher tier.
+B SHALL open the build menu. Before the first completed pattern it explains that one pattern is needed. Otherwise it SHALL start on Tier 1, listing every recipe in that tier, even at capacity. Left and Right cycle through unlocked tiers, Up and Down select a recipe and Enter chooses it. No recipe requires experimentation or prior use.
 
-#### Scenario: Output limited by the scarcer input
+#### Scenario: Browse two tiers after eight patterns
 
-- **WHEN** a Shuttle pulls input A at 10/hr and input B at 6/hr for a recipe whose amount is 1.0
-- **THEN** its output rate is 6/hr (the minimum of the two pulls times the recipe amount)
+- **WHEN** the player starts a build with 8 completed patterns
+- **THEN** the list shows all 3 Tier 1 recipes, including any never built before
+- **AND** Right switches to the 3 Tier 2 recipes and Right again returns to Tier 1
+
+#### Scenario: No patterns complete
+
+- **WHEN** the player presses B before finishing the first pattern
+- **THEN** a message explains the requirement and no build starts
+
+### Requirement: Share each source’s current production
+
+Each finished Shuttle SHALL pull directly from its chosen sources each tick. A source SHALL split its current rate equally among its finished consumers. Shuttles under construction take no share. Unused shares go to waste. Several sources for one input contribute the sum of their shares. An upgrading Extractor contributes zero.
 
 #### Scenario: Shared source split among consumers
 
@@ -145,14 +192,29 @@ The system SHALL, each tick, drive Shuttle production by having every operationa
 - **WHEN** the only source of one of a Shuttle's inputs is an Extractor that starts an upgrade
 - **THEN** the Shuttle produces nothing until that upgrade is complete
 
+#### Scenario: One consumer cannot use its share
+
+- **WHEN** two finished Shuttles share a source producing 25 units/hr and one has no second input
+- **THEN** each still gets 12.5 units/hr of that source
+- **AND** the idle Shuttle’s unused share is lost
+
+### Requirement: Process Shuttles from lower to higher tiers
+
+A Shuttle SHALL produce `min(total input A rate, total input B rate) × recipe amount` with no tier intake cap. Each tick SHALL process Tiers 1, 2 and 3 in order so downstream Shuttles can use fresh output in the same tick. An Extractor may supply any tier that calls for its resource. A Shuttle can supply only higher tiers.
+
+#### Scenario: Output limited by the scarcer input
+
+- **WHEN** a Shuttle pulls input A at 10/hr and input B at 6/hr for a recipe whose amount is 1.0
+- **THEN** its output rate is 6/hr (the minimum of the two pulls times the recipe amount)
+
 #### Scenario: Tier ordering of source eligibility
 
 - **WHEN** a Tier 2 Shuttle declares its sources
 - **THEN** Extractors and Tier 1 Shuttles are valid sources, but Tier 2 or Tier 3 Shuttles are rejected
 
-### Requirement: Shuttle Building And Tier Gates
+### Requirement: Build a Shuttle of an unlocked tier
 
-The system SHALL allow a Shuttle to be built only when it is locked to a valid recipe, the recipe's tier is unlocked by completed pattern count (Tier 1 at 1 pattern, Tier 2 at 8 patterns, Tier 3 at 15 patterns), all declared sources are valid for the recipe's tier, the player is below the Shuttle capacity limit, and the input-A build cost can be paid (Tier 1 = 250, Tier 2 = 150, Tier 3 = 100 units of the input-A resource). One buffer SHALL pay the whole cost: the Extractor that makes the resource, or else a finished Shuttle that makes it. Amounts in several buffers SHALL NOT be added together. A newly built Shuttle SHALL enter construction for a tier-based duration (Tier 1 = 2 hours, Tier 2 = 4 hours, Tier 3 = 6 hours) during which it does not produce, and SHALL become operational when construction completes. Its recipe and its sources SHALL stay fixed; to change them the player demolishes the Shuttle and builds a new one.
+A build SHALL require a valid recipe, an unlocked tier, valid sources for both inputs, room under the Shuttle limit and payment in input A. Tiers 1, 2 and 3 unlock at 1, 8 and 15 completed patterns respectively. They cost 250, 150 and 100 units and take 2, 4 and 6 hours respectively. A new Shuttle SHALL start producing only once finished. Changing its recipe or sources requires demolition and a new build.
 
 #### Scenario: Tier locked by pattern count
 
@@ -164,6 +226,10 @@ The system SHALL allow a Shuttle to be built only when it is locked to a valid r
 - **WHEN** a Tier 1 Shuttle is built with at least 250 units of its input-A resource in one buffer
 - **THEN** 250 units are deducted and the Shuttle enters a 2-hour construction period before producing
 
+### Requirement: Pay from a single buffer
+
+One buffer SHALL cover the entire input A cost. The game checks the matching unlocked Extractor first, then finished Shuttles producing that resource. It SHALL debit the first buffer with enough, whether or not that source is selected. Smaller balances cannot be combined.
+
 #### Scenario: Insufficient resources
 
 - **WHEN** a build is attempted without enough input-A resource in any single buffer to cover the tier's cost
@@ -174,9 +240,14 @@ The system SHALL allow a Shuttle to be built only when it is locked to a valid r
 - **WHEN** the player wants a Forged Light Shuttle and the Ember Spindle is at level 1, where its buffer holds at most 250 units
 - **THEN** the build succeeds only when that buffer is completely full
 
-### Requirement: Choosing the sources of a Shuttle
+#### Scenario: Two partial buffers cannot pay together
 
-A build SHALL go through four steps: the recipe, the sources for input A, the sources for input B, and a confirmation. The player SHALL choose at least one source for each input and MAY choose several. The choices SHALL be the unlocked Extractor that makes the resource and every Shuttle of a lower tier that makes it, including Shuttles still under construction. Choosing a recipe SHALL stop the build with a message when the Shuttle limit is reached or when nothing makes one of the inputs. Before the first pattern is complete, a build SHALL only show that one pattern is needed. The player SHALL be able to cancel at every step at no cost.
+- **WHEN** two finished Forged Light Shuttles hold 90 units each and the player tries to build Ember Echo
+- **THEN** neither can cover the 150-unit price alone, so both balances stay at 90
+
+### Requirement: Choose sources and confirm the build
+
+After the recipe, the player SHALL select sources for A, then B, then confirm. Each input needs one or more matching sources. The game SHALL offer the unlocked Extractor or every matching lower-tier Shuttle, including unfinished ones. Up and Down move the cursor, Space toggles a source, Enter proceeds and Esc cancels any step for free. Choosing a recipe at capacity or without a source for either input SHALL stop the build with a message.
 
 #### Scenario: An input without a source stops the build
 
@@ -188,9 +259,14 @@ A build SHALL go through four steps: the recipe, the sources for input A, the so
 - **WHEN** the player builds a Woven Reality Shuttle with a finished Purified Void Shuttle that holds at least 100 units and an Ember Echo Shuttle that is still under construction as its sources
 - **THEN** the build is accepted, and the Woven Reality Shuttle starts to produce once both it and the Ember Echo Shuttle are finished
 
+#### Scenario: Cancel at the last step
+
+- **WHEN** the player has selected both inputs and presses Esc at confirmation
+- **THEN** the graph reopens without a new Shuttle or any cost
+
 ### Requirement: Demolish a Shuttle
 
-The player SHALL be able to demolish any Shuttle, finished or under construction, after a second press of the same key confirms it; any other key SHALL cancel. The Shuttle and everything in its buffer SHALL be gone, and nothing SHALL be refunded. Its place under the capacity limit SHALL be free at once. Every other Shuttle that used it as a source SHALL lose that source, and an input left without a source SHALL stop that Shuttle's production.
+Pressing D twice on a Shuttle SHALL demolish it, even under construction. Any other second key cancels demolition and performs its normal action. Demolition SHALL clear the buffer with no refund, immediately free a place and remove the source from every consumer. A Shuttle whose input loses its last source SHALL stop producing.
 
 #### Scenario: Demolishing a Shuttle that feeds another
 
@@ -198,9 +274,14 @@ The player SHALL be able to demolish any Shuttle, finished or under construction
 - **THEN** the Forged Light Shuttle and its 300 units are gone, and no Ember or Void Essence is returned
 - **AND** the Ember Echo Shuttle stays but produces nothing
 
-### Requirement: Shuttle Capacity Limit
+#### Scenario: Leave without demolishing
 
-The system SHALL cap the number of Shuttles the player may have according to completed pattern count: 0 patterns allow 0 Shuttles, 1-3 allow 1, 4-7 allow 2, 8-11 allow 3, 12-14 allow 4, and 15 or more allow the maximum of 5. Shuttles under construction SHALL count. A build SHALL be rejected when the current Shuttle count already meets or exceeds this limit.
+- **WHEN** the player presses D once on an unfinished Shuttle and then Esc
+- **THEN** the Loom closes and construction continues
+
+### Requirement: Shuttle capacity by completed pattern count
+
+The limit SHALL count both finished Shuttles and those under construction. With no completed patterns the limit is 0. It rises to 1 for 1–3 patterns, 2 for 4–7, 3 for 8–11, 4 for 12–14 and 5 for 15 or more. Builds SHALL be refused at or above the limit.
 
 #### Scenario: Capacity grows with patterns
 
@@ -210,11 +291,11 @@ The system SHALL cap the number of Shuttles the player may have according to com
 #### Scenario: Capacity refuses builds at the limit
 
 - **WHEN** the player is at the Shuttle capacity for their pattern count and attempts another build
-- **THEN** the build is rejected as at-capacity
+- **THEN** the game refuses the build and explains that the limit has been reached
 
-### Requirement: Shuttles cannot be upgraded
+### Requirement: Shuttles stay at level 1
 
-Every Shuttle SHALL stay at level 1, whatever the hero's Ascension level, and the game SHALL offer no way to upgrade one. A Shuttle's output SHALL grow only when its inputs grow: by upgrading the Extractors behind it, by choosing more sources when it is built, or by having fewer Shuttles share those sources.
+Every Shuttle SHALL stay at level 1 at every Ascension tier. The game SHALL offer no Shuttle upgrades. Raising the limiting input’s rate can raise output. The player can improve the Extractors behind it, select more sources at build time or reduce the number of other Shuttles sharing the same sources.
 
 #### Scenario: The upgrade key does nothing on a Shuttle
 
@@ -226,9 +307,14 @@ Every Shuttle SHALL stay at level 1, whatever the hero's Ascension level, and th
 - **WHEN** a Forged Light Shuttle is the only user of the Ember Spindle and the Void Condenser, and both go from level 1 to level 3
 - **THEN** its output goes from 25 to 50 units/hr
 
-### Requirement: Woven Pattern Structure
+### Requirement: Woven Patterns in order
 
-The system SHALL define 29 Woven Patterns: 28 completable patterns plus 1 eternal pattern. Each pattern SHALL carry one or more requirements, each demanding a specific resource sustained at or above a required rate (units/hr) for a required duration. The completable-pattern total reported to the player SHALL be 28 (excluding the eternal pattern), and the completed-pattern count SHALL likewise exclude the eternal pattern. The patterns SHALL be worked in this fixed order, and the player SHALL NOT be able to choose or skip one:
+The Loom SHALL work through 29 patterns in the fixed order below. Players cannot choose or skip patterns. For each pattern, the Loom SHALL require all listed resources at their minimum hourly rates for the listed duration. Only the 28 completable patterns count toward the displayed total or completed count.
+
+#### Scenario: Check the active pattern’s targets
+
+- **WHEN** the next Woven Pattern becomes active
+- **THEN** its position determines the resources, rates and duration in this table
 
 | # | Pattern | Units/hr needed, all at the same time | Hours |
 |---|---|---|---|
@@ -262,10 +348,6 @@ The system SHALL define 29 Woven Patterns: 28 completable patterns plus 1 eterna
 | 28 | Mended Loom | Woven Reality 50, Ember Echo 30, Reflection 125 | 120 |
 | 29 | The Eternal Weave | Woven Reality 1 | never completes |
 
-Patterns 1-8 SHALL be shown as Chapter I, The Awakening (64 hours in total), 9-16 as Chapter II, The Deepening (236 hours), and 17-28 as Chapter III, The Unraveling (534 hours).
-
-The list, with its rates and hours, SHALL be written into the Loom's save file at discovery. A later change to these numbers SHALL reach only Looms discovered after it, unless the save version is raised, which resets every older Loom (see persistence).
-
 #### Scenario: Total and completable counts
 
 - **WHEN** the pattern sequence is created
@@ -276,24 +358,42 @@ The list, with its rates and hours, SHALL be written into the Loom's save file a
 - **WHEN** a pattern has multiple resource requirements
 - **THEN** each requirement tracks its own sustained progress and completes independently, and the pattern completes only when every requirement is complete
 
+### Requirement: Chapters and saved pattern requirements
+
+Patterns 1–8 SHALL appear as Chapter I, The Awakening (64 hours), 9–16 as Chapter II, The Deepening (236 hours) and 17–28 as Chapter III, The Unraveling (534 hours). The game SHALL save all patterns, rates and hours at discovery. Balance changes affect newly discovered Looms only, unless a save version increase resets older Looms (see [`persistence`](../persistence/spec.md)).
+
 #### Scenario: New numbers do not reach a Loom that was already discovered
 
 - **WHEN** a game update changes how many hours a pattern takes, and the save version stays the same
 - **THEN** a player who discovered the Loom before the update keeps the old hours
 
-### Requirement: Simultaneous Sustain Progression
+#### Scenario: Move to the next chapter
 
-The system SHALL advance a pattern's requirement timers only when ALL of that pattern's incomplete requirements simultaneously meet or exceed their rate thresholds, measured over a 20-second rolling window. Only the active pattern SHALL advance. The measured rate of a resource SHALL be its total production, including what Shuttles use, averaged over the last 20 seconds, or over the time so far when the game has run for less. It SHALL NOT depend on how long a tick takes. If any required rate drops below its threshold, no timers SHALL advance, but sustained progress SHALL only pause and never decay. A requirement SHALL complete when its sustained time reaches its required duration; when all requirements complete, the pattern SHALL complete and the active pattern SHALL advance to the next uncompleted pattern.
+- **WHEN** the account completes Echo of Flame, pattern 8
+- **THEN** Forged in Fire starts Chapter II
 
-#### Scenario: All rates required at once
+### Requirement: Measure total production over real time
 
-- **WHEN** a two-requirement pattern has only one of its two required resources at threshold
-- **THEN** neither requirement's timer advances
+For each resource the Loom SHALL average all production, including what Shuttles use, over the most recent samples covering 20 seconds or the available time if shorter. It retains at most 200 samples. The rate SHALL use the actual time represented by each sample and round to six decimal places in units/hr. Measurement starts fresh on load and uses the first sample immediately.
 
 #### Scenario: Resources used by Shuttles still count
 
 - **WHEN** the active pattern needs 25 Ember/hr, the Ember Spindle produces 25, and a Shuttle uses all of it
 - **THEN** the Ember requirement is met
+
+#### Scenario: A short first sample after load
+
+- **WHEN** the first sample spans 10 seconds and produces 0.125 units
+- **THEN** the measured rate is 45 units/hr
+
+### Requirement: Sustain all unfinished requirements together
+
+Only the active pattern SHALL advance. Its unfinished timers SHALL run together only while every unfinished requirement meets its threshold. A finite rate of at least `required × 0.999999` qualifies to allow for rounding. Lower rates pause every timer without erasing progress. Each requirement finishes at its own duration. Once all finish, the Loom SHALL mark the pattern complete and activate the next one.
+
+#### Scenario: All rates required at once
+
+- **WHEN** a two-requirement pattern has only one of its two required resources at threshold
+- **THEN** neither requirement's timer advances
 
 #### Scenario: Progress pauses without decay
 
@@ -305,23 +405,33 @@ The system SHALL advance a pattern's requirement timers only when ALL of that pa
 - **WHEN** the final incomplete requirement of the active pattern reaches its duration
 - **THEN** the pattern is marked complete and the active pattern becomes the next uncompleted pattern
 
-### Requirement: Eternal Pattern Never Completes
+#### Scenario: A rounding difference at the threshold
 
-The system SHALL treat the 29th (eternal) pattern as a perpetual endgame sink whose requirement timers advance while its rate is met but whose requirements and pattern are never marked complete, and which is excluded from all pattern counts and from the all-patterns-complete condition.
+- **WHEN** a requirement of 25 units/hr is the only one left and the measured rate is 24.999999
+- **THEN** the timer advances
+
+### Requirement: The Eternal Weave never completes
+
+The 29th pattern’s timer SHALL advance while its rate is met, but neither the pattern nor its requirement SHALL ever complete or count toward the 28. Its panel SHALL display the Weave Rate conversion and text that changes with the current hero’s Prestige Rank. The Vessel text follows [`vessel-act2`](../vessel-act2/spec.md), even while Act 2 is off.
 
 #### Scenario: Eternal pattern excluded from counts
 
 - **WHEN** every pattern including the eternal one is force-marked complete
-- **THEN** the completed-pattern count is 28, not 29
+- **THEN** the completed-pattern count stays at 28
 
 #### Scenario: All-patterns-complete ignores the eternal pattern
 
 - **WHEN** all 28 completable patterns are complete but the eternal pattern is not
 - **THEN** the all-patterns-complete condition is satisfied
 
-### Requirement: Pattern Milestones Gate Ascension And Zones
+#### Scenario: Continue producing after the final ordinary pattern
 
-The system SHALL recognize pattern-completion milestones at 4, 8, 16, 22, and 28 completed patterns. The number of completed patterns SHALL be one of the gates of Ascension VII to X (see `ascension`) and of the Loom zones (see `zones`). Reaching the 28-pattern milestone SHALL also turn on the conversion of Weave Rate into Prestige Ranks.
+- **WHEN** The Eternal Weave sustains 1 Woven Reality per hour for another day
+- **THEN** its timer advances by a day and the completed count remains 28
+
+### Requirement: Pattern milestones open Ascension tiers and zones
+
+The system SHALL recognize pattern-completion milestones at 4, 8, 16, 22, and 28 completed patterns. The number of completed patterns SHALL be one of the gates of Ascension VII to X (see [`ascension`](../ascension/spec.md)) and of the Loom zones (see [`zones`](../zones/spec.md)). Reaching the 28-pattern milestone SHALL also turn on the conversion of Weave Rate into Prestige Ranks.
 
 #### Scenario: Ascension VII pattern gate
 
@@ -336,27 +446,39 @@ The system SHALL recognize pattern-completion milestones at 4, 8, 16, 22, and 28
 #### Scenario: 28-pattern milestone enables conversion
 
 - **WHEN** the 28th completable pattern completes
-- **THEN** the Final Weave milestone is reached and Weave-Rate-to-Prestige-Rank conversion becomes active
+- **THEN** the Final Weave milestone is reached and the Weave Rate starts earning Prestige Ranks
 
-### Requirement: Milestone popup
+### Requirement: What a milestone announces
 
-The system SHALL show a popup, and add an entry to the ticker, each time the completed count reaches a milestone. The popup SHALL give the count out of 28 and the names of the four Loom zones tied to the milestone; the other gates of those zones still apply (see zones). When the milestone allows an Ascension level that the hero does not have yet (VII at 8 patterns, VIII at 16, IX at 22, X at 28), it SHALL also show that level's multiplier and cost. The popup for 28 patterns SHALL also announce the conversion of Weave Rate into Prestige Ranks. A milestone reached while the hero is fishing SHALL be announced when the fishing ends, and one reached while the game was closed SHALL be announced after a hero is loaded.
+During ordinary play each milestone SHALL add a ticker entry and a pop-up showing the count out of 28 and the four associated zone names. Other zone gates still apply (see [`zones`](../zones/spec.md)). If the hero has yet to earn the relevant Ascension tier (VII at 8, VIII at 16, IX at 22, X at 28), the pop-up SHALL show its multiplier and cost. At 28 it SHALL also announce conversion of Weave Rate into Prestige Ranks.
 
 #### Scenario: Eighth pattern at Ascension VI
 
 - **WHEN** a hero at Ascension VI completes the 8th pattern
-- **THEN** the popup shows 8 of 28 patterns, the names of Zones 35-38, and Ascension VII with its 96x multiplier and 1,500 PR cost
+- **THEN** the pop-up shows 8 of 28 patterns, the names of Zones 35-38, and Ascension VII with its 96x multiplier and 1,500 PR cost
 
 #### Scenario: A pattern between milestones
 
 - **WHEN** the 5th pattern completes
-- **THEN** no milestone popup appears
+- **THEN** no milestone pop-up appears
 
-### Requirement: Weave Rate To Prestige Rank Conversion
+### Requirement: When a milestone is announced
 
-The system SHALL, only after all 28 completable patterns are complete, convert the current Weave Rate (the measured Woven Reality production rate in units/hr) into Prestige Ranks per hour using the self-multiplying formula `PR/hr = round(WR × (1 + WR/100))`, yielding roughly 1:1 at low rates and about 2.3× near the maximum. The highest true rate is 131.25 units/hr, with every Extractor at level 20 and the five Shuttles that lead to Woven Reality; it yields 304 PR/hr. A Weave Rate that is zero, negative, or non-finite SHALL yield 0 PR/hr. Conversion SHALL grant whole Prestige Ranks over real elapsed wall-clock time based on that rate, with elapsed time capped at 7 days to bound offline accrual. The time beyond 7 days SHALL be lost, not paid later.
+The game SHALL queue milestones earned while fishing or away. It SHALL announce them after fishing ends or after the next Act 1 hero loads, once normal announcements can resume (see [`terminal-interface`](../terminal-interface/spec.md)).
 
-One Prestige Rank SHALL be granted every `3600 ÷ PR/hr` seconds, rounded down to a whole second and never less than 1 second, so the hero can receive slightly more than the PR/hr shown. The clock SHALL start when the 28th pattern completes, or when a hero is loaded if that happened while the game was closed. The ranks SHALL go to the hero being played. The time since the last grant SHALL be paid at the rate measured when it is paid, including time when the game was closed.
+#### Scenario: A milestone during fishing
+
+- **WHEN** the eighth pattern completes during a fishing session
+- **THEN** the milestone waits until fishing ends
+
+#### Scenario: A milestone reached offline
+
+- **WHEN** the account reaches 16 patterns while the game is closed
+- **THEN** the announcement waits for the next Act 1 hero
+
+### Requirement: Convert the Weave Rate into Prestige Ranks
+
+Only after 28 completions SHALL the Loom convert its measured Woven Reality per hour (WR) into `PR/hr = round(WR × (1 + WR/100))`. The ratio rises from about 1:1 at low rates to 2.3× near the maximum. Level 20 Extractors and the five Shuttles leading to Woven Reality can reach 131.25 units/hr, yielding 304 PR/hr. A zero, negative or non-finite rate SHALL yield 0 PR/hr.
 
 #### Scenario: Conversion inactive before all patterns complete
 
@@ -366,7 +488,17 @@ One Prestige Rank SHALL be granted every `3600 ÷ PR/hr` seconds, rounded down t
 #### Scenario: Self-multiplying formula
 
 - **WHEN** the Weave Rate is 10 units/hr
-- **THEN** the conversion yields 11 PR/hr; at 50 it yields 75 PR/hr; at 131 it yields 303 PR/hr
+- **THEN** the conversion yields 11 PR/hr
+- **AND** rates of 50 and 131 yield 75 and 303 PR/hr respectively
+
+#### Scenario: Non-positive or invalid rate yields nothing
+
+- **WHEN** the Weave Rate is 0, negative, or non-finite
+- **THEN** the conversion yields 0 PR/hr
+
+### Requirement: Start the conversion clock and pay whole ranks
+
+The first ordinary Act 1 tick with all 28 patterns complete SHALL start the conversion clock if it has no start time or lies in the future. At a positive rate the hero in play SHALL receive 1 PR for each full `3600 ÷ PR/hr` seconds since the last grant, rounding the interval down to a minimum of 1 second. The remaining seconds count toward the next grant.
 
 #### Scenario: Ranks arrive one at a time
 
@@ -378,38 +510,68 @@ One Prestige Rank SHALL be granted every `3600 ÷ PR/hr` seconds, rounded down t
 - **WHEN** the Weave Rate stays at the maximum of 131.25 units/hr, which yields 304 PR/hr
 - **THEN** the hero gains 1 Prestige Rank every 11 seconds, about 327 per hour
 
+#### Scenario: The last pattern completes while away
+
+- **WHEN** Mended Loom finishes during offline progress and the clock has never started
+- **THEN** the first ordinary tick starts the conversion clock
+- **AND** the hero receives no PR for the preceding absence
+
+### Requirement: Pay elapsed time at the current rate
+
+The game SHALL pay for all elapsed time since the last grant at the rate measured on the paying Act 1 tick. This includes time with the game closed and time with no production after the clock started. At most 7 days count. Any excess SHALL be lost permanently. Loading advances production first and the next eligible tick pays the ranks.
+
 #### Scenario: Time with the game closed is paid
 
-- **WHEN** the conversion is active, the game is closed for 8 hours, and the Weave Rate is 50 units/hr when a hero is loaded again
+- **WHEN** the conversion is active, the game is closed for 8 hours, and the Weave Rate is 50 units/hr on the first normal tick after loading an Act 1 hero
 - **THEN** that hero gains 600 Prestige Ranks for those 8 hours
 
 #### Scenario: Ten days away
 
-- **WHEN** the conversion is active, the game is closed for 10 days, and the Weave Rate is 50 units/hr when a hero is loaded again
+- **WHEN** the conversion is active, the game is closed for 10 days, and the Weave Rate is 50 units/hr on the first normal tick after loading an Act 1 hero
 - **THEN** that hero gains 12,600 Prestige Ranks for 7 days, and the other 3 days are never paid
 
-#### Scenario: Non-positive or invalid rate yields nothing
+#### Scenario: Resume after a pause in production
 
-- **WHEN** the Weave Rate is 0, negative, or non-finite
-- **THEN** the conversion yields 0 PR/hr
+- **WHEN** the clock started an hour ago, there have been no payments and the first positive rate measured is 50 units/hr
+- **THEN** the active hero receives 75 PR at that rate
 
-### Requirement: Wall-Clock Timing And Surge Exclusion
+### Requirement: Share one real-time clock across the account
 
-The system SHALL run all Loom timers — Shuttle construction, Extractor upgrade lockouts, neighbor unlocking, pattern sustain durations, and Weave-Rate conversion accrual — on real wall-clock time rather than tick-accelerated time, and SHALL skip Loom processing entirely during a Chrono Surge so that surge acceleration does not advance Loom timers. The Loom SHALL have one clock for the whole account, saved in `loom.json`, that says up to which moment it has been credited. Every tick SHALL credit the real time since that moment, at most 7 days, and move the clock to the present, so that no time is credited twice or left out, whichever hero is in play. The real seconds that a Chrono Surge takes are credited after it. The conversion counts from its last grant instead.
-
-If the computer's clock shows an earlier time than the Loom's, nothing SHALL be credited and the Loom SHALL go on from the earlier time. Save files that are replaced during play SHALL restart the Loom's clock at the present (see time-vault). A `loom.json` from a version that did not save the clock SHALL be read as credited up to the latest save of any hero that has been played, because the Loom was saved together with that hero, or up to the moment the file was written if that is earlier.
-
-Outside a Chrono Surge, the Loom SHALL run on every game tick, also while the hero fishes, explores a dungeon, or plays a minigame.
-
-#### Scenario: Chrono Surge does not accelerate the Loom
-
-- **WHEN** a Chrono Surge is active
-- **THEN** the Loom is not ticked and its construction, upgrade, and sustain timers do not advance from the surge
+The Loom SHALL record its last credited time in `loom.json`. Each ordinary Act 1 tick SHALL credit elapsed real time once, up to 7 days, and move the clock to the present. This applies during fishing, dungeons and minigames. The clock governs production, construction, upgrades, neighboring unlocks and pattern progress. Conversion counts from its last grant. A hero on the Voyage leaves this time for the next Act 1 hero (see [`vessel-act2`](../vessel-act2/spec.md)).
 
 #### Scenario: Timers measured in real time
 
 - **WHEN** wall-clock time elapses between ticks
 - **THEN** Loom timers advance by the real elapsed seconds
+
+#### Scenario: Fishing does not stop the Loom
+
+- **WHEN** the hero fishes for 10 minutes
+- **THEN** production, construction, upgrades, and pattern progress all advance by those 10 minutes
+
+#### Scenario: The Voyage leaves the Loom for the next hero
+
+- **WHEN** a hero spends an hour on the Voyage and then the player switches to an Act 1 hero
+- **THEN** the Loom receives that hour once, on the Act 1 hero’s load
+
+### Requirement: Chrono Surge skips Loom timers
+
+A Chrono Surge SHALL still check whether the Gateway permits Loom discovery. It SHALL skip Loom production, timers and PR grants. The next ordinary tick credits the real time that passed for a running Loom, with no credit for simulated surge time (see [`stormglass`](../stormglass/spec.md)).
+
+#### Scenario: Chrono Surge does not accelerate the Loom
+
+- **WHEN** a Chrono Surge is active
+- **THEN** the surge advances none of the Loom’s construction, upgrade or sustain timers
+
+#### Scenario: A new Loom during a surge
+
+- **WHEN** the Gateway is open and an undiscovered Loom gets its first check during a surge
+- **THEN** the account discovers the Loom without a pop-up
+- **AND** the surge gives no extra production
+
+### Requirement: Recover or reset the account clock
+
+If the system clock goes backward the Loom SHALL credit nothing and continue from the earlier time. Replacing active saves SHALL restart the Loom and any active conversion clock at the present (see [`time-vault`](../time-vault/spec.md)). For older `loom.json` files without a clock, the game SHALL use the latest save of a hero with recorded play time, capped at the Loom file’s own timestamp. With no played hero the clock starts now.
 
 #### Scenario: The computer's clock is set backwards
 
@@ -418,22 +580,22 @@ Outside a Chrono Surge, the Loom SHALL run on every game tick, also while the he
 
 #### Scenario: First start after an update
 
-- **WHEN** a `loom.json` without a clock is loaded, one hero was last saved yesterday, and another one a week ago
+- **WHEN** a `loom.json` without a clock is loaded, one hero was last saved yesterday, another one a week ago and the Loom file was written yesterday
 - **THEN** the Loom is credited with 1 day, whichever of them is opened
 
-#### Scenario: Fishing does not stop the Loom
+#### Scenario: Ignore a hero who has never played
 
-- **WHEN** the hero fishes for 10 minutes
-- **THEN** production, construction, upgrades, and pattern progress all advance by those 10 minutes
+- **WHEN** a clockless Loom was saved with a played hero yesterday and a new hero created today still has zero play time
+- **THEN** the new hero’s creation time leaves the day of Loom progress intact
 
 ### Requirement: Loom progress while the game is closed
 
-When a hero is loaded, the system SHALL credit the Loom with the time since the Loom's own clock, at most 7 days, whatever the hero's own time away is. Time on the start screen counts too. Shuttle construction, Extractor upgrades, Extractor and Shuttle production, the unlocking of Extractors, and pattern progress SHALL advance by that time, simulated in steps of 10 seconds at the true production rates. Several patterns MAY complete one after another. Time that the computer spends asleep while a hero is in play SHALL count in the same way, however short it is.
+Loading an Act 1 hero SHALL credit the time since the Loom’s own clock, capped at 7 days, regardless of the hero’s absence. Time on the start screen and any computer sleep count too. Steps of up to 10 seconds SHALL advance construction, upgrades, Extractor and Shuttle production, unlocks and pattern timers at their actual rates. Several patterns can finish in succession.
 
 #### Scenario: A pattern completes while away
 
 - **WHEN** First Thread needs 1 more hour, the Ember Spindle and the Silence Well each produce 25 units/hr, and the game is closed for 2 hours
-- **THEN** First Thread is complete when a hero is loaded, and Still Waters has 1 of its 2 hours
+- **THEN** First Thread is complete when an Act 1 hero is loaded, and Still Waters has 1 of its 2 hours
 
 #### Scenario: Long absence
 
@@ -443,14 +605,14 @@ When a hero is loaded, the system SHALL credit the Loom with the time since the 
 #### Scenario: An upgrade finishes overnight
 
 - **WHEN** an Extractor's upgrade from level 1 needs 2 more hours, and the game is closed for 8 hours
-- **THEN** the Extractor is at level 2 when a hero is loaded, and has produced 37.5 units/hr for 6 hours
+- **THEN** the Extractor is at level 2 when an Act 1 hero is loaded, and has produced 37.5 units/hr for 6 hours
 
 #### Scenario: A second hero does not bring more time
 
-- **WHEN** one hero was played until a minute ago, and the player opens a second hero who was last saved a week ago
-- **THEN** the Loom advances by 1 minute, not by a week
+- **WHEN** one Act 1 hero was played until a minute ago, and the player opens a second Act 1 hero who was last saved a week ago
+- **THEN** the Loom advances by 1 minute
 
 #### Scenario: Laptop closed overnight
 
-- **WHEN** the computer sleeps for 8 hours with a hero in play
+- **WHEN** the computer sleeps for 8 hours with an Act 1 hero in play
 - **THEN** the Loom advances by 8 hours

@@ -1,4 +1,5 @@
 schema: spec-driven
+skillsScope: project
 
 # Project background that OpenSpec adds to every document it creates.
 context: |
@@ -45,9 +46,13 @@ rules:
     - End with the matching checks from "How to Verify Your Change", and then `make check`.
   specs:
     - Say SHALL or MUST in every requirement, and give it at least one WHEN/THEN scenario.
+    - Keep the text before the first scenario within 500 characters, including any known gap.
     - >-
       Give exact numbers (drop rates, costs, multipliers, limits). When a number is also in
       "Key Constants" in the root AGENTS.md, change it there too.
     - Describe what a player or maintainer sees. Leave out names from the code.
-    - Keep each fact in one spec, and name that capability elsewhere.
+    - Keep each fact in one spec, and link to that capability elsewhere.
+    - >-
+      If the game still violates an intended rule, keep that rule and add a "Known gap:"
+      paragraph before its first scenario as described in openspec/README.md.
     - Write headings in sentence case.

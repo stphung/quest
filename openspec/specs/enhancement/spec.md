@@ -1,14 +1,48 @@
-# Soulforge Equipment Enhancement Specification
+# Soulforge equipment enhancement
 
 ## Purpose
 
-Defines the Soulforge, an account-wide system that lets players spend Prestige Rank to enhance each equipment slot from +0 to +10, multiplying that slot's equipped item stats. Low levels are cheap and guaranteed, while high levels become an escalating gamble that can destroy progress on failure. Players may instead pay a much larger Soul Tithe for a guaranteed success. The Soulforge is a hidden endgame system discovered only after reaching high Prestige Rank. Prestige Rank (the currency) and equipment items (the enhancement targets) are inputs owned by other capabilities.
+The Soulforge lets a hero spend Prestige Ranks (PR) to improve the account’s equipment slots. An enhancement multiplies the attributes and affixes of any item worn there. At higher levels a failed attempt can undo progress. A Soul Tithe buys certainty at a higher price.
 
 ## Requirements
 
-### Requirement: Enhance Each Equipment Slot Independently
+### Requirement: Discover the Soulforge
 
-The system SHALL maintain an account-wide enhancement level, an integer from 0 to a hard maximum of 10, for each of the seven equipment slots. Enhancement levels SHALL be shared across all of the account's characters, SHALL be tracked independently per slot, and SHALL persist for a slot even when no item is currently equipped in it. The level belongs to the slot, not to the item: a slot SHALL keep its level when its item is replaced or lost, and an empty slot can be enhanced like any other. An enhancement level SHALL never be set above 10.
+The Soulforge SHALL stay hidden until discovery. Only heroes at Prestige Rank 15 or above can discover it. Each eligible tick SHALL compare a uniform roll in [0, 1) with `0.000014 + (rank − 15) × 0.000007`. A roll below that threshold discovers it. No roll occurs during a dungeon, fishing session or challenge minigame. Discovery SHALL permanently let every Act 1 hero on the account use the Soulforge at any rank.
+
+#### Scenario: No discovery below the prestige threshold
+
+- **WHEN** the player's Prestige Rank is below 15
+- **THEN** the Soulforge discovery probability is zero and it cannot be discovered
+
+#### Scenario: Discovery chance rises with prestige rank
+
+- **WHEN** the player is at Prestige Rank 15 with no active dungeon, fishing session, or minigame
+- **THEN** the per-tick discovery probability is 0.000014, rising by 0.000007 for each rank above 15
+
+#### Scenario: Discovery is not rolled during active content
+
+- **WHEN** a dungeon, fishing session, or challenge minigame is active
+- **THEN** no Soulforge discovery roll is made that tick
+
+#### Scenario: Discovery becomes certain
+
+- **WHEN** an eligible hero at P500,000 has yet to discover the Soulforge
+- **THEN** the threshold exceeds 1 and the next eligible roll succeeds
+
+#### Scenario: Discovery persists
+
+- **WHEN** the Soulforge has already been discovered
+- **THEN** it remains discovered and is never re-hidden
+
+#### Scenario: New hero uses the account's Soulforge
+
+- **WHEN** the account has discovered the Soulforge and a hero at Prestige Rank 1 opens it
+- **THEN** the hero can pay 1 Prestige Rank to raise a slot from +0 to +1
+
+### Requirement: Enhance each equipment slot independently
+
+The account SHALL track seven independent slot levels, each a whole number from +0 through +10. All heroes SHALL share them. A slot SHALL keep its level through prestige, replacement and loss of the equipped item. An empty slot can be enhanced.
 
 #### Scenario: Slots advance independently
 
@@ -25,9 +59,14 @@ The system SHALL maintain an account-wide enhancement level, an integer from 0 t
 - **WHEN** the player picks a slot that is already at +10
 - **THEN** no attempt starts, no Prestige Rank is charged, and the level stays at +10
 
-### Requirement: Charge Prestige Rank For Every Enhancement Attempt
+#### Scenario: Enhance an empty slot
 
-The system SHALL require the player to be able to afford an attempt before it begins, and SHALL deduct the attempt's Prestige Rank cost once the attempt resolves, whether the attempt succeeds or fails. The cost SHALL come off the rank of the hero being played, even though the enhancement itself is shared by the whole account. A standard (non-tithe) attempt to reach a target level SHALL cost the following Prestige Rank amounts:
+- **WHEN** one hero enhances the empty Boots slot from +0 to +1
+- **THEN** another hero gets the +1 multiplier as soon as that hero equips Boots
+
+### Requirement: Charge the hero for each completed attempt
+
+The hero in play SHALL have enough PR before an attempt can start and SHALL pay its full price when the attempt succeeds or fails. Standard attempts use the target level’s price.
 
 | Target level | Standard cost (PR) |
 |--------------|--------------------|
@@ -52,113 +91,9 @@ The system SHALL require the player to be able to afford an attempt before it be
 - **WHEN** the player's Prestige Rank is less than the cost of enhancing a slot to its next level
 - **THEN** the enhancement for that slot cannot be started
 
-### Requirement: Hammer before settling an attempt
+### Requirement: Buy guaranteed success with a Soul Tithe
 
-When the player confirms an attempt, the system SHALL roll its outcome and then hammer for 5 seconds before settling it. The cost, the level change, and the statistics SHALL be applied only when the hammering ends. While it lasts, the system SHALL accept no key, and combat and the other idle systems SHALL keep running. An attempt SHALL NOT be saved while it is hammering, so closing the game in that time loses the attempt and costs nothing. Backing out before confirming SHALL cost nothing either.
-
-#### Scenario: Cost is charged at the end
-
-- **WHEN** a player with 10 Prestige Rank confirms a standard attempt to reach +8 (4 PR)
-- **THEN** the player still has 10 Prestige Rank during the 5 seconds of hammering, and 6 after it
-
-#### Scenario: Game closed during the hammering
-
-- **WHEN** the game is closed 3 seconds into the hammering
-- **THEN** the hero has the same Prestige Rank and the slot has the same level when the game starts again
-
-### Requirement: Cancel An Attempt That No Longer Applies
-
-An attempt is checked and rolled when the hammering starts, and settled when it ends. The system SHALL check the attempt again before charging for it, in case the hero or the account has changed in between. It SHALL cancel the attempt if the player can no longer afford its cost, if the slot's enhancement level has changed since the roll, or if the Soulforge is no longer discovered. A cancelled attempt SHALL NOT charge Prestige Rank, change an enhancement level, count in the attempt statistics, unlock an achievement, give Stormglass, or add a Time Vault snapshot. The system SHALL tell the player why the attempt was cancelled. An attempt SHALL NOT carry over to another character. Confirming an attempt SHALL check it against the current level and Prestige Rank, and SHALL return to the slot menu if it is no longer possible.
-
-#### Scenario: Hero can no longer pay
-
-- **WHEN** the player has only 1 Prestige Rank left when an attempt that costs 4 is settled
-- **THEN** the attempt is cancelled, the player keeps the 1 Prestige Rank, and the overlay says that 4 are needed
-
-#### Scenario: Hero has exactly the cost
-
-- **WHEN** the hammering ends and the player's Prestige Rank equals the attempt's cost
-- **THEN** the attempt resolves normally and the player is left with 0 Prestige Rank
-
-#### Scenario: Slot level changed during the hammering
-
-- **WHEN** the slot has changed from +3 to +9 by the time an attempt to reach +4 is settled
-- **THEN** the attempt is cancelled, no Prestige Rank is charged, and the slot stays at +9
-
-#### Scenario: Another hero is opened
-
-- **WHEN** a hero is left while one of its attempts is hammering, and the player then opens another hero
-- **THEN** the attempt is gone and the other hero is not charged
-
-### Requirement: Roll Standard Enhancement Success By Target Level
-
-The system SHALL determine the outcome of a standard enhancement attempt by rolling against a fixed success probability that depends only on the target level. Target levels +1 through +4 SHALL always succeed. The success probabilities SHALL be:
-
-| Target level | Success probability |
-|--------------|---------------------|
-| +1 | 100% |
-| +2 | 100% |
-| +3 | 100% |
-| +4 | 100% |
-| +5 | 70% |
-| +6 | 55% |
-| +7 | 40% |
-| +8 | 30% |
-| +9 | 20% |
-| +10 | 10% |
-
-#### Scenario: Low levels are guaranteed
-
-- **WHEN** a standard attempt targets any level from +1 through +4
-- **THEN** the attempt always succeeds
-
-#### Scenario: High levels roll against the published rate
-
-- **WHEN** a standard attempt targets +10
-- **THEN** it succeeds with 10% probability and otherwise fails
-
-### Requirement: Apply Success And Failure Outcomes
-
-On a successful attempt the system SHALL raise the slot's enhancement level by exactly one. On a failed standard attempt the system SHALL lower the slot's enhancement level by that target level's failure penalty, never going below 0. Target levels +1 through +4 SHALL have a failure penalty of 0, target levels +5 through +9 SHALL have a failure penalty of 1, and target level +10 SHALL have a failure penalty of 2.
-
-| Target level | Failure penalty (levels lost) |
-|--------------|-------------------------------|
-| +1 to +4 | 0 |
-| +5 to +9 | 1 |
-| +10 | 2 |
-
-#### Scenario: Success raises the level by one
-
-- **WHEN** a standard attempt to reach +6 succeeds
-- **THEN** the slot's enhancement level becomes +6
-
-#### Scenario: Failure at a mid tier drops one level
-
-- **WHEN** a standard attempt to reach +5 (from +4) fails
-- **THEN** the slot's enhancement level drops by one to +3 and the attempt's Prestige Rank cost is still consumed
-
-#### Scenario: Failure at the top tier drops two levels
-
-- **WHEN** a standard attempt to reach +10 (from +9) fails
-- **THEN** the slot's enhancement level drops by two to +7 and the attempt's Prestige Rank cost is still consumed
-
-### Requirement: Record the result of an attempt
-
-When an attempt is settled, whether it succeeded or failed, the system SHALL apply the slot's new multiplier to the hero at once, save the game, and add a Time Vault snapshot (see `time-vault`). The result SHALL stay on screen until the player presses a key. The attempt SHALL count toward the enhancement achievements (see `achievements`). A failed attempt SHALL give Stormglass if the hero has discovered it (see `stormglass`).
-
-#### Scenario: Failed attempt is saved
-
-- **WHEN** a standard attempt to reach +8 fails for a hero who has discovered Stormglass
-- **THEN** the slot drops to +6, the hero gets the Stormglass for a failed +8 attempt, and the game is saved with a Time Vault snapshot
-
-#### Scenario: Success counts at once
-
-- **WHEN** an attempt raises the Weapon slot from +4 to +5
-- **THEN** the equipped weapon's attributes and affixes count 1.30× right away, without a level-up or a new item
-
-### Requirement: Offer Soul Tithe For Guaranteed Success
-
-For target levels +5 through +10 the system SHALL offer a Soul Tithe alternative that pays a higher fixed Prestige Rank cost in exchange for guaranteed success with no risk of failure or level loss. The Soul Tithe SHALL NOT be available for target levels +1 through +4, which are already guaranteed. The player SHALL be able to choose it only while they can pay for it. A Soul Tithe SHALL count as an attempt and as a success in the statistics. The Soul Tithe costs SHALL be:
+Only targets +5 through +10 SHALL offer the Soul Tithe. A hero who can afford it SHALL be able to pay the higher price for guaranteed success without risking a downgrade. It counts as one attempt and one success.
 
 | Target level | Soul Tithe cost (PR) |
 |--------------|----------------------|
@@ -184,9 +119,144 @@ For target levels +5 through +10 the system SHALL offer a Soul Tithe alternative
 - **WHEN** a player with 7 Prestige Rank tries to switch a +7 attempt to the Soul Tithe (8 PR)
 - **THEN** the attempt stays a standard one that costs 3 Prestige Rank
 
-### Requirement: Scale Equipped Item Stats By Enhancement Multiplier
+### Requirement: Choose and confirm an attempt
 
-The system SHALL scale the attribute bonuses and affix values of the item equipped in a slot by a multiplier derived from that slot's enhancement level. The multiplier SHALL equal `1 + cumulative_bonus/100`, using the cumulative bonus schedule below, so level 0 applies no change (1.00x) and level 10 applies 2.50x. The multiplier SHALL apply only to the item currently equipped in the enhanced slot. Each scaled attribute bonus SHALL be rounded to the nearest whole number, while affix values SHALL NOT be rounded. The multiplier SHALL NOT change a god item's passive or non-combat bonuses (see `god-items`).
+S SHALL open the discovered Soulforge. Up and Down select a slot. Enter opens confirmation if a standard attempt is possible. Left or Right switches between the standard price and an affordable Soul Tithe. Esc backs out for free or closes the slot menu. Enter at confirmation SHALL check the current level and rank again. If the selected attempt is no longer possible, the game SHALL return to the slot menu without charging.
+
+#### Scenario: The price becomes unaffordable
+
+- **WHEN** a hero confirms a +8 Soul Tithe with only 24 PR left
+- **THEN** the slot menu reopens without an attempt or a charge
+
+#### Scenario: Choose the Soul Tithe
+
+- **WHEN** a hero with 25 PR selects a +7 slot, presses Enter, then Right
+- **THEN** the confirmation offers a guaranteed upgrade to +8 for 25 PR
+- **AND** Esc returns to the slot menu without spending PR
+
+### Requirement: Hammer before settling an attempt
+
+On confirmation the game SHALL determine the outcome and hammer for 50 game ticks (normally 5 seconds). Combat and other idle systems continue. The Soulforge SHALL ignore keys and leave the cost, level and statistics unchanged until hammering ends. The pending attempt SHALL stay out of saves, so closing the game during hammering loses it at no cost.
+
+#### Scenario: Cost is charged at the end
+
+- **WHEN** a hero with 10 Prestige Ranks confirms a standard +8 attempt (4 PR) and earns no more ranks during hammering
+- **THEN** the player still has 10 Prestige Rank during the 5 seconds of hammering, and 6 after it
+
+#### Scenario: Game closed during the hammering
+
+- **WHEN** the game is closed 3 seconds into the hammering
+- **THEN** the hero has the same Prestige Rank and the slot has the same level when the game starts again
+
+### Requirement: Cancel a stale attempt
+
+Before charging, the game SHALL cancel an attempt if the hero can no longer pay, the slot’s level changed since the roll, or the Soulforge is no longer discovered. The game SHALL explain the cancellation and leave the rank, enhancement and statistics unchanged. A cancellation earns no achievement, Stormglass or Time Vault snapshot. An attempt SHALL never carry over to another hero.
+
+#### Scenario: Hero can no longer pay
+
+- **WHEN** the player has only 1 Prestige Rank left when an attempt that costs 4 is settled
+- **THEN** the attempt is cancelled, the player keeps the 1 Prestige Rank, and the overlay says that 4 are needed
+
+#### Scenario: Hero has exactly the cost
+
+- **WHEN** the hammering ends and the player's Prestige Rank equals the attempt's cost
+- **THEN** the attempt resolves normally and the player is left with 0 Prestige Rank
+
+#### Scenario: Slot level changed during the hammering
+
+- **WHEN** the slot has changed from +3 to +9 by the time an attempt to reach +4 is settled
+- **THEN** the attempt is cancelled, no Prestige Rank is charged, and the slot stays at +9
+
+#### Scenario: The Soulforge is no longer discovered
+
+- **WHEN** a replacement save lacks the Soulforge when hammering ends
+- **THEN** the overlay explains why the attempt was cancelled
+- **AND** the attempt costs nothing and earns no rewards or snapshot
+
+#### Scenario: Another hero is opened
+
+- **WHEN** a hero is left while one of its attempts is hammering, and the player then opens another hero
+- **THEN** the attempt is gone and the other hero is not charged
+
+### Requirement: Roll for standard success by target level
+
+Only the target level SHALL determine the success probability of a standard attempt. The first four levels always succeed.
+
+| Target level | Success probability |
+|--------------|---------------------|
+| +1 | 100% |
+| +2 | 100% |
+| +3 | 100% |
+| +4 | 100% |
+| +5 | 70% |
+| +6 | 55% |
+| +7 | 40% |
+| +8 | 30% |
+| +9 | 20% |
+| +10 | 10% |
+
+#### Scenario: Low levels are guaranteed
+
+- **WHEN** a standard attempt targets any level from +1 through +4
+- **THEN** the attempt always succeeds
+
+#### Scenario: High levels roll against the published rate
+
+- **WHEN** a standard attempt targets +10
+- **THEN** it succeeds with 10% probability and otherwise fails
+
+### Requirement: Apply success and failure to the current level
+
+A success SHALL raise the slot level by one. A failed standard attempt SHALL subtract the penalty for the target level from the slot’s current level, stopping at +0.
+
+| Target level | Failure penalty (levels lost) |
+|--------------|-------------------------------|
+| +1 to +4 | 0 |
+| +5 to +9 | 1 |
+| +10 | 2 |
+
+#### Scenario: Success raises the level by one
+
+- **WHEN** a standard attempt to reach +6 succeeds
+- **THEN** the slot's enhancement level becomes +6
+
+#### Scenario: Failure at a mid tier drops one level
+
+- **WHEN** a standard attempt to reach +5 (from +4) fails
+- **THEN** the slot's enhancement level drops by one to +3 and the attempt's Prestige Rank cost is still consumed
+
+#### Scenario: Failure at the top tier drops two levels
+
+- **WHEN** a standard attempt to reach +10 (from +9) fails
+- **THEN** the slot's enhancement level drops by two to +7 and the attempt's Prestige Rank cost is still consumed
+
+### Requirement: Record the result of an attempt
+
+On success or failure, Quest SHALL apply the resulting multiplier at once, save the game and add a Time Vault snapshot (see [`time-vault`](../time-vault/spec.md)). The result SHALL stay on screen until the player presses a key. The attempt SHALL count toward the enhancement achievements (see [`achievements`](../achievements/spec.md)). A failed attempt grants Stormglass if the hero has discovered it (see [`stormglass`](../stormglass/spec.md)).
+
+#### Scenario: Failed attempt is saved
+
+- **WHEN** a standard attempt to reach +8 fails for a hero who has discovered Stormglass
+- **THEN** the slot drops to +6, the hero gets the Stormglass for a failed +8 attempt, and the game is saved with a Time Vault snapshot
+
+#### Scenario: Success counts at once
+
+- **WHEN** an attempt raises the Weapon slot from +4 to +5
+- **THEN** the equipped weapon's attributes and affixes count 1.30× right away, without a level-up or a new item
+
+#### Scenario: Dismiss the result
+
+- **WHEN** the player presses a key after a successful, failed or cancelled attempt
+- **THEN** the Soulforge returns to the slot menu and clears the Soul Tithe choice
+
+### Requirement: Scale the equipped item’s attributes and affixes
+
+The slot’s multiplier SHALL equal `1 + cumulative bonus percentage / 100`. It SHALL scale only the equipped item’s attribute bonuses and affix values. Round each scaled attribute bonus to the nearest integer and keep fractional affix values. A God Item’s combat passive and timer reductions SHALL stay unchanged (see [`god-items`](../god-items/spec.md)).
+
+#### Scenario: Read the multiplier for a slot
+
+- **WHEN** the game calculates the contribution of an equipped item
+- **THEN** the slot’s level determines the cumulative bonus and multiplier in this table
 
 | Level | Cumulative bonus | Multiplier |
 |-------|------------------|------------|
@@ -217,38 +287,9 @@ The system SHALL scale the attribute bonuses and affix values of the item equipp
 - **WHEN** an item that gives +1 Strength sits in a slot at +6 (1.40x)
 - **THEN** it still gives +1 Strength, and it gives +2 once the slot is at +7 (1.55x)
 
-### Requirement: Discover The Soulforge At High Prestige Rank
+### Requirement: Track attempts and the highest level
 
-The system SHALL keep the Soulforge hidden until it is discovered, and SHALL only roll for discovery once the player reaches Prestige Rank 15 or higher (the probability is zero below that rank). On each eligible tick the discovery probability SHALL equal `0.000014 + (prestige_rank − 15) × 0.000007`. The discovery roll SHALL be skipped while a dungeon, fishing session, or challenge minigame is active. Once discovered, the Soulforge SHALL remain discovered permanently for the account, and every hero of the account SHALL be able to use it, whatever their Prestige Rank.
-
-#### Scenario: No discovery below the prestige threshold
-
-- **WHEN** the player's Prestige Rank is below 15
-- **THEN** the Soulforge discovery probability is zero and it cannot be discovered
-
-#### Scenario: Discovery chance rises with prestige rank
-
-- **WHEN** the player is at Prestige Rank 15 with no active dungeon, fishing session, or minigame
-- **THEN** the per-tick discovery probability is 0.000014, rising by 0.000007 for each rank above 15
-
-#### Scenario: Discovery is not rolled during active content
-
-- **WHEN** a dungeon, fishing session, or challenge minigame is active
-- **THEN** no Soulforge discovery roll is made that tick
-
-#### Scenario: Discovery persists
-
-- **WHEN** the Soulforge has already been discovered
-- **THEN** it remains discovered and is never re-hidden
-
-#### Scenario: New hero uses the account's Soulforge
-
-- **WHEN** the account has discovered the Soulforge and a hero at Prestige Rank 1 opens it
-- **THEN** the hero can pay 1 Prestige Rank to raise a slot from +0 to +1
-
-### Requirement: Track Enhancement Attempt Statistics
-
-The system SHALL record cumulative enhancement statistics across the account: the total number of attempts, the total successes, the total failures, and the highest enhancement level ever reached on any slot. Each resolved attempt SHALL increment the total attempts, and SHALL increment either the successes or the failures according to its outcome. The Soulforge SHALL show the attempts, successes, and failures, and the achievement browser SHALL show all four numbers.
+The account SHALL keep totals for attempts, successes and failures, plus the highest level ever reached in any slot. Each settled attempt SHALL increase the attempt count and exactly one of the other two totals. The Soulforge SHALL show the three counts and the achievement browser SHALL show all four numbers.
 
 #### Scenario: Counters update on each attempt
 

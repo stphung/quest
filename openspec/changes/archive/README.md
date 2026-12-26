@@ -23,6 +23,10 @@ main decisions are collected in [`docs/decisions.md`](../../../docs/decisions.md
 
 ## Index by capability
 
+### Across capabilities
+
+- [`2026-12-26-document-shipped-game-rules/`](2026-12-26-document-shipped-game-rules/) covers all 25 capabilities, including large ranks, save timestamps, combat displays and challenge results.
+
 ### `achievements`
 
 - [`2026-07-14-achievement-browser-acts/`](2026-07-14-achievement-browser-acts/)

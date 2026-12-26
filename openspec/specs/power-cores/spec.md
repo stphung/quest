@@ -1,14 +1,14 @@
-# Power Cores — Passive PR Generation Specification
+# Power Cores and passive Prestige Ranks
 
 ## Purpose
 
-Define the Power Cores system: six passive generators that award Prestige Rank (PR) over real wall-clock time once unlocked. Each core unlocks at a specific Deep Layer milestone (the same layers that gate Fracture zones), produces PR at a fixed daily rate by completing discrete fill cycles, and accrues while the game is closed as well as while it runs. This capability owns the per-core rates, the unlock gates, the fill/grant timing, and the offline catch-up rules; The Deep is referenced only as the unlock source and Prestige Rank only as the output.
+Six Power Cores unlock as the account clears the Deep. Each awards Prestige Ranks (PR) at a fixed rate in real time, including time away from the game.
 
 ## Requirements
 
-### Requirement: Six Power Cores With Fixed Generation Rates
+### Requirement: Six Power Cores and their daily rates
 
-The system SHALL define exactly six Power Cores, each with a fixed display name and a fixed Prestige-Rank-per-day (PR/day) generation rate, ordered by ascending rate. The rates SHALL be exactly:
+The six Power Cores SHALL have the following names and rates in Prestige Ranks per day, ordered from lowest to highest.
 
 | Power Core | Name | PR/day |
 |------------|--------------|--------|
@@ -19,8 +19,6 @@ The system SHALL define exactly six Power Cores, each with a fixed display name 
 | V | Wailing Reach | 12 |
 | VI | Origin Wound | 18 |
 
-Each successive core's PR/day rate SHALL be greater than or equal to the preceding core's rate.
-
 #### Scenario: Core roster and rates
 
 - **WHEN** the set of Power Cores is enumerated
@@ -28,9 +26,9 @@ Each successive core's PR/day rate SHALL be greater than or equal to the precedi
 - **AND** their PR/day rates are 2, 3, 5, 8, 12, and 18 respectively
 - **AND** the rates are non-decreasing from core I through core VI
 
-### Requirement: Deep-Layer Unlock Gating
+### Requirement: Deep Layers that unlock cores
 
-The system SHALL unlock each Power Core through a Deep Layer milestone, and only unlocked cores SHALL generate Prestige Rank. The mapping of Deep Layer to core SHALL be exactly: layer 3 → core I, layer 7 → core II, layer 12 → core III, layer 18 → core IV, layer 25 → core V, layer 30 → core VI. A core whose milestone has not been reached SHALL never grant PR, regardless of elapsed time.
+Clearing Layers 3, 7, 12, 18, 25 and 30 in [`deep`](../deep/spec.md) SHALL unlock cores I, II, III, IV, V and VI respectively. A locked core SHALL grant no PR regardless of elapsed time.
 
 #### Scenario: Core activates at its Deep Layer
 
@@ -42,9 +40,9 @@ The system SHALL unlock each Power Core through a Deep Layer milestone, and only
 - **WHEN** a Power Core's unlock milestone has not been reached
 - **THEN** no Prestige Rank is granted for that core even if a full fill duration or more has elapsed
 
-### Requirement: Combined Maximum Passive Output
+### Requirement: Combined daily rate
 
-Combined passive Power Core output SHALL be the sum of the rates of the unlocked cores. With all six unlocked that is 48 PR/day (2 + 3 + 5 + 8 + 12 + 18), the most Power Cores can give. There is no separate limit: every completed cycle is paid, also after a long time away.
+The total rate SHALL be the sum of the unlocked cores’ rates. All six together produce 48 PR/day (2 + 3 + 5 + 8 + 12 + 18). The game SHALL pay every completed cycle, however long the player was away.
 
 #### Scenario: All six cores active
 
@@ -56,9 +54,9 @@ Combined passive Power Core output SHALL be the sum of the rates of the unlocked
 - **WHEN** only cores I and II are unlocked (2 PR/day and 3 PR/day)
 - **THEN** the combined passive output is 5 PR/day
 
-### Requirement: Fill-Cycle Accrual Model
+### Requirement: One rank per full cycle
 
-The system SHALL grant Prestige Rank in whole units of one PR per completed fill cycle, where a core's fill duration in seconds equals 86400 divided by its PR/day rate. PR SHALL NOT accrue continuously or fractionally; a core grants nothing until at least one full fill duration has elapsed since its last grant. The per-core fill durations SHALL be:
+A core SHALL grant exactly one whole PR per cycle of `86400 ÷ PR/day` seconds. An incomplete cycle pays nothing until it finishes.
 
 | Power Core | PR/day | Fill duration |
 |------------|--------|-----------------------|
@@ -79,25 +77,25 @@ The system SHALL grant Prestige Rank in whole units of one PR per completed fill
 - **WHEN** the elapsed time since the last grant is less than the core's fill duration
 - **THEN** no Prestige Rank is granted and the core's grant timestamp is unchanged
 
-### Requirement: First-Cycle Initialization On Unlock
+### Requirement: Start the first cycle on activation
 
-The system SHALL treat a newly unlocked core (one with no recorded grant timestamp) by initializing its timer to the current time without granting Prestige Rank, so that the core's first PR is earned one full fill duration after activation rather than immediately. A missing or zero grant timestamp SHALL be interpreted as "never granted." When the Breakthrough finished while the game was closed, the first cycle SHALL start when a hero is next in play, not when the mission ended.
+A core with a missing or zero grant timestamp SHALL start its first cycle when the game first processes it. The game SHALL record the current time and award nothing until a full cycle elapses. A Breakthrough that finished while the game was closed activates its core when the next Act 1 hero plays.
 
 #### Scenario: First processing after unlock
 
 - **WHEN** a core is processed for the first time after unlocking and has no prior grant timestamp
 - **THEN** its grant timestamp is set to the current time
 - **AND** no Prestige Rank is granted on that first processing
-- **AND** the change is persisted so the first cycle counts from the unlock moment
+- **AND** the change is persisted so the first cycle counts from that first check
 
 #### Scenario: Core unlocked while the game was closed
 
 - **WHEN** the Layer 3 Breakthrough ended 10 hours before the player opens the game again
-- **THEN** the Red Fault core gives its first Prestige Rank 12 hours after the hero is loaded, not 2 hours after
+- **THEN** the Red Fault core gives its first Prestige Rank 12 hours after the next Act 1 hero is loaded
 
-### Requirement: Multi-Cycle Batching And Remainder Carryover
+### Requirement: Pay whole cycles and keep the remaining time
 
-The system SHALL award one Prestige Rank for each fill cycle that completed since a core's last grant, so that when several cycles elapse between processings they are all counted. After granting, the core's grant timestamp SHALL advance by exactly the duration of the completed cycles (fill duration multiplied by the number of completed cycles), preserving any leftover partial-cycle time toward the next grant.
+The game SHALL pay all full cycles since a core’s last grant together. It SHALL advance the core’s timestamp by exactly the duration of those cycles, keeping all leftover time toward the next cycle.
 
 #### Scenario: Multiple elapsed cycles counted individually
 
@@ -105,13 +103,19 @@ The system SHALL award one Prestige Rank for each fill cycle that completed sinc
 - **THEN** 3 Prestige Rank is granted in that processing
 - **AND** the grant timestamp advances by three fill durations, carrying the remaining partial time forward
 
-### Requirement: Offline Passive Accrual
+#### Scenario: A partial cycle carries over
 
-The system SHALL accrue Power Core Prestige Rank while the game is closed and pay every cycle that completed, all at once, when a hero is next loaded, using the same fill-cycle math as live play. There SHALL be no minimum and no limit on the time away, while offline XP stops at 7 days. The welcome-back message SHALL show the total whenever that message appears (see the `game-loop` capability); otherwise the Prestige Rank is added without a message. Cycles that completed while the game was closed add no entries to the ticker.
+- **WHEN** Red Fault was last paid 38 hours ago
+- **THEN** it awards 3 PR for 36 hours
+- **AND** the next PR is due in 10 hours
+
+### Requirement: Collect ranks on loading an Act 1 hero
+
+When an Act 1 hero loads, the game SHALL pay all completed cycles at the same rate as during play, with no minimum time away or seven-day cap. Offline XP uses the previous rank. The welcome-back message SHALL include the PR total whenever it appears (see [`game-loop`](../game-loop/spec.md)). Otherwise the payment is silent. Offline grants SHALL add no ticker entries.
 
 #### Scenario: Grants applied on load after downtime
 
-- **WHEN** a character with an active core is loaded after enough real time has passed for two fill cycles
+- **WHEN** an Act 1 hero with an active core returns after two full cycles and sees the welcome-back message
 - **THEN** 2 Prestige Rank is added on load
 - **AND** the welcome-back message shows the total of 2, with no ticker entry for each cycle
 
@@ -125,9 +129,9 @@ The system SHALL accrue Power Core Prestige Rank while the game is closed and pa
 - **WHEN** offline catch-up encounters an active core that has no prior grant timestamp
 - **THEN** it sets the timestamp to the current time and grants no Prestige Rank for that core
 
-### Requirement: Passive PR Applied To Prestige Rank
+### Requirement: Apply ranks without resetting the hero
 
-The system SHALL add each Power Core grant to the character's Prestige Rank using saturating addition (so the count never overflows), and after any grant occurs it SHALL recalculate prestige-derived bonuses and mark derived stats for refresh so subsequent combat reflects the higher Prestige Rank. A grant is not a prestige: it resets nothing, and the hero's lifetime prestige count stays the same.
+Each payment SHALL raise the hero’s Prestige Rank by the total earned, stopping at the largest representable rank to prevent overflow. The game SHALL recalculate prestige bonuses and refresh derived stats for subsequent combat. A payment SHALL leave the hero’s lifetime prestige count and all progress intact.
 
 #### Scenario: Prestige Rank increases and bonuses refresh
 
@@ -137,11 +141,11 @@ The system SHALL add each Power Core grant to the character's Prestige Rank usin
 
 ### Requirement: Core clocks belong to the account
 
-Power Cores SHALL belong to the account, not to one hero. An unlocked core SHALL stay unlocked for every hero and through every prestige. Each core SHALL have one clock for the whole account, saved in `deep.json`, and SHALL pay a completed cycle only once, to the hero who is in play or being loaded at that moment. A prestige SHALL NOT stop or restart a clock. The `time-vault` capability describes what happens to the clocks when other save files are put in place.
+Each unlock and clock SHALL persist across prestige and character switches in the account’s `deep.json`. Prestige SHALL leave ongoing cycles untouched. The game SHALL pay a cycle only once, to the Act 1 hero in play or being loaded. A hero on the Voyage leaves it for the next Act 1 hero (see [`vessel-act2`](../vessel-act2/spec.md)). See [`time-vault`](../time-vault/spec.md) for replaced saves.
 
 #### Scenario: Two heroes on one account
 
-- **WHEN** all six cores paid out 24 hours ago, and the player loads hero A and right after that hero B
+- **WHEN** all six cores paid out 24 hours ago, and the player loads Act 1 hero A and immediately switches to Act 1 hero B
 - **THEN** hero A gains 48 Prestige Rank
 - **AND** hero B gains nothing for those 24 hours
 
@@ -150,9 +154,14 @@ Power Cores SHALL belong to the account, not to one hero. An unlocked core SHALL
 - **WHEN** the Red Fault core is 6 hours into its 12-hour cycle and the hero prestiges
 - **THEN** the core still pays 1 Prestige Rank 6 hours later
 
+#### Scenario: A hero on the Voyage cannot collect
+
+- **WHEN** a core has a completed cycle when the player opens a hero on the Voyage and then an Act 1 hero
+- **THEN** only the Act 1 hero receives the payment
+
 ### Requirement: Cores follow real time only
 
-Power Cores SHALL measure real time only, so a Chrono Surge (see the `stormglass` capability) SHALL NOT speed them up. Grants SHALL wait while the hero is fishing and while a Storm Leviathan window is open. The clocks keep running in the meantime, so every cycle that came due is paid right afterwards and nothing is lost.
+Power Cores SHALL measure real time only, so a Chrono Surge (see the [`stormglass`](../stormglass/spec.md) capability) SHALL NOT speed them up. Grants SHALL wait while the hero is fishing and while a Storm Leviathan window is open. The clocks keep running in the meantime, so every cycle that came due is paid right afterwards and nothing is lost.
 
 #### Scenario: Cycle completes while the hero is fishing
 
@@ -166,7 +175,9 @@ Power Cores SHALL measure real time only, so a Chrono Surge (see the `stormglass
 
 ### Requirement: Power Core display
 
-Once The Deep is discovered, the Deep panel (shown on the main screen of larger terminals) SHALL list all six Power Cores with their PR/day. A locked core SHALL show the Deep Layer that unlocks it. An unlocked core SHALL show how full its cycle is and the time left until its next Prestige Rank. The panel SHALL also show the combined PR/day of the unlocked cores. Each Prestige Rank granted while a hero is in play SHALL add a ticker entry that names the core. The window that announces a new Fracture region (see the `deep` capability) SHALL name the core that was unlocked with it and its PR/day.
+After the Deep is discovered, its panel on larger terminals SHALL list each core’s PR/day and the combined rate of unlocked cores. Locked cores SHALL show their required Layer. Active cores SHALL show cycle progress and time left or “Ready” when due.
+
+Known gap: With 1–59 seconds left, the panel adds a minute. At 30 seconds it shows `1m 30s`. The core still pays on time.
 
 #### Scenario: Two cores unlocked
 
@@ -174,7 +185,21 @@ Once The Deep is discovered, the Deep panel (shown on the main screen of larger 
 - **THEN** the panel shows a combined 5 PR/day and the progress of both cores
 - **AND** it shows the other four as locked, with layers 12, 18, 25, and 30
 
+#### Scenario: Final minute of a cycle
+
+- **WHEN** a core has 30 seconds left
+- **THEN** the countdown shows 30 seconds remaining
+
+### Requirement: Announce unlocks and payments
+
+The window announcing a new Fracture region SHALL name the newly unlocked core and its daily rate (see [`deep`](../deep/spec.md)). Each PR awarded in ordinary play SHALL add a ticker entry naming the core. Chrono Surge skips the individual entries even if a cycle completes in real time during the surge.
+
 #### Scenario: Grant while a hero is in play
 
 - **WHEN** the Red Fault core completes a cycle during normal play
 - **THEN** the ticker gets one entry that names Red Fault
+
+#### Scenario: First core unlock
+
+- **WHEN** the game announces the Red Fault region after the Layer 3 Breakthrough
+- **THEN** the announcement names the Red Fault core and its 2 PR per day

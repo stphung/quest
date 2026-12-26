@@ -1,14 +1,14 @@
-# Dungeons Specification
+# Dungeons
 
 ## Purpose
 
-Define the dungeon, a side activity the hero comes upon by chance: how it is discovered after a kill and immediately entered, how its grid of connected rooms is procedurally generated, the room types and the auto-exploration that walks them, the boss-key gating, the dungeon-specific combat cadence, the rewards for clearing rooms and defeating the dungeon boss, and the safe-exit rules on death or stalemate. Enemy stat pipelines and item generation belong to the combat and items capabilities and appear here only as inputs and outputs.
+Define when a hero enters a dungeon, how its rooms connect, how the hero finds the key and the boss, and what the hero earns and keeps. The [`combat`](../combat/spec.md) and [`items`](../items/spec.md) capabilities cover enemy stats and item generation.
 
 ## Requirements
 
-### Requirement: Dungeon Discovery And Entry
+### Requirement: Discover and enter a dungeon
 
-The system SHALL roll for dungeon discovery each time the player defeats an ordinary enemy in the open world, using a fixed 1% (0.01) chance per kill independent of prestige rank. Killing a subzone boss or a zone boss SHALL NOT roll, and neither SHALL a kill inside a dungeon. On a successful roll the system SHALL immediately generate and enter a dungeon shaped by the player's current character level, prestige rank, and current zone, storing that zone as the dungeon's scaling zone. The player SHALL NOT be asked first, and cannot decline. A dungeon discovery in a given kill SHALL suppress the fishing-spot discovery roll for that same kill.
+Each ordinary kill outside a dungeon SHALL have a 1% chance to reveal a dungeon at any Prestige Rank. A subzone boss, zone boss or kill inside a dungeon gives no roll. On success the hero SHALL enter immediately without a choice and skip the fishing discovery roll for that kill. The game uses the hero's current level and rank to choose the size and records the current zone for enemy scaling.
 
 #### Scenario: Discovery roll succeeds
 
@@ -31,9 +31,9 @@ The system SHALL roll for dungeon discovery each time the player defeats an ordi
 - **WHEN** the discovery roll is made at any prestige rank
 - **THEN** the discovery chance remains 1% per kill, and prestige rank instead influences the generated dungeon's size and rewards
 
-### Requirement: Dungeon Size Determination
+### Requirement: Choose a dungeon size
 
-The system SHALL determine dungeon size from a base tier equal to a level component plus a prestige component: the level component is 0 below character level 25, 1 from level 25 to 74, and 2 at level 75 and above; the prestige component is the prestige rank divided by 2 (integer division). The system SHALL then apply a variance roll of -1 tier at 20% probability, no change at 60%, and +1 tier at 20%, clamped to a minimum tier of 0. Tiers map to Small (5x5 grid), Medium (7x7), Large (9x9), Epic (11x11), and Legendary (13x13) at tier 4 and above.
+The base tier SHALL start at 0 below level 25, 1 at levels 25–74 or 2 at level 75 and above. Add one tier per two full Prestige Ranks, capped at 100 added tiers. The game SHALL then subtract one tier with 20% probability, leave the tier unchanged with 60% or add one with 20%. The result cannot fall below 0. Each size has a fixed grid, room count range and number of Treasure rooms.
 
 #### Scenario: Low-level fresh character yields a small dungeon band
 
@@ -47,12 +47,25 @@ The system SHALL determine dungeon size from a base tier equal to a level compon
 
 #### Scenario: Size fixes grid and room-count range
 
-- **WHEN** a dungeon of a given size is generated
-- **THEN** its grid dimensions and target room-count range are fixed by size: Small 8-12 rooms, Medium 15-20, Large 25-30, Epic 35-45, Legendary 50-65
+- **WHEN** the size roll gives a final tier in the table
+- **THEN** the dungeon has the matching size, grid dimensions, room count range and Treasure count
 
-### Requirement: Procedural Room Generation
+| Tier | Size | Grid | Rooms | Treasure rooms |
+|---|---|---|---|---|
+| 0 | Small | 5×5 | 8–12 | 1 |
+| 1 | Medium | 7×7 | 15–20 | 2 |
+| 2 | Large | 9×9 | 25–30 | 3 |
+| 3 | Epic | 11×11 | 35–45 | 5 |
+| 4 or higher | Legendary | 13×13 | 50–65 | 8 |
 
-The system SHALL carve the dungeon as a connected maze using a randomized depth-first (recursive-backtracker) walk that begins at the grid center and continues until a target room count, rolled within the size's room-count range with each number equally likely, is reached. Each new room SHALL be linked, in both directions, to the room it was carved from. Neighboring rooms without a link have a wall between them. The generator SHALL additionally link such neighbors at a 15% (0.15) per-pair chance to create loops, while never adding an extra connection to the boss room. Every room in the finished dungeon SHALL be reachable from the entrance.
+#### Scenario: A low-level hero at P10
+
+- **WHEN** a level 1 hero at P10 rolls a dungeon
+- **THEN** even a roll of −1 leaves tier 4, so the dungeon is always Legendary
+
+### Requirement: Carve a connected maze
+
+The game SHALL choose a room count uniformly within the size range. A randomized depth-first walk from the grid center SHALL carve that many rooms, linking each new room both ways to its parent. Every room must be reachable from the Entrance. Unlinked neighbors have a wall between them. After special rooms are placed, each walled pair except those touching the Boss room SHALL have a 15% chance of gaining a link to form a loop.
 
 #### Scenario: Room count stays within the size band
 
@@ -64,25 +77,18 @@ The system SHALL carve the dungeon as a connected maze using a randomized depth-
 - **WHEN** any generated dungeon is inspected from the entrance
 - **THEN** a path of connected rooms exists from the entrance to every other room, including the boss and elite rooms
 
-### Requirement: Special Room Placement
+### Requirement: Place the Entrance and the Boss room
 
-The system SHALL place exactly one Entrance room, exactly one Elite room, and exactly one Boss room, plus a size-determined number of Treasure rooms (Small 1, Medium 2, Large 3, Epic 5, Legendary 8) picked at random from the rest; all remaining rooms SHALL be Combat rooms. A dead end is a room with exactly one connection, and distances here are straight lines across the grid. The special rooms SHALL be placed in this order, before the extra connections are added:
-
-1. The Entrance is the dead end farthest from the grid center.
-2. The Boss room is the remaining dead end farthest from the entrance. It SHALL keep exactly one connection, so it can never block the path to the key.
-3. The Elite room (the key guardian) is the remaining dead end farthest from the entrance, if one lies at least 2 squares away. Otherwise it is the farthest dead end that is not directly beside the entrance, and if there is none, the farthest room of any kind that is not directly beside it.
-
-The Elite room SHALL therefore never be directly beside the entrance, but it is not always a dead end. In small dungeons it seldom is, because few dead ends are left. The Boss room SHALL never be linked to the entrance, but it can lie on the next square with a wall between them.
+Before adding loops the game SHALL place one Entrance in the dead end farthest from the grid center, then one Boss room in the remaining dead end farthest from the Entrance. A dead end has one link. Placement uses straight-line distance. The Boss room SHALL keep exactly one link and never block the path to the key. It can sit beside the Entrance only with a wall between them.
 
 #### Scenario: Boss room is a dead end
 
 - **WHEN** any dungeon is generated
 - **THEN** the boss room has exactly one connection, and that connection does not lead to the entrance
 
-#### Scenario: Treasure room count matches size
+### Requirement: Place the Elite and Treasure rooms
 
-- **WHEN** a Legendary dungeon is generated
-- **THEN** it contains exactly 8 Treasure rooms, one Entrance, one Elite, one Boss, and the rest Combat rooms
+The Elite guarding the key SHALL occupy the remaining dead end farthest from the Entrance if at least 2 squares away. Otherwise use the farthest dead end that shares no edge with the Entrance, then the farthest remaining room meeting that condition. In small dungeons few dead ends remain, so the Elite seldom occupies one. The game SHALL place Treasure rooms randomly among the remaining rooms and make the rest Combat rooms.
 
 #### Scenario: Elite requires exploration
 
@@ -94,9 +100,14 @@ The Elite room SHALL therefore never be directly beside the entrance, but it is 
 - **WHEN** the maze has only two dead ends, and the Entrance and the Boss room have taken both
 - **THEN** the Elite room is the remaining room farthest from the entrance, and has more than one connection
 
-### Requirement: Room Types And Entry Behavior
+#### Scenario: Treasure room count matches size
 
-The system SHALL treat each room type distinctly on first entry: an Entrance room has no enemy and starts cleared; a Treasure room has no combat, auto-clears on entry, and yields an item; a Combat room, an Elite room, and a Boss room each start combat that must be won before the player may leave. Entering a room SHALL mark the previously occupied room as cleared exactly once and reveal any hidden rooms connected to the newly entered room (a neighbor behind a wall stays hidden); re-entering an already-cleared room SHALL NOT start combat again, re-count it as cleared, or yield anything more.
+- **WHEN** a Legendary dungeon is generated
+- **THEN** it contains exactly 8 Treasure rooms, one Entrance, one Elite, one Boss, and the rest Combat rooms
+
+### Requirement: Enter and clear rooms
+
+The Entrance starts clear. A Treasure room clears and gives its item on entry. Neither has enemies. A Combat, Elite or Boss room SHALL block departure until its enemy dies. Entering any room reveals its linked neighbors for navigation. A wall blocks that reveal. The game SHALL count a room as cleared on the first departure, including the Entrance. A return visit adds no fight, reward or cleared room.
 
 #### Scenario: Treasure room auto-clears
 
@@ -114,16 +125,16 @@ The system SHALL treat each room type distinctly on first entry: an Entrance roo
 - **THEN** no new combat begins and the cleared-room count is not incremented again
 - **AND** a cleared Treasure room gives no second item and no second Stormglass cache
 
-### Requirement: Auto-Exploration Movement
+### Requirement: Time each step through the dungeon
 
-The system SHALL auto-explore the dungeon using shortest-path navigation (the fewest rooms) through the rooms revealed so far, advancing one room each time an accumulating move timer reaches its interval: 2.5 seconds when entering a new (unexplored) room and 0.8 seconds when traveling through already-cleared rooms. Movement SHALL be blocked while the current room is not yet cleared; the timer SHALL run only while it is, and SHALL start again from zero after each move. A god-item dungeon-speed bonus of P percent SHALL reduce the effective interval by multiplying it by (1 - P/100).
+The hero SHALL move one room at a time. Count time only while the current room is clear and reset it on each move. Move on the first tick to reach 2.5 seconds for a new room or 0.8 seconds for a cleared one. A speed bonus of P percent from [`god-items`](../god-items/spec.md) scales both thresholds by `1 − P/100`.
 
-Until the key is held, the explorer SHALL head for the revealed, unentered room that is the fewest steps away. Once the key is held, it SHALL head straight for the boss room by the shortest path through revealed rooms, fighting through any unentered room on that path. If no such path is known yet, it SHALL go on exploring until one is. Rooms it has not entered when the boss falls, Treasure rooms included, SHALL be lost.
+Known gap: Eight 100 ms ticks add up to just under 0.8 seconds on the movement timer. With no speed bonus, a cleared room takes 9 ticks instead of 8.
 
-#### Scenario: New-room versus travel cadence
+#### Scenario: Movement without a bonus
 
-- **WHEN** the current room is cleared and a next room is chosen
-- **THEN** the player moves after 2.5 seconds if that room is unexplored, or after 0.8 seconds if it is an already-cleared room being traveled through
+- **WHEN** the hero starts moving from a cleared room with no dungeon speed bonus
+- **THEN** entering an unexplored room takes 25 ticks and entering a cleared one takes 8
 
 #### Scenario: Movement blocked during combat
 
@@ -133,7 +144,11 @@ Until the key is held, the explorer SHALL head for the revealed, unentered room 
 #### Scenario: Speed bonus shortens the interval
 
 - **WHEN** a 50% dungeon-speed bonus is active
-- **THEN** the effective new-room interval is 1.25 seconds and the travel interval is 0.4 seconds
+- **THEN** the hero reaches the 1.25-second threshold for a new room on tick 13 and the 0.4-second threshold for a cleared room on tick 4
+
+### Requirement: Choose the shortest route
+
+The hero SHALL head for the nearest revealed, unentered room by number of steps. With the key, the hero SHALL prefer the shortest known route to the Boss room, fighting in new rooms along the way. Every intermediate room must be revealed or visited. The boss can still be hidden. If no route qualifies, exploration continues. The boss's defeat ends the run and forfeits unvisited rooms, including treasure.
 
 #### Scenario: Key found with rooms still unexplored
 
@@ -141,9 +156,19 @@ Until the key is held, the explorer SHALL head for the revealed, unentered room 
 - **THEN** the hero heads for the boss room, not the Treasure room
 - **AND** the Treasure room is lost when the boss is defeated, unless the path led through it
 
-### Requirement: Boss Key Gating
+#### Scenario: The last step is still hidden
 
-The system SHALL require the boss key before the auto-explorer routes to the boss room. Defeating the Elite room's guardian SHALL grant the key exactly once and unlock the boss. Until the key is held, the explorer SHALL skip the boss room when choosing where to go next.
+- **WHEN** the hero holds the key and only the Boss room on a route is still hidden from the explorer
+- **THEN** the hero follows that route even if another unexplored room is closer
+
+#### Scenario: A hidden step blocks a route
+
+- **WHEN** every route to the boss includes a hidden intermediate room
+- **THEN** the hero explores the closest revealed unentered room instead
+
+### Requirement: Require the Elite's key
+
+Defeating the Elite SHALL grant the key once and unlock the Boss room. The explorer SHALL skip the Boss room when choosing a route until the hero has the key.
 
 #### Scenario: Elite grants the key
 
@@ -155,9 +180,9 @@ The system SHALL require the boss key before the auto-explorer routes to the bos
 - **WHEN** the boss room is revealed but the key has not been found
 - **THEN** the auto-explorer does not select the boss room as its next destination
 
-### Requirement: Dungeon Combat Cadence And Enemy Scaling
+### Requirement: Scale enemies to the discovery zone
 
-The enemy of an Elite or Boss room SHALL attack faster and be stronger than the enemy of a Combat room, which is an ordinary enemy; `combat` has the attack intervals and the stat multipliers of all three. Dungeon enemies SHALL be scaled from the dungeon's stored discovery zone, always as if in its first subzone. The enemy of a newly entered room SHALL appear only when the health recovery from the last kill is complete.
+Dungeon enemies SHALL use the first subzone of the zone where the dungeon was found. Combat rooms have ordinary enemies. Elite and Boss enemies are stronger and attack faster (see [`combat`](../combat/spec.md) for the multipliers and intervals). An enemy SHALL appear only after the hero has finished recovering from the previous kill.
 
 #### Scenario: Enemies scale to the discovery zone
 
@@ -165,9 +190,32 @@ The enemy of an Elite or Boss room SHALL attack faster and be stronger than the 
 - **THEN** that enemy's base stats derive from the dungeon's stored discovery zone, not the player's current overworld zone
 - **AND** they are those of the zone's first subzone, even when the dungeon was found in its last
 
-### Requirement: Dungeon Rewards
+### Requirement: Award kill XP and a dungeon completion bonus
 
-The system SHALL award experience for every enemy defeated inside the dungeon, the same as for an open-world kill (see `character-progression`). Enemies in Combat rooms SHALL also roll the ordinary enemy item drop (see `items`); the elite and the boss SHALL drop no item. Entering a Treasure room SHALL generate an item whose rarity starts from the ordinary enemy rarity roll, is boosted by the dungeon size (+1 tier for Small, Medium, and Large; +2 for Epic; +3 for Legendary, capped at Legendary rarity) and whose item level derives from the player's current zone (10 times the zone id), and that item SHALL be auto-equipped when it is an upgrade. The item is therefore at least Magic in Small, Medium, and Large dungeons, at least Rare in Epic ones, and at least Epic in Legendary ones. A Treasure room also pays a Stormglass cache (see `stormglass`). Defeating the dungeon boss SHALL grant the boss kill experience plus a size-scaled bonus reward (Small 1000-1500, Medium 2000-3000, Large 4000-6000, Epic 8000-12000, Legendary 15000-25000) that no other bonus changes, announce the defeat in the ticker, and end the dungeon.
+Every dungeon kill SHALL give normal kill XP (see [`character-progression`](../character-progression/spec.md)). Only Combat rooms roll ordinary enemy drops (see [`items`](../items/spec.md)). The Elite and boss drop no items. Defeating the boss SHALL add a uniform bonus within the dungeon's size range, announce the defeat in the ticker and end the run. No other bonus changes this extra XP.
+
+#### Scenario: Roll bonus XP on completion
+
+- **WHEN** the hero kills the dungeon boss
+- **THEN** the game adds the following XP to the normal kill award, including both ends of each range
+
+| Size | Extra XP |
+|---|---|
+| Small | 1,000–1,500 |
+| Medium | 2,000–3,000 |
+| Large | 4,000–6,000 |
+| Epic | 8,000–12,000 |
+| Legendary | 15,000–25,000 |
+
+#### Scenario: Boss completion bonus
+
+- **WHEN** the dungeon boss is defeated in a Large dungeon
+- **THEN** a bonus experience reward in the range 4,000–6,000 is granted on top of the boss kill experience, and the dungeon is cleared and completed
+- **AND** the bonus is in that range at every prestige rank
+
+### Requirement: Grant one item per Treasure room
+
+A Treasure room SHALL roll mob rarity with prestige and Workshop bonuses, then raise it by 1 step for Small, Medium or Large, 2 for Epic or 3 for Legendary, capped at Legendary. Minimum rarities are Magic, Rare and Epic respectively. Item level is 10 times the current zone number. The hero SHALL equip upgrades as in [`items`](../items/spec.md). At P15 or after discovery, the room also pays a Stormglass cache (see [`stormglass`](../stormglass/spec.md)).
 
 #### Scenario: Treasure rarity boost by size
 
@@ -175,15 +223,14 @@ The system SHALL award experience for every enemy defeated inside the dungeon, t
 - **THEN** the item's rolled rarity is raised by 2 tiers, not exceeding Legendary
 - **AND** an item that rolled Common comes out Rare
 
-#### Scenario: Boss completion bonus
+#### Scenario: A cache before the first salvage
 
-- **WHEN** the dungeon boss is defeated in a Large dungeon
-- **THEN** a bonus experience reward in the range 4000-6000 is granted on top of the boss kill experience, and the dungeon is cleared and completed
-- **AND** the bonus is in that range at every prestige rank
+- **WHEN** a hero at P15 enters a Treasure room before discovering Stormglass and equips its item
+- **THEN** the cache pays once but does not discover Stormglass
 
-### Requirement: Safe Exit On Death And Stalemate
+### Requirement: Leave safely on death or stalemate
 
-The system SHALL treat death inside a dungeon as a safe exit: the player leaves the dungeon, the active dungeon is discarded, player HP is restored, and no prestige rank is lost, in contrast to an overworld boss death which resets subzone progress. Experience and items already gained in the dungeon SHALL be kept; only the rest of the dungeon is lost. A dungeon fight that stalls for 60 seconds, elite and boss fights included, SHALL trigger a retreat that likewise abandons the dungeon with no prestige loss, preventing the uncleared room's enemy from respawning in an endless loop. Unlike death, this retreat SHALL also take the player back to subzone 1 of the highest zone with a defeated boss (Zone 1 if there is none) and set the subzone kill count to zero.
+Death or a 60-second stalemate in any dungeon fight, including an Elite or boss, SHALL end the run and restore full HP without costing prestige. The hero keeps XP and items already gained. Death leaves zone progress intact. A stalemate SHALL send the hero to Subzone 1 of the highest zone with a defeated boss, or Zone 1 if none, with the kill count reset to zero (see [`combat`](../combat/spec.md)).
 
 #### Scenario: Death exits with no prestige loss
 
@@ -198,7 +245,7 @@ The system SHALL treat death inside a dungeon as a safe exit: the player leaves 
 
 ### Requirement: Dungeon runs need no player input
 
-The system SHALL explore and fight through a dungeon by itself. In normal play the player SHALL NOT be able to steer the hero, skip a room, or leave early. A run SHALL end only when its boss is defeated, when the hero dies, when a fight stalls, or when the hero prestiges. There SHALL be no time limit on the run as a whole. The run SHALL be saved with the hero, and after a restart it SHALL go on from the same room, with the same rooms cleared and the same key. Time spent away from the game SHALL NOT advance it.
+The hero SHALL explore and fight automatically. The player cannot steer, skip rooms or abandon the run at will. Only boss defeat, death, stalemate or prestige ends a run. There is no overall time limit. Saving and restarting SHALL preserve the dungeon, current room, cleared rooms and key. Time away does not advance the run.
 
 #### Scenario: Game closed inside a dungeon
 
@@ -212,7 +259,7 @@ The system SHALL explore and fight through a dungeon by itself. In normal play t
 
 ### Requirement: Zone progress stands still inside a dungeon
 
-Enemies defeated inside a dungeon SHALL NOT count toward the kills that bring out a subzone boss (see `zones`). When a run ends with the boss defeated or the hero dead, the hero SHALL be back in the same zone and subzone, with the kill count from the moment the dungeon was found. A subzone boss that is due SHALL wait outside and change nothing in the dungeon.
+Enemies defeated inside a dungeon SHALL NOT count toward the kills that bring out a subzone boss (see [`zones`](../zones/spec.md)). When a run ends with the boss defeated or the hero dead, the hero SHALL be back in the same zone and subzone, with the kill count from the moment the dungeon was found. A subzone boss that is due SHALL wait outside and change nothing in the dungeon.
 
 #### Scenario: Kill count after a dungeon
 
@@ -226,7 +273,7 @@ Enemies defeated inside a dungeon SHALL NOT count toward the kills that bring ou
 
 ### Requirement: What the dungeon map shows
 
-While a dungeon is active the system SHALL show a map of it. The map SHALL show every room, every connection, and the place of the boss room from the start. Any other room SHALL show only as unexplored until the hero enters it, whether or not it has been revealed; from then on the map SHALL show what it was. On a terminal too small for the whole map, the map SHALL move with the hero, so that the hero's room is always in sight. The system SHALL also show the dungeon's size, the number of rooms cleared out of the total, and whether the key is held. A room SHALL count as cleared when the hero first moves out of it, the Entrance included.
+The dungeon map SHALL show the layout, connections and Boss room from the start. Other unvisited rooms look unexplored even when revealed for navigation. Once visited, they show their type or the cleared Combat symbol. When the whole map does not fit, the view SHALL follow the hero and keep the current room in sight. The status line gives dungeon size, cleared and total rooms, and key status.
 
 #### Scenario: Treasure is not given away
 
@@ -236,7 +283,7 @@ While a dungeon is active the system SHALL show a map of it. The map SHALL show 
 
 #### Scenario: Goal visible from the start
 
-- **WHEN** the hero has just entered a dungeon
+- **WHEN** the hero has just entered a dungeon whose map fits the terminal
 - **THEN** the map shows the boss room and the full layout, with 0 rooms cleared and no key
 
 #### Scenario: Map larger than the terminal
