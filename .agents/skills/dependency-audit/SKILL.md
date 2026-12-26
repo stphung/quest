@@ -16,7 +16,7 @@ Full dependency health check: outdated versions, unused dependencies, security a
 
 ## Phase 1: Parallel Audit (2 Agents, Read-Only)
 
-Spawn 2 Explore agents simultaneously.
+Start 2 read-only subagents at the same time.
 
 > **Known pitfall — `Cargo.lock` is gitignored in this repo.** It has never been
 > committed (confirmed via `.gitignore` and empty `git log --all -- Cargo.lock`), so
@@ -155,7 +155,7 @@ Produce a ranked report:
 
 ## Output
 
-Report the PR URL and final status when done (use `/ship` skill).
+Report the PR URL and final status when done (use the `ship` skill).
 
 ## Log This Run
 
@@ -177,7 +177,7 @@ re-verification will check the wrong code state or lose track of provenance:
   show it and a later `meta-audit` re-verification will wrongly flag the finding as
   false. If you want to record what the fix ended up being, put it in a separate note,
   not in `correct_value`.
-- **PR URL**: from `/ship`'s own reported result, once it completes.
+- **PR URL**: from the `ship` skill's own reported result, once it completes.
 
 1. Build a JSON summary: date (YYYY-MM-DD), the `commit_sha` above, the PR URL, agent
    count, the scope actually covered, and every finding (location, claim, correct value,
@@ -214,5 +214,5 @@ re-verification will check the wrong code state or lose track of provenance:
    If it prints `TRIGGER`, invoke the `meta-audit` skill for `dependency-audit` next. If
    it prints `SKIP: n/5`, nothing further to do.
 4. Commit the updated history log on a small new branch and land it on `main` via the
-   same branch+PR+`/ship` convention used for the audit fix itself — this file lives in
+   same branch, PR and `ship` skill convention used for the audit fix itself — this file lives in
    the main repo and needs its own merge to become visible to future runs.

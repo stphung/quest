@@ -24,7 +24,7 @@ per skill (they don't share state or need to run in a particular order).
 
 ## Phase 1: Load History
 
-Read `.claude/skills/meta-audit/history/<skill-name>.jsonl`. Take every `"type": "run"`
+Read `.agents/skills/meta-audit/history/<skill-name>.jsonl`. Take every `"type": "run"`
 entry after the last `"type": "eval_marker"` entry (or every `run` entry if no marker
 exists yet). If there are zero `run` entries to evaluate, stop and report "nothing to
 evaluate yet."
@@ -34,7 +34,7 @@ evaluate yet."
 Collect every finding across the loaded runs (cap at the 20 most recent if there are
 more — note in the final report how many were skipped and why).
 
-For each finding, spawn one fresh **Explore** agent given **only** its `location` and `claim` —
+For each finding, start one fresh **read-only subagent** given **only** its `location` and `claim` —
 never its logged `correct_value`. If `location` names multiple files, the agent should verify the claim against all of them. Task: independently derive what the correct value
 actually was **as of that finding's `commit_sha`**, reading source read-only via
 `git show <commit_sha>:<path>` only. Never run `git checkout`, `git switch`, `git reset`,
@@ -108,4 +108,4 @@ commit onto that same still-open branch before it merges:
 
 ## Output
 
-Report the PR URL and final status when done (use `/ship` skill).
+Report the PR URL and final status when done (use the `ship` skill).

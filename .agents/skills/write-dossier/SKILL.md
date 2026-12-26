@@ -136,7 +136,7 @@ experience, not an arbitrary file boundary.
 
 ### Phase 2 — Parallel grounded research
 
-Spawn several `Explore` or `general-purpose` agents in parallel (background
+Start several read-only subagents in parallel (background
 is fine — you don't need results until you write), each scoped to a cluster
 of subsystems (e.g. for a 50-zone Act: core arc / endgame layered systems /
 side systems / meta systems, as four separate agents). Each agent's brief

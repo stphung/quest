@@ -95,15 +95,15 @@ Notes:
 
 ## Self-verification loop (the primary use)
 
-You can see the PNGs — Read the screenshot file and inspect the actual
-rendering. So after ANY UI change, close the loop yourself instead of
+You can see the PNGs: open the file with your image tool (`Read` in Claude Code,
+`view_image` in Codex) and inspect the actual rendering. So after ANY UI change, close the loop yourself instead of
 assuming the code is right:
 
 ```
 1. Make the UI change
 2. cargo build
 3. scripts/drive.py to the affected scene, ending in shot:$FX/check.png
-4. Read $FX/check.png
+4. Open $FX/check.png
 5. LOOK: did the change render as intended? Alignment, truncation,
    colors, overlap with modals/panels, artifacts at panel borders?
 6. If wrong: fix, go to 2. If right: capture the final PR screenshot.
@@ -117,11 +117,11 @@ Iteration tips:
   supported, `--size 200x50` large) — responsive bugs hide in the size you
   didn't try.
 - For animated/transient UI (combat effects, ticker, modals), either capture
-  2-3 frames a second apart and Read each, or use `scripts/record.sh` to get
+  2-3 frames a second apart and open each, or use `scripts/record.sh` to get
   the whole transition as one video — better for judging pacing/smoothness,
   not just presence of frames. Extract a frame to inspect with
   `ffmpeg -i clip.webm -vf "select=eq(n\,N)" -vframes 1 -update 1 frame.png`
-  (needs `-update 1` for a single-image output), then Read the PNG.
+  (needs `-update 1` for a single-image output), then open the PNG.
 - Don't stop at "it compiles and the screenshot looks plausible" — check the
   specific pixels/cells your change was supposed to affect, and at least one
   neighboring panel for accidental layout shifts.

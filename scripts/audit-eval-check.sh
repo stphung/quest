@@ -34,7 +34,7 @@ esac
 if [ -z "${META_AUDIT_HISTORY_DIR:-}" ]; then
   REPO_ROOT="$(git rev-parse --show-toplevel)"
 fi
-LOG_FILE="${META_AUDIT_HISTORY_DIR:-$REPO_ROOT/.claude/skills/meta-audit/history}/${SKILL_NAME}.jsonl"
+LOG_FILE="${META_AUDIT_HISTORY_DIR:-$REPO_ROOT/.agents/skills/meta-audit/history}/${SKILL_NAME}.jsonl"
 
 if [ ! -f "$LOG_FILE" ] || [ ! -s "$LOG_FILE" ]; then
   echo "SKIP: 0/${THRESHOLD}"

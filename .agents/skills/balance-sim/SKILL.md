@@ -32,7 +32,7 @@ If the build fails, fix the issue before proceeding.
 
 ## Phase 2: Parallel Simulation Runs
 
-Spawn **9 agents** in a single message (3 strategies × 3 seeds), each with `mode: "bypassPermissions"`. Do NOT use worktree isolation — all agents share the same release binary.
+Start **9 subagents** at the same time (3 strategies × 3 seeds). Each needs to run commands without asking for approval. Don't give them their own worktrees: all of them share the same release binary.
 
 Each agent runs the simulator, writes a Python analysis script, and returns structured JSON.
 

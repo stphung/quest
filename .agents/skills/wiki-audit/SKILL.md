@@ -30,7 +30,7 @@ git submodule update --init quest.wiki
 
 ## Phase 1: Parallel Audit (4 Agents, Read-Only)
 
-Spawn 4 Explore agents simultaneously. Each agent cross-references wiki pages against source code to find discrepancies.
+Start 4 read-only subagents at the same time. Each agent cross-references wiki pages against source code to find discrepancies.
 
 **Agent 1 — Core Gameplay**
 
@@ -113,7 +113,7 @@ git commit -m "docs: update quest.wiki submodule pointer"
 
 ## Output
 
-Report the PR URL and final status when done (use `/ship` skill).
+Report the PR URL and final status when done (use the `ship` skill).
 
 ## Log This Run
 
@@ -127,7 +127,7 @@ re-verification will check the wrong code state or lose track of provenance:
   (for skills that modify the audited code itself — e.g. perf-audit, test-audit — the
   merge commit contains the *fix*, not the pre-fix state a finding describes). Capture
   this before the branch is deleted.
-- **PR URL**: from `/ship`'s own reported result, once it completes.
+- **PR URL**: from the `ship` skill's own reported result, once it completes.
 
 1. Build a JSON summary: date (YYYY-MM-DD), the `commit_sha` above, the PR URL, agent
    count, the scope actually covered, and every finding (location, claim, correct value,
@@ -164,5 +164,5 @@ re-verification will check the wrong code state or lose track of provenance:
    If it prints `TRIGGER`, invoke the `meta-audit` skill for `wiki-audit` next. If it
    prints `SKIP: n/5`, nothing further to do.
 4. Commit the updated history log on a small new branch and land it on `main` via the
-   same branch+PR+`/ship` convention used for the audit fix itself — this file lives in
+   same branch, PR and `ship` skill convention used for the audit fix itself — this file lives in
    the main repo and needs its own merge to become visible to future runs.

@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Push branch, create PR with automerge, and watch until merged. Only use when explicitly asked to "ship" or invoked via /ship. Do NOT trigger on generic phrases like "push", "merge", or "land".
+description: Push branch, create PR with automerge, and watch until merged. Only use when explicitly asked to "ship" or invoked by name. Do NOT trigger on generic phrases like "push", "merge", or "land".
 ---
 
 # Ship
@@ -42,9 +42,9 @@ Push the current branch, create a squash-merge PR, enable automerge, and watch C
 
 5. **Follow it until it merges**
 
-   Run this in the background, so you are woken when it exits:
+   Run this in the background if your agent wakes you when a background command exits. If it doesn't, keep waiting on the command until it does:
    ```bash
-   .claude/skills/ship/scripts/follow.sh pr <number>
+   .agents/skills/ship/scripts/follow.sh pr <number>
    ```
    Don't use `gh run watch` for this. It follows one CI run, so it misses a PR that starts to conflict because something else merged.
 
@@ -67,7 +67,7 @@ Push the current branch, create a squash-merge PR, enable automerge, and watch C
 
    A merge reaches players only when main's build publishes a release:
    ```bash
-   .claude/skills/ship/scripts/follow.sh release
+   .agents/skills/ship/scripts/follow.sh release
    ```
    It retries jobs that GitHub never found a runner for, up to five times. Any other failure exits 4 and needs a fix.
 

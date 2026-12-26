@@ -28,7 +28,7 @@ You need a design spec or clear description covering:
 - Unicode icon for the challenge menu, different from every other game's (a test checks this)
 - Discovery weight (see `CHALLENGE_TABLE` in `src/challenges/menu.rs`)
 
-If you don't have one, start with `/openspec-propose`. The delta specs should cover the specs listed under "Tests and Docs".
+If you don't have one, start with the `openspec-propose` skill. The delta specs should cover the specs listed under "Tests and Docs".
 
 ## Integration Checklist
 
