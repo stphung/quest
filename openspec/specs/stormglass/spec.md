@@ -374,7 +374,7 @@ Sigils SHALL affect only the activities listed for them and the hero’s Power L
 | Sigil of Wisdom | Kill XP | Only XP from kills during play, including bosses | [`character-progression`](../character-progression/spec.md) |
 | Sigil of Fury | Damage | The damage of the hero's attacks | [`combat`](../combat/spec.md) |
 | Sigil of the Bulwark | Damage Reduction | The damage the hero takes from a hit | [`combat`](../combat/spec.md) |
-| Sigil of Precision | Crit Chance | The critical-hit chance, in percentage points. Above 100% it adds to critical damage | [`combat`](../combat/spec.md) |
+| Sigil of Precision | Crit Chance | The critical-hit chance, in percentage points. What goes above 100% adds to critical damage | [`combat`](../combat/spec.md) |
 | Sigil of Fortune | Drop Rate | The chance that an ordinary enemy drops an item, on top of the 25% that prestige gives | [`items`](../items/spec.md) |
 | Sigil of Vitality | Max HP | The hero's maximum HP | [`ascension`](../ascension/spec.md) |
 | Sigil of the Tide | Fishing Time (shorter) | Waiting, reeling and all casts after the first in each session | [`fishing`](../fishing/spec.md) |

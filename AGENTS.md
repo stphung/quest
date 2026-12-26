@@ -225,7 +225,7 @@ Haven bonuses are passed as explicit parameters rather than accessed globally. T
 
 ## Combat Mechanics
 
-- **Damage pipeline** (player -> enemy): base -> Giant's Might % -> Haven + Storm Sigil damage % -> prestige flat -> ascension mult -> enemy defense -> min 1 -> crit (base 2x + CritMultiplier affix bonus + 0.01x per point of crit chance above 100%)
+- **Damage pipeline** (player -> enemy): base -> Giant's Might % -> Haven + Storm Sigil damage % -> prestige flat -> ascension mult -> enemy defense -> min 1 -> crit (base 2x + CritMultiplier affix bonus + 0.01x per point that Watchtower, sigil and prestige crit put above 100%)
 - **Defense pipeline** (enemy -> player): enemy damage - (base defense + prestige flat) x ascension mult -> min 1 -> Bulwark + Storm Sigil damage reduction % -> min 1
 - **Death**: Dying to a boss retreats to Subzone 1 of the highest zone with a defeated boss (Zone 1 if none). So do the third death in a row to an ordinary enemy, and 30s without beating one (60s in a dungeon). A boss that isn't beaten in 60s enrages and sends the hero to Subzone 1 of the current zone. A dungeon death exits the dungeon. No death costs prestige
 - **Weapon gates**: Zone 10 final boss requires Stormbreaker

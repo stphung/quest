@@ -11,7 +11,7 @@ The first 29 findings, tracked in #938.
 **The game now does what it says**
 
 - Prestige Ranks from the Loom: time paused by an Extractor upgrade pays the same whether the game was open or closed.
-- Crit above 100% adds to critical damage, and the main screen shows the total.
+- Crit that the Watchtower, sigils and prestige put above 100% adds to critical damage, and the main screen shows the total.
 - The Trophy Hall and the Drop Rate sigils count on top of the 25% that prestige gives.
 - Attack speed and shorter recovery count in full, not only in steps of a tenth of a second.
 - Fishing ranks that don't fit under the limit pay Stormglass.

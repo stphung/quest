@@ -594,7 +594,7 @@ fn a_sigil_is_explained_when_selected() {
         ),
         (
             SigilEffectType::CritChancePercent,
-            "Crit above 100% adds to critical damage",
+            "What goes above 100% adds to critical damage",
         ),
     ] {
         assert_sigil_shows_value_and_sentence(best_sigil(effect), sentence);

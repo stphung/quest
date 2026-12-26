@@ -258,7 +258,7 @@ A room’s bonus SHALL apply only to the listed activities. The named capabiliti
 | Armory | The damage of the hero's attacks | [`combat`](../combat/spec.md) |
 | Training Yard | XP from every kill, bosses included. Excludes fishing, challenges, dungeon completion bonuses and offline XP | [`character-progression`](../character-progression/spec.md) |
 | Trophy Hall | The chance that an ordinary enemy drops an item, on top of the 25% that prestige gives | [`items`](../items/spec.md) |
-| Watchtower | The critical-hit chance, in percentage points. Above 100% it adds to critical damage | [`combat`](../combat/spec.md) |
+| Watchtower | The critical-hit chance, in percentage points. What goes above 100% adds to critical damage | [`combat`](../combat/spec.md) |
 | Alchemy Lab | The time HP recovery takes after a kill | [`combat`](../combat/spec.md) |
 | War Room | The chance that an attack strikes twice | [`combat`](../combat/spec.md) |
 | Bedroom | The time HP recovery takes after a kill | [`combat`](../combat/spec.md) |

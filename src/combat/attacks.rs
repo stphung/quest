@@ -11,8 +11,8 @@ pub fn effective_player_attack_interval(item_multiplier: f64, bonus_percent: f64
     ATTACK_INTERVAL_SECONDS / (item_multiplier + bonus_percent / 100.0)
 }
 
-/// What the player is told about crit above 100%. See [`CritStats`].
-pub const CRIT_EXCESS_NOTE: &str = "Crit above 100% adds to critical damage";
+/// What the player is told beside a crit bonus. See [`CritStats`].
+pub const CRIT_EXCESS_NOTE: &str = "What goes above 100% adds to critical damage";
 
 /// The hero's critical hits with every source counted.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -21,15 +21,17 @@ pub struct CritStats {
     pub total_percent: f64,
     /// The chance that a hit is critical, at most 100.
     pub chance_percent: f64,
-    /// What a critical hit multiplies the damage by. Each point of crit above
-    /// 100 adds 0.01, so that no bonus is ever wasted.
+    /// What a critical hit multiplies the damage by. Each point that the
+    /// bonuses (Watchtower, sigils, prestige) put above 100 adds 0.01, so that
+    /// none of them is ever wasted. Dexterity and gear don't count here: late in
+    /// the game they alone reach several hundred.
     pub multiplier: f64,
 }
 
 /// Adds up the hero's crit from attributes, gear and `bonuses`.
 pub fn crit_stats(derived: &DerivedStats, bonuses: &CombatBonuses) -> CritStats {
     let total_percent = derived.crit_chance_percent as f64 + bonuses.crit_chance_percent;
-    let excess = (total_percent - 100.0).max(0.0);
+    let excess = (total_percent - 100.0).clamp(0.0, bonuses.crit_chance_percent.max(0.0));
     CritStats {
         total_percent,
         chance_percent: total_percent.min(100.0),
@@ -123,6 +125,17 @@ mod tests {
         let above = crit_stats(&derived(93), &crit_bonus(35.0));
         assert_eq!((above.total_percent, above.chance_percent), (128.0, 100.0));
         assert!((above.multiplier - 2.28).abs() < 1e-9);
+    }
+
+    #[test]
+    fn only_bonuses_become_crit_damage() {
+        let dexterity = crit_stats(&derived(400), &crit_bonus(0.0));
+        assert_eq!(dexterity.total_percent, 400.0);
+        assert_eq!(dexterity.multiplier, 2.0);
+
+        let both = crit_stats(&derived(400), &crit_bonus(35.0));
+        assert!((both.multiplier - 2.35).abs() < 1e-9);
+        assert_eq!(crit_stats(&derived(400), &crit_bonus(-5.0)).multiplier, 2.0);
     }
 
     /// One fight against an enemy that never dies and never hurts.

@@ -115,7 +115,7 @@ The main view SHALL keep the hero's identity, current activity and key hints vis
 
 #### Scenario: The total critical chance
 
-- **WHEN** the attributes show with their caps, and the hero has 128% critical chance from every source and no gear that raises critical damage
+- **WHEN** the attributes show with their caps, and the hero has a 93% critical chance of their own, 35 points from bonuses, and no gear that raises critical damage
 - **THEN** the heading above them reads “Attributes · Crit 128% (×2.28)”
 
 ### Requirement: Show as many equipment slots as fit
@@ -230,7 +230,7 @@ The hero's timer and damage per second (DPS) SHALL use the combat interval with 
 #### Scenario: Critical chance above 100%
 
 - **WHEN** the hero has 100 combined damage, a 1.5-second interval, a 2× critical multiplier and 150% critical chance from attributes
-- **THEN** the estimate uses a factor of 2.5 and reads 167 DPS, the same as when every hit is critical at 2.5×
+- **THEN** the estimate uses a factor of 2.5 and reads 167 DPS even though a hit can only be critical once
 
 ### Requirement: Fit damage estimates beside the timers
 

@@ -102,7 +102,7 @@ Each unblocked attack SHALL have a chance of a second hit equal to the Haven War
 
 ### Requirement: Critical hits
 
-Each unblocked attack SHALL roll a whole number from 0 to 99. A roll below the combined critical chance succeeds. Add the hero's base chance (5% adjusted by Dexterity and gear), Haven Watchtower, Storm Sigils and prestige (up to 15 points). A fractional total rounds up for this roll and 100% or more always succeeds. A critical hit SHALL multiply damage after defense by 2.0 plus any Crit Multiplier affixes (see [`items`](../items/spec.md)), plus 0.01 per point of critical chance above 100%.
+Each unblocked attack SHALL roll a whole number from 0 to 99. A roll below the combined critical chance succeeds. Add the hero's own chance (5% adjusted by Dexterity and gear) and the bonuses: Haven Watchtower, Storm Sigils and prestige (up to 15 points). A fractional total rounds up and 100% or more always succeeds. A critical hit SHALL multiply damage after defense by 2.0 plus Crit Multiplier affixes ([`items`](../items/spec.md)), plus 0.01 per point the bonuses put above 100%.
 
 #### Scenario: Critical roll succeeds
 
@@ -121,8 +121,13 @@ Each unblocked attack SHALL roll a whole number from 0 to 99. A roll below the c
 
 #### Scenario: Critical chance above 100% raises the damage
 
-- **WHEN** the hero's critical chance adds up to 128% and no gear raises the critical multiplier
-- **THEN** every hit is critical and deals 2.28× damage
+- **WHEN** the hero has a 93% chance of their own, bonuses add 35 points, and no gear raises the critical multiplier
+- **THEN** the total is 128%, every hit is critical and deals 2.28× damage
+
+#### Scenario: Dexterity alone goes above 100%
+
+- **WHEN** the hero has a 400% chance of their own, bonuses add 35 points, and no gear raises the critical multiplier
+- **THEN** every hit is critical and deals 2.35× damage: the hero's own points above 100% add nothing
 
 ### Requirement: Damage taken by the hero
 

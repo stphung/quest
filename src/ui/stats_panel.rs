@@ -438,7 +438,7 @@ fn draw_hero_panel(
 
     // Titled separator before attributes: ──── Attributes ────
     {
-        // Crit from every source. Above 100% it goes into the damage of the hits.
+        // Crit from every source. What bonuses put above 100% raises the damage.
         let crit = crate::core::power_rating::hero_crit_stats(game_state);
         let label = format!(
             " Attributes \u{00b7} Crit {:.0}% (\u{00d7}{:.2}) ",
