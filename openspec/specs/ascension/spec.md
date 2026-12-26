@@ -1,14 +1,14 @@
-# Ascension Specification
+# Ascension
 
 ## Purpose
 
-Ascension is a per-character prestige sink that trades Prestige Rank for a permanent combat power multiplier across ten tiers (I–X). Each tier multiplies the player's outgoing damage, defensive value, and maximum HP by a single shared factor. Tiers I–VI are gated by progress into the Deep, while the endgame tiers VII–X are gated by completed Woven Patterns instead. This capability defines the tier ceiling, the cost table, the multiplier curve, the eligibility gates, how the player ascends, how the multiplier enters combat, and how the earned level persists.
+A hero spends Prestige Ranks to ascend through ten permanent tiers. Each tier multiplies damage, defense and maximum HP by the same factor. Progress in the Deep and the Loom opens higher tiers for the account.
 
 ## Requirements
 
-### Requirement: Ascension Level Range and Sequential Progression
+### Requirement: Ascend one tier at a time
 
-The system SHALL track a per-character Ascension level that starts at 0 (no ascension) and never exceeds a maximum of 10. Ascension SHALL be purchased one tier at a time — a purchase always targets the level immediately above the current one — and once level 10 is reached no further ascension is possible. At level 0 the combat multiplier SHALL be exactly 1.0x (no effect).
+Each hero SHALL start at Ascension level 0 with a 1.0× combat multiplier. Each purchase SHALL advance that hero by one tier. No hero can ascend past level 10 (Ascension X).
 
 #### Scenario: New character starts unascended
 
@@ -25,9 +25,9 @@ The system SHALL track a per-character Ascension level that starts at 0 (no asce
 - **WHEN** a character already at Ascension level 10 attempts to ascend
 - **THEN** the attempt is rejected as already at the maximum level and the level is unchanged
 
-### Requirement: Prestige Rank Cost Table
+### Requirement: Prestige Rank costs
 
-The system SHALL charge Prestige Rank to ascend, deducting the full cost of the target tier on success. The cost to reach each tier SHALL be exactly: I = 35 PR, II = 65 PR, III = 120 PR, IV = 200 PR, V = 325 PR, VI = 500 PR, VII = 1,500 PR, VIII = 4,000 PR, IX = 8,000 PR, X = 15,000 PR. Each cost is charged independently per tier (not cumulatively), so reaching Ascension VI from scratch costs 1,245 PR in total across the six purchases, and reaching Ascension X costs 29,745 PR across all ten.
+The hero SHALL pay the full cost of the next tier only when the purchase succeeds. Tiers I through VI cost 35, 65, 120, 200, 325 and 500 PR respectively. Tiers VII through X cost 1,500, 4,000, 8,000 and 15,000 PR respectively. From level 0, reaching VI costs 1,245 PR in six purchases and reaching X costs 29,745 PR in ten.
 
 #### Scenario: Cost is deducted on a successful ascension
 
@@ -44,7 +44,7 @@ The system SHALL charge Prestige Rank to ascend, deducting the full cost of the 
 - **WHEN** a character's current Prestige Rank is less than the target tier's cost
 - **THEN** the ascension is rejected for insufficient Prestige Rank, no Prestige Rank is spent, and the level is unchanged
 
-### Requirement: Ascension Combat Multiplier Curve
+### Requirement: Combat multiplier by tier
 
 The system SHALL derive a single combat multiplier from the Ascension level. For levels 1 through 6 the multiplier SHALL be 2 raised to the level (2x, 4x, 8x, 16x, 32x, 64x). For levels 7 and above the multiplier SHALL be 64 times 1.5 raised to (level − 6), yielding 96x at VII, 144x at VIII, 216x at IX, and 324x at X. Level 0 SHALL yield 1.0x.
 
@@ -58,9 +58,9 @@ The system SHALL derive a single combat multiplier from the Ascension level. For
 - **WHEN** the Ascension level is 7, 8, 9, or 10
 - **THEN** the multiplier is 96x, 144x, 216x, or 324x respectively
 
-### Requirement: Deep Layer Gates for Tiers I–VI
+### Requirement: Deep Layer gates for tiers I–VI
 
-The system SHALL require a cleared Deep Layer to ascend into tiers I through VI. The Layer that has to be cleared SHALL be exactly: I → Layer 3, II → Layer 7, III → Layer 12, IV → Layer 18, V → Layer 25, VI → Layer 30. The dialog calls the deepest cleared Layer "reached". Tiers VII and above SHALL have no Deep Layer gate.
+Ascension tiers I through VI SHALL require the account to have cleared Deep Layers 3, 7, 12, 18, 25 and 30 respectively. The dialog calls the deepest cleared Layer “reached”. Tiers VII through X SHALL have no Deep Layer gate.
 
 #### Scenario: Deep gate not yet met
 
@@ -77,9 +77,9 @@ The system SHALL require a cleared Deep Layer to ascend into tiers I through VI.
 - **WHEN** a character ascends into tier VII or higher
 - **THEN** no Deep Layer requirement is checked
 
-### Requirement: Woven Pattern Gates for Tiers VII–X
+### Requirement: Woven Pattern gates for tiers VII–X
 
-The system SHALL require a minimum count of completed Woven Patterns to ascend into the endgame tiers VII through X. The required completed pattern count SHALL be exactly: VII → 8 patterns, VIII → 16 patterns, IX → 22 patterns, X → 28 patterns. Tiers I through VI SHALL have no Woven Pattern gate.
+Tiers VII, VIII, IX and X SHALL require at least 8, 16, 22 and 28 completed Woven Patterns respectively. Tiers I through VI SHALL have no Woven Pattern gate.
 
 #### Scenario: Pattern gate not yet met
 
@@ -96,14 +96,14 @@ The system SHALL require a minimum count of completed Woven Patterns to ascend i
 - **WHEN** a character ascends into any tier from I through VI
 - **THEN** no completed Woven Pattern count is required
 
-### Requirement: Eligibility Evaluation and Failure Reporting
+### Requirement: Check the cost and the gate together
 
-The system SHALL allow an ascension only when the maximum level is not yet reached, the current Prestige Rank covers the target tier's cost, the Deep Layer gate (tiers I–VI) is satisfied, and the Woven Pattern gate (tiers VII–X) is satisfied. The Ascension dialog SHALL show the cost and the gate of the next tier next to what the player has, and SHALL mark each one as met or not met, so the player sees every missing requirement before trying. A rejected attempt SHALL leave both the Ascension level and the Prestige Rank balance unchanged; the dialog stays open and no further message appears. Prestige Rank is only deducted when all applicable checks pass.
+The Ascension dialog SHALL compare the hero’s Prestige Rank and the account’s progress with the next tier’s price and gate. It SHALL mark each requirement as met or unmet. A hero below X SHALL be able to ascend only when both are met. An unsuccessful attempt SHALL leave the level and rank unchanged and the dialog open, with no further message.
 
-#### Scenario: All conditions satisfied yields success
+#### Scenario: The hero meets both requirements
 
 - **WHEN** the target tier is at or below level 10, the Prestige Rank cost is affordable, and every applicable gate is met
-- **THEN** the Prestige Rank cost is deducted, the Ascension level advances by one, and the resulting multiplier is reported
+- **THEN** the Prestige Rank cost is deducted, the Ascension level advances by one, and the multiplier becomes the one shown in the preview
 
 #### Scenario: Every missing requirement is visible
 
@@ -115,9 +115,9 @@ The system SHALL allow an ascension only when the maximum level is not yet reach
 - **WHEN** any eligibility check fails
 - **THEN** neither the Ascension level nor the Prestige Rank balance is modified
 
-### Requirement: Multiplier Application to Damage, Defense, and HP
+### Requirement: Apply the multiplier to damage, defense and HP
 
-The system SHALL apply the Ascension combat multiplier, as one and the same factor, to the hero's damage, defense, and maximum HP. `combat` says at which step it enters damage and defense. It SHALL multiply maximum HP after the prestige flat-HP addition and before the maximum HP bonus from Storm Sigils. A multiplier of 1.0 (Ascension level 0) SHALL leave all three quantities unchanged. The multiplier SHALL NOT change experience, item drops, attack speed, HP regeneration time, or the chance or multiplier of a critical hit.
+Ascension SHALL multiply damage, defense and maximum HP by the same factor. See [`combat`](../combat/spec.md) for the order of damage and defense calculations. For maximum HP, the factor applies after adding flat prestige HP and before applying Storm Sigils. At level 0 all three values stay unchanged. Ascension SHALL leave XP, item drops, attack speed, HP recovery time, critical chance and critical damage multiplier unchanged.
 
 #### Scenario: Damage is scaled before enemy defense
 
@@ -139,7 +139,7 @@ The system SHALL apply the Ascension combat multiplier, as one and the same fact
 - **WHEN** the Ascension level is 0 (multiplier 1.0x)
 - **THEN** damage, defense, and maximum HP are unchanged by the Ascension system
 
-### Requirement: Ascension Persists Across Prestige
+### Requirement: Ascension survives prestige
 
 The system SHALL store the Ascension level as per-character save data that survives prestige. A prestige reset SHALL NOT reduce the earned Ascension level, even though the Prestige Rank previously spent on ascension is not refunded. Save data that predates the Ascension system SHALL load with an Ascension level of 0.
 
@@ -153,7 +153,7 @@ The system SHALL store the Ascension level as per-character save data that survi
 - **WHEN** a save file that omits the Ascension level is loaded
 - **THEN** the character's Ascension level defaults to 0
 
-### Requirement: Gates belong to the account, the level to the hero
+### Requirement: The account opens tiers and the hero pays
 
 The Deep Layer and the number of completed Woven Patterns that count for the gates SHALL be those of the account, so progress made with one hero SHALL count for every hero. The Ascension level, and the Prestige Rank that pays for it, SHALL belong to the hero who ascends.
 
@@ -163,9 +163,9 @@ The Deep Layer and the number of completed Woven Patterns that count for the gat
 - **THEN** that hero can ascend to Ascension I at once
 - **AND** no other hero's Ascension level or Prestige Rank changes
 
-### Requirement: Ascending from the dialog
+### Requirement: Open the Ascension dialog
 
-The player SHALL be able to open the Ascension dialog once the Deep is discovered and either the hero has ascended before or the account has cleared Deep Layer 3, the gate of Ascension I. Before that, the dialog SHALL NOT open. The dialog SHALL show the current tier and the next tier, each with its multiplier, together with the requirements of the next tier. Confirming a possible ascension SHALL perform it and close the dialog. Canceling SHALL close the dialog and change nothing. At Ascension X the dialog SHALL show the current tier with its multiplier and that the maximum is reached, and SHALL offer nothing to confirm.
+U SHALL open the Ascension dialog only if the account has discovered the Deep and either the account has cleared Layer 3 or the hero has ascended before. It SHALL show the current and next tiers, their multipliers and the next tier’s requirements. At X it SHALL show the current multiplier and a message that the maximum has been reached, with no purchase to confirm.
 
 #### Scenario: The dialog does not open before the first gate
 
@@ -177,9 +177,29 @@ The player SHALL be able to open the Ascension dialog once the Deep is discovere
 - **WHEN** the account has cleared Deep Layer 3 and a hero who never ascended holds 10 Prestige Rank
 - **THEN** the dialog opens, marks the 35 PR cost as not met and Deep Layer 3 as met, and confirming changes nothing
 
-### Requirement: An ascension takes effect at once
+#### Scenario: The hero has reached Ascension X
 
-A successful ascension SHALL raise the multiplier from the next tick on. Everything that depends on the current Prestige Rank, such as the experience multiplier and the flat prestige bonuses (see character-progression), SHALL fall to the value for the rank that is left after paying. Level and equipment SHALL stay as they are, and the hero SHALL stay in the current zone, even when the rank that is left is below its requirement. Moving on to the next zone SHALL depend on the rank that is left (see zones). The game SHALL announce the new tier in the ticker, save at once, and record a snapshot in the Time Vault (see time-vault).
+- **WHEN** the player opens the dialog at X
+- **THEN** it shows 324× and offers only to close
+
+### Requirement: Confirm or cancel an ascension
+
+Y SHALL attempt the purchase. On success the dialog SHALL close, the ticker SHALL announce the new tier, and the game SHALL save immediately and record a Time Vault snapshot (see [`time-vault`](../time-vault/spec.md)). N or Esc SHALL close the dialog without a purchase.
+
+#### Scenario: Confirm the first tier
+
+- **WHEN** a hero eligible for Ascension I presses Y
+- **THEN** the dialog closes and the ticker announces Ascension I
+- **AND** the game saves the purchase and records a snapshot
+
+#### Scenario: Cancel an affordable purchase
+
+- **WHEN** an eligible hero presses Esc or N
+- **THEN** the dialog closes without spending any Prestige Ranks
+
+### Requirement: The new tier and remaining rank take effect together
+
+From the next tick the new multiplier SHALL apply. The XP multiplier, flat prestige bonuses and other rank effects SHALL use the rank left after payment (see [`character-progression`](../character-progression/spec.md)). Level, equipment and current zone SHALL stay unchanged even if the remaining rank falls below the zone requirement. The next zone SHALL still require enough rank (see [`zones`](../zones/spec.md)).
 
 #### Scenario: Paying lowers the bonuses that depend on rank
 
@@ -187,15 +207,15 @@ A successful ascension SHALL raise the multiplier from the next tick on. Everyth
 - **THEN** the hero has Prestige Rank 5 and a 2x multiplier
 - **AND** the experience multiplier and the flat prestige bonuses are those of Prestige Rank 5
 
-#### Scenario: The current zone is kept, the next one has to be earned again
+#### Scenario: The hero keeps the current zone but must qualify for the next
 
 - **WHEN** a hero with Prestige Rank 40 fights in a zone that requires Prestige Rank 15, and ascends to Ascension I
 - **THEN** the hero stays in that zone with Prestige Rank 5
 - **AND** cannot move on to a next zone that requires Prestige Rank 15 until the rank is high enough again
 
-### Requirement: What else ascension unlocks
+### Requirement: What else Ascension unlocks
 
-Ascension VII, VIII, IX, and X SHALL each be one of the gates of a group of Loom zones (see zones), and Ascension X SHALL be one of the conditions for launching the Vessel (see vessel-act2). An ascension SHALL unlock at once the Loom zones whose gates are then all met, counting the Prestige Rank that is left after paying. Ascension SHALL NOT change the Loom itself: at every tier, Shuttles stay at level 1 and production stays the same (see loom).
+Ascension VII, VIII, IX and X SHALL each gate a group of Loom zones (see [`zones`](../zones/spec.md)). The game SHALL unlock every eligible Loom zone immediately after purchase, using the rank left after payment. Ascension X SHALL also be required to launch the Vessel (see [`vessel-act2`](../vessel-act2/spec.md)). At every tier Shuttles SHALL stay at level 1 and Loom production rates SHALL stay the same (see [`loom`](../loom/spec.md)).
 
 #### Scenario: A new tier opens Loom zones
 

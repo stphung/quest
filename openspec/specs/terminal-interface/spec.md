@@ -1,14 +1,21 @@
-# Terminal Interface Specification
+# Terminal interface
 
 ## Purpose
 
-Quest runs in a text terminal and is played with the keyboard. This capability owns what all screens share: how they adapt to the size of the terminal, which key opens which screen, which of several open things gets the keys, and how the game tells the player that something happened. What one system shows on its own screen, and the keys inside it, belong to that system's capability. The start screen belongs to `character-roster`, the Act 2 voyage to `vessel-act2`, and leaving the terminal in order at the end to `diagnostics`. The main view is what the player sees while a hero is in play and no other screen, message, or question is open.
+Quest uses the keyboard and adapts to the terminal. This spec covers the main view during play, shared controls and notifications. Each system describes its own screens. See [`character-roster`](../character-roster/spec.md) for the start screen, [`vessel-act2`](../vessel-act2/spec.md) for the Voyage and [`diagnostics`](../diagnostics/spec.md) for terminal cleanup.
+
+[Layouts](#requirement-fit-the-layout-to-the-terminal-size) · [Minigame sizes](#requirement-fit-a-minigame-into-its-panel) · [Combat](#requirement-show-how-a-fight-is-going) · [DPS](#requirement-estimate-damage-per-second-in-a-fight) · [Shortcuts](#requirement-open-each-screen-with-one-key) · [Messages](#requirement-announce-discoveries-one-at-a-time) · [Ticker](#requirement-report-events-in-the-ticker) · [Save indicators](#requirement-show-when-the-game-was-last-saved)
 
 ## Requirements
 
 ### Requirement: Fit the layout to the terminal size
 
-The system SHALL choose the layout of the main view from the size of the terminal, again for every frame. Sizes are written as columns x rows.
+For each frame, Quest SHALL rate columns and rows separately and use the smaller layout. Sizes below are columns × rows.
+
+#### Scenario: Pick a layout
+
+- **WHEN** the terminal meets the 40×16 minimum
+- **THEN** the column and row counts each qualify for one of these layouts
 
 | Layout | Columns | Rows |
 |---|---|---|
@@ -16,8 +23,6 @@ The system SHALL choose the layout of the main view from the size of the termina
 | Medium | 60 to 79 | 24 to 29 |
 | Large | 80 to 119 | 30 to 39 |
 | Extra large | 120 or more | 40 or more |
-
-Columns and rows SHALL be judged separately, and the smaller of the two results SHALL decide.
 
 #### Scenario: Wide but low terminal
 
@@ -31,17 +36,43 @@ Columns and rows SHALL be judged separately, and the smaller of the two results 
 
 ### Requirement: Ask for a larger terminal when it is too small
 
-Below 40 columns or 16 rows, the system SHALL show a message with the needed and the current size in place of the main view. The game SHALL go on meanwhile, and the main view SHALL come back as soon as there is room.
-
-Two kinds of screens need more than that, and SHALL ask for it:
-
-- The Loom needs a terminal of 100x30.
-- A minigame needs a part of the main view of a minimum size: 45x22 for Chess, 56x19 for Shard Fusion, up to 66x23 for Vault Warden, depending on the vault, and at most 36x18 for every other minigame. The message SHALL name the game, the needed size, and the size of that part, and SHALL say that Esc forfeits. A minigame gets the full width of the terminal in the small and medium layouts, and half of it in the large and extra large ones.
+Below 40 columns or 16 rows, Quest SHALL replace the main view with the required and current sizes. The Loom needs 100×30 and SHALL ask for more space below that. Play continues and the full view returns as soon as it fits.
 
 #### Scenario: Below the smallest size
 
 - **WHEN** the terminal is 39x20
 - **THEN** a message says that 40x16 is needed and that the terminal has 39x20
+
+#### Scenario: Loom on 90 columns
+
+- **WHEN** the Loom is open in a 90x40 terminal
+- **THEN** a message asks for 100x30 in place of the Loom
+
+### Requirement: Fit a minigame into its panel
+
+The minigame SHALL use the full width in small and medium layouts and half in large and extra large layouts. If the board will not fit, show the game, required panel size, available panel size and an Esc forfeit hint. The [`challenges`](../challenges/spec.md) capability defines the forfeit controls.
+
+#### Scenario: Check the space for a board
+
+- **WHEN** the game compares a minigame's panel to its minimum size
+- **THEN** both dimensions must meet the minimum below
+
+| Minigame | Minimum columns × rows |
+|---|---|
+| Chess | 45 × 22 |
+| Nine Men's Morris | 27 × 16 |
+| Gomoku | 31 × 18 |
+| Trap Detection (Minesweeper) | 22 × 13 |
+| Rune Deciphering | 26 × 10 |
+| Go | 27 × 14 |
+| Serpent's Path | 28 × 16 |
+| Skyward Gauntlet | 30 × 12 |
+| Containment Breach | 34 × 18 |
+| Sigil Surge | 36 × 18 |
+| Sigil Matrix | 30 × 18 |
+| Shard Fusion | 56 × 19 |
+| Runic Lights | (4 × grid size + 6) × (2 × grid size + 6) |
+| Vault Warden | (2 × vault width + 6) × (vault height + 6), up to 66 × 23 |
 
 #### Scenario: Chess on 80 columns
 
@@ -49,46 +80,75 @@ Two kinds of screens need more than that, and SHALL ask for it:
 - **THEN** a message says that Chess needs 45x22 and has 40x24
 - **AND** the board appears once the terminal is at least 90 columns wide
 
-#### Scenario: Loom on 90 columns
+#### Scenario: Master Runic Lights
 
-- **WHEN** the Loom is open in a 90x40 terminal
-- **THEN** a message asks for 100x30 in place of the Loom
+- **WHEN** a 6×6 board needs room in a small layout
+- **THEN** the panel needs 30 columns and 18 rows
 
 ### Requirement: Show the panels each layout has room for
 
-The main view SHALL show these parts, depending on the layout:
+The main view SHALL keep the hero's identity, current activity and key hints visible. Wider and taller layouts SHALL add the panels below. An activity can take space from other panels as described under “Show one activity at a time”.
+
+#### Scenario: Compare the main layouts
+
+- **WHEN** the hero is fighting in the overworld
+- **THEN** the main view uses the following panels as space allows
 
 | Part | Small | Medium | Large and extra large |
 |---|---|---|---|
 | Name and title, level, Prestige Rank, XP multiplier, zone, and subzone | on one line | on one line | yes |
 | Progress to the next level, and XP per hour | yes | yes | yes |
-| What the hero does now, see "Show one activity at a time" | yes | yes | yes |
-| Ticker, see "Report events in the ticker" | yes | yes | yes |
+| Current activity | yes | yes | yes |
+| Ticker | yes | yes | yes |
 | Attributes | no | from 26 rows | yes, with their caps |
 | Power Level, play time, Ascension, and what the next Prestige Rank needs and brings | no | no | yes |
 | Equipment, and the Storm Sigils once one is etched | no | no | as far as the rows allow |
-| The Deep and the Power Cores, once The Deep is discovered | no | no | yes |
-| Zone progress, see "Show the zone's progress and the next gate" | no | no | yes |
-| Notice that challenges are waiting | no | no | yes |
-| Update status (see `self-update`) | a waiting update | a waiting update | yes |
-
-For each slot, the equipment list SHALL show the item's name with its enhancement level, if it has one, and its rarity, tier, zone, and power, or that the slot is empty. No screen shows the attributes and affixes of a single item.
-
-Equipment SHALL give up its rows first. Once The Deep is discovered, all seven slots are in sight only from 39 rows, one more with an Ascension level and six more with Storm Sigils, and none is in sight at 80x30.
+| The Deep and Power Cores after discovery | no | no | yes |
+| Zone progress | no | no | yes |
+| Notice of waiting challenges outside the menu and minigames | no | no | yes |
+| Update status (see [`self-update`](../self-update/spec.md)) | a waiting update | a waiting update | yes |
 
 #### Scenario: Two more rows
 
 - **WHEN** the player enlarges a 60x24 terminal to 60x26
 - **THEN** a line with the six attributes appears
 
+### Requirement: Show as many equipment slots as fit
+
+An equipment row SHALL show an empty slot or the item's name, enhancement if any, rarity, tier, zone and power. Individual item attributes and affixes have no detail view. Equipment SHALL give up rows first. With the Deep discovered, seven slots require 39 rows, plus one with Ascension and six with Storm Sigils.
+
 #### Scenario: Equipment on a small terminal
 
 - **WHEN** The Deep is not discovered yet, the hero puts on an item in a 60x24 terminal, and the player then enlarges the terminal to 80x30
 - **THEN** no equipment is listed at first, and the large layout lists the item
 
+#### Scenario: Endgame equipment in a short window
+
+- **WHEN** the Deep has been discovered and the player uses an 80×30 terminal
+- **THEN** no equipment row fits
+
+#### Scenario: All seven rows with Ascension and sigils
+
+- **WHEN** the hero has the Deep, Ascension and Storm Sigils and the large layout has 46 rows
+- **THEN** all seven equipment slots fit
+
+### Requirement: Format play time
+
+The stats panel SHALL break play time into 30-day months, then 7-day weeks, days, hours, minutes and seconds. Omit leading zero units and keep every unit after the first nonzero one, down to seconds.
+
+#### Scenario: Time just short of a month
+
+- **WHEN** a hero has played for exactly 29 days
+- **THEN** play time reads `4w 1d 0h 0m 0s`
+
+#### Scenario: Days left after a full month
+
+- **WHEN** a hero has played for exactly 38 days
+- **THEN** play time reads `1mo 1w 1d 0h 0m 0s`
+
 ### Requirement: Show one activity at a time
 
-The main view SHALL show the first of these that applies: an open minigame, the open challenge menu, a fishing session, a dungeon run, or the fight. In the small layout, the first four SHALL also take the place of the XP progress and the ticker, and the first three that of the health of both sides. In the large and extra large layouts, a short block about the zone SHALL stay above a minigame.
+Show the first active entry in this order. An open minigame SHALL take priority over the challenge menu, then fishing, a dungeon and finally combat. In small layouts all four special activities replace XP progress and the ticker, and only dungeons retain both health rows. In large and extra large layouts, a short zone summary SHALL stay above a minigame.
 
 #### Scenario: Minigame during a dungeon run
 
@@ -98,14 +158,7 @@ The main view SHALL show the first of these that applies: an open minigame, the 
 
 ### Requirement: Show the zone's progress and the next gate
 
-In the large and extra large layouts, the system SHALL show this about the hero's zone:
-
-- The subzone's name and description, its number, and how many subzones the zone has.
-- The kills until the boss. While the boss is fought, its name takes their place, together with the weapon that can hurt it if the hero lacks that weapon.
-- A bar with the number of the zone and of the highest zone open to the account: Zone 11, or the last zone that The Deep or the Woven Patterns have opened. It fills with the share of those zones whose bosses are all defeated.
-- The next zone, when the hero lacks the Prestige Rank or the Ascension level for it, and what it needs.
-
-The `zones` capability owns the gates themselves.
+The large and extra large zone panel SHALL show the subzone name, description, number and total, and kills to the boss. During a boss fight show its name and any missing required weapon. The bar runs to Zone 11 or the highest zone revealed by Deep or Loom progress and fills by the share with every boss defeated. For the zone after the highest unlocked one, show unmet Prestige Rank and Ascension requirements within that range (see [`zones`](../zones/spec.md)).
 
 #### Scenario: Prestige Rank too low
 
@@ -119,18 +172,7 @@ The `zones` capability owns the gates themselves.
 
 ### Requirement: Show how a fight is going
 
-During a fight, the system SHALL show the enemy's name, the health of both sides, the time until the next attack of each side, and the seconds until a subzone or zone boss enrages (see `combat`). In the large and extra large layouts, the enrage time SHALL take the place of the time until the boss's next attack.
-
-Every hit SHALL show for 0.8 seconds next to the health it changes. Critical hits, hits without effect for lack of a weapon, reflected damage, and recovered health SHALL each look different from a normal hit.
-
-From the medium layout up, a picture of the enemy SHALL stand in front of the zone's scenery, and a line SHALL say when the hero is recovering. Zones 1 to 30 each have their own scenery, and Zones 31 to 50 share one. Without an enemy, every layout SHALL say that the hero is looking for one.
-
-Every layout SHALL show the health of both sides in numbers. Health and attack times SHALL stay in sight during a dungeon run, and in the large and extra large layouts also while the challenge menu is open.
-
-#### Scenario: Critical hit
-
-- **WHEN** the hero lands a critical hit for 120 damage
-- **THEN** 120 shows for 0.8 seconds, marked as a critical hit, and the enemy's health bar gets shorter
+The combat view SHALL show the enemy name, numeric health and both attack countdowns, or a search message without an enemy. Show seconds to enrage for subzone and zone bosses (see [`combat`](../combat/spec.md)). In large and extra large layouts this replaces the boss's attack countdown. Keep health and timers during dungeon runs, and in the two larger layouts also with the challenge menu open.
 
 #### Scenario: Dungeon fight on a small terminal
 
@@ -142,28 +184,86 @@ Every layout SHALL show the health of both sides in numbers. Health and attack t
 - **WHEN** a zone boss has been fought for 20 seconds in a 60x24 terminal
 - **THEN** the main view shows the time until both next attacks and 40 seconds until the boss enrages
 
+### Requirement: Distinguish hits and healing
+
+The most recent hit SHALL appear beside the affected health for up to 0.8 seconds. Distinguish ordinary hits, critical hits, attacks blocked by a weapon requirement, reflected damage and healing.
+
+#### Scenario: Critical hit
+
+- **WHEN** the hero lands a critical hit for 120 damage
+- **THEN** 120 shows for 0.8 seconds, marked as a critical hit, and the enemy's health bar gets shorter
+
+### Requirement: Draw the enemy in its zone
+
+From the medium layout up the game SHALL show the enemy against the zone scenery and indicate recovery between fights. Zones 1–30 have separate backgrounds. Zones 31–50 share scenery but retain their zone colors and enemy shapes. A short name match SHALL use a whole word.
+
+#### Scenario: Loom enemies share a background
+
+- **WHEN** the hero meets Frayed Bobbin in Zone 31, Woven Weftwalker in 35, Loose Unmaker in 40, Grand Designer in 46 and First Loombinder in 50
+- **THEN** their shapes are automaton, spectral, devouring, mirrored and abyssal respectively
+
+#### Scenario: A partial name match
+
+- **WHEN** the enemy is Fray Hunter
+- **THEN** the letters “ray” inside “Fray” do not count as an aquatic keyword
+
+### Requirement: Estimate damage per second in a fight
+
+The hero's timer and damage per second (DPS) SHALL use the combat interval with all speed bonuses, before rounding up to whole ticks. Divide physical plus magic damage by that interval and multiply by `1 + critical chance × (critical multiplier − 1)`. Use the chance from attributes and equipment as a fraction without a cap. Exclude enemy defense, double strikes and other damage bonuses. Show DPS as a whole number and attack timers to tenths of a second.
+
+#### Scenario: Faster attacks change both figures
+
+- **WHEN** the hero has 100 combined damage, a 10% critical chance, a 2× critical multiplier, no attack speed bonuses and room to show DPS
+- **THEN** the timer starts at 1.5 seconds and the display reads 73 DPS
+- **AND** adding 100% attack speed halves the interval to 0.75 seconds, displayed as 0.8 seconds, and raises the estimate to 147 DPS
+
+#### Scenario: Critical chance above 100%
+
+- **WHEN** the hero has 100 combined damage, a 1.5-second interval, a 2× critical multiplier and 150% critical chance from attributes
+- **THEN** the estimate uses a factor of 2.5 and reads 167 DPS even though a hit can only be critical once
+
+### Requirement: Fit damage estimates beside the timers
+
+Small and medium layouts SHALL omit the hero's DPS if the status line would overflow. Large and extra large layouts SHALL show the full estimate for each side. Use enemy damage divided by the enemy's interval, before defense. In a dungeon, room and key progress replace the hero's estimate in these larger layouts.
+
+Known gap: At 80×30 the large layout cuts off the DPS column. A fresh hero sees the label with no number.
+
+#### Scenario: Compact fight
+
+- **WHEN** a hero dealing an estimated 7 DPS is in combat with both countdowns visible
+- **THEN** the 40×16 layout keeps the timers and omits DPS
+- **AND** at 60×24 both timers and the 7 DPS fit
+
+#### Scenario: Enemy estimate before defense
+
+- **WHEN** a hero fights an enemy with 96 damage and a 2-second interval at 160×45
+- **THEN** the enemy row shows 48 DPS regardless of the hero's defense
+
 ### Requirement: Open each screen with one key
 
-In the main view, these keys SHALL work, in upper and lower case:
+The main view SHALL accept the shortcuts below in either letter case. A key with an unmet condition does nothing. If the browser cannot start, W SHALL show the wiki address until Esc.
+
+#### Scenario: Main view shortcuts
+
+- **WHEN** the main view has focus
+- **THEN** each key has the following effect when its condition holds
 
 | Key | Opens | When |
 |---|---|---|
-| P | The question before a prestige (see `character-progression`) | The hero has the level for the next rank |
+| P | The question before a prestige (see [`character-progression`](../character-progression/spec.md)) | The hero has the level for the next rank |
 | H | The Haven | It is discovered |
 | S | The Soulforge | It is discovered |
 | G | The Stormglass Exchange | The hero has discovered Stormglass |
 | D | The Deep | It is discovered |
 | L | The Loom | It is discovered |
-| U | The Ascension dialog | See `ascension` |
-| V | The Vessel | Act 2 is switched on and the signal is found (see `vessel-act2`) |
+| U | The Ascension dialog | See [`ascension`](../ascension/spec.md) |
+| V | The Vessel | Act 2 is switched on and the signal is found (see [`vessel-act2`](../vessel-act2/spec.md)) |
 | Tab | The challenge menu | At least one challenge is waiting |
 | A | The achievements | Always |
-| T | The Time Vault | The save history works (see `time-vault`) |
+| T | The Time Vault | The save history works (see [`time-vault`](../time-vault/spec.md)) |
 | W | The wiki, in the web browser | Always |
-| ! | The bug report (see `diagnostics`) | Always |
-| Esc | The start screen (see `character-roster`) | Always |
-
-When the condition is not met, the key SHALL do nothing. When no web browser can be started, W SHALL show the address of the wiki until the player presses Esc.
+| ! | The bug report (see [`diagnostics`](../diagnostics/spec.md)) | Always |
+| Esc | Return to the roster or confirm leaving with challenges waiting (see [`character-roster`](../character-roster/spec.md)) | Always |
 
 #### Scenario: Loom not discovered yet
 
@@ -177,7 +277,12 @@ When the condition is not met, the key SHALL do nothing. When no web browser can
 
 ### Requirement: Name the keys in the main view
 
-The bottom of the main view SHALL name the keys. A key for something that is not discovered yet SHALL be left out. Next to their keys, the hints SHALL also tell when a prestige is possible, how the missions of The Deep stand (see `deep`), and how many new achievements the player has not looked at yet.
+Hints SHALL omit undiscovered systems, flag a possible prestige and, when shown, include Deep mission status and the unread achievement count. A hidden shortcut still works. Use one line in the small layout and two in the others, reduced to one in medium during a minigame.
+
+#### Scenario: Where the hints appear
+
+- **WHEN** the player changes terminal size
+- **THEN** the layout determines which hints appear outside the footer or are omitted
 
 | Layout | Keys left out of the hints |
 |---|---|
@@ -185,16 +290,19 @@ The bottom of the main view SHALL name the keys. A key for something that is not
 | Medium | Tab, V |
 | Large and extra large | None. Tab stands with the notice about waiting challenges, V with the hero's Prestige Rank |
 
-A key that is left out SHALL still work.
-
-The hints SHALL have one line in the small layout and two in the others, or one in the medium layout while a minigame is open. A hint SHALL be shown whole or not at all. When space is short, the wording SHALL get shorter first, and the running build and an update status that asks for nothing SHALL be left out. Then the hints SHALL go one by one, in this order: ! and W, T, A, P, U, and the other systems. What waits for the player SHALL outlast them: a possible prestige, new achievements, and news from The Deep. Esc and a waiting update SHALL always be in sight.
-
-From 80x30 up, all hints fit, also with everything discovered.
-
 #### Scenario: Key without a hint
 
 - **WHEN** the player presses A in a 40x16 terminal
 - **THEN** the achievements open, although the bottom line does not name the key
+
+#### Scenario: New system
+
+- **WHEN** the hero discovers the Haven in an 80x30 terminal
+- **THEN** the bottom of the main view names H from then on
+
+### Requirement: Make key hints fit
+
+Shorten wording, then drop the build and inactive update status. If needed, remove whole hints in order, starting with ! and W, then T, A, P, U and the remaining systems. Keep waiting actions longer, including available prestige, unread achievements and Deep news. Esc and a waiting update SHALL always stay visible. From 80×30 all hints SHALL fit.
 
 #### Scenario: Update while everything is discovered
 
@@ -206,25 +314,9 @@ From 80x30 up, all hints fit, also with everything discovered.
 - **WHEN** the hints of a 60x24 terminal do not all fit
 - **THEN** the key of the bug report is left out first, and no hint is cut
 
-#### Scenario: New system
+### Requirement: Send each key to one screen
 
-- **WHEN** the hero discovers the Haven in an 80x30 terminal
-- **THEN** the bottom of the main view names H from then on
-
-### Requirement: Give the keys to one thing at a time
-
-Each key SHALL go only to the first of these that is open, and nothing else SHALL react to it:
-
-1. A Chrono Surge or its summary (see `stormglass`)
-2. A message or a question
-3. A screen: the achievements, the Time Vault, the Haven, the Soulforge, the Stormglass Exchange, The Deep, the Loom, or the Vessel
-4. A minigame
-5. The challenge menu
-6. The main view
-
-In a debug run, an open debug menu comes after the screens and before a minigame (see `diagnostics`).
-
-What gets the keys SHALL also be drawn on top. Only an open debug menu is drawn over everything, also over a message that opens meanwhile and gets the keys.
+Each key SHALL reach only the first active layer in this order. A Chrono Surge or its summary takes priority over a message or question, a system screen, the debug menu, a minigame, the challenge menu and the main view. The layer receiving input SHALL appear on top, except that an open debug menu stays visible even over a new message that takes the keys (see [`diagnostics`](../diagnostics/spec.md)).
 
 #### Scenario: Message over a game of Chess
 
@@ -238,89 +330,107 @@ What gets the keys SHALL also be drawn on top. Only an open debug menu is drawn 
 
 ### Requirement: Close a message only with its own keys
 
-A message that opens by itself SHALL stay open until the player presses one of its keys, so that keys typed for something else do not close it unread. All other keys SHALL do nothing meanwhile.
-
-| Message | Keys that close it |
-|---|---|
-| Discovery, opened Fracture region, Woven Pattern milestone | Enter, Esc |
-| New achievements | Enter, Esc, Space |
-
-The keys of other messages and of questions belong to the capability that shows them.
+Automatic messages SHALL wait for one of their own keys and consume all others. Enter or Esc closes a discovery, new Fracture region or Woven Pattern milestone. V also opens the Vessel directly from its signal. Enter, Esc or Space closes a new achievement message. Any key dismisses the welcome after time away. See each system for its other prompts.
 
 #### Scenario: Message appears while the player types
 
 - **WHEN** a message about a new achievement opens and the player presses P
 - **THEN** the message stays open and no question about a prestige appears
 
+#### Scenario: Open the Vessel from the discovery message
+
+- **WHEN** Act 2 is enabled and the signal message is open
+- **THEN** pressing V opens the Vessel screen without an extra dismissal
+
 ### Requirement: Step back with Esc
 
-Esc SHALL go back one step: from a question or a detail page to its screen, from a screen to the main view, from the main view to the start screen, and from there out of the game. Only these differ:
-
-- Where Esc would give something up, it asks first: in a minigame (see `challenges`), in a choice that is already paid for at the Stormglass Exchange (see `stormglass`), and in the main view while challenges are waiting (see `character-roster`).
-- Some messages close only with Enter: the two about the Storm Leviathan (see `fishing`) and those that wait in The Deep (see `deep`).
-- The Soulforge takes no keys while it hammers (see `enhancement`).
-- Esc finishes a running Chrono Surge at once (see `stormglass`).
+Esc SHALL normally close the current prompt or detail view, return from a system to play, leave play for the roster or quit from the roster. Minigames, paid Exchange choices and waiting challenges have forfeit or exit confirmations. Storm Leviathan notices and Deep mission results require Enter. Hammering in the Soulforge ignores all keys. Esc finishes Chrono Surge immediately.
 
 #### Scenario: Two steps back
 
 - **WHEN** the list of titles is open on top of the achievements and the player presses Esc twice
 - **THEN** the first Esc goes back to the achievements, and the second to the main view
 
+#### Scenario: An encounter needs acknowledgment
+
+- **WHEN** the Storm Leviathan encounter message is open and the player presses Esc
+- **THEN** the message stays open until Enter (see [`fishing`](../fishing/spec.md))
+
 ### Requirement: Announce discoveries one at a time
 
-The system SHALL open a message for the discovery of the Haven, the Soulforge, Stormglass, The Deep, the Loom, and the Vessel's signal (see `vessel-act2`), for a Fracture region that opens, for a Woven Pattern milestone (see `loom`), and for new achievements (see `achievements`). The message about a discovery SHALL name the key that opens the new screen.
-
-Only one message SHALL be open at a time. The others SHALL wait, in the order of the events, until no message, question, or screen is open. They SHALL also wait while Skyward Gauntlet, Containment Breach, Serpent's Path, or Sigil Surge is open, because these run in real time and a message would take the keys. Events of the same tick SHALL come in this order: Storm Leviathan, discoveries, region, milestone, achievements.
-
-Messages about achievements that wait one after the other SHALL be joined. The joined message SHALL list up to 12 names, how many more there are, and the points of all together.
-
-Messages still waiting when the player leaves the hero SHALL be dropped; the discoveries and achievements themselves are kept. A Chrono Surge opens no messages (see `stormglass`).
+Quest SHALL show one automatic message at a time. Keep the others in order until screens, prompts and real-time games close. Within one tick queue Storm Leviathan notices first, then discoveries with their opening keys (Haven, Soulforge, Stormglass, Deep, Loom, Vessel signal), Fracture region, Woven Pattern milestone and achievements. A Chrono Surge opens no messages. Leaving a hero drops queued messages while keeping the unlocks.
 
 #### Scenario: Discovery behind an open screen
 
 - **WHEN** the Soulforge is discovered while the Haven is open
 - **THEN** its message opens after the player closes the Haven
 
-#### Scenario: Discovery during a minigame in real time
+#### Scenario: First salvage during a real-time minigame
 
-- **WHEN** the Haven is discovered while the player plays Serpent's Path
-- **THEN** the keys keep steering the serpent, and the message opens after the player closes the result
+- **WHEN** a P15 hero discovers [`stormglass`](../stormglass/spec.md) by salvaging an item while the player plays Serpent's Path
+- **THEN** the arrow keys keep steering the serpent and the discovery message waits until the player closes the result
+
+#### Scenario: A game needs continuous control
+
+- **WHEN** Skyward Gauntlet, Containment Breach, Serpent's Path or Sigil Surge is open
+- **THEN** new messages wait through the result screen
+
+### Requirement: Group consecutive achievement messages
+
+Consecutive achievement messages still in the queue SHALL become one. Show up to 12 names, the count left over and the points for every achievement in the group. Another type of message SHALL separate groups.
 
 #### Scenario: Many achievements at once
 
 - **WHEN** 2, 3, and 10 new achievements wait one after the other
 - **THEN** one message lists 12 names and says that there are 3 more
 
+#### Scenario: A discovery between achievements
+
+- **WHEN** two queued achievement messages have a Haven discovery between them
+- **THEN** the messages appear separately on either side of the discovery
+
 ### Requirement: Report events in the ticker
 
-The ticker is one line on which messages move from right to left. It SHALL report:
-
-- items, and the treasure, key, defeated elites and bosses, and end of a dungeon run
-- the hero's deaths, enraged bosses, and retreats
-- new subzones and zones, opened Fracture regions, and Woven Pattern milestones
-- fish, the Storm Leviathan included, items from fishing, and new fishing ranks
-- challenges, dungeons, and fishing spots that were found
-- new levels, achievements, Ascensions, and XP gained while away
-- finished missions of The Deep, and Prestige Ranks from Power Cores
-- Stormglass from salvaged items and dungeon caches
-
-It SHALL NOT report single hits, kills, or the XP of a kill. During a Chrono Surge it reports nothing (see `stormglass`), and with Act 2 switched on it also carries the messages of the Vessel (see `vessel-act2`).
-
-The messages SHALL move by 4 characters per second, and faster the more text is waiting, up to 20 times. At most 30 messages SHALL be kept, and a new one SHALL then replace the oldest. Once Stormglass is discovered, the balance SHALL stand at the left end at all times.
+A single line SHALL report finds and milestones. Keep the balance at the left once the hero discovers Stormglass. Omit individual hits, ordinary kills, XP per kill and Woven Reality rank payouts. Chrono Surge ticks add no messages. With Act 2 enabled the ticker also carries the Vessel's signal and whispers (see [`vessel-act2`](../vessel-act2/spec.md)).
 
 #### Scenario: Item found
 
 - **WHEN** an enemy drops an item and the hero puts it on
 - **THEN** the ticker shows its rarity, tier, name, zone, and power, and marks it as equipped
 
+#### Scenario: Events during ordinary play
+
+- **WHEN** the hero reaches a milestone or makes a discovery outside a surge
+- **THEN** the ticker reports the corresponding event
+
+| Activity | Ticker entries |
+|---|---|
+| Combat and loot | Item drops, deaths, enraged bosses and retreats |
+| Travel | Subzone and zone changes, blocked advances, new Fracture regions and Woven Pattern milestones |
+| Dungeons | Discovery, treasure, the key, defeated elites and bosses, completion or failure |
+| Fishing | New spots, catches including the Storm Leviathan, items and rank increases |
+| Progression | Levels, achievements, Ascensions and XP earned while away |
+| Challenges | New challenges |
+| The Deep | Completed missions and Prestige Ranks from Power Cores |
+| Stormglass | Salvage and dungeon caches |
+
+### Requirement: Keep the ticker moving
+
+The ticker SHALL move right to left with 3 characters between entries. Each tick, divide the distance still queued before the newest entry by 30. Limit the speed to 0.4–8 characters per tick (4–80 per second, up to 20× normal). Keep at most 30 entries, replacing the oldest first.
+
 #### Scenario: Too many messages
 
 - **WHEN** 30 messages are in the ticker and another one arrives
 - **THEN** the oldest is dropped and the new one follows the rest
 
+#### Scenario: A backlog of messages
+
+- **WHEN** 60 characters still separate the newest entry from the visible area
+- **THEN** the ticker advances 2 characters on this tick
+
 ### Requirement: Show when the game was last saved
 
-While a hero is in play, the top right corner SHALL show when the game was last saved, over every screen. It SHALL add the last snapshot when the save history works, and the last upload when a cloud repository is linked (see `time-vault`). Each SHALL show as busy for 1 second, or half a second for a save that a snapshot follows, and then with the local time. Before the first time it SHALL show a placeholder. The voyage of Act 2 does not show them, and a debug run shows its own mark instead (see `diagnostics`).
+During ordinary play the upper right SHALL show the last save, last snapshot if history works, and last upload for a linked cloud. Use a placeholder before the first, a busy indicator for 1 second and then local time. A queued snapshot can replace the save indicator after 0.5 seconds (see [`time-vault`](../time-vault/spec.md)). The Voyage omits them. Debug mode has its own mark (see [`diagnostics`](../diagnostics/spec.md)).
 
 #### Scenario: Autosave
 
@@ -329,14 +439,17 @@ While a hero is in play, the top right corner SHALL show when the game was last 
 
 ### Requirement: Draw often and use each key press once
 
-On a computer that keeps up, the system SHALL draw the game about 20 times per second while a hero is in play, and about 60 times per second during Skyward Gauntlet, Containment Breach, Serpent's Path, and Sigil Surge. The start screen and the voyage of Act 2 SHALL be drawn about 10 times per second.
-
-The system SHALL use each key press once and in the order typed. It SHALL use up to 32 waiting key presses before it draws again, so that a key that is held down stops acting when it is released. Releasing a key SHALL do nothing.
+With no input, ordinary play SHALL wait up to 50 ms per frame (about 20 per second). The four real-time minigames target 16 ms (about 60 per second), the roster and Voyage 100 ms (about 10 per second). A surge skips the wait. In ordinary play, handle queued presses once and in order, up to 32 before redrawing. Ignore release and repeat events.
 
 #### Scenario: Arrow key held down
 
 - **WHEN** the player holds the Down key in the list of achievements and lets go
 - **THEN** the highlight stops at once and does not run on
+
+#### Scenario: A long paste
+
+- **WHEN** more than 32 ordinary key presses are waiting in the main game
+- **THEN** the game can tick and draw again after the first 32
 
 ### Requirement: Redraw the whole screen after a resize
 
@@ -349,16 +462,21 @@ When the size of the terminal changes, the system SHALL clear the screen and dra
 
 ### Requirement: Keep text inside its panel
 
-Text that is too long SHALL be cut at the edge of its panel, or continue on the next line where the panel is made for that. It SHALL NOT break a frame or move other panels. A wide character, such as an emoji, fills two columns. It SHALL NOT be cut in half, and SHALL NOT push the text or the frame next to it out of line.
-
-The lists of achievements, titles, challenges, Haven rooms, timelines, and snapshots, and in The Deep those of Layers, mission offers, running missions, and mercenaries, SHALL scroll so that the highlighted entry stays in sight.
-
-From 50 columns, the list of Haven rooms SHALL show every name whole. Every mission offer in The Deep SHALL show its name, its time, and its price at every width. Where the columns do not fit, the list of offers SHALL shorten the word behind the price, then leave out the risk label, whose sign stays in front of the name, and only then shorten the name.
+Quest SHALL clip or wrap long text within its panel, leaving neighboring panels and borders in place. A wide character occupies two columns and SHALL stay whole or be omitted.
 
 #### Scenario: Long name and title
 
 - **WHEN** a hero's name and title leave no room for the zone on the one line of a 40x16 terminal
 - **THEN** the line ends at the right edge, and the lines below it stay in place
+
+#### Scenario: Wide character at the edge
+
+- **WHEN** only one column is left in a panel and the next character is an emoji
+- **THEN** the emoji is left out and the frame stays whole
+
+### Requirement: Keep selected rows and mission details visible
+
+Lists SHALL scroll to keep the selected row visible in achievements, titles, challenges, Haven, timelines, snapshots and the Deep's Layers, offers, missions and roster. Haven room names SHALL fit from 50 columns. Each Deep offer SHALL show name, time and price. Shorten the price unit first, then omit the risk label while keeping its marker, and shorten the name last.
 
 #### Scenario: Haven in a small window
 
@@ -369,11 +487,6 @@ From 50 columns, the list of Haven rooms SHALL show every name whole. Every miss
 
 - **WHEN** the player opens the mission offers of The Deep in a window of 50 columns
 - **THEN** every offer shows its time and its price, with a gap between them
-
-#### Scenario: Wide character at the edge
-
-- **WHEN** only one column is left in a panel and the next character is an emoji
-- **THEN** the emoji is left out and the frame stays whole
 
 ### Requirement: Run every animation from one clock
 

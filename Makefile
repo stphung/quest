@@ -1,10 +1,8 @@
 # Development helpers for Quest
 
-# Pin to the CLI version the .agents/skills/openspec-*/SKILL.md files were
-# generated against (see each file's `generatedBy` frontmatter) so their bare
-# `openspec ...` commands behave predictably. The files were then reworded to
-# suit any coding agent, so keep that wording if you generate them again.
-OPENSPEC_VERSION := 1.5.0
+# Keep this pin in sync with the generated OpenSpec skills in .agents/skills/.
+# After bumping it, run make openspec-setup and then openspec update.
+OPENSPEC_VERSION := 2.4.2
 
 .PHONY: check check-full fmt lint test build audit all clean install setup openspec-setup coverage coverage-html coverage-check run
 
@@ -81,19 +79,22 @@ setup: openspec-setup
 	@git config core.hooksPath scripts/hooks
 	@echo "Git hooks configured. Pre-commit will now run every check in scripts/ci-checks.sh."
 
-# Install the OpenSpec CLI the OpenSpec skills (.agents/skills/openspec-*)
-# and openspec/README.md's workflow depend on. Non-fatal if npm is missing
-# or the install fails — the skills just won't work until it's installed
-# manually (see openspec/README.md).
+# Upgrade standalone copies in place. Use npm for new or npm-managed installs.
+# Keep Git hook setup available if the CLI cannot be installed.
 openspec-setup:
-	@if command -v openspec >/dev/null 2>&1 && [ "$$(openspec --version 2>/dev/null)" = "$(OPENSPEC_VERSION)" ]; then \
+	@if [ "$$(openspec --version 2>/dev/null)" = "$(OPENSPEC_VERSION)" ]; then \
 		echo "OpenSpec CLI $(OPENSPEC_VERSION) already installed."; \
+		exit 0; \
+	fi; \
+	if openspec version --json 2>/dev/null | grep -Eq '"scope":[[:space:]]*"standalone"'; then \
+		openspec install $(OPENSPEC_VERSION); \
 	elif command -v npm >/dev/null 2>&1; then \
-		npm install -g @fission-ai/openspec@$(OPENSPEC_VERSION) \
-			&& echo "OpenSpec CLI $(OPENSPEC_VERSION) installed." \
-			|| echo "Warning: failed to install the OpenSpec CLI; the openspec-* skills won't work until 'npm install -g @fission-ai/openspec@$(OPENSPEC_VERSION)' succeeds."; \
+		npm install --global --engine-strict @fission-ai/openspec@$(OPENSPEC_VERSION); \
+	fi; \
+	if [ "$$(openspec --version 2>/dev/null)" = "$(OPENSPEC_VERSION)" ]; then \
+		echo "OpenSpec CLI $(OPENSPEC_VERSION) installed."; \
 	else \
-		echo "Warning: npm not found; skipping OpenSpec CLI install. The openspec-* skills need 'npm install -g @fission-ai/openspec@$(OPENSPEC_VERSION)' run manually."; \
+		echo "Warning: OpenSpec CLI $(OPENSPEC_VERSION) is unavailable on PATH. See openspec/README.md for installation options." >&2; \
 	fi
 
 all: check

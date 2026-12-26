@@ -1,44 +1,14 @@
-# Character Roster Specification
+# Character roster
 
 ## Purpose
 
-The roster is the set of heroes saved in the save folder, and the screens the player sees before a game starts. This capability owns the start screen, how a hero is created, renamed, and deleted, the limit of three heroes, the rules for names, and how a running game goes back to the list. What a save file holds and how it is loaded belongs to the persistence capability. Snapshots and cloud saves belong to the time-vault capability.
+The start screen lets a player choose, create, rename or delete a hero. See [`persistence`](../persistence/spec.md) for file contents and recovery, and [`time-vault`](../time-vault/spec.md) for cloud sync, snapshots and the first launch on a new computer.
 
 ## Requirements
 
 ### Requirement: Start screen lists the heroes
 
-The system SHALL show a start screen that lists up to three heroes, the most recently saved first, with the first one highlighted when the game starts. When the player comes back from a hero, or from renaming one, that hero SHALL be highlighted. The list SHALL follow the save folder while the screen is open, so heroes that arrive from the cloud appear without a restart.
-
-Each hero SHALL be shown with its name, the chosen title if there is one, its Ascension level in Roman numerals when it is above 0, its Prestige Rank when it is above 0, and its level. The title is shared by all heroes (see the achievements capability).
-
-Above the list, the screen SHALL show progress that all heroes share: the achievement score when it is above 0, the enhancement level of every Soulforge slot, how many Haven rooms are built, and the deepest Layer cleared in the Deep. A system that is not discovered yet SHALL be left out. The state of cloud saves SHALL always be shown.
-
-When the window is too low for all of this, the screen SHALL leave out the greeting, and then the name of the game in big letters, so that the heroes are in sight.
-
-The screen SHALL react to these keys:
-
-| Key | Effect |
-|---|---|
-| Up, Down | Move the highlight |
-| Enter | Play the highlighted hero, or create one when the empty slot is highlighted |
-| N | Create a hero |
-| R | Rename the highlighted hero |
-| D | Delete the highlighted hero |
-| A | Open the achievements |
-| T | Open the Time Vault |
-| W | Open the wiki in the web browser |
-| ! | Open the bug page (see the diagnostics capability) |
-| Esc | Quit the game, without a question |
-
-If the web browser cannot be started, the system SHALL show the address of the page until the player presses Esc.
-
-With a linked cloud, playing, creating, renaming, or deleting a hero first waits for the download, and quitting waits for the upload (see time-vault). The time-vault capability also describes what the player sees when there is no hero: an offer to restore cloud saves, the creation screen, or an empty list ("Offer the Cloud Restore on First Launch").
-
-#### Scenario: Start screen in a low window
-
-- **WHEN** the game starts in a 40x16 or 80x16 terminal and three heroes are saved
-- **THEN** all three are in sight, the highlighted one included, without the name of the game in big letters above it
+The start screen SHALL show up to three heroes in save order, newest first. Initially highlight the first one. Refresh the list as files arrive from the cloud. Follow the highlighted file as it moves, including on returning from play. A rename keeps the row selected.
 
 #### Scenario: Last played hero comes first
 
@@ -50,14 +20,62 @@ With a linked cloud, playing, creating, renaming, or deleting a hero first waits
 - **WHEN** the player plays the second hero in the list and leaves the game for the start screen
 - **THEN** that hero is listed first and highlighted
 
+#### Scenario: A cloud download changes the order
+
+- **WHEN** a newly downloaded save moves the highlighted hero to the second row
+- **THEN** that hero stays highlighted
+
+### Requirement: Show personal and shared progress
+
+Each hero SHALL show its name, chosen account title and level, plus any positive Ascension level in Roman numerals and positive Prestige Rank. Above the list, show the cloud status, a nonzero achievement score and discovered systems' progress (all Soulforge slot levels, Haven rooms built out of the total, deepest Layer cleared). In a short window the greeting SHALL go first, then the large game title.
+
+#### Scenario: Start screen in a low window
+
+- **WHEN** the game starts in a 40x16 or 80x16 terminal and three heroes are saved
+- **THEN** all three are in sight, the highlighted one included, without the name of the game in big letters above it
+
+#### Scenario: An established hero
+
+- **WHEN** Sigrid has reached Ascension III, P80 and level 65 with no title selected
+- **THEN** the entry reads `Sigrid (Asc III · P80 Lv65)`
+
+### Requirement: Use the start screen
+
+The roster SHALL accept the keys below. With a cloud link, playing, creating, renaming and deleting can wait for a download, and quitting can wait for an upload (see [`time-vault`](../time-vault/spec.md)). If the browser cannot open a link, the page address SHALL stay visible until Esc.
+
+#### Scenario: Roster shortcuts
+
+- **WHEN** no window or prompt covers the roster
+- **THEN** the following keys act on the list or open the indicated screen
+
+| Key | Effect |
+|---|---|
+| Up, Down | Move the highlight without wrapping |
+| Enter | Play the highlighted hero, or create one when the empty slot is highlighted |
+| N | Create a hero |
+| R | Rename the highlighted hero |
+| D | Delete the highlighted hero |
+| A | Open the achievements |
+| T | Open the Time Vault |
+| W | Open the wiki in the web browser |
+| ! | Open the bug page (see the [`diagnostics`](../diagnostics/spec.md) capability) |
+| Esc | Quit, subject to the cloud wait |
+
 #### Scenario: Play a hero
 
 - **WHEN** the player presses Enter on a hero
 - **THEN** that hero is loaded and the game starts
 
-### Requirement: At most three heroes
+#### Scenario: Failed browser launch
 
-The system SHALL let the player create a hero only while fewer than three are listed. The first empty slot SHALL then offer to create one. With three heroes, there SHALL be no such slot and N SHALL do nothing. A damaged save counts as a hero.
+- **WHEN** the player presses W and the browser cannot start
+- **THEN** the wiki address appears and Esc returns to the roster
+
+### Requirement: Limit the roster to three heroes
+
+The player SHALL be able to create a hero only while fewer than three are listed, counting damaged entries. Offer creation in the first empty slot. A full roster SHALL have no such slot and ignore N. Every selectable hero SHALL be visible.
+
+Known gap: If an extra file such as malformed account JSON makes a fourth entry, Down can select it even though the screen draws only three rows.
 
 #### Scenario: Roster is full
 
@@ -71,9 +89,7 @@ The system SHALL let the player create a hero only while fewer than three are li
 
 ### Requirement: Create a hero
 
-The creation screen SHALL ask for a name and check it against the name rules after every change. Enter SHALL create the hero only when the name is valid. The new hero SHALL have a unique identifier, level 1, Prestige Rank 0, 10 in every attribute, and no equipment, and SHALL be saved at once. The system SHALL then return to the start screen, where the new hero is first in the list and highlighted.
-
-If another save file already has the same name or the file cannot be written, the system SHALL show the reason and stay on the creation screen. Esc SHALL lead back to the start screen without creating a hero.
+The creation screen SHALL validate each edit. Enter with a valid name SHALL save a new hero with a unique ID, level 1, Prestige Rank 0, 10 in each attribute and no equipment. A collision or write failure SHALL show the reason and leave the form open. Esc cancels. On success or cancellation the roster SHALL highlight the first row.
 
 #### Scenario: Hero created
 
@@ -85,15 +101,14 @@ If another save file already has the same name or the file cannot be written, th
 - **WHEN** the name field holds "Sigrid!" and the player presses Enter
 - **THEN** nothing is created and the screen keeps showing why the name is not allowed
 
+#### Scenario: Cancel creation
+
+- **WHEN** the player selects the empty slot and presses Esc on the creation screen
+- **THEN** the first row is highlighted and no hero was created
+
 ### Requirement: Name rules
 
-The system SHALL accept a name only when it follows all of these rules. Spaces at the start and end SHALL be removed first.
-
-- It has 1 to 16 characters, whatever the language.
-- It holds only letters, digits, spaces, hyphens, and underscores. Letters of any language are allowed.
-- It is not a reserved name. The name of every account save file is reserved: achievements, colony, deep, enhancement, haven, loom, and voyage, in any mix of upper and lower case.
-
-The same rules SHALL apply when a hero is created and when it is renamed.
+For creation and rename, trim surrounding whitespace first. Quest SHALL accept 1 to 16 Unicode characters consisting of letters, numbers, ordinary spaces, hyphens or underscores. The reserved names `achievements`, `colony`, `deep`, `enhancement`, `haven`, `loom` and `voyage` SHALL be rejected regardless of case.
 
 #### Scenario: Name in another alphabet
 
@@ -117,7 +132,7 @@ The same rules SHALL apply when a hero is created and when it is renamed.
 
 ### Requirement: Save file name comes from the hero's name
 
-The system SHALL turn a hero's name into its save file name by writing it in lower case, turning each space into an underscore, and adding `.json`. Two names that give the same file name SHALL count as the same name, so upper and lower case, and a space or an underscore, make no difference. Creating a hero, or renaming one, SHALL be refused with an explanation when another save file already has that file name, and all saves SHALL stay unchanged. The check happens on Enter, not while the player types.
+Quest SHALL lowercase the trimmed name, turn each space into an underscore, keep only alphanumeric characters, underscores and hyphens, and append `.json`. On Enter, if a different save already occupies that path, Quest SHALL reject creation or rename, explain the collision and leave every save unchanged.
 
 #### Scenario: File name from a name
 
@@ -131,9 +146,7 @@ The system SHALL turn a hero's name into its save file name by writing it in low
 
 ### Requirement: Rename a hero
 
-The rename screen SHALL ask for a new name and check it in the same way as the creation screen. On Enter with a valid name, the system SHALL save the hero under the new name and then remove the old file. The hero SHALL keep its identifier, all of its progress, and the time it was last played, so a rename costs no time away. A new name that gives the same file name, such as a change of case only, SHALL be allowed. When a rename is refused or the new file cannot be written, the system SHALL show the reason, and the hero SHALL keep its old name and file. Esc SHALL leave the screen without renaming.
-
-A rename SHALL NOT make a Time Vault snapshot of its own. The next snapshot holds the new file, and earlier ones hold the old file.
+The rename screen SHALL apply the creation rules. Esc cancels. On Enter, write the new name before removing the old file. If both names map to the same file, update it in place. Keep the ID, progress and last play time. A validation or write failure SHALL show the reason and keep the original file. A rename alone creates no snapshot. The next snapshot contains the new name and earlier ones keep the old name.
 
 #### Scenario: Rename keeps the time away
 
@@ -150,11 +163,14 @@ A rename SHALL NOT make a Time Vault snapshot of its own. The next snapshot hold
 - **WHEN** the player renames "Freya" to "FREYA"
 - **THEN** the hero is shown as "FREYA" and its save is still `freya.json`
 
+#### Scenario: Old file could not be removed
+
+- **WHEN** writing the new file succeeds but deleting the old one fails
+- **THEN** the game reports the rename failure and both files can remain with the same hero ID
+
 ### Requirement: Delete a hero
 
-The delete screen SHALL show the hero's name, level, and prestige rank name, from the medium layout up also the play time, and SHALL ask the player to type the hero's name. Enter SHALL delete the hero only when the text matches the name exactly, including upper and lower case; otherwise Enter SHALL do nothing. Esc SHALL leave the screen without deleting. When the delete screen closes, the start screen SHALL highlight the first hero.
-
-A delete SHALL remove only that hero's save file and, in Act 2, its crossing and colony, also damaged ones that were moved aside (persistence has the files). Progress shared by all heroes SHALL stay. Time Vault snapshots taken earlier still hold the hero.
+The delete screen SHALL show the hero's name, level and prestige tier, plus play time from the medium layout up. Enter SHALL delete only on an exact, case-sensitive name match. Esc cancels. On return highlight the first row. Deletion SHALL preserve shared progress and earlier snapshots. See [`persistence`](../persistence/spec.md) for the rules on removing the hero's Act 2 files.
 
 #### Scenario: Name typed exactly
 
@@ -166,11 +182,14 @@ A delete SHALL remove only that hero's save file and, in Act 2, its crossing and
 - **WHEN** the player types "freya" on the delete screen for "Freya" and presses Enter
 - **THEN** the hero is not deleted and the screen stays open
 
+#### Scenario: Cancel deletion
+
+- **WHEN** the player presses Esc on the delete screen for the second hero
+- **THEN** both heroes remain and the first row is highlighted
+
 ### Requirement: Damaged saves in the list
 
-A hero save that cannot be loaded SHALL be listed by its file name and marked as corrupted (the persistence capability owns why it is not discarded). Enter on it SHALL do nothing. The player SHALL be able to delete it by typing its name, or `[CORRUPTED]` when the name cannot be read from the file. Renaming it SHALL fail with an error and leave the file as it is.
-
-A file that cannot be read as a save at all SHALL be listed last. The game cannot tell whose file it was, so a damaged account save file is listed in the same way until the game writes that file again.
+A corrupted entry SHALL show its file name and the corruption warning. Enter SHALL do nothing. Renaming SHALL report a load error and keep the file. Deletion requires the name in the readable header, or `[CORRUPTED]` for an unreadable header. See [`persistence`](../persistence/spec.md) for when malformed account files appear and how entries are sorted.
 
 #### Scenario: Play a damaged save
 
@@ -182,9 +201,14 @@ A file that cannot be read as a save at all SHALL be listed last. The game canno
 - **WHEN** the file `freya.json` cannot be read at all, and the player presses D on it, types `[CORRUPTED]`, and presses Enter
 - **THEN** `freya.json` is removed
 
+#### Scenario: Damaged equipment with a readable header
+
+- **WHEN** the data for Freya's equipment cannot be loaded but her hero header can
+- **THEN** the roster shows `freya.json (CORRUPTED)` and deletion requires `Freya`
+
 ### Requirement: Return to the list from a running game
 
-Esc in the main view SHALL save the hero and the shared progress and return to the start screen, where the player can choose the same hero or another one. Challenges waiting in the challenge menu are not saved, so while any are waiting the system SHALL ask first: Enter SHALL leave, and any other key SHALL go back to the game.
+Esc in the main view SHALL return to the start screen, saving hero and account progress outside debug mode. Waiting challenges will be lost, so if any are waiting the game SHALL first ask for confirmation. Enter leaves. Any other key returns to play.
 
 #### Scenario: Nothing waiting
 
@@ -195,3 +219,8 @@ Esc in the main view SHALL save the hero and the shared progress and return to t
 
 - **WHEN** the player presses Esc in the main view with one challenge waiting, and then presses a key other than Enter
 - **THEN** the game goes on and the challenge is still waiting
+
+#### Scenario: Leave with a challenge waiting
+
+- **WHEN** the player presses Esc and then Enter with a challenge waiting
+- **THEN** the roster opens and the challenge is gone when the hero is loaded again

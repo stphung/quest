@@ -1,14 +1,14 @@
-# God Items Specification
+# God Items
 
 ## Purpose
 
-God Items are three Norse-mythology-themed endgame artifacts (Asprika, Sleipnir, Megingjord) that sit at the very top of the item rarity ladder, above Epic and Legendary. Each is a fixed, hand-authored piece — not a procedural drop — that grants a powerful combat passive plus attribute bonuses and a shared experience affix, and one of them also grants a suite of non-combat quality-of-life bonuses. Because they occupy the unique God (Mythic) rarity, they are shielded from the normal auto-equip replacement logic so a stronger ordinary item can never displace them. Players cannot get one in normal play yet: only the debug menu creates them.
+Asprika, Sleipnir and Megingjord are fixed artifacts from Norse mythology. Each combines attributes, an XP Gain affix and a combat passive. Sleipnir also shortens three kinds of timers. Only the debug menu can create these items.
 
 ## Requirements
 
-### Requirement: God Rarity Tier
+### Requirement: God rarity
 
-The system SHALL define a God (Mythic) rarity that ranks strictly above every ordinary rarity, forming the ordering Common < Magic < Rare < Epic < Legendary < God, and SHALL reserve this rarity exclusively for God Items. The God rarity SHALL be displayed to the player with the label "God".
+The game SHALL reserve God (Mythic) rarity for God Items and label it “God”. The rarity order SHALL be Common < Magic < Rare < Epic < Legendary < God.
 
 #### Scenario: God outranks Legendary
 
@@ -18,108 +18,116 @@ The system SHALL define a God (Mythic) rarity that ranks strictly above every or
 #### Scenario: God rarity display label
 
 - **WHEN** a God Item's rarity is rendered
-- **THEN** it is labeled "God" (all ordinary items use their own labels: Common, Magic, Rare, Epic, Legendary)
+- **THEN** it is labeled "God" while the other labels remain Common, Magic, Rare, Epic and Legendary
 
-### Requirement: God Item Roster and Identity
+### Requirement: Slots, attributes and XP Gain
 
-The system SHALL provide exactly three God Items, each occupying a distinct equipment slot, each created at God (Mythic) rarity with item level 100 and quality tier 9 (the maximum), and each carrying a single XP Gain affix of +40%:
-
-- **Asprika**: Armor slot; grants +40 Constitution and +20 Wisdom.
-- **Sleipnir**: Boots slot; grants +40 Dexterity and +20 Wisdom.
-- **Megingjord**: Ring slot; grants +40 Strength and +20 Constitution.
-
-The attributes and the XP Gain affix act like those of any other item (see `items`).
+The game SHALL provide exactly three God Items, each at item level 100 and the maximum tier T9 with a single +40% XP Gain affix. Attributes and XP Gain follow [`items`](../items/spec.md).
 
 #### Scenario: Asprika identity
 
 - **WHEN** Asprika is created
-- **THEN** it is a God-rarity Armor with item level 100, tier 9, +40 Constitution, +20 Wisdom, and a +40% XP Gain affix
+- **THEN** it fits the Armor slot and gives +40 Constitution and +20 Wisdom
 
 #### Scenario: Sleipnir identity
 
 - **WHEN** Sleipnir is created
-- **THEN** it is a God-rarity Boots item with item level 100, tier 9, +40 Dexterity, +20 Wisdom, and a +40% XP Gain affix
+- **THEN** it fits the Boots slot and gives +40 Dexterity and +20 Wisdom
 
 #### Scenario: Megingjord identity
 
 - **WHEN** Megingjord is created
-- **THEN** it is a God-rarity Ring with item level 100, tier 9, +40 Strength, +20 Constitution, and a +40% XP Gain affix
+- **THEN** it fits the Ring slot and gives +40 Strength and +20 Constitution
 
-### Requirement: Combat Passives
+### Requirement: Divine Bulwark reduces incoming damage
 
-Each God Item SHALL grant exactly one unique combat passive while equipped:
+Asprika’s unique combat passive SHALL reduce damage after defense by 30%, plus the Damage Reduction from Storm Sigils. A hit SHALL still deal at least 1 damage (see [`combat`](../combat/spec.md)).
 
-- **Asprika: Divine Bulwark** reduces incoming enemy damage by 30%, applied after the player's own defense is subtracted, with the resulting hit never falling below 1 damage. The Damage Reduction of Storm Sigils is added to the 30%.
-- **Sleipnir: Windborne** increases the player's attack speed by 100%, shortening the effective player attack interval. It is added to the attack speed from affixes and Storm Sigils.
-- **Megingjord: Giant's Might** increases the player's damage by 150%, applied as an early multiplier to base damage. The Haven Armory and the Damage of Storm Sigils then multiply the result as one separate step (see `combat`).
+#### Scenario: Divine Bulwark reduces damage after defense
 
-#### Scenario: Divine Bulwark reduces damage post-defense
-
-- **WHEN** the player takes an enemy hit while Asprika is equipped
+- **WHEN** the hero wears Asprika and has no other damage reduction
 - **THEN** the post-defense damage is multiplied by (1 − 0.30) and floored at a minimum of 1
 
-- **WHEN** the player also has 5% Damage Reduction from Storm Sigils
-- **THEN** the post-defense damage is multiplied by (1 − 0.35) instead
+#### Scenario: Divine Bulwark stacks with a sigil
+
+- **WHEN** the hero wears Asprika and has 5% Damage Reduction from Storm Sigils
+- **THEN** post-defense damage is multiplied by (1 − 0.35) with a minimum hit of 1
+
+### Requirement: Windborne speeds up attacks
+
+Sleipnir’s unique combat passive SHALL add 100 percentage points to the attack speed bonus from affixes and Storm Sigils. The attack interval uses the combined speed (see [`combat`](../combat/spec.md)).
 
 #### Scenario: Windborne speeds up attacks
 
 - **WHEN** Sleipnir is equipped and nothing else raises the player's attack speed
-- **THEN** the player's attack interval is 0.75 seconds instead of 1.5
+- **THEN** the 1.5-second attack interval falls to 0.75 seconds and the hero attacks every 8 combat ticks
 
-- **WHEN** affixes and Storm Sigils add another 25% attack speed
-- **THEN** the interval is about 0.67 seconds (1.5 ÷ 2.25)
+#### Scenario: Windborne stacks with other speed bonuses
+
+- **WHEN** the hero wears Sleipnir and affixes and Storm Sigils add another 25% attack speed
+- **THEN** the attack interval is about 0.67 seconds (1.5 ÷ 2.25) and the hero attacks every 7 combat ticks
+
+### Requirement: Giant’s Might increases base damage
+
+Megingjord’s unique combat passive SHALL raise base damage by 150%. The Haven Armory and Storm Sigil damage bonuses then multiply that result together in a separate step (see [`combat`](../combat/spec.md)).
 
 #### Scenario: Giant's Might amplifies damage early
 
 - **WHEN** the player's outgoing damage is computed while Megingjord is equipped
 - **THEN** base damage is multiplied by (1 + 1.50) at the early-damage stage, before subsequent percentage damage bonuses
 
-### Requirement: Non-Combat Bonuses
+### Requirement: Sleipnir shortens recovery, movement and fishing
 
-Sleipnir SHALL additionally grant three non-combat quality-of-life bonuses while equipped: Swiftstrider (50% reduction to post-encounter HP regen delay), Swiftfoot (50% reduction to dungeon room movement timers), and NimbleHands (50% reduction to fishing phase timers). Swiftstrider SHALL be added to the Regen Delay reduction of Storm Sigils, and that sum SHALL multiply with the Haven Bedroom. NimbleHands SHALL multiply with the Garden (see `fishing`), and SHALL NOT shorten the first cast of a fishing session. Asprika and Megingjord SHALL grant no non-combat bonuses.
+Sleipnir SHALL shorten three waits. Swiftstrider adds 50 percentage points to Storm Sigil Regen Delay reduction before applying the Haven Bedroom bonus. Swiftfoot halves [`dungeon`](../dungeon/spec.md) movement thresholds. NimbleHands halves [`fishing`](../fishing/spec.md) phase timers after the combined Garden and sigil reduction, except for each session’s first cast. Asprika and Megingjord grant no timer reductions.
 
-#### Scenario: Sleipnir grants all three quality-of-life bonuses
+#### Scenario: Sleipnir grants all three timer reductions
 
 - **WHEN** Sleipnir is equipped
-- **THEN** HP regen delay, dungeon movement timers, and fishing phase timers are each reduced by 50%
+- **THEN** it supplies a 50% reduction to HP recovery time, dungeon movement and fishing timers after the first cast
 
 #### Scenario: Sleipnir alone halves the usual waits
 
 - **WHEN** Sleipnir is equipped and nothing else shortens these timers
-- **THEN** HP recovers in 1.25 seconds after a kill instead of 2.5
-- **AND** the hero enters a new dungeon room after 1.25 seconds instead of 2.5, and passes through a cleared one in 0.4 instead of 0.8
+- **THEN** the recovery threshold falls from 2.5 to 1.25 seconds and recovery ends on the 13th combat tick
+- **AND** entering a new room takes 13 movement ticks and crossing a cleared one takes 4
 
-#### Scenario: Asprika and Megingjord have no non-combat bonuses
+#### Scenario: Asprika and Megingjord grant no timer reductions
 
 - **WHEN** Asprika or Megingjord is equipped
 - **THEN** no regen, dungeon-speed, or fishing bonus is contributed by that item
 
-### Requirement: Simultaneous Equipping and Concurrent Effects
+#### Scenario: The first cast keeps its full duration
 
-Because the three God Items occupy three different equipment slots (Armor, Boots, Ring), the system SHALL allow all three to be equipped at the same time, and SHALL apply every equipped God Item's attribute bonuses, combat passive, and non-combat bonuses concurrently. A God Item that is not equipped SHALL give nothing.
+- **WHEN** a hero wearing Sleipnir finds a fishing spot with a 10-tick first cast and no other fishing bonuses
+- **THEN** the first cast takes 10 ticks
+- **AND** a later cast rolled at 10 ticks takes 5
+
+### Requirement: Equip all three items together
+
+All three items SHALL fit at the same time in Armor, Boots and Ring. Each SHALL grant its attributes, XP Gain, combat passive and any timer reductions only while equipped. The effects of all equipped God Items SHALL apply together.
 
 #### Scenario: All three equipped at once
 
 - **WHEN** Asprika, Sleipnir, and Megingjord are all equipped
-- **THEN** Divine Bulwark, Windborne, Giant's Might, all three Sleipnir quality-of-life bonuses, and all attribute bonuses are all active together
+- **THEN** Divine Bulwark, Windborne, Giant's Might, Sleipnir’s three timer reductions, all attributes and all three XP Gain affixes apply together
 
 #### Scenario: Only equipped God Items count
 
 - **WHEN** Megingjord is the only God Item equipped
 - **THEN** Giant's Might applies, while the damage taken, the attack speed, and the regen, dungeon, and fishing timers do not change
 
-### Requirement: Auto-Equip Protection
+### Requirement: Protect equipped God Items from ordinary drops
 
-The system SHALL never allow the automatic loot-equip logic to replace an equipped God (Mythic) item with an item of any lower rarity, regardless of the incoming item's power score.
+Automatic equipment changes SHALL keep an equipped God Item against any lower rarity, even if the incoming item has a higher power score. An incoming God Item SHALL always fit its slot (see [`items`](../items/spec.md)).
 
 #### Scenario: Higher-power Legendary cannot displace a God Item
 
-- **WHEN** a lower-rarity item (for example a Legendary) with a higher intrinsic power score is auto-equip evaluated against a slot holding a God Item
+- **WHEN** the game compares a Legendary with a higher intrinsic power score to an equipped God Item
 - **THEN** the God Item is kept and the incoming item is not equipped
 
-### Requirement: Lose a God Item on prestige unless the Vault keeps it
+### Requirement: Keep a God Item through prestige with the Vault
 
-On prestige the system SHALL treat a God Item like any other equipped item: it is lost unless the player keeps it with the Haven Vault (see `haven`). A lost God Item SHALL NOT come back on its own.
+Prestige SHALL clear a God Item like any other equipped item unless the player preserves its slot with the Haven Vault (see [`haven`](../haven/spec.md)). A lost God Item SHALL NOT come back on its own.
 
 #### Scenario: God Item left out of the Vault
 
@@ -131,18 +139,18 @@ On prestige the system SHALL treat a God Item like any other equipped item: it i
 - **WHEN** a hero wearing Sleipnir prestiges and keeps the Boots with the Vault
 - **THEN** the hero starts the new run at level 1 with Sleipnir equipped
 
-### Requirement: Enhance a God Item's stats but not its passives
+### Requirement: Soulforge enhancements scale attributes and XP Gain
 
-The Soulforge level of a slot SHALL scale the attributes and the XP Gain affix of the God Item in it, like those of any other item (see `enhancement`). It SHALL NOT change the God Item's combat passive or its non-combat bonuses.
+The Soulforge level of a slot SHALL scale the attributes and the XP Gain affix of the God Item in it, like those of any other item (see [`enhancement`](../enhancement/spec.md)). It SHALL NOT change the God Item's combat passive or its non-combat bonuses.
 
 #### Scenario: Megingjord in a +10 slot
 
 - **WHEN** Megingjord is equipped in a Ring slot at +10 (2.50x)
 - **THEN** it gives +100 Strength, +50 Constitution, and +100% XP Gain (40% × 2.50), and Giant's Might stays at 150%
 
-### Requirement: God Items Top the Power Scale
+### Requirement: God Items outscore every ordinary drop
 
-The system SHALL score every God Item's base power at the last zone's drop level (item level 500) and tier T9, whatever item level and tier the item itself carries, so that every God Item scores above the best possible drop from any zone. A God Item's passive SHALL count toward its roll quality as one extra affix of the matching type (Divine Bulwark as Damage Reduction, Windborne as Attack Speed, Giant's Might as Damage), judged against that affix's highest roll at the God Item's own item level and allowed to exceed a perfect roll; total roll quality SHALL still be capped at 1. This SHALL affect only the power score, not the God Item's stats.
+Base power SHALL use Zone 50’s drop level (500) and T9 for every God Item regardless of its own level or tier. This affects only scoring. For roll quality, each passive SHALL count as one extra affix (Divine Bulwark as Damage Reduction, Windborne as Attack Speed, Giant’s Might as Damage). Each is measured against its affix maximum at the item’s own level. It can exceed a perfect roll, but total roll quality SHALL be capped at 1.
 
 #### Scenario: God Items outscore every drop
 
@@ -154,14 +162,14 @@ The system SHALL score every God Item's base power at the last zone's drop level
 - **WHEN** a God Item saved before tiers existed loads with the default tier T1
 - **THEN** its power score is still above every possible drop
 
-### Requirement: God Item Acquisition
+### Requirement: Forge God Items in debug mode
 
-The system SHALL grant a God Item only through its dedicated forge action, which creates the item and places it directly into its equipment slot; no procedural drop, discovery roll, or player-facing unlock gate produces a God Item. The forge action SHALL be offered only in the debug menu, which exists only when the game is started with `--debug`. A hero's progress is not saved in that mode, so a God Item forged there is gone when the game closes. The forge action SHALL replace whatever is in the slot, and SHALL refuse to re-create a God Item that is already equipped.
+Only a dedicated forge action in the `--debug` menu SHALL create a God Item. No drop, discovery roll or player unlock can produce one. Forging SHALL replace whatever occupies the slot immediately, unless the same God Item is already equipped. In that case the game SHALL refuse to forge another. Debug play saves no hero progress, so newly forged items disappear when the game closes.
 
 #### Scenario: No God Item in normal play
 
 - **WHEN** the game is started without `--debug`
-- **THEN** nothing the player does gives a God Item
+- **THEN** no action grants a new God Item
 
 #### Scenario: Forging equips the God Item directly
 

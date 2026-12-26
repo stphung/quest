@@ -1,14 +1,14 @@
-# Self-Update Specification
+# Self-update
 
 ## Purpose
 
-Quest tells the player when a newer version exists, and installs it only when the player asks for it with `quest update`. This capability owns the install script, how a version is named, the command-line options, how the game compares itself with the latest release, what the player sees from that check, and how an update is installed. The game-loop capability owns how often the check repeats during play.
+Quest checks for new releases in the background. This capability covers installation, command-line options, version comparison, the notices players see and how `quest update` protects the existing installation and saves. See [`game-loop`](../game-loop/spec.md) for the interval between checks.
 
 ## Requirements
 
 ### Requirement: Install the game with one command
 
-The system SHALL provide an install script for Linux (64-bit Intel/AMD) and macOS (Intel and Apple Silicon). The script SHALL download the latest release for the player's system and put the program `quest` in `~/.local/bin`, or in the folder named by `QUEST_INSTALL_DIR` when that is set. When that folder is not on the player's `PATH`, the script SHALL print the line that adds it. On any other system, or without `curl` or `wget`, it SHALL stop with an error and install nothing.
+The install script SHALL support Linux on x86-64 and macOS on Intel and Apple Silicon. It downloads the latest release with `curl` or, if unavailable, `wget`. It SHALL install `quest` in `QUEST_INSTALL_DIR`, defaulting to `~/.local/bin` when unset or empty. If the directory is missing from `PATH`, the script SHALL print how to add it. An unsupported system or the absence of both download tools SHALL stop installation with an error.
 
 #### Scenario: Install to the default folder
 
@@ -17,16 +17,26 @@ The system SHALL provide an install script for Linux (64-bit Intel/AMD) and macO
 
 ### Requirement: Builds are named by date and commit
 
-The system SHALL name every version by its build date and the first seven characters of its commit, the identifier of the exact source code it was built from. The project has no version numbers. `quest --version` and `quest -v` SHALL print both and exit. A part that was not known when the program was built SHALL read `unknown`.
+Quest SHALL identify a build by its date and the first seven characters of its commit. A missing part reads `unknown`. Both `quest --version` and `quest -v` SHALL print `quest <date> (<commit>)` and exit. A local build after a commit or branch switch SHALL use the new commit, including in a linked worktree.
 
 #### Scenario: Ask for the version
 
 - **WHEN** the player runs `quest --version`
 - **THEN** the build date and the commit are printed, and the game does not start
 
+#### Scenario: Local build after a commit
+
+- **WHEN** a developer commits in a worktree and rebuilds Quest there
+- **THEN** the version shows the new commit even if the branch name stayed the same
+
 ### Requirement: Command-line options
 
-The system SHALL act on the first word after `quest` and ignore any further words:
+Quest SHALL act on the first argument only. An unknown argument SHALL print an error naming it and pointing to `quest --help`, then exit with status 1. The update command exits with status 0 for an installation, a declined update or an up-to-date build, and 1 for failure.
+
+#### Scenario: Recognized commands
+
+- **WHEN** the player starts Quest with one of these commands
+- **THEN** Quest performs the corresponding action and ignores any extra arguments
 
 | Command | Effect |
 |---|---|
@@ -34,27 +44,26 @@ The system SHALL act on the first word after `quest` and ignore any further word
 | `quest update` | Check for an update and offer to install it |
 | `quest --version`, `quest -v` | Print the version |
 | `quest --help`, `quest -h` | List the commands |
-| `quest --debug` | Start a debug run (see the diagnostics capability) |
-
-Any other word SHALL print an error that names it, and exit with status 1 without starting the game. `quest update` SHALL exit with status 0 when it installed an update, when there was none, and when the player declined, and with status 1 when it failed.
+| `quest --debug` | Start a debug run (see the [`diagnostics`](../diagnostics/spec.md) capability) |
 
 #### Scenario: Unknown command
 
 - **WHEN** the player runs `quest upgrade`
 - **THEN** an error names `upgrade` and points to `quest --help`, the exit status is 1, and the game does not start
 
+#### Scenario: Extra argument
+
+- **WHEN** the player runs `quest --version --debug`
+- **THEN** Quest prints its version and exits without starting a debug run
+
 ### Requirement: Compare the build with the latest release
 
-The system SHALL compare its own build with the latest release of the game on GitHub. The check needs no account and sends no game data. The result SHALL be one of these:
+Quest SHALL compare its build with GitHub's latest release without requiring an account or sending game data. The release tag must start with `build-`. A failed request or missing prefix fails the check. Matching seven-character commits count as up to date. For different commits, Quest SHALL offer the release unless the installed date is later. Only calendar dates count. The literal `unknown` sorts after every release date.
 
-| Situation | Result |
-|---|---|
-| The first seven characters of the commits are the same | Up to date |
-| The commits differ and the build date is later than the release date | Up to date: the build is newer than the release |
-| The commits differ and the build date is the same or earlier | An update is available |
-| The release cannot be read, or its tag does not name a commit | The check failed |
+#### Scenario: Same commit rebuilt later
 
-Only the dates are compared, not the times. A build that does not know its date counts as newer than any release.
+- **WHEN** the release and the installed build have the same first seven commit characters but different dates
+- **THEN** the check reports that the game is up to date
 
 #### Scenario: Two versions from one day
 
@@ -82,16 +91,7 @@ When an update is available, the system SHALL load the changes between the playe
 
 ### Requirement: Show the result on the start screen
 
-The start screen SHALL open without waiting for the update check, which runs in the background from the moment the game starts. The start screen SHALL show:
-
-- while the check runs, that it is running;
-- when an update is available, its date and commit, the five newest changes with their age, whether there are more, and that `quest update` installs it;
-- when the build is up to date, that it is the latest version;
-- when the check failed, the reason, cut to 60 characters.
-
-It SHALL also show the version that is installed and, unless the check failed, up to six of the latest changes in it.
-
-The result SHALL stay on the start screen until the game ends, also when the player comes back to it from a hero.
+The start screen SHALL open while the background check runs and retain its result on return from a hero. It SHALL show the installed version, the check in progress, then either the available release, confirmation that Quest is current or the first 60 characters of the first error line. A successful check includes up to six installed changes. If that history cannot be loaded, the installed commit stands in for it.
 
 #### Scenario: Update without its list of changes
 
@@ -101,7 +101,7 @@ The result SHALL stay on the start screen until the game ends, also when the pla
 #### Scenario: Update available
 
 - **WHEN** the check finds a release with eight new changes
-- **THEN** the start screen shows its date and commit, the five newest changes, that there are more, and how to install it
+- **THEN** the start screen shows its date and commit, the five newest changes with their ages when available, that there are more, and how to install it
 
 #### Scenario: Back from a hero
 
@@ -115,7 +115,7 @@ The result SHALL stay on the start screen until the game ends, also when the pla
 
 ### Requirement: Show the result during play
 
-The system SHALL also check during play; the game-loop capability owns when. At the two largest window sizes (see the terminal-interface capability), the bottom of the main view SHALL show, where the window has room for it, the commit of the running build and that a check is running or that the build is the latest. At every size it SHALL show that an update is available, with its commit where there is room. After a failed check it SHALL show nothing about updates. A check SHALL NOT pause the game or open a window.
+During play, checks SHALL run without pausing or opening a window (see [`game-loop`](../game-loop/spec.md)). Every layout SHALL signal an available update at the bottom of the main view, with its commit when space permits. Large and extra large layouts also show the installed commit and a running check or up-to-date status when space permits. A failed check SHALL leave the update status blank.
 
 #### Scenario: Update appears during play
 
@@ -129,7 +129,7 @@ The system SHALL also check during play; the game-loop capability owns when. At 
 
 ### Requirement: Install only when the player asks
 
-The system SHALL NOT download or install anything until the player runs `quest update` and accepts. The command SHALL show the player's version, the new version, and up to 15 changes with the number of further ones, and SHALL then ask whether to install. `n` or `no`, in upper or lower case, SHALL decline. Any other answer, including Enter alone, SHALL accept. When there is no update, the command SHALL say so and stop. When the check fails, it SHALL say why and stop.
+Only `quest update` SHALL offer to install a release. It shows both versions, up to 15 changes and the number remaining. At the prompt, `n` and `no` decline, ignoring case and surrounding spaces. Every other response, including Enter alone, accepts. Quest SHALL wait for acceptance before copying saves or downloading the program. If the build is current or the check fails, it SHALL explain why and stop.
 
 #### Scenario: Player declines
 
@@ -143,14 +143,12 @@ The system SHALL NOT download or install anything until the player runs `quest u
 
 ### Requirement: Back up the saves first
 
-After the player accepts, and before anything is downloaded, the system SHALL copy every `.json` file directly in the save folder to `backups/YYYY-MM-DD_HHMMSS` in the save folder, named after the local date and time. This covers the heroes, the progress they share, and the cloud settings, which hold the GitHub token. Files in subfolders, such as the Time Vault's history, are not copied. With no such file, this step SHALL be skipped. If the copy fails, the update SHALL stop there.
+On acceptance Quest SHALL show the backup directory, download URL and destination, extraction directory and program to replace. Before downloading it SHALL copy all top-level `.json` files, including cloud settings and any Act 2 saves, into `backups/YYYY-MM-DD_HHMMSS` in the save directory, using local time. It skips subfolders and skips the backup if there are no files to copy. A copy error SHALL stop the update.
 
-The system SHALL NOT remove old backups or load them by itself. Backups are part of the save history (see the time-vault capability), but loading other saves from it SHALL NOT remove a backup from the save folder either. To go back, the player copies the files back by hand.
+#### Scenario: An isolated save folder
 
-#### Scenario: Older snapshot restored
-
-- **WHEN** the player restores a snapshot that is older than a backup
-- **THEN** the backup is still in the save folder
+- **WHEN** the player accepts with `QUEST_DIR=/tmp/quest-test`
+- **THEN** the plan names `/tmp/quest-test/backups` and the backup uses that folder
 
 #### Scenario: Saves are backed up
 
@@ -162,9 +160,23 @@ The system SHALL NOT remove old backups or load them by itself. Backups are part
 - **WHEN** the disk is full and the copy fails
 - **THEN** the command shows the error, nothing is downloaded, and the installed program is unchanged
 
+### Requirement: Keep backups for manual recovery
+
+The updater SHALL leave backups in place for the player to copy back manually. Quest SHALL neither load them automatically nor remove them when restoring other saves. See [`time-vault`](../time-vault/spec.md) for how snapshots handle new backups and copies of the cloud settings, which contain the GitHub token.
+
+#### Scenario: Older snapshot restored
+
+- **WHEN** the player restores a snapshot that is older than a backup
+- **THEN** the backup is still in the save folder
+
 ### Requirement: Download the file for the platform
 
-The system SHALL download the release file made for the player's system:
+Quest SHALL select a release file for the current platform before asking to install. A missing file SHALL stop the update with an error. Releases currently cover Linux and macOS. Quest can identify a Windows download but none is published. The updater SHALL download and unpack the file in `quest-update` under the system temporary directory, without comparing a checksum, and attempt to remove that folder after success.
+
+#### Scenario: Select a release asset
+
+- **WHEN** an update is available
+- **THEN** Quest looks for the file matching the running system
 
 | System | File |
 |---|---|
@@ -172,10 +184,6 @@ The system SHALL download the release file made for the player's system:
 | macOS, Intel | `quest-x86_64-apple-darwin.tar.gz` |
 | macOS, Apple Silicon | `quest-aarch64-apple-darwin.tar.gz` |
 | Windows, 64-bit Intel/AMD | `quest-x86_64-pc-windows-msvc.zip` |
-
-When the release has no file for the player's system, the command SHALL say so and stop before it asks to install. Releases are made for Linux and macOS only, so on Windows the command can report an update but not install one.
-
-The file is stored and unpacked in a folder named `quest-update` in the system's temporary folder, which SHALL be removed after a successful update. The download is not compared with a checksum.
 
 #### Scenario: Apple Silicon Mac
 
@@ -189,9 +197,7 @@ The file is stored and unpacked in a folder named `quest-update` in the system's
 
 ### Requirement: Replace the program file
 
-The system SHALL put the new program in place of the one that is running the command, in the same folder and with the same name, and SHALL allow it to be run. On Linux and macOS, the old program SHALL be renamed to `quest.old`, the new one copied to its place, and `quest.old` removed. If the old program cannot be renamed, the new one SHALL be copied over it. On macOS, the new program SHALL also be signed on the player's computer, because macOS can refuse to run it otherwise; a signing error SHALL NOT stop the update.
-
-A game that is already running continues with the old version. The player starts `quest` again to use the new one.
+Quest SHALL replace the running program at its existing path. On Linux and macOS it moves the old program to `quest.old`, copies the new one into place with executable permissions, then removes the old copy. If the rename fails, it SHALL first back up the program beside the download before overwriting it. A failed local signing attempt on macOS SHALL leave the update installed. Already running games keep their old version until restarted.
 
 #### Scenario: Update succeeds
 
@@ -203,9 +209,9 @@ A game that is already running continues with the old version. The player starts
 - **WHEN** the signing tool cannot be started on a Mac
 - **THEN** the update still finishes
 
-### Requirement: Failure part way
+### Requirement: Recover from an interrupted update
 
-When a step before the replacement fails, the system SHALL stop, show the reason, exit with status 1, and leave the installed program and the saves unchanged. The backup and any temporary files stay, and the next attempt starts again from the check. When the replacement itself fails, the system SHALL put the old program back, show the reason, and exit with status 1. When the old program cannot be put back either, the error SHALL say where it is and where it belongs.
+A failure before replacement SHALL leave the program and saves untouched. Backups and temporary files remain. If replacement fails, Quest SHALL try to restore the old program and, if that also fails, name its location and where to put it. In each case Quest SHALL report the error, exit with status 1 and start with a fresh check on the next attempt.
 
 #### Scenario: Download is interrupted
 

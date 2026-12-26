@@ -1,19 +1,14 @@
-# Diagnostics Specification
+# Diagnostics
 
 ## Purpose
 
-This capability covers the tools that help a player report a problem and a developer find one: the bug report built during play, the log of frame timings, and the debug menu. It says which data leaves the computer, and when. It also says what happens to the terminal when the game ends, and to the game when background work fails.
+Quest provides a bug report, a local frame timing log and a debug menu. This capability describes what they collect, how players control what they share, and what happens to the terminal on exit.
 
 ## Requirements
 
 ### Requirement: Build a bug report during play
 
-When the player presses `!` in the main view, the system SHALL build a bug report from the hero that is being played. It SHALL copy the save data to the clipboard at once, and open a window with a short summary that says whether the copy worked, or why it failed. The game goes on behind the window.
-
-- Enter SHALL open a new issue on the game's GitHub page in the web browser, with the summary already filled in, and close the window.
-- Esc SHALL close the window without opening anything.
-
-If the web browser cannot be started, the system SHALL show the address of the empty issue form until the player presses Esc, so the player can open it by hand.
+Pressing `!` in the main view SHALL copy the save data to the clipboard and show a summary, including whether the copy worked and any error. Play continues behind the report. Esc SHALL cancel. Enter SHALL close the report and open a GitHub issue form with the summary filled in. If the browser cannot start, the game SHALL show the address of the empty form until the player presses Esc.
 
 #### Scenario: Report a bug
 
@@ -32,30 +27,26 @@ If the web browser cannot be started, the system SHALL show the address of the e
 
 ### Requirement: Content of a bug report
 
-The bug report SHALL hold these two parts:
+The issue form SHALL contain a summary. The clipboard SHALL hold four separate JSON blocks for the hero, Haven, Soulforge and achievements, each folded when pasted into the issue. These include the hero's Vessel flags and account achievement counters. The report SHALL omit the Deep, Loom, voyage and colony files and the cloud settings, including the GitHub token.
 
-| Part | Content |
-|---|---|
-| Summary | Build date and commit; the hero's name, level, and Prestige Rank; zone, subzone, and whether a boss is being fought; the rarity of the item in each slot; fishing rank and fish caught; Haven rooms built; the highest enhancement level reached; the share of achievements unlocked; total kills; play time |
-| Save data | The hero, the Haven, the Soulforge, and the achievements, as JSON |
+#### Scenario: Data in the summary
 
-Each block of save data SHALL be folded when it is pasted into the issue. The Deep, the Loom, Act 2, and the cloud settings with the GitHub token are not part of the report.
+- **WHEN** the player opens the bug report
+- **THEN** the summary includes the build date and commit, hero name, level, Prestige Rank, zone, subzone, overworld boss status and rarity in each equipment slot
+- **AND** it includes fishing rank and fish caught, Haven rooms built, highest enhancement reached, percentage of achievements unlocked, account kills and play time in hours and minutes
 
 #### Scenario: Hero without a Haven
 
 - **WHEN** a player who has not discovered the Haven builds a bug report
 - **THEN** the summary says there is no Haven, and the rest of the report is complete
 
-### Requirement: Nothing is sent without the player
+### Requirement: Let the player decide what to share
 
-The system SHALL NOT send a bug report or frame timings anywhere by itself. Cloud saves are separate: the player links them, and the time-vault capability owns what they send. The data in a bug report leaves the computer in two ways only:
-
-- The summary is part of the address that opens when the player presses Enter, so GitHub receives it when the page loads. It includes the hero's name.
-- The save data is sent when the player pastes it into the issue and submits it.
+Quest SHALL keep the timing log local. It SHALL send no report on its own. Opening the issue form with Enter puts the summary, including the hero's name, in the address sent to GitHub. The player can add the save data by pasting it into the form before submitting. The [`time-vault`](../time-vault/spec.md) capability covers cloud transfers separately.
 
 #### Scenario: Player cancels
 
-- **WHEN** the player presses `!` and then Esc
+- **WHEN** the player presses `!`, the copy succeeds and the player presses Esc
 - **THEN** nothing has left the computer, and the clipboard holds the save data
 
 ### Requirement: Open the bug page from the start screen
@@ -69,14 +60,18 @@ When the player presses `!` on the start screen, the system SHALL open an empty 
 
 ### Requirement: Log frame timings on request
 
-When the environment variable `QUEST_PERF_LOG` names a file, the system SHALL write to it how long each part of every frame takes, to find the cause of a slow screen. The file SHALL be replaced when the game starts. It begins with two lines that start with `#`: the build, and the column names. After that, each line SHALL hold three values separated by tabs: the milliseconds since the log began, the name of the part, and the microseconds it took.
+With `QUEST_PERF_LOG` set to a writable path, Quest SHALL replace the file when timing starts. The first two lines begin with `#` and give the build and column names. Each subsequent line SHALL contain three tab-separated values, in order, giving milliseconds since the log started, the phase and its duration in microseconds. The log contains no save data. An unset variable or a failed open SHALL leave logging off without interrupting play.
+
+#### Scenario: Timed phases
+
+- **WHEN** a player opens the start screen and plays a hero
+- **THEN** the log records these phases on the corresponding screens
+- **AND** creation, rename, deletion and Act 2 voyage screens have no timing phases of their own
 
 | Screen | Parts |
 |---|---|
 | Main view | `update` (game progress and saving), `draw`, `wait` (waiting for a key or the next frame), `input` (handling a key) |
 | Start screen | `splash_update`, `splash_list` (reading the heroes), `splash_draw`, `splash_wait` |
-
-The log SHALL hold no save data. The screens for creating, renaming, and deleting a hero, and the Act 2 voyage, are not measured. When the variable is not set, or the file cannot be created, the system SHALL play as usual and write no log.
 
 #### Scenario: Look for a slow screen
 
@@ -88,11 +83,9 @@ The log SHALL hold no save data. The screens for creating, renaming, and deletin
 - **WHEN** `QUEST_PERF_LOG` names a file in a folder that does not exist
 - **THEN** the game starts and plays normally, and there is no log
 
-### Requirement: Debug menu needs a debug run
+### Requirement: Enable the debug menu at startup
 
-A debug run is a run started with `quest --debug`. The system SHALL offer the debug menu only in a debug run, and SHALL NOT offer any way to turn a normal run into one. A debug run SHALL announce at the start that saves are disabled, and SHALL show a debug mark in the main view in place of the save status. The Time Vault SHALL NOT open in a debug run.
-
-What happens to a hero in a debug run is not saved. The start screen of a debug run still changes files; the persistence capability owns what is written.
+Only `quest --debug` SHALL enable the debug menu. A debug run announces at startup that saves are disabled, replaces the main view's save status with a debug mark and disables the Time Vault. The player cannot switch modes during a run. See [`persistence`](../persistence/spec.md) for what the start screen can still write.
 
 #### Scenario: Normal run
 
@@ -111,19 +104,24 @@ What happens to a hero in a debug run is not saved. The start screen of a debug 
 
 ### Requirement: What the debug menu can do
 
-The backtick key SHALL open and close the debug menu in the main view, in the challenge menu, and during a challenge, but not while another window is open. Tab, Shift+Tab, Left, and Right SHALL change the category, Up and Down the option, Enter SHALL run the option, and Esc SHALL close the menu. The menu SHALL close after an option has run, except in the borders category.
+In a debug run, the backtick key SHALL toggle the menu in the main view, challenge menu or active minigame when no other window is open. Tab or Right selects the next category, Shift+Tab or Left the previous one. Up and Down select an option. Enter SHALL run it and close the menu except in Borders. Esc SHALL close the menu without running an option.
+
+#### Scenario: Options by category
+
+- **WHEN** the player browses the debug menu
+- **THEN** each category offers the actions below
 
 | Category | What its options do |
 |---|---|
 | Challenges | Offer any one of the 14 challenges |
-| World | Start a dungeon or a fishing session; discover the Haven or the Soulforge |
-| Resources | Discover Stormglass; add 1,000 or 100,000 Stormglass; unlock and fill every Storm Sigil slot; put an S+ sigil in the first slot; make the next Chrono Surge overcharged |
+| World | Start a dungeon or a fishing session, or discover the Haven or the Soulforge |
+| Resources | Discover Stormglass, add 1,000 or 100,000 Stormglass, unlock and fill every Storm Sigil slot, put an S+ sigil in the first slot or make the next Chrono Surge overcharged |
 | Items | Forge Stormbreaker or one of the three god items |
-| The Deep | Discover it; add 10,000 Warband Marks; refresh missions or recruits; clear the current Layer; finish active missions; unlock Layer 3, 7, 12, 18, 25, or 30 |
+| The Deep | Discover the Deep, add 10,000 Warband Marks, refresh missions or recruits, clear the current Layer, finish active missions or unlock Layer 3, 7, 12, 18, 25 or 30 |
 | Zones | Travel to any zone from 1 to 30 |
-| Character | Set the Prestige Rank or the level, up to 5,000; raise all attributes to their cap |
+| Character | Set rank or level to 1, 5, 25, 50, 100, 250, 500, 1,000, 2,500 or 5,000, or raise all attributes to their cap |
 | Soulforge | Set the enhancement of every slot, from +0 to +10 |
-| Loom | Discover it; set an archetype, a leftover of an earlier design that does nothing; unlock all Extractors; add 100 units to each one's buffer; complete patterns or jump to one; build or clear shuttles; run it 10,000 times faster |
+| Loom | Discover the Loom, select a legacy archetype with no effect, unlock all Extractors, add 100 units to each buffer, complete or skip to a pattern, build a test Shuttle for Forged Light or Ember Echo, clear all Shuttles or toggle 10,000× speed |
 | Borders | Change the style of the borders on the screen |
 
 #### Scenario: Travel to a zone
@@ -133,7 +131,7 @@ The backtick key SHALL open and close the debug menu in the main view, in the ch
 
 ### Requirement: Give the terminal back on exit
 
-When the player quits, the system SHALL leave the full screen view, return the terminal to its normal input mode, and print a short goodbye. This SHALL happen when the player quits from the start screen, and also when a crash or an error ends the game. The message of that crash or error SHALL then be printed to the terminal instead of the goodbye. The game-loop capability owns what progress is lost then.
+When the game ends, Quest SHALL leave the full screen view and restore normal terminal input. A normal quit, including from the start screen, SHALL print a short goodbye. An error or crash that ends play SHALL print its message in place of the goodbye. See [`game-loop`](../game-loop/spec.md) for the progress retained.
 
 #### Scenario: Quit from the start screen
 
@@ -147,7 +145,7 @@ When the player quits, the system SHALL leave the full screen view, return the t
 
 ### Requirement: Background failures do not end the game
 
-The system SHALL run update checks and cloud transfers in the background. A crash in one of them SHALL NOT end the game: a crashed update check SHALL count as a failed check (see the self-update capability), and a crashed cloud transfer SHALL be shown as a cloud error (see the time-vault capability). The message of such a crash SHALL NOT be printed over the game.
+An update check or cloud transfer that crashes in the background SHALL leave the game running and the terminal display intact. Quest SHALL report the failed check as described in [`self-update`](../self-update/spec.md) or show a cloud error as described in [`time-vault`](../time-vault/spec.md).
 
 #### Scenario: Cloud transfer crashes
 
