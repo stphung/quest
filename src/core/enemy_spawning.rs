@@ -1,4 +1,5 @@
 use super::game_state::GameState;
+use crate::combat::attacks::timer_remainder;
 use crate::combat::enemy_generation::{
     generate_boss_for_current_zone, generate_dungeon_boss, generate_dungeon_elite,
     generate_dungeon_enemy, generate_enemy_for_current_zone,
@@ -36,7 +37,8 @@ pub fn spawn_enemy_if_needed(state: &mut GameState, rng: &mut impl Rng) {
             };
             state.combat_state.current_enemy = Some(enemy);
             state.combat_state.current_fight_elapsed = 0.0;
-            state.combat_state.player_attack_timer = 0.0;
+            state.combat_state.player_attack_timer =
+                timer_remainder(state.combat_state.player_attack_timer, 0.0);
             state.combat_state.enemy_attack_timer = 0.0;
         }
     }
@@ -60,7 +62,8 @@ fn spawn_dungeon_enemy(state: &mut GameState, rng: &mut impl Rng) {
 
     state.combat_state.current_enemy = Some(enemy);
     state.combat_state.current_fight_elapsed = 0.0;
-    state.combat_state.player_attack_timer = 0.0;
+    state.combat_state.player_attack_timer =
+        timer_remainder(state.combat_state.player_attack_timer, 0.0);
     state.combat_state.enemy_attack_timer = 0.0;
 }
 

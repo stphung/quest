@@ -113,6 +113,11 @@ The main view SHALL keep the hero's identity, current activity and key hints vis
 - **WHEN** the player enlarges a 60x24 terminal to 60x26
 - **THEN** a line with the six attributes appears
 
+#### Scenario: The total critical chance
+
+- **WHEN** the attributes show with their caps, and the hero has 128% critical chance from every source and no gear that raises critical damage
+- **THEN** the heading above them reads “Attributes · Crit 128% (×2.28)”
+
 ### Requirement: Show as many equipment slots as fit
 
 An equipment row SHALL show an empty slot or the item's name, enhancement if any, rarity, tier, zone and power. Individual item attributes and affixes have no detail view. Equipment SHALL give up rows first. With the Deep discovered, seven slots require 39 rows, plus one with Ascension and six with Storm Sigils.
@@ -209,7 +214,7 @@ From the medium layout up the game SHALL show the enemy against the zone scenery
 
 ### Requirement: Estimate damage per second in a fight
 
-The hero's timer and damage per second (DPS) SHALL use the combat interval with all speed bonuses, before rounding up to whole ticks. Divide physical plus magic damage by that interval and multiply by `1 + critical chance × (critical multiplier − 1)`. Use the chance from attributes and equipment as a fraction without a cap. Exclude enemy defense, double strikes and other damage bonuses. Show DPS as a whole number and attack timers to tenths of a second.
+The hero's timer and damage per second (DPS) SHALL use the combat interval with all speed bonuses. Divide physical plus magic damage by that interval and multiply by `1 + critical chance × (critical multiplier − 1)`. Use the chance from attributes and equipment as a fraction without a cap. Exclude enemy defense, double strikes and other damage bonuses. Show DPS as a whole number and attack timers to tenths of a second.
 
 #### Scenario: Faster attacks change both figures
 
@@ -220,7 +225,7 @@ The hero's timer and damage per second (DPS) SHALL use the combat interval with 
 #### Scenario: Critical chance above 100%
 
 - **WHEN** the hero has 100 combined damage, a 1.5-second interval, a 2× critical multiplier and 150% critical chance from attributes
-- **THEN** the estimate uses a factor of 2.5 and reads 167 DPS even though a hit can only be critical once
+- **THEN** the estimate uses a factor of 2.5 and reads 167 DPS, the same as when every hit is critical at 2.5×
 
 ### Requirement: Fit damage estimates beside the timers
 

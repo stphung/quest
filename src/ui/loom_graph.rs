@@ -541,7 +541,7 @@ fn build_node_render_info(
                         .get(&crate::loom::Resource::WovenReality)
                         .map(|t| t.rate_per_hour())
                         .unwrap_or(0.0);
-                    let pr_hr = crate::loom::wr_to_pr_per_hour(wr_rate);
+                    let pr_hr = crate::loom::wr_pr_paid_per_hour(wr_rate);
                     (
                         "\u{221e} Eternal Weave".to_string(),
                         if pr_hr > 0 {

@@ -393,7 +393,7 @@ fn income_line(state: &GameState, loom: &LoomState) -> Line<'static> {
         .get(&crate::loom::Resource::WovenReality)
         .map(|t| t.rate_per_hour())
         .unwrap_or(0.0);
-    let pr_per_hour = crate::loom::wr_to_pr_per_hour(wr_rate);
+    let pr_per_hour = crate::loom::wr_pr_paid_per_hour(wr_rate);
     let pr_per_day = pr_per_hour * 24;
     let remaining = vessel::LAUNCH_PR_COST.saturating_sub(state.prestige_rank);
 

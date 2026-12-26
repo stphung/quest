@@ -438,8 +438,13 @@ fn draw_hero_panel(
 
     // Titled separator before attributes: ──── Attributes ────
     {
-        let label = " Attributes ";
-        let label_w = dw(label);
+        // Crit from every source. Above 100% it goes into the damage of the hits.
+        let crit = crate::core::power_rating::hero_crit_stats(game_state);
+        let label = format!(
+            " Attributes \u{00b7} Crit {:.0}% (\u{00d7}{:.2}) ",
+            crit.total_percent, crit.multiplier
+        );
+        let label_w = dw(&label);
         let remaining = width.saturating_sub(label_w);
         let left_dashes = remaining / 2;
         let right_dashes = remaining - left_dashes;

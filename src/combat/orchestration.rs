@@ -3,7 +3,9 @@ use crate::core::constants::*;
 use crate::core::game_state::GameState;
 use rand::Rng;
 
-use super::attacks::{effective_enemy_attack_interval, effective_player_attack_interval};
+use super::attacks::{
+    effective_enemy_attack_interval, effective_player_attack_interval, timer_is_full,
+};
 use super::events::{CombatBonuses, CombatEvent};
 
 /// Updates combat state, returns events that occurred
@@ -68,7 +70,7 @@ pub fn update_combat<R: Rng>(
     let enemy_interval = effective_enemy_attack_interval(state);
 
     // --- Phase 2: Determine who attacks this tick ---
-    let player_attacks = state.combat_state.player_attack_timer >= player_interval;
+    let player_attacks = timer_is_full(state.combat_state.player_attack_timer, player_interval);
     let enemy_attacks = state.combat_state.enemy_attack_timer >= enemy_interval;
 
     // --- Phase 3: Player attack (if ready) ---

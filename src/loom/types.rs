@@ -575,6 +575,10 @@ const RATE_WINDOW_SECONDS: f64 = 20.0;
 /// Bounds the memory when ticks are much shorter than 100ms (the simulator).
 const RATE_WINDOW_SAMPLES: usize = 200;
 
+/// How close the last sample has to be to the window's rate, as a share of it.
+/// Only rounding may differ: one empty sample in a full window is 0.005.
+const RATE_SETTLED_WITHIN: f64 = 1e-4;
+
 /// Rolling window rate tracker for measuring resource production over 20 seconds.
 ///
 /// Every sample carries the time it stands for, because a tick can take longer
@@ -616,6 +620,18 @@ impl RateTracker {
             self.amount -= old_amount;
             self.seconds -= old_seconds;
         }
+    }
+
+    /// Whether the measured rate has caught up with the production: the last
+    /// sample has the rate of the whole window. False for about 20 seconds after
+    /// production starts, stops or changes.
+    pub fn is_settled(&self) -> bool {
+        let Some(&(amount, seconds)) = self.samples.back() else {
+            return true;
+        };
+        let last = amount / seconds;
+        let measured = self.amount / self.seconds;
+        (last - measured).abs() <= measured.abs().max(last.abs()) * RATE_SETTLED_WITHIN
     }
 
     /// The production rate in units per hour, measured over the window or over

@@ -14,7 +14,7 @@ Buffer {
         "│⚡ XP: 2.54x +1.5 CHA → 4.04x                                                 ││                                                    │Captured:   0.0%        ││", // hidden by multi-width symbols: [(2, " ")]
         "│🔓 +0.21x mult                                                                ││                                                    │Target: 78%             ││", // hidden by multi-width symbols: [(2, " ")]
         "│███████████████████████████Lv 45/90 to Emerald (P6)                           ││                                                    │Hazards: 4              ││",
-        "│───────────────────────────────── Attributes ─────────────────────────────────││        ┌──────────────────────────────────┐        │Lives: 3/3              ││",
+        "│──────────────────────── Attributes · Crit 5% (×2.00) ────────────────────────││        ┌──────────────────────────────────┐        │Lives: 3/3              ││",
         "│████████████STR 40/45 (+15) ███████    ████████████INT 40/45 (+15) ███████    ││        │·················│················│        │                        ││",
         "│████████████DEX 40/45 (+15) ███████    ████████████WIS 40/45 (+15) ███████    ││        │·················│················│        │Axis: Vertical ┃        ││",
         "│████████████CON 40/45 (+15) ███████    ████████████CHA 40/45 (+15) ███████    ││        │·····●···········│················│        │Cursor: 17, 11          ││",
@@ -199,8 +199,8 @@ Buffer {
         x: 159, y: 8, fg: Cyan, bg: Reset, underline: Reset, modifier: NONE,
         x: 0, y: 9, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 1, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 34, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: BOLD,
-        x: 46, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
+        x: 25, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: BOLD,
+        x: 55, y: 9, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
         x: 79, y: 9, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 80, y: 9, fg: Cyan, bg: Reset, underline: Reset, modifier: NONE,
         x: 81, y: 9, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,

@@ -1117,14 +1117,19 @@ pub(super) fn tick_loom(
             loom.persistent.wr_pr_last_granted_at = now;
             result.loom_changed = true;
         } else {
+            // The rate climbs for some seconds after a pause. Paying for the
+            // pause at the first glimpse of a rate would pay almost nothing to
+            // whoever has the game open, so the payment waits until the rate
+            // is right. Time away has settled it before the first tick.
             let wr_rate = loom
                 .rate_trackers
                 .get(&crate::loom::Resource::WovenReality)
+                .filter(|t| t.is_settled())
                 .map(|t| t.rate_per_hour())
                 .unwrap_or(0.0);
             let pr_per_hour = crate::loom::wr_to_pr_per_hour(wr_rate);
             if pr_per_hour > 0 {
-                let fill_secs = (3600i64 / pr_per_hour as i64).max(1);
+                let fill_secs = crate::loom::wr_pr_grant_seconds(pr_per_hour);
                 // Time beyond 7 days is forfeited here, not left for later ticks.
                 let last = loom
                     .persistent
@@ -3662,26 +3667,7 @@ mod tests {
         deep.persistent.discovered = true;
         deep.persistent.gateway_opened = true;
 
-        let mut loom = crate::loom::LoomState::new();
-        crate::loom::complete_discovery(&mut loom);
-        // A single already-completed, non-eternal pattern satisfies
-        // `all_patterns_complete()` without needing all 28 real patterns.
-        loom.persistent.patterns = vec![crate::loom::WovenPattern {
-            index: 0,
-            name: "Already Done".to_string(),
-            requirements: vec![],
-            completed: true,
-            flavor: String::new(),
-            eternal: false,
-        }];
-
-        // Seed a measured Woven Reality rate so `wr_to_pr_per_hour` returns > 0.
-        // tick_loom's "no production this tick" pass appends one 0.0 sample after
-        // this, so the resulting rate is diluted but still well above zero.
-        let mut tracker = crate::loom::RateTracker::new();
-        tracker.push(0.02, 0.1);
-        loom.rate_trackers
-            .insert(crate::loom::Resource::WovenReality, tracker);
+        let mut loom = crate::fixtures::loom_finished(7);
 
         // Last grant far enough in the past that `elapsed >= fill_secs` on this tick.
         let now_ts = clock::now_secs();
@@ -3960,6 +3946,50 @@ mod tests {
         loom.rate_trackers.clear();
         loom.persistent.advanced_to_ms -= 1000;
         assert_eq!(ranks_from_ticks(&mut loom), 12_600);
+    }
+
+    /// The last upgrade: 38 hours without Woven Reality. It pays the same
+    /// whether the game was closed when production came back or open.
+    #[test]
+    fn tick_loom_pays_a_pause_the_same_with_the_game_open_or_closed() {
+        // 131.25 units/hr: one Prestige Rank every 11 seconds.
+        let pause = 38 * HOUR;
+        let full = (pause / 11) as u64;
+
+        let mut closed = crate::fixtures::loom_finished(20);
+        let paid = ranks_after(&mut closed, pause);
+        assert_eq!(paid, full);
+
+        let mut open = crate::fixtures::loom_finished(20);
+        open.persistent.nodes[0].upgrading = true;
+        open.persistent.nodes[0].upgrade_remaining_secs = 1e9;
+        assert_eq!(ranks_after(&mut open, pause), 0);
+        open.persistent.nodes[0].upgrading = false;
+
+        // The player watches: ticks of 100ms, for half a minute.
+        let deep = crate::deep::DeepState::new();
+        let mut state = GameState::new("Hero".to_string(), 0);
+        let mut paid_at = None;
+        for tick in 0..300 {
+            open.persistent.advanced_to_ms = UtcTime::now().as_millis() - 100;
+            tick_loom(
+                &deep,
+                &mut open,
+                &mut state,
+                &mut Achievements::default(),
+                &mut TickResult::default(),
+            );
+            if state.prestige_rank > 0 && paid_at.is_none() {
+                paid_at = Some(tick);
+                assert!(
+                    state.prestige_rank.abs_diff(full) <= 1,
+                    "{} ranks, not {full}",
+                    state.prestige_rank
+                );
+            }
+        }
+        let paid_at = paid_at.expect("the pause was never paid");
+        assert!((100..=250).contains(&paid_at), "paid at tick {paid_at}");
     }
 
     #[test]

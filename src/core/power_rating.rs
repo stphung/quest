@@ -7,10 +7,17 @@
 
 use crate::character::derived_stats::DerivedStats;
 use crate::combat::events::CombatBonuses;
+use crate::combat::logic::{crit_stats, CritStats};
 use crate::core::constants::ATTACK_INTERVAL_SECONDS;
 use crate::core::game_state::GameState;
 use crate::core::tick_stages::{boosted_max_hp, combat_bonuses};
 use crate::items::Equipment;
+
+/// What critical hits multiply the damage by on average.
+fn average_crit_factor(derived: &DerivedStats, bonuses: &CombatBonuses) -> f64 {
+    let crit = crit_stats(derived, bonuses);
+    1.0 + (crit.chance_percent / 100.0) * (crit.multiplier - 1.0)
+}
 
 /// Compute the character's power rating from current stats and bonuses.
 ///
@@ -31,8 +38,7 @@ pub fn compute_power_rating(
     let after_asc = after_flat * bonuses.ascension_multiplier;
 
     // ── Effective crit factor ──
-    let total_crit = (derived.crit_chance_percent as f64 + bonuses.crit_chance_percent).min(100.0);
-    let crit_factor = 1.0 + (total_crit / 100.0) * (derived.crit_multiplier - 1.0);
+    let crit_factor = average_crit_factor(derived, bonuses);
 
     // ── Double strike factor ──
     let double_strike = 1.0 + bonuses.double_strike_chance / 100.0;
@@ -51,6 +57,13 @@ pub fn compute_power_rating(
 
     // ── Power = geometric mean of DPS and eHP ──
     (effective_dps * effective_hp).sqrt().round()
+}
+
+/// The critical hits of the hero in play, from every source, for the screens.
+pub fn hero_crit_stats(state: &GameState) -> CritStats {
+    let sigils = &state.cached_sigil_bonuses;
+    let bonuses = combat_bonuses(state, &state.cached_haven_bonuses, sigils, 1.0);
+    crit_stats(&state.cached_derived_stats, &bonuses)
 }
 
 /// How strong the hero fights with `equipment`: average damage over time × max HP.
@@ -73,9 +86,7 @@ pub fn fight_strength(state: &GameState, equipment: &Equipment) -> f64 {
         * (1.0 + bonuses.early_damage_percent / 100.0)
         * (1.0 + bonuses.damage_percent / 100.0)
         + bonuses.flat_damage as f64;
-    let crit_chance =
-        (derived.crit_chance_percent as f64 + bonuses.crit_chance_percent).min(100.0) / 100.0;
-    let crit_factor = 1.0 + crit_chance * (derived.crit_multiplier - 1.0);
+    let crit_factor = average_crit_factor(&derived, &bonuses);
     let attack_speed = derived.attack_speed_multiplier + bonuses.attack_speed_percent / 100.0;
     let max_hp = boosted_max_hp(state, derived.max_hp, sigils, ascension_mult);
 

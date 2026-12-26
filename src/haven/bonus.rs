@@ -106,6 +106,16 @@ impl HavenRoomId {
         self.bonus().values[(tier - 1) as usize]
     }
 
+    /// What a player has to know to understand the bonus, if anything.
+    pub fn bonus_note(&self) -> Option<&'static str> {
+        match self.bonus().bonus_type {
+            HavenBonusType::CritChancePercent => {
+                Some("Crit above 100% adds to the damage of critical hits.")
+            }
+            _ => None,
+        }
+    }
+
     /// Format the bonus for display (e.g., "+5% DMG", "-10% Fishing Timers")
     pub fn format_bonus(&self, tier: u8) -> String {
         if tier == 0 {

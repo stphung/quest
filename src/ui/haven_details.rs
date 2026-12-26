@@ -84,6 +84,17 @@ pub(super) fn render_room_detail(
         put(buffer, row, col, &bonus_text, style_fg);
         row += 1;
     }
+    for line in room
+        .bonus_note()
+        .map(|note| wrap_text(note, inner_width))
+        .unwrap_or_default()
+    {
+        if row >= bottom {
+            break;
+        }
+        put(buffer, row, inner_left, &line, Color::DarkGray);
+        row += 1;
+    }
     row += 1;
 
     // Requirements

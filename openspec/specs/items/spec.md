@@ -225,7 +225,7 @@ Ordinary loot SHALL come only from the four sources in the table. The source det
 
 ### Requirement: Raise the mob drop chance with prestige
 
-An ordinary enemy SHALL have a 15% chance to drop an item, plus 1 percentage point per Prestige Rank up to 25%. Multiply that chance by `1 + (Trophy Hall % + etched Drop Rate sigil %) / 100`, again capped at 25%. The bonuses have no effect from P10 on. Mob drops SHALL be at most Epic and use a random slot and the current zone's item level.
+An ordinary enemy SHALL have a 15% chance to drop an item, plus 1 percentage point per Prestige Rank up to 25%. Then multiply by `1 + (Trophy Hall % + etched Drop Rate sigil %) / 100`, with no further cap. Mob drops SHALL be at most Epic and use a random slot and the current zone's item level.
 
 #### Scenario: Base drop chance at prestige 0
 
@@ -237,10 +237,10 @@ An ordinary enemy SHALL have a 15% chance to drop an item, plus 1 percentage poi
 - **WHEN** a mob is killed at prestige rank 0 with a +15% Trophy Hall bonus
 - **THEN** the item drop probability is 17.25% (15% × 1.15)
 
-#### Scenario: Drop chance caps at 25%
+#### Scenario: Prestige stops at 25% and the bonuses count on top
 
-- **WHEN** a mob is killed at prestige rank 10 or higher, with or without a Trophy Hall or sigil bonus
-- **THEN** the drop probability is 25%
+- **WHEN** a mob is killed at prestige rank 10 or higher
+- **THEN** the drop probability is 25%, or 28.75% with a +15% Trophy Hall, or 31.25% with a +10% Drop Rate sigil as well
 
 #### Scenario: Mobs never drop Legendary
 
@@ -439,7 +439,7 @@ An empty slot SHALL take any drop. For an ordinary replacement, the new item MUS
 
 ### Requirement: Compare the hero's strength before replacing equipment
 
-The comparison SHALL include physical and magic damage together, critical chance capped at 100%, critical damage, attack speed, slot enhancements and the hero's other damage and maximum HP bonuses. It SHALL ignore defense, HP regeneration, reflection and XP.
+The comparison SHALL include physical and magic damage together, critical chance and damage as in a fight, attack speed, slot enhancements and the hero's other damage and maximum HP bonuses. It SHALL ignore defense, HP regeneration, reflection and XP.
 
 #### Scenario: An upgrade that weakens the hero is refused
 

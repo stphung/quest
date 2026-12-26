@@ -89,7 +89,7 @@ The ultimate Haven room, requiring both capstones (War Room + Vault) to unlock:
 
 Haven bonuses are consumed by other systems via parameter passing:
 
-- **Items** (`items/drops.rs`): `try_drop_from_mob(state, zone_id, drop_bonus, rarity_bonus, rng)` — Trophy Hall and Workshop bonuses (mob drops, not boss drops). From P10 the base drop chance is already at its cap, so the Trophy Hall adds nothing
+- **Items** (`items/drops.rs`): `try_drop_from_mob(state, zone_id, drop_bonus, rarity_bonus, rng)` — Trophy Hall and Workshop bonuses (mob drops, not boss drops). The Trophy Hall counts on top of the 25% at which the prestige bonus stops
 - **Dungeon** (`dungeon/rewards.rs`): `on_treasure_room_entered()` applies the Workshop bonus to treasure room items
 - **Challenges** (`challenges/menu.rs`): Library discovery rate boost
 - **Combat** (`core/tick_stages.rs`): Builds the unified `CombatBonuses` struct each tick from the Armory, Training Yard, Watchtower, War Room, Bedroom and Alchemy Lab bonuses, adding the matching sigils. `combat/player_attack.rs` applies damage, crit and double strike, and `combat/regen.rs` applies the Bedroom and Alchemy Lab, which shorten the recovery after a kill. `core/power_rating.rs` uses the same bonuses only for the power number shown to the player

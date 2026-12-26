@@ -14,10 +14,6 @@ Last checked against the code on 2026-12-25.
 
 ## Questions about the game
 
-- **What should drop bonuses do later on?** An ordinary enemy drops an item at most 25% of the
-  time, and a hero reaches that limit at Prestige Rank 10. That is also the first rank at which
-  the Haven can be found, so its Trophy Hall only helps a hero below rank 10, for example one who
-  has spent ranks. The Drop Rate sigil has the same limit.
 - **Should a Chrono Surge say what it found?** A surge shows no messages, and its summary lists
   only kills, levels, items and missions. A hero can find the Haven or open a Fracture region
   during one without a word.

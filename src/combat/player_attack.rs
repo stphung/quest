@@ -2,6 +2,7 @@ use crate::character::derived_stats::DerivedStats;
 use crate::core::game_state::GameState;
 use rand::{Rng, RngExt};
 
+use super::attacks::{crit_stats, effective_player_attack_interval, timer_remainder};
 use super::events::{CombatBonuses, CombatEvent};
 
 /// Resolves a single player attack against the current enemy.
@@ -14,7 +15,7 @@ use super::events::{CombatBonuses, CombatEvent};
 /// 5. flat_damage added after % bonuses
 /// 6. Ascension multiplier, before enemy defense
 /// 7. Enemy defense subtraction (min 1)
-/// 8. Crit roll and multiplier
+/// 8. Crit roll and multiplier (crit above 100% raises the multiplier)
 /// 9. Double strike roll (War Room bonus)
 /// 10. Apply damage to enemy (potentially multiple strikes)
 /// 11. Handle enemy death if killed
@@ -32,7 +33,12 @@ pub(crate) fn resolve_player_attack<R: Rng>(
 ) -> (Vec<CombatEvent>, bool) {
     let mut events = Vec::new();
 
-    state.combat_state.player_attack_timer = 0.0;
+    let interval = effective_player_attack_interval(
+        derived.attack_speed_multiplier,
+        bonuses.attack_speed_percent,
+    );
+    state.combat_state.player_attack_timer =
+        timer_remainder(state.combat_state.player_attack_timer, interval);
 
     // Check if boss requires a weapon we don't have
     let weapon_needed = if state.is_fighting_subzone_boss() {
@@ -70,11 +76,11 @@ pub(crate) fn resolve_player_attack<R: Rng>(
     let mut damage = pre_crit_damage.saturating_sub(enemy_def).max(1);
     let mut was_crit = false;
 
-    // Roll for crit (base from derived + crit_chance_percent from bonuses, already includes prestige)
-    let total_crit_chance = derived.crit_chance_percent as f64 + bonuses.crit_chance_percent;
+    // Roll for crit
+    let crit = crit_stats(derived, bonuses);
     let crit_roll = rng.random_range(0..100);
-    if (crit_roll as f64) < total_crit_chance {
-        damage = (damage as f64 * derived.crit_multiplier) as u64;
+    if (crit_roll as f64) < crit.chance_percent {
+        damage = (damage as f64 * crit.multiplier) as u64;
         was_crit = true;
     }
 

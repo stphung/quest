@@ -505,10 +505,10 @@ The first ordinary Act 1 tick with all 28 patterns complete SHALL start the conv
 - **WHEN** the Weave Rate stays at 50 units/hr, which yields 75 PR/hr
 - **THEN** the hero being played gains 1 Prestige Rank every 48 seconds
 
-#### Scenario: Rounding pays slightly more than the shown rate
+#### Scenario: Rounding pays slightly more than the formula
 
-- **WHEN** the Weave Rate stays at the maximum of 131.25 units/hr, which yields 304 PR/hr
-- **THEN** the hero gains 1 Prestige Rank every 11 seconds, about 327 per hour
+- **WHEN** the Weave Rate stays at the maximum of 131.25 units/hr, for which the formula yields 304 PR/hr
+- **THEN** the hero gains 1 Prestige Rank every 11 seconds, and the Loom shows the 327 PR/hr that this makes
 
 #### Scenario: The last pattern completes while away
 
@@ -518,7 +518,7 @@ The first ordinary Act 1 tick with all 28 patterns complete SHALL start the conv
 
 ### Requirement: Pay elapsed time at the current rate
 
-The game SHALL pay for all elapsed time since the last grant at the rate measured on the paying Act 1 tick. This includes time with the game closed and time with no production after the clock started. At most 7 days count. Any excess SHALL be lost permanently. Loading advances production first and the next eligible tick pays the ranks.
+The game SHALL pay for all elapsed time since the last grant at the rate measured on the paying Act 1 tick, whether the game was open, closed or without production. It SHALL wait until the measured rate is steady, about 20 seconds after production changes. At most 7 days count, and any excess is lost for good. While production is paused, the Loom SHALL say that the time is paid when weaving resumes.
 
 #### Scenario: Time with the game closed is paid
 
@@ -532,8 +532,13 @@ The game SHALL pay for all elapsed time since the last grant at the rate measure
 
 #### Scenario: Resume after a pause in production
 
-- **WHEN** the clock started an hour ago, there have been no payments and the first positive rate measured is 50 units/hr
+- **WHEN** the clock started an hour ago, there have been no payments and the Weave Rate becomes steady at 50 units/hr
 - **THEN** the active hero receives 75 PR at that rate
+
+#### Scenario: An upgrade costs the same with the game open or closed
+
+- **WHEN** the last upgrade stops the weaving for 38 hours, and afterwards the Weave Rate is 131.25 units/hr
+- **THEN** the hero gains about 12,436 Prestige Ranks for that time, whether the game was open or closed when the upgrade ended
 
 ### Requirement: Share one real-time clock across the account
 
