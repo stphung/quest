@@ -638,6 +638,73 @@ mod tests {
         assert!(entry.bold);
     }
 
+    /// The only ticker entry after `event`: its icon, its base color, whether it
+    /// is bold, and its segments.
+    fn item_entry(event: TickEvent) -> (&'static str, Color, bool, Vec<(String, Color)>) {
+        let mut state = GameState::new("Hero".to_string(), 0);
+        apply_tick_events(&mut state, &[event]);
+        assert_eq!(state.ticker.len(), 1);
+        for _ in 0..10 {
+            state.ticker.tick(); // it comes in from the right
+        }
+        let visible = state.ticker.visible_entries(200);
+        let (entry, _) = visible[0];
+        assert_eq!(entry.text, "", "the segments hold the text");
+        let segments = entry.segments.as_ref().unwrap();
+        let segments = segments.iter().map(|s| (s.text.clone(), s.color));
+        (entry.icon, entry.color, entry.bold, segments.collect())
+    }
+
+    #[test]
+    fn found_items_are_announced_in_the_ticker() {
+        // Rarity, tier and equipped, then whether the entry is bold.
+        for (rarity, tier, equipped, bold) in [
+            (Rarity::Common, 0, false, false),
+            (Rarity::Rare, 6, true, false),
+            (Rarity::Magic, 7, false, true),
+            (Rarity::Epic, 1, true, true),
+            (Rarity::Legendary, 9, false, true),
+            (Rarity::Mythic, 2, true, true),
+        ] {
+            let item_name = "Test Blade".to_string();
+            let dropped = TickEvent::ItemDropped {
+                item_name: item_name.clone(),
+                rarity,
+                tier,
+                ilvl: 125,
+                power: 42,
+                equipped,
+                slot: "Weapon".to_string(),
+                stats: "+8 STR".to_string(),
+                from_boss: false,
+            };
+            let treasure = TickEvent::DungeonTreasureFound {
+                item_name,
+                rarity,
+                tier,
+                ilvl: 125,
+                power: 42,
+                equipped,
+            };
+            let color = rarity_color(rarity);
+            let mut segments = vec![
+                (format!("{} ", rarity.name()), color),
+                (format!("T{tier}"), crate::ui::tier_color(tier)),
+                (" Test Blade".to_string(), color),
+                (" Z12".to_string(), Color::DarkGray),
+                (" \u{26A1}42".to_string(), Color::Cyan),
+            ];
+            if equipped {
+                segments.push((" \u{1F528}".to_string(), color));
+            }
+            assert_eq!(
+                item_entry(dropped),
+                ("\u{2694}", color, bold, segments.clone())
+            );
+            assert_eq!(item_entry(treasure), ("\u{1F48E}", color, bold, segments));
+        }
+    }
+
     /// While Act 2 is dark-shipped, the vessel events must map to NOTHING —
     /// no ticker entry, no discovery flag. (The persistent
     /// `vessel_signal_discovered` GameState flag is set elsewhere, in
