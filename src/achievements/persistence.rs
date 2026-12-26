@@ -12,15 +12,7 @@ pub fn achievements_save_path() -> io::Result<PathBuf> {
 
 /// Load achievements from disk, or return default if not found.
 pub fn load_achievements() -> Achievements {
-    let path = match achievements_save_path() {
-        Ok(p) => p,
-        Err(_) => return Achievements::default(),
-    };
-
-    match fs::read_to_string(&path) {
-        Ok(json) => serde_json::from_str(&json).unwrap_or_default(),
-        Err(_) => Achievements::default(),
-    }
+    crate::core::save_file::load_json_or_default(achievements_save_path())
 }
 
 /// Save achievements to disk.
@@ -32,10 +24,7 @@ pub fn save_achievements(achievements: &Achievements) -> io::Result<()> {
         fs::create_dir_all(parent)?;
     }
 
-    let json = serde_json::to_string_pretty(achievements)
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-
-    crate::core::save_file::write_save_file(&path, &json)
+    crate::core::save_file::save_json(&path, achievements)
 }
 
 /// Save the chosen title and nothing else.

@@ -8,14 +8,7 @@ pub fn enhancement_save_path() -> io::Result<PathBuf> {
 }
 
 pub fn load_enhancement() -> EnhancementProgress {
-    let path = match enhancement_save_path() {
-        Ok(p) => p,
-        Err(_) => return EnhancementProgress::new(),
-    };
-    match fs::read_to_string(&path) {
-        Ok(json) => serde_json::from_str(&json).unwrap_or_default(),
-        Err(_) => EnhancementProgress::new(),
-    }
+    crate::core::save_file::load_json_or_default(enhancement_save_path())
 }
 
 pub fn save_enhancement(enhancement: &EnhancementProgress) -> io::Result<()> {
@@ -23,7 +16,5 @@ pub fn save_enhancement(enhancement: &EnhancementProgress) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let json = serde_json::to_string_pretty(enhancement)
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-    crate::core::save_file::write_save_file(&path, &json)
+    crate::core::save_file::save_json(&path, enhancement)
 }

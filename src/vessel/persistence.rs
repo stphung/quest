@@ -189,9 +189,7 @@ fn write<T: HeroFile>(path: &Path, state: &T) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let json = serde_json::to_string_pretty(state)
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-    crate::core::save_file::write_save_file(path, &json)
+    crate::core::save_file::save_json(path, state)
 }
 
 /// Remove the crossing and the colony of a deleted hero, and the damaged files

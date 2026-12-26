@@ -3,7 +3,6 @@
 use super::types::{haven_discovery_chance, tier_cost, Haven, HavenRoomId};
 use crate::core::constants::STORMBREAKER_PRESTIGE_REQUIREMENT;
 use rand::{Rng, RngExt};
-use std::fs;
 use std::io;
 use std::path::PathBuf;
 
@@ -74,22 +73,13 @@ pub fn haven_save_path() -> io::Result<PathBuf> {
 
 /// Load Haven from disk, or return default if not found
 pub fn load_haven() -> Haven {
-    let path = match haven_save_path() {
-        Ok(p) => p,
-        Err(_) => return Haven::new(),
-    };
-    match fs::read_to_string(&path) {
-        Ok(json) => serde_json::from_str(&json).unwrap_or_default(),
-        Err(_) => Haven::new(),
-    }
+    crate::core::save_file::load_json_or_default(haven_save_path())
 }
 
 /// Save Haven to disk
 pub fn save_haven(haven: &Haven) -> io::Result<()> {
     let path = haven_save_path()?;
-    let json = serde_json::to_string_pretty(haven)
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-    crate::core::save_file::write_save_file(&path, &json)
+    crate::core::save_file::save_json(&path, haven)
 }
 
 #[cfg(test)]

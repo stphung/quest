@@ -154,9 +154,7 @@ pub fn save_loom_to_path(loom: &LoomState, path: &Path) -> io::Result<()> {
     }
     let mut loom = loom.clone();
     repair_numbers(&mut loom);
-    let json = serde_json::to_string_pretty(&loom)
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-    crate::core::save_file::write_save_file(path, &json)
+    crate::core::save_file::save_json(path, &loom)
 }
 
 #[cfg(test)]

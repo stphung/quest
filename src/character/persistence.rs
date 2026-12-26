@@ -49,12 +49,9 @@ impl CharacterManager {
             vessel_transition_played: state.vessel_transition_played,
         };
 
-        let json = serde_json::to_string_pretty(&save_data)
-            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-
         let filename = format!("{}.json", sanitize_name(&state.character_name));
         let filepath = self.quest_dir.join(filename);
-        crate::core::save_file::write_save_file(&filepath, &json)
+        crate::core::save_file::save_json(&filepath, &save_data)
     }
 
     /// Save a new character. Fails if another character already uses the file:
