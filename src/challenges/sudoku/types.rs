@@ -8,6 +8,9 @@ pub enum SudokuDifficulty {
 
 difficulty_enum_impl!(SudokuDifficulty);
 
+/// Measured over 6,000 grids (5 of them had 28), not enforced: see `given_range`.
+const MASTER_MOST_GIVENS: usize = 28;
+
 impl SudokuDifficulty {
     /// Number of cells to remove from the solved board
     pub fn cells_to_remove_range(&self) -> (usize, usize) {
@@ -17,6 +20,18 @@ impl SudokuDifficulty {
             SudokuDifficulty::Journeyman => (53, 55),
             SudokuDifficulty::Master => (57, 59),
         }
+    }
+
+    /// Fewest and most cells a new grid gives the player. A Master grid often
+    /// runs out of cells to remove before its target, because every removal has
+    /// to leave one solution, so it can keep a few more than it aims for.
+    pub fn given_range(&self) -> (usize, usize) {
+        let (min_remove, max_remove) = self.cells_to_remove_range();
+        let most = match self {
+            SudokuDifficulty::Master => MASTER_MOST_GIVENS,
+            _ => 81 - min_remove,
+        };
+        (81 - max_remove, most)
     }
 }
 

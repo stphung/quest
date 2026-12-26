@@ -255,9 +255,7 @@ mod tests {
         for difficulty in SudokuDifficulty::ALL {
             let game = generate_puzzle(difficulty, &mut rng);
             let given: usize = game.given.iter().flatten().filter(|&&g| g).count();
-            let (min_remove, max_remove) = difficulty.cells_to_remove_range();
-            let min_given = 81 - max_remove;
-            let max_given = 81 - min_remove;
+            let (min_given, max_given) = difficulty.given_range();
             assert!(
                 given >= min_given && given <= max_given,
                 "{:?}: expected {}-{} givens, got {}",
@@ -267,6 +265,23 @@ mod tests {
                 given
             );
         }
+    }
+
+    #[test]
+    fn test_menu_range_covers_master_grids_that_miss_their_target() {
+        let (fewest, most) = SudokuDifficulty::Master.given_range();
+        let (min_remove, _) = SudokuDifficulty::Master.cells_to_remove_range();
+        let mut over_target = 0;
+        for seed in [3, 4, 5] {
+            let mut rng = ChaCha8Rng::seed_from_u64(seed);
+            let game = generate_puzzle(SudokuDifficulty::Master, &mut rng);
+            let given = game.given.iter().flatten().filter(|&&g| g).count();
+            assert!((fewest..=most).contains(&given), "seed {seed}: {given}");
+            if given > 81 - min_remove {
+                over_target += 1;
+            }
+        }
+        assert!(over_target > 0, "no grid kept more than its target");
     }
 
     #[test]

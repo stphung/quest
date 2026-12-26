@@ -166,10 +166,8 @@ impl DifficultyInfo for SudokuDifficulty {
     }
 
     fn extra_info(&self) -> Option<String> {
-        let (min, max) = self.cells_to_remove_range();
-        let given_max = 81 - min;
-        let given_min = 81 - max;
-        Some(format!("{}-{} sigils given", given_min, given_max))
+        let (fewest, most) = self.given_range();
+        Some(format!("{fewest}-{most} sigils given"))
     }
 }
 
