@@ -5,7 +5,7 @@
 
 use super::cloud_ops::{
     ask_about_waiting_conflict, finish_pull, refresh_after_sync, report_replaced, resolve_conflict,
-    status_after_upload,
+    spawn_cloud_link, spawn_token_update, spawn_token_validation, status_after_upload,
 };
 use super::persistence::{finish_background_save, snapshot_current};
 use crate::achievements::Achievements;
@@ -224,34 +224,6 @@ pub fn start_upload(
     }
 }
 
-/// Spawn a background thread that validates a GitHub token and fetches the repo list.
-fn spawn_token_validation(tx: &std::sync::mpsc::Sender<CloudOpResult>, token: String) {
-    let tx = tx.clone();
-    std::thread::spawn(move || {
-        let tx2 = tx.clone();
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            match history::cloud::github_get_username(&token) {
-                Ok(username) => {
-                    let repos = history::cloud::github_list_repos(&token).unwrap_or_default();
-                    let _ = tx.send(CloudOpResult::TokenValidated {
-                        username,
-                        token,
-                        repos,
-                    });
-                }
-                Err(e) => {
-                    let _ = tx.send(CloudOpResult::Failed(e));
-                }
-            }
-        }));
-        if result.is_err() {
-            let _ = tx2.send(CloudOpResult::Failed(
-                "Cloud operation failed unexpectedly".to_string(),
-            ));
-        }
-    });
-}
-
 /// Dispatch async (non-blocking) cloud `InputResult` variants.
 ///
 /// Handles: `ValidateToken`, `ChangeRepo`, `LinkCloud`, `PushCloud`, `PullCloud`,
@@ -268,8 +240,7 @@ pub fn dispatch_cloud_action(
     match result {
         InputResult::ValidateToken { token } => {
             if !cloud.op_in_flight {
-                cloud.op_in_flight = true;
-                spawn_token_validation(&cloud.tx, token.clone());
+                spawn_token_validation(&mut cloud.op_in_flight, &cloud.tx, token.clone());
                 if let GameOverlay::TimeVault { ref mut browser } = overlay {
                     browser.cloud_status = CloudStatus::Syncing;
                 }
@@ -279,8 +250,8 @@ pub fn dispatch_cloud_action(
         InputResult::ChangeRepo => {
             if !cloud.op_in_flight {
                 if let Some(ref config) = cloud.config {
-                    cloud.op_in_flight = true;
-                    spawn_token_validation(&cloud.tx, config.token.clone());
+                    let token = config.token.clone();
+                    spawn_token_validation(&mut cloud.op_in_flight, &cloud.tx, token);
                     if let GameOverlay::TimeVault { ref mut browser } = overlay {
                         browser.cloud_status = CloudStatus::Syncing;
                     }
@@ -295,27 +266,14 @@ pub fn dispatch_cloud_action(
         } => {
             if !cloud.op_in_flight {
                 cloud.status = CloudStatus::Syncing;
-                cloud.op_in_flight = true;
-                let tx = cloud.tx.clone();
-                let dir = quest_dir.to_path_buf();
-                let tok = token.clone();
-                let rname = repo_name.clone();
-                let priv_ = *private;
-                std::thread::spawn(move || {
-                    let tx2 = tx.clone();
-                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        let res = match history::cloud::link_github(&dir, &tok, &rname, priv_) {
-                            Ok(config) => CloudOpResult::Linked(config),
-                            Err(e) => CloudOpResult::Failed(e),
-                        };
-                        let _ = tx.send(res);
-                    }));
-                    if result.is_err() {
-                        let _ = tx2.send(CloudOpResult::Failed(
-                            "Cloud operation failed unexpectedly".to_string(),
-                        ));
-                    }
-                });
+                spawn_cloud_link(
+                    &mut cloud.op_in_flight,
+                    &cloud.tx,
+                    quest_dir,
+                    token.clone(),
+                    repo_name.clone(),
+                    *private,
+                );
                 if let GameOverlay::TimeVault { ref mut browser } = overlay {
                     browser.cloud_status = cloud.status.clone();
                 }
@@ -357,36 +315,17 @@ pub fn dispatch_cloud_action(
         InputResult::UpdateToken { token } => {
             if !cloud.op_in_flight {
                 if let Some(ref config) = cloud.config {
-                    cloud.op_in_flight = true;
                     cloud.status = CloudStatus::Syncing;
                     if let GameOverlay::TimeVault { ref mut browser } = overlay {
                         browser.cloud_status = cloud.status.clone();
                     }
-                    let quest = quest_dir.to_path_buf();
-                    let cfg = config.clone();
-                    let tx = cloud.tx.clone();
-                    let tok = token.clone();
-                    std::thread::spawn(move || {
-                        let tx2 = tx.clone();
-                        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                            let op_result = match history::cloud::update_token(&quest, &tok, &cfg) {
-                                Ok(new_config) => CloudOpResult::TokenUpdated(new_config),
-                                Err(e) => {
-                                    if history::cloud::is_auth_error(&e) {
-                                        CloudOpResult::Failed("invalid token".to_string())
-                                    } else {
-                                        CloudOpResult::Failed(e)
-                                    }
-                                }
-                            };
-                            let _ = tx.send(op_result);
-                        }));
-                        if result.is_err() {
-                            let _ = tx2.send(CloudOpResult::Failed(
-                                "Cloud operation failed unexpectedly".to_string(),
-                            ));
-                        }
-                    });
+                    spawn_token_update(
+                        &mut cloud.op_in_flight,
+                        &cloud.tx,
+                        quest_dir,
+                        token.clone(),
+                        config.clone(),
+                    );
                 }
             }
             true

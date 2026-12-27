@@ -31,7 +31,8 @@ use std::time::Duration;
 use super::achievements::clear_synced_achievements;
 use super::cloud_ops::{
     ask_about_waiting_conflict, finish_pull, open_vault, refresh_after_sync, refresh_vault_browser,
-    reload_account_state, report_replaced, resolve_conflict, spawn_cloud_pull, spawn_cloud_push,
+    reload_account_state, report_replaced, resolve_conflict, spawn_cloud_link, spawn_cloud_pull,
+    spawn_cloud_push, spawn_cloud_restore, spawn_token_update, spawn_token_validation,
     status_after_upload, vault_error,
 };
 use super::offline::apply_offline_xp;
@@ -418,28 +419,13 @@ pub fn show_startup_splash_screen(
                                     select_screen.cloud_restore_error = None;
                                     select_screen.cloud_restore_in_flight = true;
                                     *cloud_status = CloudStatus::Syncing;
-                                    *cloud_op_in_flight = true;
-                                    let tx = cloud_tx.clone();
-                                    let dir = quest_dir.to_path_buf();
-                                    std::thread::spawn(move || {
-                                        let tx2 = tx.clone();
-                                        let result = std::panic::catch_unwind(
-                                            std::panic::AssertUnwindSafe(|| {
-                                                let res = match crate::history::cloud::link_and_pull(
-                                                    &dir, &token, &repo_name,
-                                                ) {
-                                                    Ok(config) => CloudOpResult::Linked(config),
-                                                    Err(e) => CloudOpResult::Failed(e),
-                                                };
-                                                let _ = tx.send(res);
-                                            }),
-                                        );
-                                        if result.is_err() {
-                                            let _ = tx2.send(CloudOpResult::Failed(
-                                                "Cloud operation failed unexpectedly".to_string(),
-                                            ));
-                                        }
-                                    });
+                                    spawn_cloud_restore(
+                                        cloud_op_in_flight,
+                                        cloud_tx,
+                                        quest_dir,
+                                        token,
+                                        repo_name,
+                                    );
                                 }
                             }
                             KeyCode::Char(c) => {
@@ -880,66 +866,14 @@ fn handle_time_vault_action(
         TimeVaultAction::Continue => {}
         TimeVaultAction::ValidateToken { token } => {
             if !*cloud_op_in_flight {
-                *cloud_op_in_flight = true;
-                let tx = cloud_tx.clone();
-                let tok = token;
-                std::thread::spawn(move || {
-                    let tx2 = tx.clone();
-                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        match crate::history::cloud::github_get_username(&tok) {
-                            Ok(username) => {
-                                let repos = crate::history::cloud::github_list_repos(&tok)
-                                    .unwrap_or_default();
-                                let _ = tx.send(CloudOpResult::TokenValidated {
-                                    username,
-                                    token: tok,
-                                    repos,
-                                });
-                            }
-                            Err(e) => {
-                                let _ = tx.send(CloudOpResult::Failed(e));
-                            }
-                        }
-                    }));
-                    if result.is_err() {
-                        let _ = tx2.send(CloudOpResult::Failed(
-                            "Cloud operation failed unexpectedly".to_string(),
-                        ));
-                    }
-                });
+                spawn_token_validation(cloud_op_in_flight, cloud_tx, token);
                 browser.cloud_status = CloudStatus::Syncing;
             }
         }
         TimeVaultAction::ChangeRepo => {
             if !*cloud_op_in_flight {
                 if let Some(ref config) = cloud_config {
-                    *cloud_op_in_flight = true;
-                    let tx = cloud_tx.clone();
-                    let tok = config.token.clone();
-                    std::thread::spawn(move || {
-                        let tx2 = tx.clone();
-                        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                            match crate::history::cloud::github_get_username(&tok) {
-                                Ok(username) => {
-                                    let repos = crate::history::cloud::github_list_repos(&tok)
-                                        .unwrap_or_default();
-                                    let _ = tx.send(CloudOpResult::TokenValidated {
-                                        username,
-                                        token: tok,
-                                        repos,
-                                    });
-                                }
-                                Err(e) => {
-                                    let _ = tx.send(CloudOpResult::Failed(e));
-                                }
-                            }
-                        }));
-                        if result.is_err() {
-                            let _ = tx2.send(CloudOpResult::Failed(
-                                "Cloud operation failed unexpectedly".to_string(),
-                            ));
-                        }
-                    });
+                    spawn_token_validation(cloud_op_in_flight, cloud_tx, config.token.clone());
                     browser.cloud_status = CloudStatus::Syncing;
                 }
             }
@@ -951,28 +885,15 @@ fn handle_time_vault_action(
         } => {
             if !*cloud_op_in_flight {
                 *cloud_status = CloudStatus::Syncing;
-                *cloud_op_in_flight = true;
                 browser.cloud_status = cloud_status.clone();
-                let tx = cloud_tx.clone();
-                let dir = quest_dir.to_path_buf();
-                let tok = token;
-                let rname = repo_name;
-                std::thread::spawn(move || {
-                    let tx2 = tx.clone();
-                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        let res =
-                            match crate::history::cloud::link_github(&dir, &tok, &rname, private) {
-                                Ok(config) => CloudOpResult::Linked(config),
-                                Err(e) => CloudOpResult::Failed(e),
-                            };
-                        let _ = tx.send(res);
-                    }));
-                    if result.is_err() {
-                        let _ = tx2.send(CloudOpResult::Failed(
-                            "Cloud operation failed unexpectedly".to_string(),
-                        ));
-                    }
-                });
+                spawn_cloud_link(
+                    cloud_op_in_flight,
+                    cloud_tx,
+                    quest_dir,
+                    token,
+                    repo_name,
+                    private,
+                );
             }
         }
         TimeVaultAction::PushCloud => {
@@ -1039,34 +960,10 @@ fn handle_time_vault_action(
         TimeVaultAction::UpdateToken { token } => {
             if !*cloud_op_in_flight {
                 if let Some(ref config) = cloud_config {
-                    *cloud_op_in_flight = true;
                     *cloud_status = CloudStatus::Syncing;
                     browser.cloud_status = cloud_status.clone();
-                    let tx = cloud_tx.clone();
-                    let dir = quest_dir.to_path_buf();
-                    let cfg = config.clone();
-                    std::thread::spawn(move || {
-                        let tx2 = tx.clone();
-                        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                            let res = match crate::history::cloud::update_token(&dir, &token, &cfg)
-                            {
-                                Ok(new_config) => CloudOpResult::TokenUpdated(new_config),
-                                Err(e) => {
-                                    if crate::history::cloud::is_auth_error(&e) {
-                                        CloudOpResult::Failed("invalid token".to_string())
-                                    } else {
-                                        CloudOpResult::Failed(e)
-                                    }
-                                }
-                            };
-                            let _ = tx.send(res);
-                        }));
-                        if result.is_err() {
-                            let _ = tx2.send(CloudOpResult::Failed(
-                                "Cloud operation failed unexpectedly".to_string(),
-                            ));
-                        }
-                    });
+                    let config = config.clone();
+                    spawn_token_update(cloud_op_in_flight, cloud_tx, quest_dir, token, config);
                 }
             }
         }
