@@ -58,6 +58,94 @@ pub fn spawn_cloud_pull(
     );
 }
 
+/// Spawn a background thread that validates a GitHub token and fetches the
+/// list of repositories.
+///
+/// Callers must check `cloud_op_in_flight` before calling.
+pub fn spawn_token_validation(
+    cloud_op_in_flight: &mut bool,
+    tx: &std::sync::mpsc::Sender<CloudOpResult>,
+    token: String,
+) {
+    spawn_cloud_op(
+        cloud_op_in_flight,
+        tx,
+        move || match cloud::github_get_username(&token) {
+            Ok(username) => {
+                let repos = cloud::github_list_repos(&token).unwrap_or_default();
+                CloudOpResult::TokenValidated {
+                    username,
+                    token,
+                    repos,
+                }
+            }
+            Err(e) => CloudOpResult::Failed(e),
+        },
+    );
+}
+
+/// Spawn a background thread that links the saves to a GitHub repository.
+///
+/// Callers must check `cloud_op_in_flight` before calling.
+pub fn spawn_cloud_link(
+    cloud_op_in_flight: &mut bool,
+    tx: &std::sync::mpsc::Sender<CloudOpResult>,
+    quest_dir: &std::path::Path,
+    token: String,
+    repo_name: String,
+    private: bool,
+) {
+    let dir = quest_dir.to_path_buf();
+    spawn_cloud_op(cloud_op_in_flight, tx, move || {
+        match cloud::link_github(&dir, &token, &repo_name, private) {
+            Ok(config) => CloudOpResult::Linked(config),
+            Err(e) => CloudOpResult::Failed(e),
+        }
+    });
+}
+
+/// Spawn a background thread that links an empty computer to the repository
+/// that holds the player's saves, and downloads them.
+///
+/// Callers must check `cloud_op_in_flight` before calling.
+pub fn spawn_cloud_restore(
+    cloud_op_in_flight: &mut bool,
+    tx: &std::sync::mpsc::Sender<CloudOpResult>,
+    quest_dir: &std::path::Path,
+    token: String,
+    repo_name: String,
+) {
+    let dir = quest_dir.to_path_buf();
+    spawn_cloud_op(cloud_op_in_flight, tx, move || {
+        match cloud::link_and_pull(&dir, &token, &repo_name) {
+            Ok(config) => CloudOpResult::Linked(config),
+            Err(e) => CloudOpResult::Failed(e),
+        }
+    });
+}
+
+/// Spawn a background thread that replaces the token of a linked cloud.
+///
+/// Callers must check `cloud_op_in_flight` before calling.
+pub fn spawn_token_update(
+    cloud_op_in_flight: &mut bool,
+    tx: &std::sync::mpsc::Sender<CloudOpResult>,
+    quest_dir: &std::path::Path,
+    token: String,
+    config: CloudConfig,
+) {
+    let dir = quest_dir.to_path_buf();
+    spawn_cloud_op(cloud_op_in_flight, tx, move || {
+        match cloud::update_token(&dir, &token, &config) {
+            Ok(new_config) => CloudOpResult::TokenUpdated(new_config),
+            Err(e) if cloud::is_auth_error(&e) => {
+                CloudOpResult::Failed("invalid token".to_string())
+            }
+            Err(e) => CloudOpResult::Failed(e),
+        }
+    });
+}
+
 /// Run `op` on a background thread and send its result, or a failure if it
 /// panics.
 fn spawn_cloud_op(
