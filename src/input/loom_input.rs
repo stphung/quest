@@ -518,6 +518,9 @@ fn handle_build_input(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::loom::graph::{build_graph, LoomGraphNode};
+    use crate::loom::layout::compute_layout;
+    use crate::loom::types::{NodeId, NodeNature, Resource, Shuttle};
     use ratatui::crossterm::event::KeyModifiers;
 
     fn key(code: KeyCode) -> KeyEvent {
@@ -555,9 +558,6 @@ mod tests {
 
     #[test]
     fn graph_nav_up_down_wraps_within_layer() {
-        use crate::loom::graph::{build_graph, LoomGraphNode};
-        use crate::loom::layout::compute_layout;
-
         let mut state = LoomState::new();
         crate::loom::logic::initialize_loom(&mut state);
         // Unlock all extractors so we have multiple nodes in layer 0.
@@ -608,10 +608,6 @@ mod tests {
 
     #[test]
     fn graph_nav_right_follows_outgoing_edge() {
-        use crate::loom::graph::build_graph;
-        use crate::loom::layout::compute_layout;
-        use crate::loom::types::{NodeId, NodeNature, Resource};
-
         let mut state = LoomState::new();
         crate::loom::logic::initialize_loom(&mut state);
         for node in &mut state.persistent.nodes {
@@ -674,10 +670,6 @@ mod tests {
 
     #[test]
     fn upgrade_extractor_via_graph_node() {
-        use crate::loom::graph::{build_graph, LoomGraphNode};
-        use crate::loom::layout::compute_layout;
-        use crate::loom::types::NodeId;
-
         let mut state = LoomState::new();
         crate::loom::logic::initialize_loom(&mut state);
         // Unlock EmberSpindle and give it resources for upgrade.
@@ -708,10 +700,6 @@ mod tests {
 
     #[test]
     fn demolish_via_graph_node() {
-        use crate::loom::graph::{build_graph, LoomGraphNode};
-        use crate::loom::layout::compute_layout;
-        use crate::loom::types::{NodeId, NodeNature, Resource};
-
         let mut state = LoomState::new();
         crate::loom::logic::initialize_loom(&mut state);
         for node in &mut state.persistent.nodes {
@@ -763,5 +751,124 @@ mod tests {
                 "Selection should be cleared after demolish"
             );
         }
+    }
+
+    /// Every extractor in the first layer and a shuttle in the next. Only
+    /// `sources` feed the shuttle.
+    fn nav_ui(sources: &[NodeId], from: LoomGraphNode) -> (LoomState, LoomUiState) {
+        let mut state = LoomState::new();
+        crate::loom::logic::initialize_loom(&mut state);
+        for node in &mut state.persistent.nodes {
+            node.unlocked = true;
+        }
+        let sources = sources.iter().map(|&id| LoomNodeRef::Extractor(id));
+        state.persistent.shuttles.push(Shuttle::new(
+            Resource::Ember,
+            Resource::VoidEssence,
+            NodeNature::Heat,
+            Resource::ForgedLight,
+            1.0,
+            1,
+            sources.collect(),
+            vec![],
+        ));
+        let graph = build_graph(&state);
+        let mut ui = make_ui();
+        ui.loom_layout = Some(compute_layout(&graph, &state, 200.0, 100.0));
+        ui.selected_graph_node = Some(graph.node_indices[&from]);
+        ui.loom_graph = Some(graph);
+        (state, ui)
+    }
+
+    /// The extractor among `ids` drawn closest to the height of the shuttle.
+    fn closest_to_shuttle(ui: &LoomUiState, ids: impl Iterator<Item = NodeId>) -> NodeIndex {
+        let nodes = &ui.loom_graph.as_ref().unwrap().node_indices;
+        let positions = &ui.loom_layout.as_ref().unwrap().node_positions;
+        let shuttle = positions[&nodes[&LoomGraphNode::Shuttle(0)]].1;
+        let distance = |node: &NodeIndex| (positions[node].1 - shuttle).abs();
+        ids.map(|id| nodes[&LoomGraphNode::Extractor(id)])
+            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+            .unwrap()
+    }
+
+    #[test]
+    fn graph_nav_left_takes_the_closest_source() {
+        let sources = [NodeId::EmberSpindle, NodeId::VoidCondenser];
+        let (mut state, mut ui) = nav_ui(&sources, LoomGraphNode::Shuttle(0));
+        let closest = closest_to_shuttle(&ui, sources.into_iter());
+        handle_loom(key(KeyCode::Left), &mut state, &mut ui);
+        assert_eq!(ui.selected_graph_node, Some(closest));
+    }
+
+    #[test]
+    fn graph_nav_without_an_edge_goes_to_the_closest_node_of_the_next_layer() {
+        let from = LoomGraphNode::Extractor(NodeId::VoidCondenser);
+        let (mut state, mut ui) = nav_ui(&[], from);
+        let shuttle = ui.loom_graph.as_ref().unwrap().node_indices[&LoomGraphNode::Shuttle(0)];
+        handle_loom(key(KeyCode::Right), &mut state, &mut ui);
+        assert_eq!(ui.selected_graph_node, Some(shuttle));
+
+        let extractors = state.persistent.nodes.iter().map(|node| node.id);
+        let closest = closest_to_shuttle(&ui, extractors);
+        handle_loom(key(KeyCode::Left), &mut state, &mut ui);
+        assert_eq!(ui.selected_graph_node, Some(closest));
+        // There is nothing left of the first layer.
+        handle_loom(key(KeyCode::Left), &mut state, &mut ui);
+        assert_eq!(ui.selected_graph_node, Some(closest));
+    }
+
+    /// Both steps that pick sources take the same keys, and each needs a source.
+    #[test]
+    fn picking_the_sources_of_a_shuttle() {
+        let [ember, void, third] = [
+            NodeId::EmberSpindle,
+            NodeId::VoidCondenser,
+            NodeId::SilenceWell,
+        ]
+        .map(LoomNodeRef::Extractor);
+        let mut state = LoomState::new();
+        let mut ui = make_ui();
+        ui.build = Some(BuildState {
+            step: BuildStep::SelectSourcesA {
+                cursor: 0,
+                toggle: vec![false; 2],
+            },
+            tier: 1,
+            recipe_index: 0,
+            available_recipes: vec![0],
+            eligible_sources_a: vec![ember, void],
+            eligible_sources_b: vec![ember, void, third],
+            selected_sources_a: vec![],
+            selected_sources_b: vec![],
+        });
+        let mut press = |ui: &mut LoomUiState, codes: &[KeyCode]| {
+            for &code in codes {
+                let result = handle_loom(key(code), &mut state, ui);
+                assert!(matches!(result, InputResult::Continue));
+            }
+            ui.build.clone().unwrap()
+        };
+        use KeyCode::{Char, Down, Enter, Up};
+
+        // Nothing is picked: one source is picked and dropped again.
+        let build = press(&mut ui, &[Up, Enter, Char(' '), Char(' '), Enter]);
+        assert!(matches!(
+            build.step,
+            BuildStep::SelectSourcesA { cursor: 0, .. }
+        ));
+        // The cursor stops at the last source.
+        let build = press(&mut ui, &[Down, Down, Down, Char(' '), Enter]);
+        assert_eq!(build.selected_sources_a, [void]);
+        let BuildStep::SelectSourcesB { cursor: 0, toggle } = build.step else {
+            panic!("{:?}", build.step);
+        };
+        assert_eq!(toggle, [false; 3]);
+
+        let build = press(&mut ui, &[Enter]);
+        assert!(matches!(build.step, BuildStep::SelectSourcesB { .. }));
+        let keys = [Char(' '), Down, Down, Down, Char(' '), Up, Enter];
+        let build = press(&mut ui, &keys);
+        assert_eq!(build.selected_sources_b, [ember, third]);
+        assert!(matches!(build.step, BuildStep::Confirm));
     }
 }
