@@ -1993,4 +1993,52 @@ mod tests {
         screen.frame();
         assert_eq!(screen.asked_about().unwrap().branch_name, "side");
     }
+
+    #[test]
+    fn time_travel_on_the_start_screen_reloads_the_account() {
+        let mut screen = StartScreen::with_conflict_on("main");
+        let main = screen.tip("main");
+        let first = screen.git.find_commit(main).unwrap().parent_id(0).unwrap();
+        let first = first.to_string();
+        screen.act(TimeVaultAction::Fork {
+            commit_id: first.clone(),
+            branch_name: "old".into(),
+        });
+        screen.assert_playing(1);
+        assert_eq!(screen.browser.branches.len(), 2);
+
+        // The progress that was in no snapshot is still on the timeline.
+        screen.act(TimeVaultAction::SwitchBranch {
+            branch_name: "main".into(),
+        });
+        screen.assert_playing(7);
+        let selected = &screen.browser.branches[screen.browser.selected_branch];
+        assert_eq!(selected.name, "main");
+
+        screen.act(TimeVaultAction::Restore { commit_id: first });
+        screen.assert_playing(1);
+        assert_eq!(screen.browser.error, None);
+    }
+
+    #[test]
+    fn the_start_screen_runs_one_cloud_operation_at_a_time() {
+        let mut screen = StartScreen::with_conflict_on("main");
+        screen.in_flight = true;
+        for action in [
+            TimeVaultAction::ValidateToken { token: "t".into() },
+            TimeVaultAction::ChangeRepo,
+            TimeVaultAction::LinkCloud {
+                token: "t".into(),
+                repo_name: "saves".into(),
+                private: true,
+            },
+            TimeVaultAction::PushCloud,
+            TimeVaultAction::PullCloud,
+            TimeVaultAction::UpdateToken { token: "t".into() },
+        ] {
+            screen.act(action);
+            assert_eq!(screen.status, CloudStatus::OutOfSync);
+            assert_eq!(screen.browser.cloud_status, CloudStatus::Offline);
+        }
+    }
 }

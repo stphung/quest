@@ -650,4 +650,40 @@ mod tests {
         assert_eq!(cloud.status, CloudStatus::Linked);
         assert!(cloud_repo.refname_to_id("refs/heads/main").is_ok());
     }
+
+    #[test]
+    fn the_game_runs_one_cloud_operation_at_a_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut cloud = CloudSyncState::with_config(Some(CloudConfig {
+            token: "token".to_string(),
+            username: "user".to_string(),
+            repo_url: String::new(),
+        }));
+        cloud.op_in_flight = true;
+        let mut overlay = GameOverlay::TimeVault {
+            browser: Box::new(TimeVaultState::new(vec![], vec![])),
+        };
+        for action in [
+            InputResult::ValidateToken { token: "t".into() },
+            InputResult::ChangeRepo,
+            InputResult::LinkCloud {
+                token: "t".into(),
+                repo_name: "saves".into(),
+                private: true,
+            },
+            InputResult::PushCloud,
+            InputResult::PullCloud,
+            InputResult::UpdateToken { token: "t".into() },
+        ] {
+            assert!(dispatch_cloud_action(
+                &action,
+                &mut cloud,
+                &mut overlay,
+                dir.path()
+            ));
+            assert_eq!(cloud.status, CloudStatus::Linked);
+            let browser = open_browser(&mut overlay).unwrap();
+            assert_eq!(browser.cloud_status, CloudStatus::Offline);
+        }
+    }
 }

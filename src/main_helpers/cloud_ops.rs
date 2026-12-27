@@ -2359,4 +2359,15 @@ mod tests {
         );
         assert_eq!(loom.persistent.wr_pr_last_granted_at, 0);
     }
+    #[test]
+    fn a_cloud_operation_that_panics_is_reported() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut in_flight = false;
+        spawn_cloud_op(&mut in_flight, &tx, || panic!("a bug"));
+        assert!(in_flight);
+        let CloudOpResult::Failed(error) = rx.recv().unwrap() else {
+            panic!("it did not fail");
+        };
+        assert_eq!(error, "Cloud operation failed unexpectedly");
+    }
 }
