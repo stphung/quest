@@ -10,7 +10,7 @@ use crate::core::game_state::GameState;
 use crate::enhancement;
 use crate::haven;
 use crate::history::cloud::{CloudConfig, CloudOpResult, CloudStatus};
-use crate::history::HistoryRepo;
+use crate::history::{HistoryError, HistoryRepo};
 use crate::input::time_vault_input::{handle_time_vault_input, TimeVaultAction};
 use crate::ui;
 use crate::ui::achievement_browser_scene::AchievementBrowserState;
@@ -30,9 +30,9 @@ use std::time::Duration;
 
 use super::achievements::clear_synced_achievements;
 use super::cloud_ops::{
-    ask_about_waiting_conflict, finish_pull, open_vault, refresh_after_sync, reload_account_state,
-    report_replaced, resolve_conflict, spawn_cloud_pull, spawn_cloud_push, status_after_upload,
-    vault_error,
+    ask_about_waiting_conflict, finish_pull, open_vault, refresh_after_sync, refresh_vault_browser,
+    reload_account_state, report_replaced, resolve_conflict, spawn_cloud_pull, spawn_cloud_push,
+    status_after_upload, vault_error,
 };
 use super::offline::apply_offline_xp;
 use super::persistence::snapshot_files;
@@ -828,6 +828,25 @@ fn handle_time_vault_action(
     cloud_tx: &std::sync::mpsc::Sender<CloudOpResult>,
     cloud_op_in_flight: &mut bool,
 ) {
+    // Snapshot the files on disk, let `replace` change them, and reload the
+    // account. The browser then selects the branch `select`, if any.
+    let mut replace_saves = |replace: &dyn Fn(&HistoryRepo) -> Result<(), HistoryError>,
+                             select: Option<&str>| {
+        let Some(repo) = history_repo else { return };
+        if let Err(error) = snapshot_files(character_manager, repo).and_then(|()| replace(repo)) {
+            browser.error = Some(vault_error(&error));
+            return;
+        }
+        reload_account_state(
+            haven,
+            enhancement,
+            global_achievements,
+            deep_state,
+            loom_state,
+        );
+        refresh_vault_browser(repo, browser, select);
+    };
+
     match action {
         TimeVaultAction::Close => {} // Handled by caller
         TimeVaultAction::RefreshCommits { branch_name } => {
@@ -838,61 +857,17 @@ fn handle_time_vault_action(
             }
         }
         TimeVaultAction::Restore { commit_id } => {
-            if let Some(repo) = history_repo {
-                let replaced = snapshot_files(character_manager, repo)
-                    .and_then(|()| repo.restore_to(&commit_id));
-                if let Err(error) = replaced {
-                    browser.error = Some(vault_error(&error));
-                } else {
-                    reload_account_state(
-                        haven,
-                        enhancement,
-                        global_achievements,
-                        deep_state,
-                        loom_state,
-                    );
-                    refresh_vault_browser(repo, browser, None);
-                }
-            }
+            replace_saves(&|repo| repo.restore_to(&commit_id), None);
         }
         TimeVaultAction::Fork {
             commit_id,
             branch_name,
-        } => {
-            if let Some(repo) = history_repo {
-                let replaced = snapshot_files(character_manager, repo)
-                    .and_then(|()| repo.fork_timeline(&branch_name, &commit_id));
-                if let Err(error) = replaced {
-                    browser.error = Some(vault_error(&error));
-                } else {
-                    reload_account_state(
-                        haven,
-                        enhancement,
-                        global_achievements,
-                        deep_state,
-                        loom_state,
-                    );
-                    refresh_vault_browser(repo, browser, None);
-                }
-            }
-        }
+        } => replace_saves(&|repo| repo.fork_timeline(&branch_name, &commit_id), None),
         TimeVaultAction::SwitchBranch { branch_name } => {
-            if let Some(repo) = history_repo {
-                let replaced = snapshot_files(character_manager, repo)
-                    .and_then(|()| repo.switch_timeline(&branch_name));
-                if let Err(error) = replaced {
-                    browser.error = Some(vault_error(&error));
-                } else {
-                    reload_account_state(
-                        haven,
-                        enhancement,
-                        global_achievements,
-                        deep_state,
-                        loom_state,
-                    );
-                    refresh_vault_browser(repo, browser, Some(&branch_name));
-                }
-            }
+            replace_saves(
+                &|repo| repo.switch_timeline(&branch_name),
+                Some(&branch_name),
+            );
         }
         TimeVaultAction::DeleteBranch { branch_name } => {
             if let Some(repo) = history_repo {
@@ -1195,28 +1170,6 @@ fn load_character_for_game(
         Err(e) => {
             eprintln!("Failed to load character: {}", e);
             None
-        }
-    }
-}
-
-/// Refresh the Time Vault browser after a branch operation.
-/// If `select_branch` is provided, finds it by name; otherwise clamps selection.
-fn refresh_vault_browser(
-    repo: &HistoryRepo,
-    browser: &mut TimeVaultState,
-    select_branch: Option<&str>,
-) {
-    if let Ok(branches) = repo.list_branches() {
-        if let Some(name) = select_branch {
-            browser.selected_branch = branches.iter().position(|b| b.name == name).unwrap_or(0);
-        }
-        browser.branches = branches;
-        if browser.selected_branch >= browser.branches.len() {
-            browser.selected_branch = browser.branches.len().saturating_sub(1);
-        }
-        if let Some(b) = browser.branches.get(browser.selected_branch) {
-            browser.commits = repo.list_commits(&b.name).unwrap_or_default();
-            browser.selected_commit = 0;
         }
     }
 }
