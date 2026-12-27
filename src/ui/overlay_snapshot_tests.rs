@@ -211,7 +211,7 @@ fn snapshot_deep_mission_details() {
 fn snapshot_deep_layer_details() {
     use crate::deep::{mark_layer_cleared, Infrastructure};
 
-    for (width, height) in [(80, 24), (160, 45)] {
+    for (width, height) in [(50, 24), (80, 24), (160, 45)] {
         for (name, layer) in [("open", 28), ("closed", 5), ("gateway", 30)] {
             let name = format!("overlay_deep_layer_{name}_{width}x{height}");
             assert_overlay_snapshot(&name, || {
@@ -280,11 +280,13 @@ fn a_frontier_behind_a_closed_gateway_shows_no_breakthrough() {
 fn snapshot_deep_recruit_details() {
     use crate::deep::{generate_mercenary, GuildRank, MercArchetype, MercQuality};
 
-    for (name, roster) in [
-        ("first", MercArchetype::Scout),
-        ("full", MercArchetype::Medic),
+    for (name, roster, width) in [
+        ("first", MercArchetype::Scout, 50),
+        ("full", MercArchetype::Medic, 50),
+        ("first", MercArchetype::Scout, 80),
+        ("full", MercArchetype::Medic, 80),
     ] {
-        assert_overlay_snapshot(&format!("overlay_deep_recruit_{name}_80x24"), || {
+        assert_overlay_snapshot(&format!("overlay_deep_recruit_{name}_{width}x24"), || {
             let mut deep = fixtures::deep_state_active(frozen_utc());
             let mut rng = ChaCha8Rng::seed_from_u64(42);
             let mut merc =
@@ -305,7 +307,7 @@ fn snapshot_deep_recruit_details() {
             let mut ui = DeepUiState::new();
             ui.open = true;
             ui.view = DeepView::Recruit;
-            render_overlay_sized(80, 24, |f| {
+            render_overlay_sized(width, 24, |f| {
                 let area = f.area();
                 let ctx = LayoutContext::from_frame(f);
                 deep_scene::render_deep_overlay(f, area, &deep, &ui, None, &ctx);
@@ -375,6 +377,149 @@ fn snapshot_loom_overlay() {
             loom_scene::render_loom_overlay(f, area, &mut loom, &mut ui, 2500);
         })
     });
+}
+
+/// The steps of building a shuttle that pick the sources of its two inputs.
+#[test]
+fn snapshot_loom_source_pickers() {
+    use crate::loom::types::{BuildState, BuildStep, LoomNodeRef, NodeId};
+
+    let sources = vec![
+        LoomNodeRef::Extractor(NodeId::EmberSpindle),
+        LoomNodeRef::Extractor(NodeId::VoidCondenser),
+    ];
+    let toggle = vec![true, false];
+    let step_a = BuildStep::SelectSourcesA {
+        cursor: 1,
+        toggle: toggle.clone(),
+    };
+    let step_b = BuildStep::SelectSourcesB { cursor: 0, toggle };
+    for (name, step, eligible) in [
+        ("a", step_a.clone(), sources.clone()),
+        ("a_none", step_a, vec![]),
+        ("b", step_b.clone(), sources.clone()),
+        ("b_none", step_b, vec![]),
+    ] {
+        assert_overlay_snapshot(&format!("overlay_loom_sources_{name}_100x30"), || {
+            let mut loom = fixtures::loom_state_with_shuttle();
+            let mut ui = LoomUiState::new();
+            ui.build = Some(BuildState {
+                step: step.clone(),
+                tier: 1,
+                recipe_index: 0,
+                available_recipes: vec![0],
+                eligible_sources_a: eligible.clone(),
+                eligible_sources_b: eligible.clone(),
+                selected_sources_a: sources.clone(),
+                selected_sources_b: vec![],
+            });
+            render_overlay_sized(100, 30, |f| {
+                let area = f.area();
+                loom_scene::render_loom_overlay(f, area, &mut loom, &mut ui, 2500);
+            })
+        });
+    }
+}
+
+/// The screen to create a hero: a name being typed, a refused one, and none.
+#[test]
+fn snapshot_hero_creation() {
+    use super::character_creation::CharacterCreationScreen;
+
+    for (width, height, name, error) in [
+        (40, 16, "Bryn", Some("Name is taken")),
+        (60, 24, "", None),
+        (120, 40, "Bryn", None),
+    ] {
+        assert_overlay_snapshot(&format!("hero_creation_{width}x{height}"), || {
+            let mut screen = CharacterCreationScreen::new();
+            screen.name_input = name.to_string();
+            screen.cursor_position = name.len() / 2;
+            screen.validation_error = error.map(str::to_string);
+            render_overlay_sized(width, height, |f| {
+                screen.draw(f, f.area(), &LayoutContext::from_size(width, height));
+            })
+        });
+    }
+}
+
+/// The messages about new zones, with and without an Ascension level to buy,
+/// and on a screen too small for them.
+#[test]
+fn snapshot_new_zone_modals() {
+    use super::combat_scene::{
+        render_fracture_region_unlock_modal, render_pattern_milestone_modal,
+    };
+    use crate::loom::PatternMilestone;
+    use crate::zones::FractureRegion;
+
+    for (name, width, height, ascension) in [
+        ("ascend_80x40", 80, 40, 0),
+        ("ascended_80x40", 80, 40, 10),
+        ("ascend_40x16", 40, 16, 0),
+    ] {
+        assert_overlay_snapshot(&format!("new_region_{name}"), || {
+            render_overlay_sized(width, height, |f| {
+                let (area, ctx) = (f.area(), LayoutContext::from_frame(f));
+                let region = FractureRegion::OriginWound;
+                render_fracture_region_unlock_modal(f, area, region, ascension, &ctx);
+            })
+        });
+        assert_overlay_snapshot(&format!("new_loom_zones_{name}"), || {
+            render_overlay_sized(width, height, |f| {
+                let (area, ctx) = (f.area(), LayoutContext::from_frame(f));
+                let milestone = PatternMilestone::FinalWeave;
+                render_pattern_milestone_modal(f, area, milestone, ascension, &ctx);
+            })
+        });
+    }
+}
+
+/// The signal that reveals the Vessel, and the question before its launch.
+#[test]
+fn snapshot_vessel_modals() {
+    use super::vessel_scene::{render_vessel_discovery_modal, render_vessel_overlay};
+
+    for (width, height) in [(80, 30), (40, 16)] {
+        assert_overlay_snapshot(&format!("vessel_discovery_{width}x{height}"), || {
+            render_overlay_sized(width, height, |f| {
+                let (area, ctx) = (f.area(), LayoutContext::from_frame(f));
+                render_vessel_discovery_modal(f, area, &ctx);
+            })
+        });
+        assert_overlay_snapshot(&format!("vessel_launch_{width}x{height}"), || {
+            let mut state = fixtures::fresh("Launch", CREATED_AT);
+            state.prestige_rank = 300_000;
+            let loom = fixtures::loom_state_with_shuttle();
+            render_overlay_sized(width, height, |f| {
+                let (area, ctx) = (f.area(), LayoutContext::from_frame(f));
+                render_vessel_overlay(f, area, &state, &loom, true, &ctx);
+            })
+        });
+    }
+}
+
+/// The two messages about the Storm Leviathan getting away.
+#[test]
+fn snapshot_leviathan_modals() {
+    use super::fishing_scene::{
+        render_leviathan_catch_miss_modal, render_leviathan_encounter_modal,
+    };
+
+    for (width, height) in [(80, 24), (40, 10)] {
+        assert_overlay_snapshot(&format!("leviathan_encounter_{width}x{height}"), || {
+            render_overlay_sized(width, height, |f| {
+                let (area, ctx) = (f.area(), LayoutContext::from_frame(f));
+                render_leviathan_encounter_modal(f, area, 3, true, &ctx);
+            })
+        });
+        assert_overlay_snapshot(&format!("leviathan_miss_{width}x{height}"), || {
+            render_overlay_sized(width, height, |f| {
+                let (area, ctx) = (f.area(), LayoutContext::from_frame(f));
+                render_leviathan_catch_miss_modal(f, area, true, &ctx);
+            })
+        });
+    }
 }
 
 #[test]
