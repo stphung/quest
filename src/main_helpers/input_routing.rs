@@ -18,6 +18,7 @@ use crate::main_helpers::cloud_sync::CloudSyncState;
 use crate::main_helpers::game_context::GameContext;
 use crate::stormglass::types::ChronoSurgeState;
 
+use super::cloud_ops::{refresh_vault_browser, vault_error};
 use super::persistence::{save_all, save_files, snapshot_current};
 
 /// What the game loop should do after processing an input result.
@@ -211,6 +212,48 @@ pub fn dispatch_time_vault_action(
     last_commit_instant: &mut Option<Instant>,
     last_commit_time: &mut Option<UtcTime>,
 ) -> TimeVaultAction {
+    // Snapshot the current progress, let `replace` change the save files, and
+    // reload the hero. The browser then selects the branch `select`, if any.
+    let mut replace_saves = |replace: &dyn Fn(&HistoryRepo) -> Result<(), HistoryError>,
+                             select: Option<&str>| {
+        let Some(repo) = history_repo else {
+            return TimeVaultAction::Handled;
+        };
+        let snapshot = save_and_commit(
+            state,
+            character_manager,
+            global_achievements,
+            haven,
+            enhancement,
+            deep,
+            loom_state,
+            repo,
+            cloud,
+            quest_dir,
+            last_save_time,
+            last_commit_instant,
+            last_commit_time,
+        );
+        if let Err(error) = snapshot.and_then(|()| replace(repo)) {
+            if let GameOverlay::TimeVault { ref mut browser } = overlay {
+                browser.error = Some(vault_error(&error));
+            }
+            return TimeVaultAction::Handled;
+        }
+        let reloaded = reload_game_state(state, character_manager, enhancement);
+        if let GameOverlay::TimeVault { ref mut browser } = overlay {
+            refresh_vault_browser(repo, browser, select);
+        }
+        if !debug_mode {
+            *last_save_instant = Some(Instant::now());
+            *last_save_time = Some(UtcTime::now());
+        }
+        match reloaded {
+            Some(reloaded) => TimeVaultAction::StateReloaded(Box::new(reloaded)),
+            None => TimeVaultAction::HeroMissing,
+        }
+    };
+
     match result {
         InputResult::OpenTimeVault => {
             let browser = history_repo.and_then(|repo| {
@@ -242,130 +285,25 @@ pub fn dispatch_time_vault_action(
         }
 
         InputResult::RestoreSave { ref commit_id } => {
-            if let Some(repo) = history_repo {
-                let snapshot = save_and_commit(
-                    state,
-                    character_manager,
-                    global_achievements,
-                    haven,
-                    enhancement,
-                    deep,
-                    loom_state,
-                    repo,
-                    cloud,
-                    quest_dir,
-                    last_save_time,
-                    last_commit_instant,
-                    last_commit_time,
-                );
-                let replaced = snapshot.and_then(|()| repo.restore_to(commit_id));
-                if let Err(error) = replaced {
-                    if let GameOverlay::TimeVault { ref mut browser } = overlay {
-                        browser.error = Some(super::cloud_ops::vault_error(&error));
-                    }
-                } else {
-                    let reloaded = reload_game_state(state, character_manager, enhancement);
-                    refresh_vault_browser(overlay, repo, None);
-                    if !debug_mode {
-                        *last_save_instant = Some(Instant::now());
-                        *last_save_time = Some(UtcTime::now());
-                    }
-                    return match reloaded {
-                        Some(reloaded) => TimeVaultAction::StateReloaded(Box::new(reloaded)),
-                        None => TimeVaultAction::HeroMissing,
-                    };
-                }
-            }
-            TimeVaultAction::Handled
+            replace_saves(&|repo| repo.restore_to(commit_id), None)
         }
 
         InputResult::ForkSave {
             ref commit_id,
             ref branch_name,
-        } => {
-            if let Some(repo) = history_repo {
-                let snapshot = save_and_commit(
-                    state,
-                    character_manager,
-                    global_achievements,
-                    haven,
-                    enhancement,
-                    deep,
-                    loom_state,
-                    repo,
-                    cloud,
-                    quest_dir,
-                    last_save_time,
-                    last_commit_instant,
-                    last_commit_time,
-                );
-                let replaced = snapshot.and_then(|()| repo.fork_timeline(branch_name, commit_id));
-                if let Err(error) = replaced {
-                    if let GameOverlay::TimeVault { ref mut browser } = overlay {
-                        browser.error = Some(super::cloud_ops::vault_error(&error));
-                    }
-                } else {
-                    let reloaded = reload_game_state(state, character_manager, enhancement);
-                    refresh_vault_browser(overlay, repo, None);
-                    if !debug_mode {
-                        *last_save_instant = Some(Instant::now());
-                        *last_save_time = Some(UtcTime::now());
-                    }
-                    return match reloaded {
-                        Some(reloaded) => TimeVaultAction::StateReloaded(Box::new(reloaded)),
-                        None => TimeVaultAction::HeroMissing,
-                    };
-                }
-            }
-            TimeVaultAction::Handled
-        }
+        } => replace_saves(&|repo| repo.fork_timeline(branch_name, commit_id), None),
 
         InputResult::SwitchSaveBranch { ref branch_name } => {
-            if let Some(repo) = history_repo {
-                let snapshot = save_and_commit(
-                    state,
-                    character_manager,
-                    global_achievements,
-                    haven,
-                    enhancement,
-                    deep,
-                    loom_state,
-                    repo,
-                    cloud,
-                    quest_dir,
-                    last_save_time,
-                    last_commit_instant,
-                    last_commit_time,
-                );
-                let replaced = snapshot.and_then(|()| repo.switch_timeline(branch_name));
-                if let Err(error) = replaced {
-                    if let GameOverlay::TimeVault { ref mut browser } = overlay {
-                        browser.error = Some(super::cloud_ops::vault_error(&error));
-                    }
-                } else {
-                    let reloaded = reload_game_state(state, character_manager, enhancement);
-                    refresh_vault_browser(overlay, repo, Some(branch_name));
-                    if !debug_mode {
-                        *last_save_instant = Some(Instant::now());
-                        *last_save_time = Some(UtcTime::now());
-                    }
-                    return match reloaded {
-                        Some(reloaded) => TimeVaultAction::StateReloaded(Box::new(reloaded)),
-                        None => TimeVaultAction::HeroMissing,
-                    };
-                }
-            }
-            TimeVaultAction::Handled
+            replace_saves(&|repo| repo.switch_timeline(branch_name), Some(branch_name))
         }
 
         InputResult::DeleteSaveBranch { ref branch_name } => {
             if let Some(repo) = history_repo {
-                match repo.delete_timeline(branch_name) {
-                    Ok(()) => refresh_vault_browser(overlay, repo, None),
-                    Err(error) => {
-                        if let GameOverlay::TimeVault { ref mut browser } = overlay {
-                            browser.error = Some(super::cloud_ops::vault_error(&error));
-                        }
+                let deleted = repo.delete_timeline(branch_name);
+                if let GameOverlay::TimeVault { ref mut browser } = overlay {
+                    match deleted {
+                        Ok(()) => refresh_vault_browser(repo, browser, None),
+                        Err(error) => browser.error = Some(vault_error(&error)),
                     }
                 }
             }
@@ -443,35 +381,6 @@ fn reload_game_state(
         Some(reloaded)
     } else {
         None
-    }
-}
-
-/// Refresh the Time Vault browser's branch and commit lists after a repo
-/// operation. If `select_branch_name` is `Some`, the browser selects that
-/// branch; otherwise it clamps the existing selection.
-fn refresh_vault_browser(
-    overlay: &mut GameOverlay,
-    repo: &HistoryRepo,
-    select_branch_name: Option<&str>,
-) {
-    if let GameOverlay::TimeVault { ref mut browser } = overlay {
-        if let Ok(branches) = repo.list_branches() {
-            if let Some(name) = select_branch_name {
-                // Select the specific branch (sort order may have changed)
-                browser.selected_branch =
-                    branches.iter().position(|b| b.name == *name).unwrap_or(0);
-            } else {
-                // Clamp selection to valid range
-                if browser.selected_branch >= branches.len() {
-                    browser.selected_branch = branches.len().saturating_sub(1);
-                }
-            }
-            browser.branches = branches;
-            if let Some(b) = browser.branches.get(browser.selected_branch) {
-                browser.commits = repo.list_commits(&b.name).unwrap_or_default();
-                browser.selected_commit = 0;
-            }
-        }
     }
 }
 

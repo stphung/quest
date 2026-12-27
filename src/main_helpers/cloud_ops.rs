@@ -216,6 +216,30 @@ pub fn ask_about_waiting_conflict(quest_dir: &std::path::Path, browser: &mut Tim
     }
 }
 
+/// Refresh the Time Vault browser's branch and commit lists after an operation
+/// on the history. The browser selects the branch `select_branch`, if any, and
+/// otherwise keeps its selection within the list.
+pub fn refresh_vault_browser(
+    repo: &HistoryRepo,
+    browser: &mut TimeVaultState,
+    select_branch: Option<&str>,
+) {
+    if let Ok(branches) = repo.list_branches() {
+        if let Some(name) = select_branch {
+            // The sort order may have changed.
+            browser.selected_branch = branches.iter().position(|b| b.name == name).unwrap_or(0);
+        }
+        browser.branches = branches;
+        if browser.selected_branch >= browser.branches.len() {
+            browser.selected_branch = browser.branches.len().saturating_sub(1);
+        }
+        if let Some(b) = browser.branches.get(browser.selected_branch) {
+            browser.commits = repo.list_commits(&b.name).unwrap_or_default();
+            browser.selected_commit = 0;
+        }
+    }
+}
+
 /// Show the timelines as a cloud operation left them.
 ///
 /// Keeps the selection, because the player may be about to use it. Does nothing
