@@ -418,6 +418,37 @@ pub(super) fn draw_combat_status(frame: &mut Frame, area: Rect, game_state: &Gam
     frame.render_widget(status_paragraph, area);
 }
 
+/// The Ascension level that new zones have made available, and its price.
+fn push_ascension_offer(lines: &mut Vec<Line>, narrative: &'static str, level: u32) {
+    use crate::ascension::types::{ascension_combat_multiplier, ascension_cost};
+
+    const GOLD: Color = Color::Rgb(255, 215, 0);
+
+    let roman = crate::ui::stats_prestige::to_roman(level);
+    let mult = ascension_combat_multiplier(level);
+    let cost = ascension_cost(level);
+
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled(
+        narrative,
+        Style::default()
+            .fg(Color::White)
+            .add_modifier(Modifier::ITALIC),
+    )));
+    lines.push(Line::from(""));
+    lines.push(Line::from(vec![Span::styled(
+        format!(
+            "\u{2726} ASCENSION {}  \u{2014}  \u{00d7}{:.1} power",
+            roman, mult
+        ),
+        Style::default().fg(GOLD).add_modifier(Modifier::BOLD),
+    )]));
+    lines.push(Line::from(vec![Span::styled(
+        format!("  Cost: {} PR  \u{2022}  [U] to Ascend", cost),
+        Style::default().fg(GOLD),
+    )]));
+}
+
 /// Render the fracture region unlock celebration modal.
 pub fn render_fracture_region_unlock_modal(
     frame: &mut Frame,
@@ -426,10 +457,7 @@ pub fn render_fracture_region_unlock_modal(
     ascension_level: u32,
     _ctx: &LayoutContext,
 ) {
-    use crate::ascension::types::{ascension_combat_multiplier, ascension_cost};
     use crate::power_cores::ALL_POWER_CORES;
-
-    const GOLD: Color = Color::Rgb(255, 215, 0);
 
     // Determine whether to show ascension hint
     let asc_unlocked = region.ascension_level_unlocked();
@@ -501,29 +529,7 @@ pub fn render_fracture_region_unlock_modal(
 
     // Ascension narrative bridge (only if a new level just became available)
     if show_ascension {
-        let roman = crate::ui::stats_prestige::to_roman(asc_unlocked);
-        let mult = ascension_combat_multiplier(asc_unlocked);
-        let cost = ascension_cost(asc_unlocked);
-
-        lines.push(Line::from(""));
-        lines.push(Line::from(Span::styled(
-            region.ascension_narrative(),
-            Style::default()
-                .fg(Color::White)
-                .add_modifier(Modifier::ITALIC),
-        )));
-        lines.push(Line::from(""));
-        lines.push(Line::from(vec![Span::styled(
-            format!(
-                "\u{2726} ASCENSION {}  \u{2014}  \u{00d7}{:.1} power",
-                roman, mult
-            ),
-            Style::default().fg(GOLD).add_modifier(Modifier::BOLD),
-        )]));
-        lines.push(Line::from(vec![Span::styled(
-            format!("  Cost: {} PR  \u{2022}  [U] to Ascend", cost),
-            Style::default().fg(GOLD),
-        )]));
+        push_ascension_offer(&mut lines, region.ascension_narrative(), asc_unlocked);
     }
 
     lines.push(Line::from(""));
@@ -545,10 +551,6 @@ pub fn render_pattern_milestone_modal(
     ascension_level: u32,
     _ctx: &LayoutContext,
 ) {
-    use crate::ascension::types::{ascension_combat_multiplier, ascension_cost};
-
-    const GOLD: Color = Color::Rgb(255, 215, 0);
-
     let asc_unlocked = milestone.ascension_level_unlocked();
     let show_ascension = asc_unlocked.is_some_and(|lvl| ascension_level < lvl);
     let zone_count = (milestone.end_zone_id() - milestone.start_zone_id() + 1) as u16;
@@ -618,29 +620,7 @@ pub fn render_pattern_milestone_modal(
     // Ascension narrative bridge
     if let Some(asc_level) = asc_unlocked {
         if show_ascension {
-            let roman = crate::ui::stats_prestige::to_roman(asc_level);
-            let mult = ascension_combat_multiplier(asc_level);
-            let cost = ascension_cost(asc_level);
-
-            lines.push(Line::from(""));
-            lines.push(Line::from(Span::styled(
-                milestone.ascension_narrative(),
-                Style::default()
-                    .fg(Color::White)
-                    .add_modifier(Modifier::ITALIC),
-            )));
-            lines.push(Line::from(""));
-            lines.push(Line::from(vec![Span::styled(
-                format!(
-                    "\u{2726} ASCENSION {}  \u{2014}  \u{00d7}{:.1} power",
-                    roman, mult
-                ),
-                Style::default().fg(GOLD).add_modifier(Modifier::BOLD),
-            )]));
-            lines.push(Line::from(vec![Span::styled(
-                format!("  Cost: {} PR  \u{2022}  [U] to Ascend", cost),
-                Style::default().fg(GOLD),
-            )]));
+            push_ascension_offer(&mut lines, milestone.ascension_narrative(), asc_level);
         }
     }
 
