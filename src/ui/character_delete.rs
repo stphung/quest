@@ -1,6 +1,8 @@
 use crate::character::manager::CharacterInfo;
 use crate::character::prestige::get_prestige_tier;
-use crate::ui::character_panels::{draw_character_details, render_input_field};
+use crate::ui::character_panels::{
+    delete_char, draw_character_details, draw_controls, draw_title, insert_char, render_input_field,
+};
 use crate::ui::responsive::SizeTier;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -55,10 +57,7 @@ impl CharacterDeleteScreen {
             .split(area);
 
         // Title
-        let title = Paragraph::new("Delete Character")
-            .style(Style::default().fg(Color::Red).add_modifier(Modifier::BOLD))
-            .alignment(Alignment::Center);
-        f.render_widget(title, chunks[0]);
+        draw_title(f, chunks[0], "Delete Character", Color::Red);
 
         // Character details
         draw_character_details(f, chunks[2], "Character to Delete", character);
@@ -87,13 +86,11 @@ impl CharacterDeleteScreen {
             input_area,
             &self.confirmation_input,
             self.cursor_position,
+            Alignment::Center,
         );
 
         // Controls
-        let controls = Paragraph::new("[Enter] Confirm Delete    [Esc] Cancel")
-            .alignment(Alignment::Center)
-            .style(Style::default().fg(Color::Gray));
-        f.render_widget(controls, chunks[8]);
+        draw_controls(f, chunks[8], "[Enter] Confirm Delete    [Esc] Cancel");
     }
 
     fn draw_medium(&self, f: &mut Frame, area: Rect, character: &CharacterInfo) {
@@ -110,10 +107,7 @@ impl CharacterDeleteScreen {
             .split(area);
 
         // Title
-        let title = Paragraph::new("Delete Character")
-            .style(Style::default().fg(Color::Red).add_modifier(Modifier::BOLD))
-            .alignment(Alignment::Center);
-        f.render_widget(title, chunks[0]);
+        draw_title(f, chunks[0], "Delete Character", Color::Red);
 
         // Character details
         draw_character_details(f, chunks[1], "Character to Delete", character);
@@ -139,13 +133,11 @@ impl CharacterDeleteScreen {
             input_area,
             &self.confirmation_input,
             self.cursor_position,
+            Alignment::Center,
         );
 
         // Controls
-        let controls = Paragraph::new("[Enter] Delete    [Esc] Cancel")
-            .alignment(Alignment::Center)
-            .style(Style::default().fg(Color::Gray));
-        f.render_widget(controls, chunks[4]);
+        draw_controls(f, chunks[4], "[Enter] Delete    [Esc] Cancel");
     }
 
     fn draw_small(&self, f: &mut Frame, area: Rect, character: &CharacterInfo) {
@@ -165,10 +157,7 @@ impl CharacterDeleteScreen {
             .split(area);
 
         // Title
-        let title = Paragraph::new("Delete Character")
-            .style(Style::default().fg(Color::Red).add_modifier(Modifier::BOLD))
-            .alignment(Alignment::Center);
-        f.render_widget(title, chunks[0]);
+        draw_title(f, chunks[0], "Delete Character", Color::Red);
 
         // Compact character info (no border)
         let prestige_name = get_prestige_tier(character.prestige_rank).name;
@@ -202,13 +191,16 @@ impl CharacterDeleteScreen {
         f.render_widget(label, chunks[3]);
 
         // Input field
-        render_input_field(f, chunks[4], &self.confirmation_input, self.cursor_position);
+        render_input_field(
+            f,
+            chunks[4],
+            &self.confirmation_input,
+            self.cursor_position,
+            Alignment::Center,
+        );
 
         // Controls
-        let controls = Paragraph::new("[Enter] Delete  [Esc] Cancel")
-            .alignment(Alignment::Center)
-            .style(Style::default().fg(Color::Gray));
-        f.render_widget(controls, chunks[6]);
+        draw_controls(f, chunks[6], "[Enter] Delete  [Esc] Cancel");
     }
 
     fn render_warning_box(&self, f: &mut Frame, area: Rect) {
@@ -232,27 +224,11 @@ impl CharacterDeleteScreen {
     }
 
     pub fn handle_char_input(&mut self, c: char) {
-        let byte_pos = self
-            .confirmation_input
-            .char_indices()
-            .nth(self.cursor_position)
-            .map(|(i, _)| i)
-            .unwrap_or(self.confirmation_input.len());
-        self.confirmation_input.insert(byte_pos, c);
-        self.cursor_position += 1;
+        insert_char(&mut self.confirmation_input, &mut self.cursor_position, c);
     }
 
     pub fn handle_backspace(&mut self) {
-        if self.cursor_position > 0 {
-            let byte_pos = self
-                .confirmation_input
-                .char_indices()
-                .nth(self.cursor_position - 1)
-                .map(|(i, _)| i)
-                .unwrap_or(self.confirmation_input.len());
-            self.confirmation_input.remove(byte_pos);
-            self.cursor_position -= 1;
-        }
+        delete_char(&mut self.confirmation_input, &mut self.cursor_position);
     }
 
     pub fn is_confirmed(&self, character_name: &str) -> bool {

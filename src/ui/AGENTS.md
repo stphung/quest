@@ -96,7 +96,7 @@ src/ui/
 ├── character_creation.rs       # Name input with real-time validation
 ├── character_delete.rs         # Delete confirmation (type name to confirm)
 ├── character_rename.rs         # Rename with validation
-└── character_panels.rs         # Hero details and text field of the rename and delete screens
+└── character_panels.rs         # What the three screens above share: title, key hints, hero details, text field
 ```
 
 ## Responsive Layout (`responsive.rs`)
