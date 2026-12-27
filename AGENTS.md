@@ -82,7 +82,7 @@ Two habits that make verification meaningful:
 
 **On push to main:** Builds release binaries for 3 platforms (Linux, macOS x86/ARM), signs macOS binaries with an ad-hoc signature (prevents Gatekeeper blocking), and creates a GitHub release with downloadable binaries. `clippy`, `test`, `balance` and `coverage` run too, but the release doesn't wait for them. They check what several merges add up to, and they save the build caches that every PR starts from. If one fails on main, fix it in a new PR.
 
-**Actions are pinned to a commit** with the version in a comment, and the repository refuses any other. Dependabot updates them once a month in one PR. Only the `release` job can write to the repository.
+**Actions are pinned to a commit** with the version in a comment, and the repository refuses any other. Dependabot updates them once a month in one PR, which merges by itself when CI passes (`.github/workflows/dependabot-auto-merge.yml`). That merge makes no release; the next ordinary one does. Only the `release` job and the auto-merge job can write to the repository.
 
 **Key insight:** `scripts/ci-checks.sh` (run locally via `make check`) mirrors the PR jobs' commands but is not itself invoked by CI — the two are maintained in parallel, so keep them in sync when changing either. The coverage minimums are the exception: both call `scripts/coverage-check.sh`, which has the only copy of those settings.
 
