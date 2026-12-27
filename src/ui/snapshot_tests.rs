@@ -225,6 +225,27 @@ fn snapshot_systems_discovered() {
     assert_scene_snapshot("systems_discovered_l_80x30", &scene, 80, 30);
 }
 
+/// The best equipment and Storm Sigils, whose motes are the largest and leave
+/// trails.
+#[test]
+fn snapshot_strongest_equipment_motes() {
+    use crate::stormglass::sigils::SigilGrade;
+
+    let mut state = fixtures::endgame("Motes", CREATED_AT, &mut gear_rng());
+    fixtures::unlock_storm_sigils(&mut state);
+    let sigils = &mut state.storm_sigils;
+    let mut best = sigils.sigils[0].clone();
+    best.as_mut().unwrap().grade = SigilGrade::SPlus;
+    sigils.slots_unlocked = sigils.sigils.len() as _;
+    sigils.sigils.fill(best);
+    // Motes only show where there is no text.
+    *sigils.sigils.last_mut().unwrap() = None;
+    let mut scene = Scene::new(&state);
+    scene.soulforge_discovered = true;
+    scene.enhancement_levels = [10, 10, 10, 9, 9, 9, 9];
+    assert_scene_snapshot("strongest_equipment_xl_160x45", &scene, 160, 45);
+}
+
 /// The key hints of the medium layout with more to show than fits.
 #[test]
 fn snapshot_key_hints_medium() {
