@@ -1,0 +1,30 @@
+name: Dependabot auto-merge
+
+# Turns on auto-merge for Dependabot's pull requests, so GitHub merges each one
+# once the required "Check & Test" check passes. A failed check leaves it open.
+#
+# GitHub starts no workflow for a merge made with GITHUB_TOKEN, so these merges
+# make no release. The next ordinary merge does, with the new actions.
+#
+# If this fails with "without `workflows` permission", main's workflows changed
+# after Dependabot made its branch. Comment "@dependabot rebase" on the PR.
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  auto-merge:
+    name: Turn on auto-merge
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    # Never check out or run the PR's code here: this job can write.
+    steps:
+      - run: gh pr merge --auto --squash "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ github.token }}

@@ -1,5 +1,6 @@
 # Keeps the pinned actions in .github/workflows current, in one pull request a
-# month. Rust libraries aren't listed: Cargo.lock isn't committed, so every
+# month. It merges by itself when CI passes (workflows/dependabot-auto-merge.yml).
+# Rust libraries aren't listed: Cargo.lock isn't committed, so every
 # build already takes the newest version that Cargo.toml allows.
 version: 2
 updates:

@@ -6,7 +6,7 @@ on:
   pull_request:
     branches: [main]
 
-# Only the release job may write to the repository.
+# In this workflow, only the release job may write to the repository.
 permissions:
   contents: read
 
