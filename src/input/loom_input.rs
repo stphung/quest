@@ -28,93 +28,40 @@ fn siblings_in_layer(
     siblings.into_iter().map(|(idx, _)| idx).collect()
 }
 
-/// Navigate right: nearest downstream neighbor by y-position.
-/// Falls back to the nearest node in the next layer if no outgoing edges exist.
-fn navigate_right(
+/// Navigate right (`Outgoing`) or left (`Incoming`): the neighbor nearest in
+/// y-position. Without an edge to follow, the nearest node of the next layer
+/// that has any.
+fn navigate_across(
     graph: &LoomGraph,
     layout: &LoomLayout,
     loom: &LoomState,
     current: NodeIndex,
+    direction: Direction,
 ) -> Option<NodeIndex> {
     let current_y = layout.node_positions[&current].1;
+    let distance = |node: &NodeIndex| (layout.node_positions[node].1 - current_y).abs();
+    let nearest = |a: &NodeIndex, b: &NodeIndex| {
+        let order = distance(a).partial_cmp(&distance(b));
+        order.unwrap_or(std::cmp::Ordering::Equal)
+    };
 
-    // First try: follow an outgoing edge to the nearest neighbor.
-    let via_edge = graph
-        .graph
-        .neighbors_directed(current, Direction::Outgoing)
-        .min_by(|a, b| {
-            let da = (layout.node_positions[a].1 - current_y).abs();
-            let db = (layout.node_positions[b].1 - current_y).abs();
-            da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
-        });
-
-    if via_edge.is_some() {
-        return via_edge;
+    let neighbors = graph.graph.neighbors_directed(current, direction);
+    if let Some(neighbor) = neighbors.min_by(nearest) {
+        return Some(neighbor);
     }
 
-    // Fallback: jump to nearest node in any higher layer (scan layers 1-4).
-    let current_layer = node_layer(&graph.graph[current], loom);
-    for target_layer in (current_layer + 1)..=4 {
-        let candidate = graph
-            .graph
-            .node_indices()
-            .filter(|&idx| node_layer(&graph.graph[idx], loom) == target_layer)
-            .min_by(|a, b| {
-                let da = (layout.node_positions[a].1 - current_y).abs();
-                let db = (layout.node_positions[b].1 - current_y).abs();
-                da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
-            });
-        if candidate.is_some() {
-            return candidate;
-        }
+    let layer_of = |node: NodeIndex| node_layer(&graph.graph[node], loom);
+    let nearest_in = |layer| {
+        let nodes = graph.graph.node_indices();
+        nodes
+            .filter(|&node| layer_of(node) == layer)
+            .min_by(nearest)
+    };
+    let current_layer = layer_of(current);
+    match direction {
+        Direction::Outgoing => (current_layer + 1..=4).find_map(nearest_in),
+        Direction::Incoming => (0..current_layer).rev().find_map(nearest_in),
     }
-    None
-}
-
-/// Navigate left: nearest upstream neighbor by y-position.
-/// Falls back to the nearest node in the previous layer if no incoming edges exist.
-fn navigate_left(
-    graph: &LoomGraph,
-    layout: &LoomLayout,
-    loom: &LoomState,
-    current: NodeIndex,
-) -> Option<NodeIndex> {
-    let current_y = layout.node_positions[&current].1;
-
-    // First try: follow an incoming edge to the nearest neighbor.
-    let via_edge = graph
-        .graph
-        .neighbors_directed(current, Direction::Incoming)
-        .min_by(|a, b| {
-            let da = (layout.node_positions[a].1 - current_y).abs();
-            let db = (layout.node_positions[b].1 - current_y).abs();
-            da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
-        });
-
-    if via_edge.is_some() {
-        return via_edge;
-    }
-
-    // Fallback: jump to nearest node in any lower layer (scan layers downward).
-    let current_layer = node_layer(&graph.graph[current], loom);
-    if current_layer == 0 {
-        return None;
-    }
-    for target_layer in (0..current_layer).rev() {
-        let candidate = graph
-            .graph
-            .node_indices()
-            .filter(|&idx| node_layer(&graph.graph[idx], loom) == target_layer)
-            .min_by(|a, b| {
-                let da = (layout.node_positions[a].1 - current_y).abs();
-                let db = (layout.node_positions[b].1 - current_y).abs();
-                da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
-            });
-        if candidate.is_some() {
-            return candidate;
-        }
-    }
-    None
 }
 
 /// Top-level dispatcher for the Loom of Worlds overlay input.
@@ -173,7 +120,9 @@ pub(super) fn handle_loom(
                 &loom_ui.loom_layout,
                 loom_ui.selected_graph_node,
             ) {
-                if let Some(next) = navigate_left(graph, layout, loom_state, current) {
+                if let Some(next) =
+                    navigate_across(graph, layout, loom_state, current, Direction::Incoming)
+                {
                     loom_ui.selected_graph_node = Some(next);
                 }
             }
@@ -185,7 +134,9 @@ pub(super) fn handle_loom(
                 &loom_ui.loom_layout,
                 loom_ui.selected_graph_node,
             ) {
-                if let Some(next) = navigate_right(graph, layout, loom_state, current) {
+                if let Some(next) =
+                    navigate_across(graph, layout, loom_state, current, Direction::Outgoing)
+                {
                     loom_ui.selected_graph_node = Some(next);
                 }
             }
