@@ -458,33 +458,31 @@ fn mote_color(enhancement_levels: &[u8; 7], brightness: f64) -> Color {
     )
 }
 
-/// Paints rising soulforge motes with size progression, color evolution, and trails.
-fn paint_soulforge_motes(
+/// Paints rising motes in the free cells of `inner`. `strength` runs from 0 to
+/// 1: the higher, the more, faster and brighter motes.
+///
+/// `mote_char` picks a mote from its seed. `color` takes the brightness and a
+/// factor that dims the trail.
+fn paint_motes(
     frame: &mut Frame,
     inner: Rect,
-    total_enh: u16,
-    enhancement_levels: &[u8; 7],
+    strength: f64,
+    has_trails: bool,
+    mote_char: impl Fn(u32) -> char,
+    color: impl Fn(f64, f64) -> Color,
 ) {
     use super::scene_fx::{current_millis, hash2d};
 
-    let height = inner.height as usize;
-    let width = inner.width as usize;
-    if height == 0 || width == 0 {
+    if inner.is_empty() {
         return;
     }
 
-    let t = (total_enh as f64 / 70.0).min(1.0);
-    let avg_level = enhancement_levels.iter().map(|&l| l as f64).sum::<f64>() / 7.0;
-
     // Density: threshold 90 (sparse) -> 12 (dense)
-    let threshold = (90.0 - t * 78.0) as u32;
+    let threshold = (90.0 - strength * 78.0) as u32;
     // Rise speed: 600ms (slow) -> 90ms (fast) per row
-    let rise_rate = 600.0 - t * 510.0;
+    let rise_rate = 600.0 - strength * 510.0;
     let millis = current_millis() as f64;
     let rise_phase = (millis / rise_rate) as usize;
-
-    // C: trails at high levels (+8+)
-    let has_trails = avg_level >= 7.0;
 
     let buf = frame.buffer_mut();
     for y in inner.y..inner.y + inner.height {
@@ -512,28 +510,42 @@ fn paint_soulforge_motes(
                 continue;
             }
 
-            let base_brightness = 80.0 + t * 100.0;
+            let base_brightness = 80.0 + strength * 100.0;
             let brightness = base_brightness + pulse * 75.0;
 
-            // A: size progression
-            let ch = mote_char_for_tier(seed, avg_level);
-            // B: color evolution
-            let fg = mote_color(enhancement_levels, brightness);
+            cell.set_char(mote_char(seed));
+            cell.set_fg(color(brightness, 1.0));
 
-            cell.set_char(ch);
-            cell.set_fg(fg);
-
-            // C: trail — place a dimmer dot one row below the mote
+            // Trail: a dimmer dot one row below the mote
             if has_trails && y + 1 < inner.y + inner.height {
                 if let Some(trail_cell) = buf.cell_mut(Position::new(x, y + 1)) {
                     if trail_cell.symbol() == " " || trail_cell.symbol() == "\u{2580}" {
                         trail_cell.set_char('\u{00b7}');
-                        trail_cell.set_fg(mote_color(enhancement_levels, brightness * 0.4));
+                        trail_cell.set_fg(color(brightness, 0.4));
                     }
                 }
             }
         }
     }
+}
+
+/// Paints rising soulforge motes with size progression, color evolution, and trails.
+fn paint_soulforge_motes(
+    frame: &mut Frame,
+    inner: Rect,
+    total_enh: u16,
+    enhancement_levels: &[u8; 7],
+) {
+    let strength = (total_enh as f64 / 70.0).min(1.0);
+    let avg_level = enhancement_levels.iter().map(|&l| l as f64).sum::<f64>() / 7.0;
+    paint_motes(
+        frame,
+        inner,
+        strength,
+        avg_level >= 7.0,
+        |seed| mote_char_for_tier(seed, avg_level),
+        |brightness, dim| mote_color(enhancement_levels, brightness * dim),
+    );
 }
 
 // --- Storm sigil visual effects (sigil section only) ---
@@ -562,100 +574,23 @@ fn paint_sigil_gradient(frame: &mut Frame, inner: Rect, grade_total: u16) {
 
 /// Rising storm motes with size/color/trail progression.
 fn paint_sigil_motes(frame: &mut Frame, inner: Rect, grade_total: u16) {
-    use super::scene_fx::{current_millis, hash2d};
-
-    let height = inner.height as usize;
-    let width = inner.width as usize;
-    if height == 0 || width == 0 {
-        return;
-    }
-
     // Scale 0-100 into 0.0-1.0
-    let t = (grade_total as f64 / 100.0).min(1.0);
-
-    let threshold = (90.0 - t * 78.0) as u32;
-    let rise_rate = 600.0 - t * 510.0;
-    let millis = current_millis() as f64;
-    let rise_phase = (millis / rise_rate) as usize;
-    let has_trails = t >= 0.7;
-
-    let buf = frame.buffer_mut();
-    for y in inner.y..inner.y + inner.height {
-        for x in inner.x..inner.x + inner.width {
-            let row = (y - inner.y) as usize;
-            let col = (x - inner.x) as usize;
-
-            let seed = hash2d(
-                row.wrapping_add(rise_phase),
-                col.wrapping_add(rise_phase / 4),
-            );
-            if !seed.is_multiple_of(threshold) {
-                continue;
-            }
-
-            let Some(cell) = buf.cell_mut(Position::new(x, y)) else {
-                continue;
-            };
-            if cell.symbol() != " " && cell.symbol() != "\u{2580}" {
-                continue;
-            }
-
-            let pulse = (millis * 0.003 + row as f64 * 0.8 + col as f64 * 0.6).sin();
-            if pulse < 0.0 {
-                continue;
-            }
-
-            let base_brightness = 80.0 + t * 100.0;
-            let brightness = base_brightness + pulse * 75.0;
-            let scale = (brightness / 255.0).min(1.0) * 0.35;
-
-            // Size progression: small at low, larger at high
-            let ch = if t >= 0.9 {
-                match seed % 8 {
-                    0 => '*',
-                    1..=2 => '\u{2726}',
-                    3..=4 => '\u{2022}',
-                    _ => '\u{00b7}',
-                }
-            } else if t >= 0.7 {
-                match seed % 6 {
-                    0..=1 => '\u{2726}',
-                    2..=3 => '\u{2022}',
-                    _ => '\u{00b7}',
-                }
-            } else if t >= 0.4 {
-                if seed.is_multiple_of(3) {
-                    '\u{2022}'
-                } else {
-                    '\u{00b7}'
-                }
-            } else {
-                '\u{00b7}'
-            };
-
-            // Storm-blue color
-            let fg = Color::Rgb(
+    let strength = (grade_total as f64 / 100.0).min(1.0);
+    paint_motes(
+        frame,
+        inner,
+        strength,
+        strength >= 0.7,
+        // Same size steps as the soulforge, whose levels go to 10
+        |seed| mote_char_for_tier(seed, strength * 10.0),
+        // Storm-blue color
+        |brightness, dim| {
+            let scale = (brightness / 255.0).min(1.0) * 0.35 * dim;
+            Color::Rgb(
                 (60.0 * scale) as u8,
                 (180.0 * scale) as u8,
                 (255.0 * scale) as u8,
-            );
-            cell.set_char(ch);
-            cell.set_fg(fg);
-
-            // Trail at high grades
-            if has_trails && y + 1 < inner.y + inner.height {
-                if let Some(trail_cell) = buf.cell_mut(Position::new(x, y + 1)) {
-                    if trail_cell.symbol() == " " || trail_cell.symbol() == "\u{2580}" {
-                        let trail_scale = scale * 0.4;
-                        trail_cell.set_char('\u{00b7}');
-                        trail_cell.set_fg(Color::Rgb(
-                            (60.0 * trail_scale) as u8,
-                            (180.0 * trail_scale) as u8,
-                            (255.0 * trail_scale) as u8,
-                        ));
-                    }
-                }
-            }
-        }
-    }
+            )
+        },
+    );
 }
