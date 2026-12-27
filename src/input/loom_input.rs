@@ -316,6 +316,31 @@ fn start_build(loom_state: &LoomState, loom_ui: &mut LoomUiState) {
     });
 }
 
+/// The keys that both steps for picking sources share: move the cursor, and
+/// pick or drop the source under it.
+fn handle_source_key(code: KeyCode, cursor: &mut usize, toggle: &mut [bool]) {
+    match code {
+        KeyCode::Up => {
+            *cursor = cursor.saturating_sub(1);
+        }
+        KeyCode::Down if *cursor + 1 < toggle.len() => {
+            *cursor += 1;
+        }
+        KeyCode::Char(' ') => {
+            if let Some(val) = toggle.get_mut(*cursor) {
+                *val = !*val;
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The sources whose entry in `toggle` is set.
+fn picked_sources(sources: &[LoomNodeRef], toggle: &[bool]) -> Vec<LoomNodeRef> {
+    let picked = sources.iter().zip(toggle).filter(|(_, &picked)| picked);
+    picked.map(|(&source, _)| source).collect()
+}
+
 /// Handle input while in the build shuttle flow.
 fn handle_build_input(
     key: KeyEvent,
@@ -422,25 +447,8 @@ fn handle_build_input(
         }
         BuildStep::SelectSourcesA { cursor, toggle } => {
             match key.code {
-                KeyCode::Up => {
-                    *cursor = cursor.saturating_sub(1);
-                }
-                KeyCode::Down if *cursor + 1 < toggle.len() => {
-                    *cursor += 1;
-                }
-                KeyCode::Char(' ') => {
-                    if let Some(val) = toggle.get_mut(*cursor) {
-                        *val = !*val;
-                    }
-                }
                 KeyCode::Enter => {
-                    let selected: Vec<LoomNodeRef> = build
-                        .eligible_sources_a
-                        .iter()
-                        .zip(toggle.iter())
-                        .filter(|(_, &t)| t)
-                        .map(|(&s, _)| s)
-                        .collect();
+                    let selected = picked_sources(&build.eligible_sources_a, toggle);
                     if selected.is_empty() {
                         return InputResult::Continue; // Must select at least one.
                     }
@@ -453,31 +461,14 @@ fn handle_build_input(
                         toggle: toggle_b,
                     };
                 }
-                _ => {}
+                code => handle_source_key(code, cursor, toggle),
             }
             InputResult::Continue
         }
         BuildStep::SelectSourcesB { cursor, toggle } => {
             match key.code {
-                KeyCode::Up => {
-                    *cursor = cursor.saturating_sub(1);
-                }
-                KeyCode::Down if *cursor + 1 < toggle.len() => {
-                    *cursor += 1;
-                }
-                KeyCode::Char(' ') => {
-                    if let Some(val) = toggle.get_mut(*cursor) {
-                        *val = !*val;
-                    }
-                }
                 KeyCode::Enter => {
-                    let selected: Vec<LoomNodeRef> = build
-                        .eligible_sources_b
-                        .iter()
-                        .zip(toggle.iter())
-                        .filter(|(_, &t)| t)
-                        .map(|(&s, _)| s)
-                        .collect();
+                    let selected = picked_sources(&build.eligible_sources_b, toggle);
                     if selected.is_empty() {
                         return InputResult::Continue;
                     }
@@ -485,7 +476,7 @@ fn handle_build_input(
                     build.selected_sources_b = selected;
                     build.step = BuildStep::Confirm;
                 }
-                _ => {}
+                code => handle_source_key(code, cursor, toggle),
             }
             InputResult::Continue
         }

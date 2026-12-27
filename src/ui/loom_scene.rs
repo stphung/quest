@@ -471,78 +471,14 @@ fn render_bottom_panel(
             }
             crate::loom::BuildStep::SelectSourcesA { cursor, toggle } => {
                 let r = &recipes[build.recipe_index];
-                let mut lines = vec![
-                    Line::from(Span::styled(
-                        format!(
-                            " {} {} + {} {} \u{2192} {} {}",
-                            resource_emoji(&r.input_a),
-                            resource_name(&r.input_a),
-                            resource_emoji(&r.input_b),
-                            resource_name(&r.input_b),
-                            resource_emoji(&r.output),
-                            resource_name(&r.output),
-                        ),
-                        Style::default().fg(Color::Rgb(180, 140, 220)),
-                    )),
-                    Line::from(Span::styled(
-                        format!(
-                            " Select sources for {} {}:",
-                            resource_emoji(&r.input_a),
-                            resource_name(&r.input_a),
-                        ),
-                        Style::default().fg(Color::Rgb(140, 110, 170)),
-                    )),
-                ];
-                for (i, src) in build.eligible_sources_a.iter().enumerate() {
-                    let marker = if i == *cursor { "\u{25b6}" } else { " " };
-                    let check = if toggle.get(i).copied().unwrap_or(false) {
-                        "[\u{2713}]"
-                    } else {
-                        "[ ]"
-                    };
-                    let name = source_name(src, loom);
-                    let color = if i == *cursor {
-                        Color::White
-                    } else {
-                        Color::Rgb(140, 110, 170)
-                    };
-                    lines.push(Line::from(Span::styled(
-                        format!(" {} {} {}", marker, check, name),
-                        Style::default().fg(color),
-                    )));
-                }
-                if build.eligible_sources_a.is_empty() {
-                    lines.push(Line::from(Span::styled(
-                        " (no eligible sources)",
-                        Style::default().fg(Color::Rgb(160, 80, 80)),
-                    )));
-                }
+                let mut lines = source_step_header(r, &r.input_a);
+                let sources = &build.eligible_sources_a;
+                push_source_choices(&mut lines, sources, *cursor, toggle, loom);
                 lines
             }
             crate::loom::BuildStep::SelectSourcesB { cursor, toggle } => {
                 let r = &recipes[build.recipe_index];
-                let mut lines = vec![
-                    Line::from(Span::styled(
-                        format!(
-                            " {} {} + {} {} \u{2192} {} {}",
-                            resource_emoji(&r.input_a),
-                            resource_name(&r.input_a),
-                            resource_emoji(&r.input_b),
-                            resource_name(&r.input_b),
-                            resource_emoji(&r.output),
-                            resource_name(&r.output),
-                        ),
-                        Style::default().fg(Color::Rgb(180, 140, 220)),
-                    )),
-                    Line::from(Span::styled(
-                        format!(
-                            " Select sources for {} {}:",
-                            resource_emoji(&r.input_b),
-                            resource_name(&r.input_b),
-                        ),
-                        Style::default().fg(Color::Rgb(140, 110, 170)),
-                    )),
-                ];
+                let mut lines = source_step_header(r, &r.input_b);
                 // Show confirmed A sources dimmed.
                 if !build.selected_sources_a.is_empty() {
                     lines.push(Line::from(Span::styled(
@@ -559,30 +495,8 @@ fn render_bottom_panel(
                         Style::default().fg(Color::Rgb(80, 70, 100)),
                     )));
                 }
-                for (i, src) in build.eligible_sources_b.iter().enumerate() {
-                    let marker = if i == *cursor { "\u{25b6}" } else { " " };
-                    let check = if toggle.get(i).copied().unwrap_or(false) {
-                        "[\u{2713}]"
-                    } else {
-                        "[ ]"
-                    };
-                    let name = source_name(src, loom);
-                    let color = if i == *cursor {
-                        Color::White
-                    } else {
-                        Color::Rgb(140, 110, 170)
-                    };
-                    lines.push(Line::from(Span::styled(
-                        format!(" {} {} {}", marker, check, name),
-                        Style::default().fg(color),
-                    )));
-                }
-                if build.eligible_sources_b.is_empty() {
-                    lines.push(Line::from(Span::styled(
-                        " (no eligible sources)",
-                        Style::default().fg(Color::Rgb(160, 80, 80)),
-                    )));
-                }
+                let sources = &build.eligible_sources_b;
+                push_source_choices(&mut lines, sources, *cursor, toggle, loom);
                 lines
             }
             crate::loom::BuildStep::Confirm => {
@@ -1554,6 +1468,69 @@ fn resource_name(resource: &crate::loom::types::Resource) -> &'static str {
         Resource::EmberEcho => "Ember Echo",
         Resource::PurifiedVoid => "Purified Void",
         Resource::WovenReality => "Woven Reality",
+    }
+}
+
+/// The recipe being built, and which input to pick sources for.
+fn source_step_header(
+    recipe: &crate::loom::recipes::Recipe,
+    input: &crate::loom::Resource,
+) -> Vec<Line<'static>> {
+    vec![
+        Line::from(Span::styled(
+            format!(
+                " {} {} + {} {} \u{2192} {} {}",
+                resource_emoji(&recipe.input_a),
+                resource_name(&recipe.input_a),
+                resource_emoji(&recipe.input_b),
+                resource_name(&recipe.input_b),
+                resource_emoji(&recipe.output),
+                resource_name(&recipe.output),
+            ),
+            Style::default().fg(Color::Rgb(180, 140, 220)),
+        )),
+        Line::from(Span::styled(
+            format!(
+                " Select sources for {} {}:",
+                resource_emoji(input),
+                resource_name(input),
+            ),
+            Style::default().fg(Color::Rgb(140, 110, 170)),
+        )),
+    ]
+}
+
+/// The sources to pick from, with a check mark on those in `toggle`.
+fn push_source_choices(
+    lines: &mut Vec<Line>,
+    sources: &[crate::loom::LoomNodeRef],
+    cursor: usize,
+    toggle: &[bool],
+    loom: &LoomState,
+) {
+    for (i, src) in sources.iter().enumerate() {
+        let marker = if i == cursor { "\u{25b6}" } else { " " };
+        let check = if toggle.get(i).copied().unwrap_or(false) {
+            "[\u{2713}]"
+        } else {
+            "[ ]"
+        };
+        let name = source_name(src, loom);
+        let color = if i == cursor {
+            Color::White
+        } else {
+            Color::Rgb(140, 110, 170)
+        };
+        lines.push(Line::from(Span::styled(
+            format!(" {} {} {}", marker, check, name),
+            Style::default().fg(color),
+        )));
+    }
+    if sources.is_empty() {
+        lines.push(Line::from(Span::styled(
+            " (no eligible sources)",
+            Style::default().fg(Color::Rgb(160, 80, 80)),
+        )));
     }
 }
 
