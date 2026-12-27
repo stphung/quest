@@ -428,7 +428,6 @@ pub fn render_fracture_region_unlock_modal(
 ) {
     use crate::ascension::types::{ascension_combat_multiplier, ascension_cost};
     use crate::power_cores::ALL_POWER_CORES;
-    use ratatui::widgets::Clear;
 
     const GOLD: Color = Color::Rgb(255, 215, 0);
 
@@ -442,25 +441,8 @@ pub fn render_fracture_region_unlock_modal(
         21u16 + extra_zones
     };
 
-    let modal_width = 58u16.min(area.width.saturating_sub(4));
-    let modal_height = modal_height.min(area.height.saturating_sub(4));
-    let x = area.x + (area.width.saturating_sub(modal_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(modal_height)) / 2;
-    let modal_area = Rect::new(x, y, modal_width, modal_height);
-
-    frame.render_widget(Clear, modal_area);
-
-    let block = Block::default()
-        .title(" \u{25b6} New Region Unlocked \u{25c0} ")
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(Color::Magenta)));
-    let inner = super::render_themed_block(
-        frame,
-        modal_area,
-        block,
-        Color::Magenta,
-        super::BorderFxContext,
-    );
+    let title = " \u{25b6} New Region Unlocked \u{25c0} ";
+    let inner = super::open_modal(frame, area, 58, modal_height, title, Color::Magenta);
 
     let mut lines: Vec<Line> = vec![
         // Headline
@@ -564,7 +546,6 @@ pub fn render_pattern_milestone_modal(
     _ctx: &LayoutContext,
 ) {
     use crate::ascension::types::{ascension_combat_multiplier, ascension_cost};
-    use ratatui::widgets::Clear;
 
     const GOLD: Color = Color::Rgb(255, 215, 0);
 
@@ -580,25 +561,8 @@ pub fn render_pattern_milestone_modal(
         modal_height += 3;
     }
 
-    let modal_width = 58u16.min(area.width.saturating_sub(4));
-    let modal_height = modal_height.min(area.height.saturating_sub(4));
-    let x = area.x + (area.width.saturating_sub(modal_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(modal_height)) / 2;
-    let modal_area = Rect::new(x, y, modal_width, modal_height);
-
-    frame.render_widget(Clear, modal_area);
-
-    let block = Block::default()
-        .title(" \u{25b6} New Zones Unlocked \u{25c0} ")
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(Color::Cyan)));
-    let inner = super::render_themed_block(
-        frame,
-        modal_area,
-        block,
-        Color::Cyan,
-        super::BorderFxContext,
-    );
+    let title = " \u{25b6} New Zones Unlocked \u{25c0} ";
+    let inner = super::open_modal(frame, area, 58, modal_height, title, Color::Cyan);
 
     let mut lines: Vec<Line> = vec![
         Line::from(""),

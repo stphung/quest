@@ -146,13 +146,14 @@ pub(super) fn render_themed_block<'a>(
     inner
 }
 
-/// Clear the middle of the screen and draw the frame of a message about a new
-/// system. Returns the area inside the border.
-pub(super) fn open_discovery_modal(
+/// Clear the middle of the screen and draw the frame of a message there, with
+/// a margin around it. Returns the area inside the border.
+pub(super) fn open_modal(
     frame: &mut Frame,
     area: Rect,
     width: u16,
     height: u16,
+    title: &str,
     border_color: Color,
 ) -> Rect {
     let width = width.min(area.width.saturating_sub(4));
@@ -164,10 +165,22 @@ pub(super) fn open_discovery_modal(
     frame.render_widget(Clear, modal_area);
 
     let block = Block::default()
-        .title(" \u{25b6} New System Unlocked \u{25c0} ")
+        .title(title)
         .borders(Borders::ALL)
         .border_style(Style::default().fg(themed_border_color(border_color)));
     render_themed_block(frame, modal_area, block, border_color, BorderFxContext)
+}
+
+/// [`open_modal`] for a message about a new system.
+pub(super) fn open_discovery_modal(
+    frame: &mut Frame,
+    area: Rect,
+    width: u16,
+    height: u16,
+    border_color: Color,
+) -> Rect {
+    let title = " \u{25b6} New System Unlocked \u{25c0} ";
+    open_modal(frame, area, width, height, title, border_color)
 }
 
 pub(super) fn themed_border_color(base: Color) -> Color {

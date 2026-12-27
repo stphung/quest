@@ -21,25 +21,8 @@ pub(super) const GOLD: Color = Color::Rgb(255, 215, 0);
 
 /// One-time celebration modal when the Zone 50 boss reveals the signal.
 pub fn render_vessel_discovery_modal(frame: &mut Frame, area: Rect, _ctx: &LayoutContext) {
-    let modal_width = 58u16.min(area.width.saturating_sub(4));
-    let modal_height = 14u16.min(area.height.saturating_sub(4));
-    let x = area.x + (area.width.saturating_sub(modal_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(modal_height)) / 2;
-    let modal_area = Rect::new(x, y, modal_width, modal_height);
-
-    frame.render_widget(Clear, modal_area);
-
-    let block = Block::default()
-        .title(" \u{2726} A Signal From Beyond \u{2726} ")
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(VESSEL_VIOLET)));
-    let inner = super::render_themed_block(
-        frame,
-        modal_area,
-        block,
-        VESSEL_VIOLET,
-        super::BorderFxContext,
-    );
+    let title = " \u{2726} A Signal From Beyond \u{2726} ";
+    let inner = super::open_modal(frame, area, 58, 14, title, VESSEL_VIOLET);
 
     let text = Paragraph::new(vec![
         Line::from(""),
@@ -275,25 +258,8 @@ fn render_launched_lines(lines: &mut Vec<Line<'_>>, state: &GameState) {
 }
 
 fn render_launch_confirm_modal(frame: &mut Frame, area: Rect, state: &GameState) {
-    let modal_width = 56u16.min(area.width.saturating_sub(4));
-    let modal_height = 13u16.min(area.height.saturating_sub(4));
-    let x = area.x + (area.width.saturating_sub(modal_width)) / 2;
-    let y = area.y + (area.height.saturating_sub(modal_height)) / 2;
-    let modal_area = Rect::new(x, y, modal_width, modal_height);
-
-    frame.render_widget(Clear, modal_area);
-
-    let block = Block::default()
-        .title(" \u{2500}\u{2500} The Transformation \u{2500}\u{2500} ")
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(super::themed_border_color(VESSEL_VIOLET)));
-    let inner = super::render_themed_block(
-        frame,
-        modal_area,
-        block,
-        VESSEL_VIOLET,
-        super::BorderFxContext,
-    );
+    let title = " \u{2500}\u{2500} The Transformation \u{2500}\u{2500} ";
+    let inner = super::open_modal(frame, area, 56, 13, title, VESSEL_VIOLET);
 
     let after = state.prestige_rank.saturating_sub(vessel::LAUNCH_PR_COST);
     let text = Paragraph::new(vec![
