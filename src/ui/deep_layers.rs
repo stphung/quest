@@ -499,6 +499,98 @@ fn layer_scroll_offset(
     }
 }
 
+/// One layer of the shaft: its status, number and tier, and its buildings.
+/// Returns the column where the buildings start.
+fn put_layer_row(
+    buffer: &mut [Vec<SceneCell>],
+    row: i32,
+    width: usize,
+    layer: &crate::deep::types::LayerRecord,
+    frontier: u32,
+    is_sel: bool,
+) -> i32 {
+    let tier = LayerTier::from_layer(layer.index);
+    let tc = layer_tier_color(tier);
+    let (status_glyph, status_color) = shaft_status(layer.index, frontier, layer.cleared);
+    let shaft_color = if layer.index <= frontier {
+        Color::Rgb(60, 90, 130)
+    } else {
+        Color::Rgb(30, 45, 70)
+    };
+
+    let infra_col = infra_slots_col(width);
+    let name_width = (infra_col - LAYER_NAME_COL - 1).clamp(0, 16) as usize;
+    let prefix = format!(
+        "\u{2502} {} L{:02}  {}",
+        status_glyph,
+        layer.index,
+        truncate_text(tier.display_name(), name_width),
+    );
+
+    if is_sel {
+        for c in 1..width.saturating_sub(1) {
+            if row >= 0 && (row as usize) < buffer.len() && c < buffer[row as usize].len() {
+                buffer[row as usize][c].bg = Color::Rgb(10, 22, 38);
+            }
+        }
+    }
+
+    put_text(buffer, row, 1, &prefix, Color::White);
+    put_text(buffer, row, 1, "\u{2502}", shaft_color);
+    put_text(buffer, row, 3, status_glyph, status_color);
+    if is_sel {
+        put_text(buffer, row, 3, status_glyph, Color::Cyan);
+    }
+    // Layer number in tier color
+    put_text(buffer, row, 5, &format!("L{:02}", layer.index), tc);
+    // Infrastructure emoji columns
+    render_infra_slots(buffer, row, infra_col, layer);
+    infra_col
+}
+
+/// The end of the shaft from `row` on: the first layer not reached yet and the
+/// darkness below it. Also draws the depth gauge beside the whole shaft.
+fn put_shaft_end(
+    buffer: &mut [Vec<SceneCell>],
+    mut row: i32,
+    width: usize,
+    content_top: i32,
+    content_bottom: i32,
+    deep: &DeepState,
+) {
+    let deepest = deep.persistent.deepest_layer_reached;
+    if row < content_bottom {
+        let next = deepest + 1;
+        let tc = layer_tier_color(LayerTier::from_layer(next));
+        put_text(
+            buffer,
+            row,
+            1,
+            &format!("\u{2502} \u{2592} L{:02}  UNCHARTED DEPTH", next),
+            Color::DarkGray,
+        );
+        put_text(buffer, row, 5, &format!("L{:02}", next), tc);
+        row += 1;
+    }
+
+    if row < content_bottom {
+        put_text(
+            buffer,
+            row,
+            1,
+            &truncate_text(
+                "\u{2514}\u{2500} deeper darkness below...",
+                width.saturating_sub(1),
+            ),
+            Color::Rgb(45, 65, 95),
+        );
+        row += 1;
+    }
+
+    // Depth gauge at column 0
+    render_depth_gauge(buffer, content_top, content_bottom, row, deepest);
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_layers_compact(
     buffer: &mut [Vec<SceneCell>],
@@ -551,40 +643,7 @@ fn render_layers_compact(
         }
 
         let is_sel = i == ui.selected_index;
-        let (status_glyph, status_color) = shaft_status(layer.index, frontier, layer.cleared);
-        let shaft_color = if layer.index <= frontier {
-            Color::Rgb(60, 90, 130)
-        } else {
-            Color::Rgb(30, 45, 70)
-        };
-
-        let infra_col = infra_slots_col(width);
-        let name_width = (infra_col - LAYER_NAME_COL - 1).clamp(0, 16) as usize;
-        let prefix = format!(
-            "\u{2502} {} L{:02}  {}",
-            status_glyph,
-            layer.index,
-            truncate_text(tier.display_name(), name_width),
-        );
-
-        if is_sel {
-            for c in 1..width.saturating_sub(1) {
-                if row >= 0 && (row as usize) < buffer.len() && c < buffer[row as usize].len() {
-                    buffer[row as usize][c].bg = Color::Rgb(10, 22, 38);
-                }
-            }
-        }
-
-        put_text(buffer, row, 1, &prefix, Color::White);
-        put_text(buffer, row, 1, "\u{2502}", shaft_color);
-        put_text(buffer, row, 3, status_glyph, status_color);
-        if is_sel {
-            put_text(buffer, row, 3, status_glyph, Color::Cyan);
-        }
-        // Layer number in tier color
-        put_text(buffer, row, 5, &format!("L{:02}", layer.index), tc);
-        // Infrastructure emoji columns
-        render_infra_slots(buffer, row, infra_col, layer);
+        let infra_col = put_layer_row(buffer, row, width, layer, frontier, is_sel);
         // Frontier label at end of line
         if layer.index == frontier && !layer.cleared {
             let front_col = infra_col + INFRA_SLOTS_WIDTH + 2;
@@ -593,41 +652,7 @@ fn render_layers_compact(
         row += 1;
     }
 
-    // Hint for one layer beyond cleared (frontier preview)
-    let next_unknown = deep.persistent.deepest_layer_reached + 1;
-    if row < content_bottom {
-        let tier = LayerTier::from_layer(next_unknown);
-        let tc = layer_tier_color(tier);
-        put_text(
-            buffer,
-            row,
-            1,
-            &format!("\u{2502} \u{2592} L{:02}  UNCHARTED DEPTH", next_unknown),
-            Color::DarkGray,
-        );
-        put_text(buffer, row, 5, &format!("L{:02}", next_unknown), tc);
-        row += 1;
-    }
-
-    if row < content_bottom {
-        put_text(
-            buffer,
-            row,
-            1,
-            "\u{2514}\u{2500} deeper darkness below...",
-            Color::Rgb(45, 65, 95),
-        );
-        row += 1;
-    }
-
-    // Depth gauge at column 0
-    render_depth_gauge(
-        buffer,
-        content_top,
-        content_bottom,
-        row,
-        deep.persistent.deepest_layer_reached,
-    );
+    put_shaft_end(buffer, row, width, content_top, content_bottom, deep);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -685,40 +710,7 @@ fn render_layers_split(
         }
 
         let is_sel = i == ui.selected_index;
-        let (status_glyph, status_color) = shaft_status(layer.index, frontier, layer.cleared);
-        let shaft_color = if layer.index <= frontier {
-            Color::Rgb(60, 90, 130)
-        } else {
-            Color::Rgb(30, 45, 70)
-        };
-
-        let infra_col = infra_slots_col(list_width);
-        let name_width = (infra_col - LAYER_NAME_COL - 1).clamp(0, 16) as usize;
-        let prefix = format!(
-            "\u{2502} {} L{:02}  {}",
-            status_glyph,
-            layer.index,
-            truncate_text(tier.display_name(), name_width),
-        );
-
-        if is_sel {
-            for c in 1..(list_width.saturating_sub(1)) {
-                if row >= 0 && (row as usize) < buffer.len() && c < buffer[row as usize].len() {
-                    buffer[row as usize][c].bg = Color::Rgb(10, 22, 38);
-                }
-            }
-        }
-
-        put_text(buffer, row, 1, &prefix, Color::White);
-        put_text(buffer, row, 1, "\u{2502}", shaft_color);
-        put_text(buffer, row, 3, status_glyph, status_color);
-        if is_sel {
-            put_text(buffer, row, 3, status_glyph, Color::Cyan);
-        }
-        // Layer number in tier color
-        put_text(buffer, row, 5, &format!("L{:02}", layer.index), tc);
-        // Infrastructure emoji columns
-        render_infra_slots(buffer, row, infra_col, layer);
+        let infra_col = put_layer_row(buffer, row, list_width, layer, frontier, is_sel);
         // Frontier tag
         if layer.index == frontier && !layer.cleared {
             let front_col = infra_col + INFRA_SLOTS_WIDTH + 1;
@@ -742,44 +734,7 @@ fn render_layers_split(
         row += 1;
     }
 
-    // Frontier unknown row
-    if row < content_bottom {
-        let next = deep.persistent.deepest_layer_reached + 1;
-        let tier = LayerTier::from_layer(next);
-        let tc = layer_tier_color(tier);
-        put_text(
-            buffer,
-            row,
-            1,
-            &format!("\u{2502} \u{2592} L{:02}  UNCHARTED DEPTH", next),
-            Color::DarkGray,
-        );
-        put_text(buffer, row, 5, &format!("L{:02}", next), tc);
-        row += 1;
-    }
-
-    if row < content_bottom {
-        put_text(
-            buffer,
-            row,
-            1,
-            &truncate_text(
-                "\u{2514}\u{2500} deeper darkness below...",
-                list_width.saturating_sub(1),
-            ),
-            Color::Rgb(45, 65, 95),
-        );
-        row += 1;
-    }
-
-    // Depth gauge at column 0
-    render_depth_gauge(
-        buffer,
-        content_top,
-        content_bottom,
-        row,
-        deep.persistent.deepest_layer_reached,
-    );
+    put_shaft_end(buffer, row, list_width, content_top, content_bottom, deep);
 
     // Right: layer detail for selected
     let Some(layer) = deep.persistent.layers.get(ui.selected_index) else {
