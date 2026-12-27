@@ -1,10 +1,13 @@
 use crate::character::manager::CharacterInfo;
-use crate::ui::character_panels::{draw_character_details, render_input_field};
+use crate::ui::character_panels::{
+    delete_char, draw_character_details, draw_controls, draw_title, insert_char,
+    render_input_field, render_validation,
+};
 use crate::ui::responsive::SizeTier;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Color, Modifier, Style},
-    text::{Line, Span},
+    style::{Color, Style},
+    text::Line,
     widgets::Paragraph,
     Frame,
 };
@@ -57,14 +60,7 @@ impl CharacterRenameScreen {
             .split(area);
 
         // Title
-        let title = Paragraph::new("Rename Character")
-            .style(
-                Style::default()
-                    .fg(Color::Cyan)
-                    .add_modifier(Modifier::BOLD),
-            )
-            .alignment(Alignment::Center);
-        f.render_widget(title, chunks[0]);
+        draw_title(f, chunks[0], "Rename Character", Color::Cyan);
 
         // Character details
         draw_character_details(f, chunks[2], "Character to Rename", character);
@@ -85,7 +81,13 @@ impl CharacterRenameScreen {
             height: 3,
         };
 
-        render_input_field(f, input_area, &self.new_name_input, self.cursor_position);
+        render_input_field(
+            f,
+            input_area,
+            &self.new_name_input,
+            self.cursor_position,
+            Alignment::Center,
+        );
 
         // Rules
         let rules = vec![
@@ -102,10 +104,7 @@ impl CharacterRenameScreen {
         self.render_validation(f, chunks[7]);
 
         // Controls
-        let controls = Paragraph::new("[Enter] Rename Character    [Esc] Cancel")
-            .alignment(Alignment::Center)
-            .style(Style::default().fg(Color::Gray));
-        f.render_widget(controls, chunks[9]);
+        draw_controls(f, chunks[9], "[Enter] Rename Character    [Esc] Cancel");
     }
 
     fn draw_medium(&self, f: &mut Frame, area: Rect, character: &CharacterInfo) {
@@ -123,14 +122,7 @@ impl CharacterRenameScreen {
             .split(area);
 
         // Title
-        let title = Paragraph::new("Rename Character")
-            .style(
-                Style::default()
-                    .fg(Color::Cyan)
-                    .add_modifier(Modifier::BOLD),
-            )
-            .alignment(Alignment::Center);
-        f.render_widget(title, chunks[0]);
+        draw_title(f, chunks[0], "Rename Character", Color::Cyan);
 
         // Character details
         draw_character_details(f, chunks[1], "Character to Rename", character);
@@ -151,7 +143,13 @@ impl CharacterRenameScreen {
             height: 3,
         };
 
-        render_input_field(f, input_area, &self.new_name_input, self.cursor_position);
+        render_input_field(
+            f,
+            input_area,
+            &self.new_name_input,
+            self.cursor_position,
+            Alignment::Center,
+        );
 
         // Rules (compact)
         let rules = vec![
@@ -167,10 +165,7 @@ impl CharacterRenameScreen {
         self.render_validation(f, chunks[4]);
 
         // Controls
-        let controls = Paragraph::new("[Enter] Rename    [Esc] Cancel")
-            .alignment(Alignment::Center)
-            .style(Style::default().fg(Color::Gray));
-        f.render_widget(controls, chunks[5]);
+        draw_controls(f, chunks[5], "[Enter] Rename    [Esc] Cancel");
     }
 
     fn draw_small(&self, f: &mut Frame, area: Rect, character: &CharacterInfo) {
@@ -191,14 +186,7 @@ impl CharacterRenameScreen {
             .split(area);
 
         // Title
-        let title = Paragraph::new("Rename Character")
-            .style(
-                Style::default()
-                    .fg(Color::Cyan)
-                    .add_modifier(Modifier::BOLD),
-            )
-            .alignment(Alignment::Center);
-        f.render_widget(title, chunks[0]);
+        draw_title(f, chunks[0], "Rename Character", Color::Cyan);
 
         // Current name
         let name = &character.character_name;
@@ -216,7 +204,13 @@ impl CharacterRenameScreen {
         f.render_widget(label, chunks[2]);
 
         // Input field
-        render_input_field(f, chunks[3], &self.new_name_input, self.cursor_position);
+        render_input_field(
+            f,
+            chunks[3],
+            &self.new_name_input,
+            self.cursor_position,
+            Alignment::Center,
+        );
 
         // Validation
         self.render_validation(f, chunks[4]);
@@ -227,52 +221,21 @@ impl CharacterRenameScreen {
         f.render_widget(rules, chunks[5]);
 
         // Controls
-        let controls = Paragraph::new("[Enter] Rename  [Esc] Cancel")
-            .alignment(Alignment::Center)
-            .style(Style::default().fg(Color::Gray));
-        f.render_widget(controls, chunks[7]);
+        draw_controls(f, chunks[7], "[Enter] Rename  [Esc] Cancel");
     }
 
     fn render_validation(&self, f: &mut Frame, area: Rect) {
-        let validation_text = if let Some(error) = &self.validation_error {
-            Line::from(Span::styled(
-                format!("✗ {}", error),
-                Style::default().fg(Color::Red),
-            ))
-        } else if !self.new_name_input.trim().is_empty() {
-            Line::from(Span::styled(
-                "✓ Name is valid",
-                Style::default().fg(Color::Green),
-            ))
-        } else {
-            Line::from("")
-        };
-        let validation_widget = Paragraph::new(validation_text).alignment(Alignment::Center);
-        f.render_widget(validation_widget, area);
+        let error = self.validation_error.as_deref();
+        render_validation(f, area, &self.new_name_input, error, Alignment::Center);
     }
 
     pub fn handle_char_input(&mut self, c: char) {
-        let byte_pos = self
-            .new_name_input
-            .char_indices()
-            .nth(self.cursor_position)
-            .map(|(i, _)| i)
-            .unwrap_or(self.new_name_input.len());
-        self.new_name_input.insert(byte_pos, c);
-        self.cursor_position += 1;
+        insert_char(&mut self.new_name_input, &mut self.cursor_position, c);
         self.validate();
     }
 
     pub fn handle_backspace(&mut self) {
-        if self.cursor_position > 0 {
-            let byte_pos = self
-                .new_name_input
-                .char_indices()
-                .nth(self.cursor_position - 1)
-                .map(|(i, _)| i)
-                .unwrap_or(self.new_name_input.len());
-            self.new_name_input.remove(byte_pos);
-            self.cursor_position -= 1;
+        if delete_char(&mut self.new_name_input, &mut self.cursor_position) {
             self.validate();
         }
     }

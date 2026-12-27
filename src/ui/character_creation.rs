@@ -1,9 +1,12 @@
+use crate::ui::character_panels::{
+    delete_char, draw_controls, draw_title, insert_char, render_input_field, render_validation,
+};
 use crate::ui::responsive::SizeTier;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Color, Modifier, Style},
-    text::{Line, Span},
-    widgets::{Block, Borders, Paragraph},
+    style::{Color, Style},
+    text::Line,
+    widgets::Paragraph,
     Frame,
 };
 
@@ -47,14 +50,7 @@ impl CharacterCreationScreen {
             .split(area);
 
         // Title
-        let title = Paragraph::new("Create Your Hero")
-            .style(
-                Style::default()
-                    .fg(Color::Cyan)
-                    .add_modifier(Modifier::BOLD),
-            )
-            .alignment(Alignment::Center);
-        f.render_widget(title, chunks[0]);
+        draw_title(f, chunks[0], "Create Your Hero", Color::Cyan);
 
         // Input label
         let label = Paragraph::new("Character Name:");
@@ -83,10 +79,7 @@ impl CharacterCreationScreen {
         self.render_validation(f, chunks[5]);
 
         // Controls
-        let controls = Paragraph::new("[Enter] Create Character    [Esc] Cancel")
-            .alignment(Alignment::Center)
-            .style(Style::default().fg(Color::Gray));
-        f.render_widget(controls, chunks[7]);
+        draw_controls(f, chunks[7], "[Enter] Create Character    [Esc] Cancel");
     }
 
     fn draw_medium(&self, f: &mut Frame, area: Rect) {
@@ -104,14 +97,7 @@ impl CharacterCreationScreen {
             .split(area);
 
         // Title
-        let title = Paragraph::new("Create Your Hero")
-            .style(
-                Style::default()
-                    .fg(Color::Cyan)
-                    .add_modifier(Modifier::BOLD),
-            )
-            .alignment(Alignment::Center);
-        f.render_widget(title, chunks[0]);
+        draw_title(f, chunks[0], "Create Your Hero", Color::Cyan);
 
         // Input label
         let label = Paragraph::new("Character Name:");
@@ -139,10 +125,7 @@ impl CharacterCreationScreen {
         self.render_validation(f, chunks[3]);
 
         // Controls
-        let controls = Paragraph::new("[Enter] Create    [Esc] Cancel")
-            .alignment(Alignment::Center)
-            .style(Style::default().fg(Color::Gray));
-        f.render_widget(controls, chunks[5]);
+        draw_controls(f, chunks[5], "[Enter] Create    [Esc] Cancel");
     }
 
     fn draw_small(&self, f: &mut Frame, area: Rect) {
@@ -162,14 +145,7 @@ impl CharacterCreationScreen {
             .split(area);
 
         // Title
-        let title = Paragraph::new("Create Your Hero")
-            .style(
-                Style::default()
-                    .fg(Color::Cyan)
-                    .add_modifier(Modifier::BOLD),
-            )
-            .alignment(Alignment::Center);
-        f.render_widget(title, chunks[0]);
+        draw_title(f, chunks[0], "Create Your Hero", Color::Cyan);
 
         // Input label
         let label = Paragraph::new("Name:");
@@ -187,79 +163,26 @@ impl CharacterCreationScreen {
         f.render_widget(rules, chunks[4]);
 
         // Controls
-        let controls = Paragraph::new("[Enter] Create  [Esc] Cancel")
-            .alignment(Alignment::Center)
-            .style(Style::default().fg(Color::Gray));
-        f.render_widget(controls, chunks[6]);
+        draw_controls(f, chunks[6], "[Enter] Create  [Esc] Cancel");
     }
 
     fn render_input_field(&self, f: &mut Frame, area: Rect) {
-        let input_text = {
-            let char_count = self.name_input.chars().count();
-            if self.cursor_position < char_count {
-                let byte_pos = self
-                    .name_input
-                    .char_indices()
-                    .nth(self.cursor_position)
-                    .map(|(i, _)| i)
-                    .unwrap_or(self.name_input.len());
-                let before = &self.name_input[..byte_pos];
-                let after = &self.name_input[byte_pos..];
-                format!("{}{}{}", before, "_", after)
-            } else {
-                format!("{}_", self.name_input)
-            }
-        };
-
-        let block = Block::default()
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(super::themed_border_color(Color::DarkGray)));
-        let inner =
-            super::render_themed_block(f, area, block, Color::DarkGray, super::BorderFxContext);
-        let input_widget = Paragraph::new(input_text).style(Style::default().fg(Color::White));
-        f.render_widget(input_widget, inner);
+        let (text, cursor) = (&self.name_input, self.cursor_position);
+        render_input_field(f, area, text, cursor, Alignment::Left);
     }
 
     fn render_validation(&self, f: &mut Frame, area: Rect) {
-        let validation_text = if let Some(error) = &self.validation_error {
-            Line::from(Span::styled(
-                format!("✗ {}", error),
-                Style::default().fg(Color::Red),
-            ))
-        } else if !self.name_input.trim().is_empty() {
-            Line::from(Span::styled(
-                "✓ Name is valid",
-                Style::default().fg(Color::Green),
-            ))
-        } else {
-            Line::from("")
-        };
-        let validation_widget = Paragraph::new(validation_text);
-        f.render_widget(validation_widget, area);
+        let error = self.validation_error.as_deref();
+        render_validation(f, area, &self.name_input, error, Alignment::Left);
     }
 
     pub fn handle_char_input(&mut self, c: char) {
-        let byte_pos = self
-            .name_input
-            .char_indices()
-            .nth(self.cursor_position)
-            .map(|(i, _)| i)
-            .unwrap_or(self.name_input.len());
-        self.name_input.insert(byte_pos, c);
-        self.cursor_position += 1;
+        insert_char(&mut self.name_input, &mut self.cursor_position, c);
         self.validate();
     }
 
     pub fn handle_backspace(&mut self) {
-        if self.cursor_position > 0 {
-            let byte_pos = self
-                .name_input
-                .char_indices()
-                .nth(self.cursor_position - 1)
-                .map(|(i, _)| i)
-                .unwrap_or(self.name_input.len());
-            self.name_input.remove(byte_pos);
-            self.cursor_position -= 1;
+        if delete_char(&mut self.name_input, &mut self.cursor_position) {
             self.validate();
         }
     }
