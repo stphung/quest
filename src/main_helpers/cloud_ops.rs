@@ -1099,6 +1099,18 @@ mod tests {
             .unwrap();
         assert_eq!(level_in(remote.path(), "main"), 4);
         cloud.op_in_flight = false;
+        // A later file fails after some replacements. A restart must find
+        // the old snapshot and the complete old account on both sides.
+        game.set_progress(5);
+        *crate::core::save_file::FAIL_RENAME.lock().unwrap() =
+            Some(game.dir.path().join("deep.json"));
+        game.dispatch_linked(InputResult::PushCloud, &mut cloud);
+        assert!(!cloud.op_in_flight);
+        assert_eq!(level_in(remote.path(), "main"), 4);
+        assert_eq!(game.level_on("main"), 4);
+        CharacterManager::new().unwrap();
+        assert_eq!(crate::enhancement::load_enhancement().levels[0], 4);
+        game.browser().error = None;
         // A file write failure is just as important as a Git failure.
         let hero = game.dir.path().join("my_hero.json");
         std::fs::remove_file(&hero).unwrap();

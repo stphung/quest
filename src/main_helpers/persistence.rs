@@ -14,7 +14,7 @@ use crate::history::{CommitMetadata, HistoryError, HistoryRepo, SaveEvent};
 use crate::loom;
 use crate::zones::BossDefeatResult;
 
-/// Save all game state files to disk (JSON only, no git commit).
+/// Save the regular files as one recoverable group, without a git commit.
 ///
 /// Writes character, achievements, haven, enhancement, deep, and loom state.
 /// Call [`commit_save`] separately to create a git commit.
@@ -27,23 +27,36 @@ pub fn save_files(
     deep: &deep::DeepState,
     loom_state: &loom::LoomState,
 ) -> bool {
-    // Try every applicable file, even after an earlier failure. A partial
-    // write must not be advertised as a successful save or uploaded.
-    let mut saved = character_manager.save_character(state).is_ok();
-    saved &= achievements::save_achievements(global_achievements).is_ok();
-    if haven.discovered {
-        saved &= haven::save_haven(haven).is_ok();
+    let dir = character_manager.save_dir();
+    // The account writers resolve the same directory independently.
+    if !crate::core::paths::get_quest_dir().is_ok_and(|account| account == dir) {
+        return false;
     }
-    if enhancement.discovered {
-        saved &= enhancement::save_enhancement(enhancement).is_ok();
-    }
-    if deep.persistent.discovered {
-        saved &= deep::save_deep(deep).is_ok();
-    }
-    if loom_state.persistent.discovered {
-        saved &= loom::save_loom(loom_state).is_ok();
-    }
-    saved
+    let hero = crate::character::manager::sanitize_name(&state.character_name);
+    let discovered = [
+        haven.discovered,
+        enhancement.discovered,
+        deep.persistent.discovered,
+        loom_state.persistent.discovered,
+    ];
+    crate::core::save_file::save_group(dir, hero, discovered, || {
+        character_manager.save_character(state)?;
+        achievements::save_achievements(global_achievements)?;
+        if haven.discovered {
+            haven::save_haven(haven)?;
+        }
+        if enhancement.discovered {
+            enhancement::save_enhancement(enhancement)?;
+        }
+        if deep.persistent.discovered {
+            deep::save_deep(deep)?;
+        }
+        if loom_state.persistent.discovered {
+            loom::save_loom(loom_state)?;
+        }
+        Ok(())
+    })
+    .is_ok()
 }
 
 /// Only completed writes advance the displayed clock. Suspension detection
@@ -187,7 +200,9 @@ pub fn snapshot_files(
     character_manager: &CharacterManager,
     history_repo: &HistoryRepo,
 ) -> Result<(), HistoryError> {
-    let heroes = character_manager.list_characters().unwrap_or_default();
+    let heroes = character_manager
+        .list_characters()
+        .map_err(|_| HistoryError::SaveFailed)?;
     let last_saved = heroes
         .iter()
         .filter(|hero| !hero.is_corrupted)
@@ -453,6 +468,188 @@ mod tests {
         }
     }
 
+    fn fail_replacement(account: &Account, file: &str) {
+        *crate::core::save_file::FAIL_RENAME.lock().unwrap() = Some(account.dir.path().join(file));
+    }
+
+    fn contents(account: &Account) -> [Vec<u8>; 6] {
+        ALL_FILES.map(|name| std::fs::read(account.dir.path().join(name)).unwrap())
+    }
+
+    #[test]
+    fn restart_after_each_failed_replacement_recovers_the_last_complete_autosave() {
+        for file in ALL_FILES {
+            let mut a = Account::new(true);
+            let repo = HistoryRepo::init(a.dir.path()).unwrap();
+            assert!(a.save_all(Some(&SaveEvent::AutoSave), Some(&repo)));
+            let snapshot = repo.head_id().unwrap();
+            let original = contents(&a);
+            a.state.prestige_rank = 10;
+            a.haven.rooms.clear();
+            assert!(a.save_all(None, None));
+            let before = contents(&a);
+
+            assert_eq!(
+                haven::try_build_room(
+                    HavenRoomId::Hearthstone,
+                    &mut a.haven,
+                    &mut a.state.prestige_rank
+                ),
+                Some((1, 1))
+            );
+            a.achievements.total_kills += 1;
+            a.enhancement.set_level(3, 7);
+            a.deep.persistent.deepest_layer_reached += 1;
+            a.loom.persistent.nodes[0].level += 1;
+            fail_replacement(&a, file);
+            assert!(!a.save_all(Some(&SaveEvent::AutoSave), Some(&repo)));
+            assert_eq!(repo.head_id().unwrap(), snapshot);
+            let reopened = CharacterManager::new().unwrap();
+            assert_eq!(
+                reopened.load_character("hero.json").unwrap().prestige_rank,
+                10,
+                "{file}"
+            );
+            assert_eq!(
+                haven::load_haven().room_tier(HavenRoomId::Hearthstone),
+                0,
+                "{file}"
+            );
+            assert!(contents(&a) == before, "{file}");
+            snapshot_files(&reopened, &repo).unwrap();
+            let recovered = repo.head_id().unwrap();
+            assert_ne!(recovered, snapshot);
+            repo.restore_to(&snapshot).unwrap();
+            assert!(contents(&a) == original);
+            repo.restore_to(&recovered).unwrap();
+            assert!(contents(&a) == before);
+        }
+    }
+
+    #[test]
+    fn interrupted_background_save_pays_a_power_core_cycle_once() {
+        use crate::power_cores::apply_offline_power_cores;
+        for file in ["hero.json", "deep.json"] {
+            let mut a = Account::new(true);
+            let core = AchievementId::PowerCoreI;
+            a.achievements.unlock(core, None);
+            a.deep
+                .persistent
+                .power_core_last_granted
+                .insert(core, crate::core::clock::now_secs() - 12 * 3600 - 2);
+            assert!(a.save_all(None, None));
+            assert_eq!(
+                apply_offline_power_cores(&mut a.state, &mut a.deep, &a.achievements),
+                1
+            );
+            fail_replacement(&a, file);
+            let save = spawn_background_save(
+                &a.manager,
+                &a.state,
+                &a.achievements,
+                &a.haven,
+                &a.enhancement,
+                &a.deep,
+                &a.loom,
+            );
+            assert!(!save.join().unwrap());
+            let mut hero = CharacterManager::new()
+                .unwrap()
+                .load_character("hero.json")
+                .unwrap();
+            let mut deep = deep::load_deep();
+            let achievements = achievements::load_achievements();
+            assert_eq!(
+                apply_offline_power_cores(&mut hero, &mut deep, &achievements),
+                1
+            );
+            assert_eq!(hero.prestige_rank, 8);
+            assert_eq!(
+                apply_offline_power_cores(&mut hero, &mut deep, &achievements),
+                0
+            );
+        }
+    }
+
+    #[test]
+    fn retry_uses_live_progress_after_each_failed_replacement() {
+        for file in ALL_FILES {
+            let mut a = Account::new(true);
+            let repo = HistoryRepo::init(a.dir.path()).unwrap();
+            assert!(a.save_all(None, None));
+            a.state.prestige_rank = 6;
+            a.achievements.total_kills += 1;
+            a.haven.build_room(HavenRoomId::Hearthstone);
+            a.enhancement.set_level(3, 7);
+            a.deep.persistent.deepest_layer_reached += 1;
+            a.loom.persistent.nodes[0].level += 1;
+            fail_replacement(&a, file);
+            assert!(!a.save_all(None, None));
+            assert!(snapshot_files(&a.manager, &repo).is_err());
+            assert!(repo.commit_raw("partial").is_err());
+            a.state.character_level += 1;
+            assert!(a.save_all(Some(&SaveEvent::AutoSave), Some(&repo)));
+            let saved = contents(&a);
+            let reopened = CharacterManager::new().unwrap();
+            let hero = reopened.load_character("hero.json").unwrap();
+            assert_eq!((hero.character_level, hero.prestige_rank), (43, 6));
+            assert_eq!(haven::load_haven().room_tier(HavenRoomId::Hearthstone), 2);
+            assert!(contents(&a) == saved);
+            snapshot_files(&reopened, &repo).unwrap();
+            assert_eq!(repo.list_commits("main").unwrap().len(), 2);
+        }
+    }
+
+    #[test]
+    fn first_save_failure_removes_only_files_created_by_the_attempt() {
+        let a = Account::new(true);
+        let other = fixtures::fresh("Other", 0);
+        a.manager.save_character(&other).unwrap();
+        fail_replacement(&a, "loom.json");
+        assert!(!a.save_all(None, None));
+        assert!(a.dir.path().join("deep.json").exists());
+        assert!(HistoryRepo::init(a.dir.path()).is_err());
+        let manager = CharacterManager::new().unwrap();
+        assert_eq!(a.files(), ["other.json"]);
+        assert_eq!(
+            manager.load_character("other.json").unwrap().character_id,
+            other.character_id
+        );
+        assert!(a.save_all(None, None));
+        a.assert_everything_loads_back();
+    }
+
+    #[test]
+    fn a_failed_rollback_can_restart_without_exposing_partial_progress() {
+        let mut a = Account::new(true);
+        let repo = HistoryRepo::init(a.dir.path()).unwrap();
+        assert!(a.save_all(Some(&SaveEvent::AutoSave), Some(&repo)));
+        let snapshot = repo.head_id().unwrap();
+        let old = contents(&a);
+        a.state.prestige_rank += 1;
+        a.achievements.total_kills += 1;
+        a.haven.build_room(HavenRoomId::Hearthstone);
+        fail_replacement(&a, "haven.json");
+        assert!(!a.save_all(None, None));
+
+        // The hero is restored, then the second replacement fails twice.
+        for _ in 0..2 {
+            fail_replacement(&a, "achievements.json");
+            let error = CharacterManager::new().err().unwrap();
+            assert!(error.to_string().contains("recover"));
+            assert!(a.manager.load_character("hero.json").is_err());
+            assert!(a.manager.list_characters().is_err());
+            assert!(repo.restore_to(&snapshot).is_err());
+            assert!(repo.fork_timeline("mixed", &snapshot).is_err());
+            assert!(repo.commit_raw("mixed").is_err());
+            assert_eq!(repo.head_id().unwrap(), snapshot);
+        }
+        CharacterManager::new().unwrap();
+        assert!(contents(&a) == old);
+        snapshot_files(&a.manager, &repo).unwrap();
+        assert_eq!(repo.head_id().unwrap(), snapshot);
+    }
+
     #[test]
     fn save_files_round_trips_every_discovered_system() {
         let account = Account::new(true);
@@ -546,7 +743,8 @@ mod tests {
         ));
         assert!(instant.is_none());
         assert_eq!(last, time);
-        assert!(account.dir.path().join("achievements.json").exists());
+        // An unreadable previous hero stops the group before any replacements.
+        assert!(!account.dir.path().join("achievements.json").exists());
         assert!(!finish_background_save(&mut save));
         let repo = HistoryRepo::init(account.dir.path()).unwrap();
         assert!(matches!(

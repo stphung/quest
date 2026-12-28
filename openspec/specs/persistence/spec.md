@@ -330,7 +330,7 @@ Creating or renaming a hero SHALL write only that hero. Choosing a title on the 
 
 ### Requirement: Protect each file during a save
 
-Quest SHALL write a temporary file in the same directory before replacing each destination. The protection applies to one file at a time. Temporary files SHALL stay out of the roster and history and be cleaned up on a later launch.
+Quest SHALL write a temporary file in the same directory before replacing each destination. Temporary files SHALL stay out of the roster and history and be cleaned up on a later launch.
 
 #### Scenario: Killed during a save
 
@@ -344,7 +344,7 @@ Quest SHALL write a temporary file in the same directory before replacing each d
 
 ### Requirement: Continue after an ordinary save failure
 
-If a file cannot be written during ordinary play, Quest SHALL warn in the ticker, keep the last successful save time and try again on the next save. Creation and rename errors are visible (see [`character-roster`](../character-roster/spec.md)). There is no lock between separate running copies of the game.
+If a file cannot be written during ordinary play, Quest SHALL warn in the ticker, keep the last successful save time and try again on the next save. Creation and rename errors are visible (see [`character-roster`](../character-roster/spec.md)). Separate games may still use the same save folder.
 
 #### Scenario: Disk is full
 
@@ -355,6 +355,28 @@ If a file cannot be written during ordinary play, Quest SHALL warn in the ticker
 
 - **WHEN** two running games save the same hero
 - **THEN** the last successful replacement wins
+
+### Requirement: Recover the last complete regular save
+
+Quest SHALL keep the previous regular save recoverable until the hero, achievements and all discovered shared systems have been saved together. Before loading any progress after interruption it SHALL restore the last complete save, even if newer than the latest snapshot. Recovery data SHALL stay out of the roster, snapshots and uploads.
+
+#### Scenario: Restart before retry
+
+- **WHEN** the game stops after only part of a regular save reached disk
+- **THEN** the next session opens with the previous hero and shared progress together
+- **AND** files first created by the interrupted save are absent
+
+#### Scenario: Retry in the same session
+
+- **WHEN** a regular save fails and the player keeps playing
+- **THEN** a successful retry saves the latest live progress together
+- **AND** reopening keeps that complete retry
+
+#### Scenario: Recovery cannot finish
+
+- **WHEN** restoring a file fails or the game stops during recovery
+- **THEN** the recovery data remains available for another attempt
+- **AND** Quest reports any error and does not load, snapshot or replace incomplete progress
 
 ### Requirement: Debug mode does not save during play
 

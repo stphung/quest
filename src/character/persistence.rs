@@ -74,6 +74,11 @@ impl CharacterManager {
     }
 
     pub fn load_character(&self, filename: &str) -> io::Result<crate::core::game_state::GameState> {
+        let _guard = crate::core::save_file::complete_save(&self.quest_dir)?;
+        self.read_character(filename)
+    }
+
+    fn read_character(&self, filename: &str) -> io::Result<crate::core::game_state::GameState> {
         let filepath = self.quest_dir.join(filename);
         let json_content = fs::read_to_string(filepath)?;
 
@@ -142,6 +147,7 @@ impl CharacterManager {
     }
 
     pub fn list_characters(&self) -> io::Result<Vec<CharacterInfo>> {
+        let _guard = crate::core::save_file::complete_save(&self.quest_dir)?;
         let mut characters = Vec::new();
 
         // Read directory entries
@@ -172,7 +178,7 @@ impl CharacterManager {
                 }
                 Ok(Some(header)) => {
                     // Valid character header; do full load for equipment/sigils.
-                    match self.load_character(&filename) {
+                    match self.read_character(&filename) {
                         Ok(state) => {
                             characters.push(CharacterInfo {
                                 character_id: state.character_id,
