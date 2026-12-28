@@ -247,6 +247,24 @@ mod tests {
     }
 
     #[test]
+    fn a_wrong_last_digit_can_be_corrected_to_win() {
+        let mut game = make_test_game();
+        game.board[0][2] = 4;
+        game.board[1][1] = 7;
+        game.cursor_row = 4;
+        game.cursor_col = 4;
+
+        process_sudoku_input(&mut game, SudokuInput::Place(6));
+        assert_eq!(filled_count(&game), 81);
+        assert!(game.conflicts[4][4]);
+        assert!(game.game_result.is_none());
+
+        process_sudoku_input(&mut game, SudokuInput::Place(5));
+        assert!(!game.conflicts.iter().flatten().any(|&conflict| conflict));
+        assert_eq!(game.game_result, Some(SudokuResult::Win));
+    }
+
+    #[test]
     fn test_win_condition() {
         let mut game = make_test_game();
         game.cursor_row = 0;
