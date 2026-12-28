@@ -687,6 +687,30 @@ fn cloud_status_fits(state: &TimeVaultState, width: usize) -> bool {
     display_width(&status) <= title_and_status_room(state, &status, width).1
 }
 
+/// The suffix describes one hero even though the snapshot holds the whole roster.
+/// Initial and older snapshots may have no name.
+fn snapshot_hero(message: &str) -> Option<&str> {
+    let (_, suffix) = message.split_once(" | ")?;
+    let (_, name) = suffix.split_once(" @")?;
+    Some(name.trim()).filter(|name| !name.is_empty())
+}
+
+/// Keep the local time legible beside the name. The confirmation always
+/// shows the full date, even when only the time fits on the card.
+fn snapshot_detail(commit: &CommitInfo, width: usize) -> String {
+    let mut date = local_datetime(commit.timestamp);
+    let Some(name) = snapshot_hero(&commit.message) else {
+        return date;
+    };
+    if display_width(name) + 3 + display_width(&date) > width {
+        if let Some(time) = UtcTime::from_secs(commit.timestamp) {
+            date = time.format_local(if width >= 24 { "%b %d %H:%M" } else { "%H:%M" });
+        }
+    }
+    let name = shorten_end(name, width.saturating_sub(3 + display_width(&date)));
+    format!("{name} · {date}")
+}
+
 /// Paint the snapshot timeline into the scene buffer.
 fn paint_snapshot_panel(
     buffer: &mut [Vec<SceneCell>],
@@ -813,8 +837,8 @@ fn paint_snapshot_panel(
         // Date line
         let connector = if is_last { " " } else { "\u{2502}" }; // vertical line
         put_text(buffer, row + 1, x + 2, connector, TIMELINE_DIM);
-        let datetime = local_datetime(commit.timestamp);
-        put_text(buffer, row + 1, x + 6, &datetime, dim);
+        let detail = snapshot_detail(commit, width.saturating_sub(6));
+        put_text(buffer, row + 1, x + 6, &detail, dim);
 
         // Stats line
         let connector2 = if is_last { " " } else { "\u{2502}" }; // vertical line
@@ -1019,7 +1043,10 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
     };
     let conflict_w = conflict.iter().map(row_width).max();
     let base_w = base_w.max(conflict_w.unwrap_or(0) + 6); // border + padding
-    let max_h = buf_h.saturating_sub(if is_conflict { 0 } else { 2 });
+
+    // At 40×16 the restore warning and both keys need every available row.
+    let full_height = is_conflict || state.mode == BrowserMode::ConfirmRestore;
+    let max_h = buf_h.saturating_sub(if full_height { 0 } else { 2 });
 
     // The line that names a branch, as the text before, the name, and the text
     // after. The dialog grows to fit it, up to the width of the overlay.
@@ -1055,7 +1082,7 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
     };
 
     let dialog_h = match &state.mode {
-        BrowserMode::ConfirmRestore => 10usize,
+        BrowserMode::ConfirmRestore => 13usize,
         BrowserMode::ConfirmSwitch => 10,
         BrowserMode::ConfirmDelete { .. } => 9 + delete_prompt.len(),
         BrowserMode::NamingFork { .. } => {
@@ -1134,36 +1161,61 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
 
     match &state.mode {
         BrowserMode::ConfirmRestore => {
-            put_text(buffer, cy, cx, "Restore to this save?", Color::White);
+            let padding = if dialog_h >= 11 { 2 } else { 1 };
+            let prompt = top + padding;
+            let details = prompt + 2 + i32::from(dialog_h >= 12);
+            put_text(buffer, prompt, cx, "Replace all heroes and", Color::Yellow);
+            put_text(buffer, prompt + 1, cx, "shared progress?", Color::Yellow);
 
             if let Some(commit) = state.commits.get(state.selected_commit) {
-                let (icon, icon_color) = event_icon_color(&commit.message);
-                let desc = commit
-                    .message
-                    .split(" | ")
-                    .next()
-                    .unwrap_or(&commit.message);
+                let (icon, color) = event_icon_color(&commit.message);
+                let desc = commit.message.split(" | ").next().unwrap_or_default();
+                let offset = display_width(icon) + 1;
+                put_text(buffer, details, cx, icon, color);
+                put_text(
+                    buffer,
+                    details,
+                    cx + offset as i32,
+                    &shorten_end(desc, text_w.saturating_sub(offset)),
+                    Color::White,
+                );
+                put_text(
+                    buffer,
+                    details + 1,
+                    cx,
+                    &local_datetime(commit.timestamp),
+                    Color::DarkGray,
+                );
 
-                put_text(buffer, cy + 2, cx, icon, icon_color);
-                let iw = super::scene_fx::display_width(icon);
-                put_text(buffer, cy + 2, cx + iw as i32 + 1, desc, Color::Yellow);
-
-                let datetime = local_datetime(commit.timestamp);
-                put_text(buffer, cy + 3, cx, &datetime, Color::DarkGray);
-
+                if let Some(name) = snapshot_hero(&commit.message) {
+                    let label = shorten_end(&format!("Stats for {name}"), text_w);
+                    put_text(buffer, details + 2, cx, &label, Color::White);
+                }
                 let hours = commit.playtime / 3600;
                 let minutes = (commit.playtime % 3600) / 60;
                 let stats = format!(
-                    "Lv{} \u{00b7} P{} \u{00b7} Zone {} \u{00b7} {}h {:02}m",
-                    commit.level, commit.prestige, commit.zone, hours, minutes
+                    "Lv{} · P{} · Z{} · {hours}h{minutes:02}m",
+                    commit.level, commit.prestige, commit.zone
                 );
-                put_text(buffer, cy + 4, cx, &stats, Color::DarkGray);
+                put_text(
+                    buffer,
+                    details + 3,
+                    cx,
+                    &shorten_end(&stats, text_w),
+                    Color::DarkGray,
+                );
             }
 
-            put_text(buffer, cy + 6, cx, "[Enter]", Color::Red);
-            put_text(buffer, cy + 6, cx + 8, "Confirm", Color::DarkGray);
-            put_text(buffer, cy + 6, cx + 18, "[Esc]", Color::Green);
-            put_text(buffer, cy + 6, cx + 24, "Cancel", Color::DarkGray);
+            let keys = bottom - padding;
+            let (confirm, cancel_x) = if text_w >= 30 {
+                ("Confirm", 18)
+            } else {
+                ("Yes", 12)
+            };
+            put_text(buffer, keys, cx, "[Enter]", Color::Red);
+            put_text(buffer, keys, cx + 8, confirm, Color::DarkGray);
+            put_text(buffer, keys, cx + cancel_x, "[Esc]", Color::Green);
+            put_text(buffer, keys, cx + cancel_x + 6, "Cancel", Color::DarkGray);
         }
         BrowserMode::ConfirmSwitch => {
             put_text(buffer, cy, cx, &name_line, Color::Yellow);
@@ -1970,6 +2022,58 @@ mod tests {
         let rows = rows.iter().map(|row| row.trim().trim_matches('\u{2551}'));
         let words: Vec<&str> = rows.flat_map(str::split_whitespace).collect();
         words.join(" ")
+    }
+
+    #[test]
+    fn restore_names_the_hero_but_warns_about_the_whole_save() {
+        let mut state = vault_with(&["main"], 0);
+        state.focus = PanelFocus::Right;
+        state.commits[0].message = "Manual save | Lv12 P3 Z4-1 1h00m @Ada Vale".into();
+        for (width, height) in [(40, 16), (60, 20), (80, 24), (120, 40)] {
+            state.mode = BrowserMode::Browse;
+            let card = words(&screen_rows(&state, width, height));
+            state.mode = BrowserMode::ConfirmRestore;
+            let rows = screen_rows(&state, width, height);
+            let shown = rows.join("\n");
+            for text in [
+                "Replace all heroes and",
+                "shared progress?",
+                "Stats for Ada Vale",
+                "Lv12",
+                "[Enter]",
+                "[Esc]",
+                "Cancel",
+            ] {
+                assert!(
+                    shown.contains(text),
+                    "missing {text} at {width}×{height}\n{shown}"
+                );
+            }
+            assert!(card.contains("Ada Vale"), "{card}");
+            if width <= 60 {
+                let time = UtcTime::from_secs(0).unwrap().format_local("%H:%M");
+                assert!(card.contains(&time), "{card}");
+            }
+            dialog_lines(&state, width as usize - 6, height as usize - 7);
+        }
+    }
+
+    #[test]
+    fn restore_also_warns_for_snapshots_without_a_hero_name() {
+        let mut state = vault_with(&["main"], 0);
+        state.mode = BrowserMode::ConfirmRestore;
+        for label in [
+            "Initialize save history",
+            "Manual save | Lv12 P3 Z4-1 1h00m",
+        ] {
+            state.commits[0].message = label.into();
+            let dialog = words(&dialog_lines(&state, 34, 9));
+            assert!(
+                dialog.contains("Replace all heroes and shared progress?"),
+                "{dialog}"
+            );
+            assert!(!dialog.contains("Stats for"), "{dialog}");
+        }
     }
 
     #[test]

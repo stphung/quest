@@ -113,7 +113,7 @@ The 30-second autosave SHALL write files without adding a Time Vault snapshot. R
 
 ### Requirement: Read progress from the snapshot label
 
-A hero snapshot SHALL use `<description> | Lv<level> P<prestige> Z<zone>-<subzone> <H>h<MM>m @<name>`. Show the description, local date and time, first 7 characters of the snapshot ID, level, rank, zone and play time as space permits. Read progress from the label, using zero for missing numbers. Start-screen snapshots use the last saved readable hero when available.
+A hero snapshot SHALL use `<description> | Lv<level> P<prestige> Z<zone>-<subzone> <H>h<MM>m @<name>`. Show the description, hero name when recorded, local date and time, first 7 characters of the snapshot ID, level, rank, zone and play time as space permits. Read progress from the label, using zero for missing numbers. Start-screen snapshots use the last saved readable hero when available.
 
 #### Scenario: Snapshot encodes progress
 
@@ -152,12 +152,18 @@ The Time Vault SHALL list the active timeline first and the others alphabeticall
 
 ### Requirement: Restore a past snapshot
 
-Enter on an active timeline's snapshot SHALL ask for confirmation. Esc cancels. Enter again SHALL save and snapshot current progress first. If the chosen files differ, append them as a new snapshot with one `Restored: ` prefix and the original label. Keep later snapshots and the timeline's ancestry intact.
+Enter on an active timeline's snapshot SHALL ask for confirmation and warn that the restore replaces all heroes and shared progress. Esc cancels. Enter again SHALL save and snapshot current progress first. If the chosen files differ, append them as a new snapshot with one `Restored: ` prefix and the original label. Keep later snapshots and the timeline's ancestry intact.
 
 #### Scenario: Restore requires confirmation
 
 - **WHEN** the player chooses to restore a snapshot but does not confirm
 - **THEN** no restore occurs and the save state is unchanged
+
+#### Scenario: One hero's stats describe a snapshot of the whole roster
+
+- **WHEN** the player selects a snapshot labeled with one hero's name and progress
+- **THEN** the card and confirmation identify that hero, and the confirmation explains that the restore affects all heroes and shared progress
+- **AND** a snapshot with no hero name still shows the same warning
 
 #### Scenario: A restore can be undone
 
