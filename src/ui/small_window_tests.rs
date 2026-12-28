@@ -115,6 +115,45 @@ fn haven_screen(width: u16, height: u16, haven: &Haven, selected: usize) -> Buff
 }
 
 #[test]
+fn haven_counts_built_rooms_even_when_their_bonuses_are_not_highlighted() {
+    let mut haven = Haven::new();
+    haven.discovered = true;
+    haven.build_room(HavenRoomId::Hearthstone);
+    haven.build_room(HavenRoomId::Bedroom);
+    let bedroom = HavenRoomId::ALL
+        .iter()
+        .position(|&room| room == HavenRoomId::Bedroom)
+        .unwrap();
+    for (width, height) in [(40, 16), (160, 45)] {
+        for selected in [0, bedroom] {
+            let screen = haven_screen(width, height, &haven, selected);
+            assert_row(&screen, &["2/14 rooms built"], "Haven");
+            assert_row(&screen, &["Bonus highlights", "+25% Offline XP"], "Haven");
+        }
+    }
+    let screen = haven_screen(80, 30, &haven, bedroom);
+    assert_row(&screen, &["T1:", "-15% Regen Delay"], "Bedroom");
+}
+
+#[test]
+fn haven_highlights_show_only_whole_bonuses() {
+    let mut haven = Haven::new();
+    haven.discovered = true;
+    let empty = haven_screen(40, 16, &haven, 0);
+    assert_row(&empty, &["0/14 rooms built"], "Haven");
+    assert_row(&empty, &["Bonus highlights: None yet"], "Haven");
+
+    haven.build_room(HavenRoomId::Hearthstone);
+    haven.build_room(HavenRoomId::Armory);
+    let narrow = haven_screen(40, 16, &haven, 0);
+    let highlights = &rows(&narrow)[2];
+    assert!(highlights.contains("+5% DMG"));
+    assert!(!highlights.contains("+25"), "{highlights}");
+    let wide = haven_screen(80, 30, &haven, 0);
+    assert_row(&wide, &["+5% DMG", "+25% Offline XP"], "Haven");
+}
+
+#[test]
 fn haven_shows_the_selected_room() {
     let haven = fixtures::haven_built();
     for height in HEIGHTS {
