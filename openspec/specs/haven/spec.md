@@ -39,6 +39,12 @@ After discovery, H SHALL open the Haven during Act 1 play (see [`terminal-interf
 - **WHEN** the Haven is open for a minute during a fight
 - **THEN** the hero has kept fighting for that minute
 
+#### Scenario: Room count and bonus highlights
+
+- **WHEN** the player opens the Haven at 80×30 with only the Hearthstone and Bedroom built
+- **THEN** the summary counts both rooms and highlights the Hearthstone's offline XP bonus
+- **AND** selecting the Bedroom shows its recovery bonus in the room details without changing the highlights
+
 ### Requirement: Discover the Haven
 
 While the Haven is undiscovered, the game SHALL make an independent roll on each eligible tick at P10 or above. A uniform roll in [0, 1) below `0.000014 + (rank − 10) × 0.000007` SHALL discover the Haven. Discovery is impossible below P10. A dungeon, fishing session or challenge minigame blocks the roll. The game SHALL save discovery permanently.

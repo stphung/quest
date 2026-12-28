@@ -128,14 +128,17 @@ fn paint_opening_hearth_fx(buffer: &mut [Vec<SceneCell>], millis: u128, open_ela
     }
 }
 
-/// Render the summary bar into a scene buffer at the given row.
-fn render_summary_bar(buffer: &mut [Vec<SceneCell>], row: i32, haven: &Haven) {
+/// Count every built room, then show the bonuses that fit on the second row.
+fn render_summary_bar(buffer: &mut [Vec<SceneCell>], haven: &Haven) {
     let rooms_built = haven.rooms_built();
     let total_rooms = haven.total_rooms();
 
-    let header = format!("Active bonuses ({}/{}): ", rooms_built, total_rooms);
-    put_text(buffer, row, 0, &header, Color::White);
-    let mut col = header.chars().count() as i32;
+    let header = format!("{rooms_built}/{total_rooms} rooms built");
+    put_text(buffer, 0, 0, &header, Color::White);
+    let label = "Bonus highlights: ";
+    put_text(buffer, 1, 0, label, Color::White);
+    let mut col = label.len() as i32;
+    let width = buffer[0].len() as i32;
 
     let bonus_types = [
         (HavenBonusType::DamagePercent, "+{}% DMG"),
@@ -153,18 +156,22 @@ fn render_summary_bar(buffer: &mut [Vec<SceneCell>], row: i32, haven: &Haven) {
         let value = haven.get_bonus(bonus_type);
         if value > 0.0 {
             if !first {
-                put_text(buffer, row, col, "  ", Color::White);
+                put_text(buffer, 1, col, "  ", Color::White);
                 col += 2;
             }
             let text = fmt.replace("{}", &format!("{:.0}", value));
-            put_text(buffer, row, col, &text, Color::Yellow);
-            col += text.chars().count() as i32;
+            let end = col + super::scene_fx::display_width(&text) as i32;
+            if end > width {
+                break;
+            }
+            put_text(buffer, 1, col, &text, Color::Yellow);
+            col = end;
             first = false;
         }
     }
 
     if first {
-        put_text(buffer, row, col, "None yet", Color::DarkGray);
+        put_text(buffer, 1, col, "None yet", Color::DarkGray);
     }
 }
 
@@ -222,7 +229,7 @@ pub fn render_haven_tree(
     let content_height = height.saturating_sub(summary_rows + 1);
 
     // Summary bar
-    render_summary_bar(&mut buffer, 0, haven);
+    render_summary_bar(&mut buffer, haven);
 
     // Main content: skill tree on left, room detail on right
     let tree_width = tree_panel_width(width);
