@@ -475,6 +475,12 @@ A squad SHALL have 1–5 Available mercenaries. With a free slot, Enter on a Dep
 - **WHEN** the player selects an available mercenary with Space and presses Esc
 - **THEN** the Deploy list reappears with no Marks spent or mercenary assigned
 
+#### Scenario: The offer changes during squad selection
+
+- **WHEN** the player confirms a squad after the selected offer changes or disappears
+- **THEN** Deploy asks the player to choose again, even if the replacement has the same price
+- **AND** no mission starts, no Marks are spent and the mercenaries stay available
+
 ### Requirement: Pay for and launch a mission
 
 Normal launch prices in Marks SHALL use the Layer number L. Supply Run costs `5 + L`, Recon `30 + L`, Expedition `80 + 3L`, Breakthrough and Gateway Expedition `300 + 25L`, and Construction its build price. An unaffordable mission SHALL remain on offer. On success, Enter SHALL charge the price, assign the squad, set the end time from the shown duration and open Active. The player cannot recall the squad.

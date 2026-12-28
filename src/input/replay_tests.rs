@@ -1365,6 +1365,44 @@ fn a_sixth_mercenary_gets_an_explanation() {
 }
 
 #[test]
+fn deep_requires_a_fresh_selection_when_a_different_mission_reuses_the_slot() {
+    use crate::deep::{DeepView, MissionType};
+
+    let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+    crate::deep::complete_discovery(&mut h.deep_state, &mut ChaCha8Rng::seed_from_u64(1));
+    h.deep_ui.open = true;
+    h.deep_ui.view = DeepView::NewMission;
+    h.deep_state.session.warband_marks = 500;
+    h.replay("Enter Space");
+    let squad = h.deep_ui.staged_squad.clone();
+    assert_eq!(squad.len(), 1);
+
+    // Isolate a change of mission type. The price and index still match.
+    let offer = &mut h.deep_state.session.available_missions[0];
+    let price = offer.marks_cost;
+    let replacement = match offer.mission_type {
+        MissionType::SupplyRun => MissionType::Recon,
+        _ => MissionType::SupplyRun,
+    };
+    offer.mission_type = replacement;
+    assert_eq!(h.replay("Enter"), InputResult::Continue);
+    assert!(h.deep_state.session.active_missions.is_empty());
+    assert_eq!(h.deep_state.session.warband_marks, 500);
+    assert!(h.deep_state.session.roster[&squad[0]].is_available());
+    assert!(h.deep_ui.staging_mission_index.is_none());
+    assert!(h.deep_ui.staged_offer.is_none());
+    assert!(h.deep_ui.staged_squad.is_empty());
+
+    assert_eq!(h.replay("Enter Space Enter"), InputResult::NeedsSave);
+    let active = &h.deep_state.session.active_missions;
+    assert_eq!(active.len(), 1);
+    assert_eq!(active[0].mission_type, replacement);
+    assert_eq!(active[0].squad, squad);
+    assert_eq!(h.deep_state.session.warband_marks, 500 - price);
+    assert_eq!(h.deep_ui.view, DeepView::Active);
+}
+
+#[test]
 fn deep_rejects_replaced_offers_and_help_cancels_a_promotion() {
     use crate::deep::DeepView;
     let mut h = InputHarness::new(fixtures::fresh("Hero", 0));

@@ -34,6 +34,10 @@ Checked against c830e259. The numbers below are the audit IDs. All cloud checks 
 | 43, 46, 49, 69, 74, 82, 87, 93 | Needs a decision | Marked opinion in #939. No changes to balance, narrative or the scope of these prompts. |
 | 101–126 | Deferred | Act II remains disabled and on hold under #734. No held god-item work under #235. |
 
+## Mission selection follow-up
+
+If the offer changes while the player picks a squad, Deploy asks them to choose again. Replays cover a price change and a different mission at the same price and position. On the old handler the second case returned `NeedsSave`. Now it returns `Continue`, keeps the Marks and squad available and launches only after a fresh selection.
+
 ## Save reliability follow-up
 
 On leaving a hero, the game still returns to the roster and snapshots partial progress when a file cannot be written. With a directory blocking `achievements.json` in a disposable save folder, the new snapshot contained the hero alone. The quit path already ignored this failure before #939. Handle it separately from the save indicator and manual upload fixes above.
