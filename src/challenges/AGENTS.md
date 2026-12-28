@@ -64,6 +64,7 @@ Most games change only when the player presses a key. The others are ticked from
 - Set `ai_thinking = true` when the AI turn begins
 - Increment `ai_think_ticks` each tick
 - Execute the AI move after a delay (Go 5-15 ticks by difficulty, Gomoku 9-15, Morris a random 10-30, Chess a random 15-39 plus 1 per 5 legal moves)
+- Go starts a background search on the first tick with a seed from the tick RNG. Only the tick applies the reply, after both the search and the delay finish. Dropping the turn cancels the search.
 - Ignore all input meanwhile, and show it with `render_thinking_status_bar`
 - Name the function `process_ai_thinking()`, not after the game
 

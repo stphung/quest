@@ -369,8 +369,6 @@ fn get_empty_region(
     (region, owner)
 }
 
-use super::mcts::mcts_best_move;
-
 /// Input actions for Go game (UI-agnostic).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GoInput {
@@ -492,12 +490,17 @@ pub fn process_human_pass(game: &mut GoGame) -> bool {
 
 /// Process AI turn (called each tick while ai_thinking is true).
 pub fn process_ai_thinking<R: rand::Rng>(game: &mut GoGame, rng: &mut R) {
-    if !game.ai_thinking || game.game_result.is_some() {
+    if !game.ai_thinking || game.game_result.is_some() || game.current_player != Stone::White {
+        game.reply = None;
         return;
     }
 
-    // Simulate thinking delay (5-15 ticks = 0.5-1.5 seconds)
+    // Search during the minimum delay. Never wait for a worker on the tick thread.
     game.ai_think_ticks += 1;
+    let Some(reply) = &game.reply else {
+        game.reply = super::mcts::start_search(game, rng);
+        return;
+    };
     let min_ticks = match game.difficulty {
         GoDifficulty::Novice => 5,
         GoDifficulty::Apprentice => 8,
@@ -509,10 +512,20 @@ pub fn process_ai_thinking<R: rand::Rng>(game: &mut GoGame, rng: &mut R) {
         return;
     }
 
-    // Get AI move using MCTS
-    let ai_move = mcts_best_move(game, rng);
-    make_move(game, ai_move);
-    game.ai_thinking = false;
+    // Check ownership first so a worker publishing during this tick cannot
+    // be mistaken for one that exited without a result.
+    let worker_gone = std::sync::Arc::strong_count(reply) == 1;
+    if let Some(&mv) = reply.get() {
+        // A successful move switches players and clears this turn's reply.
+        if make_move(game, mv) {
+            game.ai_thinking = false;
+        } else {
+            game.reply = None;
+        }
+    } else if worker_gone {
+        // The worker exited without publishing a move. Retry on the next tick.
+        game.reply = None;
+    }
 }
 
 #[cfg(test)]
