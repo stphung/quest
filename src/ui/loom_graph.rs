@@ -1063,9 +1063,9 @@ pub fn format_duration(secs: f64) -> String {
 /// Format pattern progress as "X% (<duration> left)" or "100% ✓".
 pub fn format_pattern_status(pattern: &crate::loom::types::WovenPattern) -> String {
     let progress = compute_pattern_progress(pattern);
-    let pct = (progress * 100.0).round() as u32;
+    let pct = ((progress * 100.0).floor() as u32).min(99);
 
-    if pct >= 100 {
+    if pattern.completed {
         return "100% \u{2713}".to_string();
     }
 
@@ -1083,4 +1083,17 @@ pub fn format_pattern_status(pattern: &crate::loom::types::WovenPattern) -> Stri
     } else {
         format!("{}%", pct)
     }
+}
+
+#[test]
+fn a_pattern_only_shows_a_checkmark_after_completion() {
+    let mut loom = crate::loom::LoomState::new();
+    crate::loom::discovery::complete_discovery(&mut loom);
+    let pattern = &mut loom.persistent.patterns[0];
+    for r in &mut pattern.requirements {
+        r.sustained_secs = r.sustain_duration_secs * 0.999;
+    }
+    assert!(format_pattern_status(pattern).starts_with("99%"));
+    pattern.completed = true;
+    assert_eq!(format_pattern_status(pattern), "100% ✓");
 }

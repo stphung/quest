@@ -155,8 +155,7 @@ fn handle_invoke_trial_confirm(
                 exchange_ui.set_phase(ExchangePhase::Menu);
                 return InputResult::Continue;
             }
-            // Deduct SG and generate trial options
-            state.stormglass -= INVOKE_TRIAL_COST;
+            // Discoveries continue while the confirmation is open.
             let mut rng = rand::rng();
             let pending: Vec<_> = state
                 .challenge_menu
@@ -164,6 +163,11 @@ fn handle_invoke_trial_confirm(
                 .iter()
                 .map(|c| c.challenge_type.clone())
                 .collect();
+            if available_trial_types(&pending) < TRIAL_OPTION_COUNT {
+                exchange_ui.set_phase(ExchangePhase::Menu);
+                return InputResult::Continue;
+            }
+            state.stormglass -= INVOKE_TRIAL_COST;
             exchange_ui.trial_options = generate_trial_options(&mut rng, &pending);
             exchange_ui.trial_selected = 0;
             exchange_ui.invoke_animation_start_ms = Some(now_millis());
@@ -217,9 +221,12 @@ fn handle_invoke_trial(
         }
         KeyCode::Enter => {
             if let Some(trial) = exchange_ui.trial_options.get(exchange_ui.trial_selected) {
-                // Create the challenge and start it
-                let challenge = create_challenge(&trial.challenge_type);
-                state.challenge_menu.add_challenge(challenge);
+                // A discovery during the roll may have added the chosen challenge.
+                if !state.challenge_menu.has_challenge(&trial.challenge_type) {
+                    state
+                        .challenge_menu
+                        .add_challenge(create_challenge(&trial.challenge_type));
+                }
                 // Start the challenge immediately by opening the menu and selecting it
                 state.challenge_menu.open();
             }
@@ -688,9 +695,13 @@ mod tests {
         assert_eq!(h.exchange_ui.phase, ExchangePhase::Menu);
 
         // Freeing one more makes three: allowed.
-        h.state.challenge_menu.challenges.pop();
+        let last = h.state.challenge_menu.challenges.pop().unwrap();
         h.replay("Enter");
         assert_eq!(h.exchange_ui.phase, ExchangePhase::InvokeTrialConfirm);
+        h.state.challenge_menu.add_challenge(last);
+        assert_eq!(h.replay("Y"), InputResult::Continue);
+        assert_eq!(h.state.stormglass, INVOKE_TRIAL_COST);
+        assert_eq!(h.exchange_ui.phase, ExchangePhase::Menu);
     }
 
     #[test]
@@ -742,6 +753,18 @@ mod tests {
         let pending = &h.state.challenge_menu.challenges;
         assert_eq!(pending.len(), 1);
         assert_eq!(pending[0].challenge_type, picked);
+    }
+
+    #[test]
+    fn discovery_during_a_paid_roll_does_not_duplicate_the_pick() {
+        let mut h = trial_pick();
+        let picked = &h.exchange_ui.trial_options[0].challenge_type;
+        h.state
+            .challenge_menu
+            .add_challenge(create_challenge(picked));
+        h.replay("Enter");
+        assert_eq!(h.state.challenge_menu.challenges.len(), 1);
+        assert!(h.state.challenge_menu.is_open);
     }
 
     #[test]

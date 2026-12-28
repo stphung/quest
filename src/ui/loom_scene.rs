@@ -831,7 +831,7 @@ fn render_bottom_panel_extractor(
             }),
         )));
         upgrade_lines.push(Line::from(Span::styled(
-            format!(" Build time: {}", dur_str),
+            format!(" Production stops for {}", dur_str),
             Style::default().fg(dim),
         )));
         upgrade_lines.push(Line::from(Span::styled(
@@ -1407,7 +1407,7 @@ fn render_nav_hints(frame: &mut Frame, area: Rect, ui: &LoomUiState) {
             }
             crate::loom::BuildStep::SelectSourcesA { .. }
             | crate::loom::BuildStep::SelectSourcesB { .. } => {
-                " [\u{2191}\u{2193}] Navigate  [Space] Toggle  [Enter] Confirm  [Esc] Back "
+                " [\u{2191}\u{2193}] Navigate  [Space] Toggle  [Enter] Confirm  [Esc] Cancel "
             }
             crate::loom::BuildStep::Confirm => " [Enter] Build  [Esc] Cancel ",
             crate::loom::BuildStep::Blocked { .. } => " Press any key to dismiss ",

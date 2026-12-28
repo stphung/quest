@@ -1661,7 +1661,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::HavenBuilderI,
         name: "Haven Builder I",
-        description: "Upgrade all Haven rooms to Tier 1",
+        description: "Upgrade every Haven room except Storm Forge to Tier 1",
         category: AchievementCategory::Exploration,
         icon: "\u{1f3e0}",
         points: 25,
@@ -1669,7 +1669,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::HavenBuilderII,
         name: "Haven Builder II",
-        description: "Upgrade all Haven rooms to Tier 2",
+        description: "Upgrade every Haven room except Storm Forge to Tier 2",
         category: AchievementCategory::Exploration,
         icon: "\u{1f3f0}",
         points: 50,
@@ -1677,7 +1677,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::HavenArchitect,
         name: "Haven Architect",
-        description: "Upgrade all Haven rooms to Tier 3",
+        description: "Upgrade every Haven room except Storm Forge to Tier 3",
         category: AchievementCategory::Exploration,
         icon: "\u{1f3db}\u{fe0f}",
         points: 250,
