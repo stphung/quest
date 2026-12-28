@@ -80,8 +80,8 @@ pub fn update_dungeon(
         // Update traveling state for UI
         dungeon.is_traveling = is_traveling;
 
-        // Check if it's time to move
-        if dungeon.move_timer >= move_interval {
+        // Eight 100 ms ticks sum to 0.7999999999999999 seconds.
+        if dungeon.move_timer + f64::EPSILON >= move_interval {
             dungeon.move_timer = 0.0;
 
             // Move to the next room
@@ -385,8 +385,9 @@ mod tests {
 
         let events = update_dungeon(&mut state, 0.1, 0.0);
 
-        // Should not move - blocked by combat
+        // Combat blocks both movement and the timer.
         assert!(events.is_empty());
+        assert_eq!(state.active_dungeon.as_ref().unwrap().move_timer, 10.0);
     }
 
     #[test]
@@ -436,33 +437,69 @@ mod tests {
         }
     }
 
-    #[test]
-    fn test_update_dungeon_traveling_uses_faster_interval() {
-        let mut state = GameState::new("Test".to_string(), 0);
-        state.active_dungeon = Some(generate_dungeon(10, 0, 1, &mut rand::rng()));
+    // The only route to the unvisited room goes back through a cleared room.
+    fn backtracking_hero() -> GameState {
+        use crate::dungeon::{Room, DIR_LEFT, DIR_RIGHT};
 
-        // Manually set up a scenario where next room is cleared
-        if let Some(dungeon) = &mut state.active_dungeon {
-            dungeon.current_room_cleared = true;
-            let neighbors = dungeon
-                .get_connected_neighbors(dungeon.player_position.0, dungeon.player_position.1);
-            // Mark a neighbor as cleared to trigger travel mode
-            if let Some(&(nx, ny)) = neighbors.first() {
-                if let Some(room) = dungeon.get_room_mut(nx, ny) {
-                    room.state = RoomState::Cleared;
+        let mut dungeon = Dungeon::new(DungeonSize::Small);
+        let rooms = [RoomState::Current, RoomState::Cleared, RoomState::Revealed];
+        for (x, state) in rooms.into_iter().enumerate() {
+            let mut room = Room::new(RoomType::Combat, (x, 0));
+            room.state = state;
+            room.connections[DIR_LEFT] = x > 0;
+            room.connections[DIR_RIGHT] = x < 2;
+            dungeon.grid[0][x] = Some(room);
+        }
+        let mut hero = GameState::new("Hero".into(), 0);
+        hero.active_dungeon = Some(dungeon);
+        hero
+    }
+
+    #[test]
+    fn dungeon_steps_take_the_first_tick_that_reaches_each_interval() {
+        let tick = crate::core::constants::TICK_INTERVAL_MS as f64 / 1000.0;
+        for (bonus, travel, explore) in [(0.0, 8, 25), (25.0, 6, 19), (50.0, 4, 13)] {
+            let mut hero = backtracking_hero();
+            for (x, ticks) in [(1, travel), (2, explore)] {
+                for _ in 1..ticks {
+                    assert!(update_dungeon(&mut hero, tick, bonus).is_empty());
                 }
+                let dungeon = hero.active_dungeon.as_ref().unwrap();
+                assert_eq!(dungeon.player_position, (x - 1, 0));
+                assert_eq!(dungeon.is_traveling, x == 1);
+
+                let events = update_dungeon(&mut hero, tick, bonus);
+                let dungeon = hero.active_dungeon.as_ref().unwrap();
+                assert_eq!(
+                    dungeon.player_position,
+                    (x, 0),
+                    "tick {ticks}, bonus {bonus}%"
+                );
+                assert_eq!(dungeon.move_timer, 0.0);
+                assert!(matches!(
+                    events.first(),
+                    Some(DungeonEvent::EnteredRoom { .. })
+                ));
+                assert_eq!(dungeon.current_room_cleared, x == 1);
             }
         }
+    }
 
-        // Small delta that would pass travel interval but not explore interval
-        let events = update_dungeon(&mut state, 0.1, 0.0);
+    #[test]
+    fn dungeon_step_resumes_from_seven_saved_ticks() {
+        use crate::character::manager::CharacterManager;
 
-        // Check is_traveling flag was set
-        if let Some(dungeon) = &state.active_dungeon {
-            // Either traveling or no valid next room
-            // The important thing is the code path was exercised
-            assert!(dungeon.is_traveling || events.is_empty());
+        let dir = tempfile::tempdir().unwrap();
+        let manager = CharacterManager::with_dir(dir.path().into()).unwrap();
+        let mut hero = backtracking_hero();
+        for _ in 0..7 {
+            assert!(update_dungeon(&mut hero, 0.1, 0.0).is_empty());
         }
+        manager.save_character(&hero).unwrap();
+        let mut loaded = manager.load_character("hero.json").unwrap();
+        assert_eq!(loaded.active_dungeon.as_ref().unwrap().move_timer, 0.7);
+        update_dungeon(&mut loaded, 0.1, 0.0);
+        assert_eq!(loaded.active_dungeon.unwrap().player_position, (1, 0));
     }
 
     #[test]

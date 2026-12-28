@@ -129,8 +129,6 @@ The Entrance starts clear. A Treasure room clears and gives its item on entry. N
 
 The hero SHALL move one room at a time. Count time only while the current room is clear and reset it on each move. Move on the first tick to reach 2.5 seconds for a new room or 0.8 seconds for a cleared one. A speed bonus of P percent from [`god-items`](../god-items/spec.md) scales both thresholds by `1 − P/100`.
 
-Known gap: Eight 100 ms ticks add up to just under 0.8 seconds on the movement timer. With no speed bonus, a cleared room takes 9 ticks instead of 8.
-
 #### Scenario: Movement without a bonus
 
 - **WHEN** the hero starts moving from a cleared room with no dungeon speed bonus
