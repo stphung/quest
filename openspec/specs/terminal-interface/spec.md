@@ -96,7 +96,7 @@ The main view SHALL keep the hero's identity, current activity and key hints vis
 
 | Part | Small | Medium | Large and extra large |
 |---|---|---|---|
-| Name and title, level, Prestige Rank, XP multiplier, zone, and subzone | on one line | on one line | yes |
+| Name and title, level, Prestige Rank, kill XP multiplier including gear, attributes, Haven and sigils, zone, and subzone | on one line | on one line | yes |
 | Progress to the next level, and XP per hour | yes | yes | yes |
 | Current activity | yes | yes | yes |
 | Ticker | yes | yes | yes |
@@ -163,7 +163,7 @@ Show the first active entry in this order. An open minigame SHALL take priority 
 
 ### Requirement: Show the zone's progress and the next gate
 
-The large and extra large zone panel SHALL show the subzone name, description, number and total, and kills to the boss. During a boss fight show its name and any missing required weapon. The bar runs to Zone 11 or the highest zone revealed by Deep or Loom progress and fills by the share with every boss defeated. Name the first zone ahead, within that range, that the Prestige Rank and Ascension level held now do not open, and what it needs (see [`zones`](../zones/spec.md)).
+The large and extra large zone panel SHALL show the subzone name, description, number and total, and kills to the boss. During an active overworld boss fight show its name and any missing required weapon. The bar runs to Zone 11 or the highest zone revealed by Deep or Loom progress and fills by the share with every boss defeated. Name the first zone ahead, within that range, that the Prestige Rank and Ascension level held now do not open, and what it needs (see [`zones`](../zones/spec.md)).
 
 #### Scenario: Prestige Rank too low
 
@@ -219,24 +219,22 @@ From the medium layout up the game SHALL show the enemy against the zone scenery
 
 ### Requirement: Estimate damage per second in a fight
 
-The hero's timer and damage per second (DPS) SHALL use the combat interval with all speed bonuses. Divide physical plus magic damage by that interval and multiply by `1 + critical chance × (critical multiplier − 1)`. Use the chance from attributes and equipment as a fraction without a cap. Exclude enemy defense, double strikes and other damage bonuses. Show DPS as a whole number and attack timers to tenths of a second.
+The hero's timer and damage per second (DPS) SHALL use the combat interval with all speed bonuses. Use the damage per hit after all combat bonuses, Ascension and enemy defense. Average over critical hits and double strikes using combat's chance cap and critical multiplier. Round DPS to whole numbers and timers to tenths of a second.
 
 #### Scenario: Faster attacks change both figures
 
-- **WHEN** the hero has 100 combined damage, a 10% critical chance, a 2× critical multiplier, no attack speed bonuses and room to show DPS
+- **WHEN** the hero has 100 damage after defense, a 10% critical chance, a 2× critical multiplier, no attack speed bonuses and room to show DPS
 - **THEN** the timer starts at 1.5 seconds and the display reads 73 DPS
 - **AND** adding 100% attack speed halves the interval to 0.75 seconds, displayed as 0.8 seconds, and raises the estimate to 147 DPS
 
 #### Scenario: Critical chance above 100%
 
-- **WHEN** the hero has 100 combined damage, a 1.5-second interval, a 2× critical multiplier and 150% critical chance from attributes
-- **THEN** the estimate uses a factor of 2.5 and reads 167 DPS even though a hit can only be critical once
+- **WHEN** the hero has 100 damage after defense, a 1.5-second interval, a 2× critical multiplier and 150% critical chance from attributes
+- **THEN** the estimate uses a factor of 2 and reads 133 DPS
 
 ### Requirement: Fit damage estimates beside the timers
 
-Small and medium layouts SHALL omit the hero's DPS if the status line would overflow. Large and extra large layouts SHALL show the full estimate for each side. Use enemy damage divided by the enemy's interval, before defense. In a dungeon, room and key progress replace the hero's estimate in these larger layouts.
-
-Known gap: At 80×30 the large layout cuts off the DPS column. A fresh hero sees the label with no number.
+Small and medium layouts SHALL omit the hero's DPS if the status line would overflow. Large and extra large layouts SHALL show both estimates. Use damage after the hero's defense and damage reduction divided by the enemy's interval. Shorten large numbers with a unit so a hit or DPS value never loses its last digits to clipping. In a dungeon, room and key progress replace the hero's estimate in these larger layouts.
 
 #### Scenario: Compact fight
 
@@ -246,8 +244,8 @@ Known gap: At 80×30 the large layout cuts off the DPS column. A fresh hero sees
 
 #### Scenario: Enemy estimate before defense
 
-- **WHEN** a hero fights an enemy with 96 damage and a 2-second interval at 160×45
-- **THEN** the enemy row shows 48 DPS regardless of the hero's defense
+- **WHEN** a hero fights an enemy with 96 damage after defense and a 2-second interval at 160×45
+- **THEN** the enemy row shows 48 DPS
 
 ### Requirement: Open each screen with one key
 
@@ -340,7 +338,7 @@ Each key SHALL reach only the first active layer in this order. A Chrono Surge o
 
 ### Requirement: Close a message only with its own keys
 
-Automatic messages SHALL wait for one of their own keys and consume all others. Enter or Esc closes a discovery, new Fracture region or Woven Pattern milestone. V also opens the Vessel directly from its signal. Enter, Esc or Space closes a new achievement message. Any key dismisses the welcome after time away. See each system for its other prompts.
+Automatic messages SHALL wait for one of their own keys and consume all others. Enter or Esc closes a discovery, new Fracture region or Woven Pattern milestone. The displayed shortcut also opens the announced system, including U for the next Ascension and A for achievements. V opens the Vessel directly from its signal. Enter, Esc or Space closes a new achievement message. Any key dismisses the welcome after time away. See each system for its other prompts.
 
 #### Scenario: Message appears while the player types
 

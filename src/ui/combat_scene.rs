@@ -330,9 +330,14 @@ pub(super) fn player_attack_interval(game_state: &GameState) -> f64 {
 
 pub(super) fn player_dps(game_state: &GameState) -> f64 {
     let derived = game_state.cached_derived_stats;
-    let base_dps = derived.total_damage() as f64 / player_attack_interval(game_state);
-    base_dps
-        * (1.0 + (derived.crit_chance_percent as f64 / 100.0) * (derived.crit_multiplier - 1.0))
+    let bonuses = crate::core::power_rating::current_combat_bonuses(game_state);
+    let hit = crate::combat::attacks::player_hit(game_state, &derived, &bonuses) as f64;
+    let crit = crate::combat::attacks::crit_stats(&derived, &bonuses);
+    // The roll is an integer from 0 to 99. Critical damage truncates per hit.
+    let chance = crit.chance_percent.ceil() / 100.0;
+    let expected = hit * (1.0 - chance) + ((hit * crit.multiplier) as u64) as f64 * chance;
+    expected * (1.0 + (bonuses.double_strike_chance / 100.0).clamp(0.0, 1.0))
+        / player_attack_interval(game_state)
 }
 
 /// Draws the combat status information with DPS
@@ -341,7 +346,10 @@ pub(super) fn draw_combat_status(frame: &mut Frame, area: Rect, game_state: &Gam
     let spinner = spinner_char();
 
     let dps_span = Span::styled(
-        format!(" | DPS: {:.0}", player_dps(game_state)),
+        format!(
+            " | DPS: {}",
+            super::compact_damage(player_dps(game_state).round() as u64)
+        ),
         Style::default().fg(Color::DarkGray),
     );
 
@@ -444,9 +452,32 @@ fn push_ascension_offer(lines: &mut Vec<Line>, narrative: &'static str, level: u
         Style::default().fg(GOLD).add_modifier(Modifier::BOLD),
     )]));
     lines.push(Line::from(vec![Span::styled(
-        format!("  Cost: {} PR  \u{2022}  [U] to Ascend", cost),
+        format!("  Next: {} PR  \u{2022}  [U] Review Ascension", cost),
         Style::default().fg(GOLD),
     )]));
+}
+
+// Keep access conditions and the actual next purchase visible even when
+// there is no room for the story and the list of zones.
+fn compact_milestone(
+    frame: &mut Frame,
+    inner: Rect,
+    headline: &str,
+    gate: String,
+    next: Option<u32>,
+) {
+    let mut lines = vec![Line::from(headline), Line::from(gate)];
+    if let Some(level) = next {
+        let cost = crate::ascension::types::ascension_cost(level);
+        lines.push(Line::from(format!("[U] Ascension {level} • {cost} PR")));
+    }
+    lines.push(Line::from("[Enter] Dismiss"));
+    frame.render_widget(
+        Paragraph::new(lines)
+            .wrap(Wrap { trim: true })
+            .alignment(Alignment::Center),
+        inner,
+    );
 }
 
 /// Render the fracture region unlock celebration modal.
@@ -469,8 +500,25 @@ pub fn render_fracture_region_unlock_modal(
         21u16 + extra_zones
     };
 
-    let title = " \u{25b6} New Region Unlocked \u{25c0} ";
+    let title = " \u{25b6} Region Discovered \u{25c0} ";
     let inner = super::open_modal(frame, area, 58, modal_height, title, Color::Magenta);
+    let required = crate::zones::get_zone(region.start_zone_id())
+        .unwrap()
+        .prestige_requirement;
+    if inner.height + 2 < modal_height || inner.width < 56 {
+        compact_milestone(
+            frame,
+            inner,
+            region.unlock_headline(),
+            format!(
+                "Zones {}-{} require P{required}",
+                region.start_zone_id(),
+                region.end_zone_id()
+            ),
+            show_ascension.then_some(ascension_level + 1),
+        );
+        return;
+    }
 
     let mut lines: Vec<Line> = vec![
         // Headline
@@ -514,6 +562,7 @@ pub fn render_fracture_region_unlock_modal(
         )]));
     }
 
+    lines.push(Line::from(format!("Zone access requires P{required}")));
     // Zone list — one per line with ◆ prefix
     lines.push(Line::from(""));
     for zid in region.start_zone_id()..=region.end_zone_id() {
@@ -529,7 +578,11 @@ pub fn render_fracture_region_unlock_modal(
 
     // Ascension narrative bridge (only if a new level just became available)
     if show_ascension {
-        push_ascension_offer(&mut lines, region.ascension_narrative(), asc_unlocked);
+        push_ascension_offer(
+            &mut lines,
+            region.ascension_narrative(),
+            ascension_level + 1,
+        );
     }
 
     lines.push(Line::from(""));
@@ -563,8 +616,18 @@ pub fn render_pattern_milestone_modal(
         modal_height += 3;
     }
 
-    let title = " \u{25b6} New Zones Unlocked \u{25c0} ";
+    let title = " \u{25b6} Pattern Milestone \u{25c0} ";
     let inner = super::open_modal(frame, area, 58, modal_height, title, Color::Cyan);
+    if inner.height + 2 < modal_height || inner.width < 56 {
+        compact_milestone(
+            frame,
+            inner,
+            milestone.unlock_headline(),
+            milestone.unlock_mechanical(),
+            show_ascension.then_some(ascension_level + 1),
+        );
+        return;
+    }
 
     let mut lines: Vec<Line> = vec![
         Line::from(""),
@@ -618,10 +681,12 @@ pub fn render_pattern_milestone_modal(
     }
 
     // Ascension narrative bridge
-    if let Some(asc_level) = asc_unlocked {
-        if show_ascension {
-            push_ascension_offer(&mut lines, milestone.ascension_narrative(), asc_level);
-        }
+    if show_ascension {
+        push_ascension_offer(
+            &mut lines,
+            milestone.ascension_narrative(),
+            ascension_level + 1,
+        );
     }
 
     // WR->PR narrative (only for FinalWeave)
@@ -650,6 +715,38 @@ pub fn render_pattern_milestone_modal(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn damage_estimates_apply_combat_modifiers_and_defense() {
+        let mut state = GameState::new("Hero".into(), 0);
+        state.combat_state.current_enemy = Some(crate::combat::Enemy::new_with_defense(
+            "Foe".into(),
+            1000,
+            100,
+            40,
+        ));
+        state.cached_derived_stats.physical_damage = 100;
+        state.cached_derived_stats.magic_damage = 0;
+        state.cached_derived_stats.defense = 10;
+        state.cached_derived_stats.crit_chance_percent = 0;
+        state.cached_haven_bonuses.damage_percent = 25.0;
+        state.cached_sigil_bonuses.damage_percent = 25.0;
+        state.cached_sigil_bonuses.damage_reduction_percent = 25.0;
+        state.ascension_level = 3;
+        let bonuses = crate::core::power_rating::current_combat_bonuses(&state);
+        assert_eq!(
+            crate::combat::attacks::enemy_hit(100, &state.cached_derived_stats, &bonuses),
+            15
+        );
+        assert_eq!(player_dps(&state), 1160.0 / 1.5);
+        state.cached_derived_stats.crit_chance_percent = 150;
+        state.cached_derived_stats.crit_multiplier = 2.0;
+        assert_eq!(player_dps(&state), 2320.0 / 1.5);
+        assert_eq!(super::super::compact_damage(617284), "617K");
+        for n in [9999, 10000, 999999, u64::MAX] {
+            assert!(super::super::compact_damage(n).len() <= 4);
+        }
+    }
 
     #[test]
     fn attack_speed_bonuses_shorten_the_timer_and_raise_dps() {

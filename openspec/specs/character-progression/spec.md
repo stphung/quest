@@ -304,8 +304,6 @@ A hero SHALL qualify for manual prestige only at or above the level for the next
 
 P SHALL ask only when eligible. Show losses and compare rank names, base XP multipliers and attribute caps. N or Esc cancels. Y confirms or opens Haven Vault selection. Ignore other keys. Recheck eligibility before applying any prestige effects.
 
-Known gap: If a passive rank raises the target beyond the hero's level during confirmation, the run stays intact but the game starts a new Deep generation, requests a prestige snapshot and remembers any submitted Vault choices.
-
 #### Scenario: Not yet eligible
 
 - **WHEN** a Prestige Rank 0 hero at level 9 presses P

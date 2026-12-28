@@ -232,7 +232,7 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     BossDefeatResult::StormsEnd => {
                         game_state.ticker.push(TickerEntry {
                             icon: "\u{1F5FA}",
-                            text: "All Zones Conquered!".to_string(),
+                            text: "Storm Citadel cleared!".to_string(),
                             color: Color::Yellow,
                             bold: true,
                             segments: None,
@@ -348,7 +348,12 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
             TickEvent::FishCaught {
                 fish_name, rarity, ..
             } => {
-                let text = format!("{} {}", fish_name, rarity.name());
+                let label = if *rarity == crate::items::Rarity::Magic {
+                    "Uncommon"
+                } else {
+                    rarity.name()
+                };
+                let text = format!("{} {}", fish_name, label);
                 let color = rarity_color(*rarity);
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{1F41F}",

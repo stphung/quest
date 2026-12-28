@@ -5,7 +5,7 @@ expression: frame
 Buffer {
     area: Rect { x: 0, y: 0, width: 60, height: 24 },
     content: [
-        " Midgame Lv.45 | P:5 Diamond 4.04x | Zone 8: Sunken Kingdom ",
+        " Midgame Lv.45 | P:5 Diamond 2.54x | Zone 8: Sunken Kingdom ",
         "                     XP: 0/30186 (0.0%)                     ",
         "┌ ⚔ Combat ⚔ ──────────────────────────────────────────────┐",
         "│████████████████████Player HP: 500/500 ███████████████████│",

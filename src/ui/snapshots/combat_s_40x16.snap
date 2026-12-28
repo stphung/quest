@@ -5,7 +5,7 @@ expression: frame
 Buffer {
     area: Rect { x: 0, y: 0, width: 40, height: 16 },
     content: [
-        " Combat Lv.45 | P:5 Diamond 4.04x | Zone",
+        " Combat Lv.45 | P:5 Diamond 2.54x | Zone",
         "           XP: 0/30186 (0.0%)           ",
         "██████████HP: 333/500                   ",
         "█████Tidal Kraken: 512/820              ",

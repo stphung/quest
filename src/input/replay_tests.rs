@@ -1329,3 +1329,49 @@ fn deep_rejects_replaced_offers_and_help_cancels_a_promotion() {
     h.char('?');
     assert!(!h.deep_ui.promotion_pending);
 }
+
+#[test]
+fn a_passive_rank_can_make_prestige_ineligible_while_confirming() {
+    for vault in [false, true] {
+        let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+        h.state.character_level =
+            crate::character::prestige::get_next_prestige_tier(0).required_level as u32;
+        if vault {
+            h.haven.rooms.insert(HavenRoomId::Vault, 1);
+        }
+        h.replay("p");
+        if vault {
+            h.replay("y Enter");
+        }
+        h.state.prestige_rank = 1;
+        assert_eq!(
+            h.replay(if vault { "Enter" } else { "y" }),
+            InputResult::Continue
+        );
+        assert!(h.overlay_is_none());
+        assert_eq!(h.state.prestige_rank, 1);
+        assert!(h.state.character_level > 1);
+    }
+}
+#[test]
+fn message_shortcuts_and_achievement_section_keys_work_in_play() {
+    let mut h = achievements_ready();
+    h.haven.discovered = true;
+    h.overlay = GameOverlay::HavenDiscovery;
+    h.char('H');
+    assert!(h.haven_ui.showing);
+    h.replay("Esc");
+    h.overlay = GameOverlay::AchievementUnlocked {
+        achievements: vec![AchievementId::Level100],
+    };
+    h.char('a');
+    let category = |h: &InputHarness| match &h.overlay {
+        GameOverlay::Achievements { browser, .. } => browser.selected_category,
+        _ => panic!("not browsing"),
+    };
+    let first = category(&h);
+    h.char('>');
+    assert_ne!(category(&h), first);
+    h.char('<');
+    assert_eq!(category(&h), first);
+}

@@ -12,6 +12,7 @@ use ratatui::{
 pub fn draw_prestige_confirm(
     frame: &mut Frame,
     game_state: &GameState,
+    vault_slots: usize,
     _ctx: &super::responsive::LayoutContext,
 ) {
     let size = frame.area();
@@ -49,10 +50,14 @@ pub fn draw_prestige_confirm(
             "Prestiging will reset:",
             Style::default().fg(Color::Red),
         )),
-        Line::from("  - Level and XP"),
-        Line::from("  - All attributes"),
-        Line::from("  - All equipped items"),
-        Line::from("  - Current dungeon progress"),
+        Line::from("  - Level, XP and attributes"),
+        Line::from("  - Zone 1, all bosses reset"),
+        Line::from("  - Dungeon and fishing end"),
+        Line::from(if vault_slots == 0 {
+            "  - All equipment lost".into()
+        } else {
+            format!("  - Vault keeps up to {vault_slots} items")
+        }),
         Line::from(""),
         Line::from(Span::styled(
             "You will gain:",

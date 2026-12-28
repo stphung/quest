@@ -97,14 +97,16 @@ impl PatternMilestone {
     }
 
     /// Mechanical text for the unlock modal.
-    pub fn unlock_mechanical(&self) -> &'static str {
-        match self {
-            Self::ThreadWilds => "Zones 31-34 are now reachable beyond the fracture frontier.",
-            Self::WovenFrontier => "Zones 35-38 are now reachable beyond the thread wilds.",
-            Self::TheUnraveling => "Zones 39-42 are now reachable beyond the woven frontier.",
-            Self::GrandDesign => "Zones 43-46 are now reachable beyond the unraveling.",
-            Self::FinalWeave => "Zones 47-50 are now reachable. The Loom is complete.",
+    pub fn unlock_mechanical(&self) -> String {
+        let start = self.start_zone_id();
+        let end = self.end_zone_id();
+        let rank = crate::zones::get_zone(start).unwrap().prestige_requirement;
+        let level = crate::zones::access::required_ascension(start);
+        let mut text = format!("Zones {start}-{end} require P{rank}");
+        if level > 0 {
+            text.push_str(&format!(" and Ascension {level}"));
         }
+        text
     }
 
     /// Ascension level unlocked at this milestone (None if no new Ascension).
@@ -311,7 +313,7 @@ mod tests {
         }
         assert_eq!(
             PatternMilestone::FinalWeave.unlock_mechanical(),
-            "Zones 47-50 are now reachable. The Loom is complete."
+            "Zones 47-50 require P50000 and Ascension 10"
         );
     }
 

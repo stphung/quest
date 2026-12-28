@@ -39,6 +39,42 @@ pub fn crit_stats(derived: &DerivedStats, bonuses: &CombatBonuses) -> CritStats 
     }
 }
 
+/// Damage before the critical hit roll, shared with the fight display.
+pub fn player_hit(state: &GameState, derived: &DerivedStats, bonuses: &CombatBonuses) -> u64 {
+    // 1. Base damage from DerivedStats (STR/INT + equipment)
+    let base_damage = derived.total_damage();
+    // 1b. Apply early damage percent (e.g. Giant's Might): +% base damage
+    let early_boosted_damage =
+        (base_damage as f64 * (1.0 + bonuses.early_damage_percent / 100.0)) as u64;
+    // 2. Apply damage percent multiplier (e.g. Haven Armory): +% damage
+    let boosted_damage =
+        (early_boosted_damage as f64 * (1.0 + bonuses.damage_percent / 100.0)) as u64;
+    // 3. Apply flat damage bonus (e.g. prestige), added after % bonuses, before defense
+    let pre_defense_damage = boosted_damage.saturating_add(bonuses.flat_damage);
+    // 4. Apply Ascension multiplier to damage
+    let pre_crit_damage = (pre_defense_damage as f64 * bonuses.ascension_multiplier) as u64;
+    // 5. Apply enemy defense: min damage floor of 1
+    let enemy_def = state
+        .combat_state
+        .current_enemy
+        .as_ref()
+        .map_or(0, |e| e.defense);
+    pre_crit_damage.saturating_sub(enemy_def).max(1)
+}
+
+/// Incoming damage after defense and damage reduction.
+pub fn enemy_hit(damage: u64, derived: &DerivedStats, bonuses: &CombatBonuses) -> u64 {
+    let base_defense = derived.defense.saturating_add(bonuses.flat_defense);
+    let total_defense = (base_defense as f64 * bonuses.ascension_multiplier) as u64;
+    let base_damage = damage.saturating_sub(total_defense).max(1);
+    // Apply damage reduction (e.g. Divine Bulwark)
+    if bonuses.damage_reduction_percent > 0.0 {
+        (((base_damage as f64) * (1.0 - bonuses.damage_reduction_percent / 100.0)) as u64).max(1)
+    } else {
+        base_damage
+    }
+}
+
 /// Seconds a timer may be short of its interval and still count as full. Sums
 /// of 0.1 are not exact.
 const TIMER_SLACK_SECONDS: f64 = 1e-6;

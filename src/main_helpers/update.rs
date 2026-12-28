@@ -1038,7 +1038,7 @@ fn load_character_for_game(
             let elapsed_seconds = current_time - state.last_save_time;
 
             let mut offline_report = if elapsed_seconds > 60 {
-                apply_offline_xp(&mut state, haven)
+                apply_offline_xp(&mut state, haven, global_achievements)
             } else {
                 None
             };

@@ -55,25 +55,7 @@ pub(crate) fn resolve_player_attack<R: Rng>(
     }
 
     // Player attacks normally
-    // 1. Base damage from DerivedStats (STR/INT + equipment)
-    let base_damage = derived.total_damage();
-    // 1b. Apply early damage percent (e.g. Giant's Might): +% base damage
-    let early_boosted_damage =
-        (base_damage as f64 * (1.0 + bonuses.early_damage_percent / 100.0)) as u64;
-    // 2. Apply damage percent multiplier (e.g. Haven Armory): +% damage
-    let boosted_damage =
-        (early_boosted_damage as f64 * (1.0 + bonuses.damage_percent / 100.0)) as u64;
-    // 3. Apply flat damage bonus (e.g. prestige), added after % bonuses, before defense
-    let pre_defense_damage = boosted_damage.saturating_add(bonuses.flat_damage);
-    // 4. Apply Ascension multiplier to damage
-    let pre_crit_damage = (pre_defense_damage as f64 * bonuses.ascension_multiplier) as u64;
-    // 5. Apply enemy defense: min damage floor of 1
-    let enemy_def = state
-        .combat_state
-        .current_enemy
-        .as_ref()
-        .map_or(0, |e| e.defense);
-    let mut damage = pre_crit_damage.saturating_sub(enemy_def).max(1);
+    let mut damage = super::attacks::player_hit(state, derived, bonuses);
     let mut was_crit = false;
 
     // Roll for crit

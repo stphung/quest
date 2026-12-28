@@ -1383,7 +1383,9 @@ fn main() -> io::Result<()> {
                                 GameOverlay::OfflineWelcome { .. } | GameOverlay::TimeVault { .. }
                             );
                             if welcome_can_open && time_asleep.hand_over(&mut state, now) {
-                                if let Some(report) = apply_offline_xp(&mut state, &haven) {
+                                if let Some(report) =
+                                    apply_offline_xp(&mut state, &haven, &mut global_achievements)
+                                {
                                     let welcome = GameOverlay::OfflineWelcome { report };
                                     if is_realtime_minigame(&state) {
                                         pending_overlays.push_back(welcome);

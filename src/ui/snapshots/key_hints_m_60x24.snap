@@ -5,7 +5,7 @@ expression: frame
 Buffer {
     area: Rect { x: 0, y: 0, width: 60, height: 24 },
     content: [
-        " Hints Lv.80 | P:25 Eternal 10.26x | Zone 11: The Expanse (1",
+        " Hints Lv.80 | P:25 Eternal 5.76x | Zone 11: The Expanse (1/",
         "                     XP: 0/71554 (0.0%)                     ",
         "┌ ⚔ Combat ⚔ ──────────────────────────────────────────────┐",
         "│████████████████████Player HP: 850/850 ███████████████████│",
@@ -24,7 +24,7 @@ Buffer {
         "│░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│",
         "│░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│",
         "│                                                          │",
-        "│            ⠙ Scanning the horizon... | DPS: 7            │",
+        "│            ⠙ Scanning the horizon... | DPS: 56           │",
         "└──────────────────────────────────────────────────────────┘",
         "💎25,000 SG │ Awaiting adventure...                         ", // hidden by multi-width symbols: [(1, " ")]
         "[Esc] Quit [P]Prestige [H]Haven [S]oulforge [G]lass [D]eep● ",
@@ -35,8 +35,8 @@ Buffer {
         x: 7, y: 0, fg: Cyan, bg: Reset, underline: Reset, modifier: NONE,
         x: 12, y: 0, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
         x: 15, y: 0, fg: Yellow, bg: Reset, underline: Reset, modifier: NONE,
-        x: 34, y: 0, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 37, y: 0, fg: Green, bg: Reset, underline: Reset, modifier: NONE,
+        x: 33, y: 0, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
+        x: 36, y: 0, fg: Green, bg: Reset, underline: Reset, modifier: NONE,
         x: 0, y: 1, fg: Yellow, bg: Rgb(30, 28, 8), underline: Reset, modifier: BOLD,
         x: 0, y: 2, fg: Red, bg: Reset, underline: Reset, modifier: NONE,
         x: 1, y: 3, fg: Red, bg: Reset, underline: Reset, modifier: BOLD,
@@ -296,7 +296,7 @@ Buffer {
         x: 1, y: 19, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 13, y: 19, fg: Yellow, bg: Reset, underline: Reset, modifier: NONE,
         x: 38, y: 19, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 47, y: 19, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 48, y: 19, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 59, y: 19, fg: Red, bg: Reset, underline: Reset, modifier: NONE,
         x: 0, y: 21, fg: Rgb(100, 180, 255), bg: Reset, underline: Reset, modifier: BOLD,
         x: 1, y: 21, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,

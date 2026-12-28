@@ -63,6 +63,7 @@ impl DerivedStats {
         super::multipliers::prestige_multiplier_with_equipment(base_multiplier, attrs, equipment)
     }
 
+    #[allow(dead_code)]
     pub fn prestige_multiplier(base_multiplier: f64, attrs: &Attributes) -> f64 {
         super::multipliers::prestige_multiplier(base_multiplier, attrs)
     }

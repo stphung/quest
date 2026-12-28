@@ -100,7 +100,7 @@ pub(super) fn render_achievement_detail(
     if is_unlocked {
         if let Some(record) = achievements.unlocked.get(&def.id) {
             let timestamp = UtcTime::from_secs(record.unlocked_at)
-                .map(|dt| dt.format_utc("%Y-%m-%d %H:%M"))
+                .map(|dt| dt.format_local("%Y-%m-%d %H:%M"))
                 .unwrap_or_else(|| "Unknown".to_string());
 
             lines.push(Line::from(Span::styled(

@@ -128,8 +128,6 @@ Only fishing rank SHALL change catch rarity odds. Each step at ranks 6, 11, 16, 
 
 In ordinary play the ticker SHALL identify each fish caught. Each rarity has five equally likely names for ordinary catches. A Storm Leviathan catch gets its own announcement.
 
-Known gap: The ticker calls an Uncommon fish “Magic”, using the name of its equipment rarity. Its XP and drop chance still follow the Uncommon row.
-
 #### Scenario: An Uncommon fish on the line
 
 - **WHEN** the hero reels in a Trout

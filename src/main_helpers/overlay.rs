@@ -264,7 +264,12 @@ pub fn draw_game_overlays(
             ui::game_common::render_offline_welcome(frame, area, report, layout_ctx);
         }
         GameOverlay::PrestigeConfirm => {
-            ui::prestige_confirm::draw_prestige_confirm(frame, state, layout_ctx);
+            ui::prestige_confirm::draw_prestige_confirm(
+                frame,
+                state,
+                haven.get_bonus(crate::haven::HavenBonusType::VaultSlots) as usize,
+                layout_ctx,
+            );
         }
         GameOverlay::HavenDiscovery => {
             ui::haven_scene::render_haven_discovery_modal(frame, area, layout_ctx);

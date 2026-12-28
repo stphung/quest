@@ -120,8 +120,8 @@ pub fn handle_game_input(key: KeyEvent, ctx: &mut GameContext<'_>) -> InputResul
                 achievements.clear_recently_unlocked();
                 *overlay = GameOverlay::None;
             }
-            KeyCode::Left => browser.prev_category(),
-            KeyCode::Right => browser.next_category(),
+            KeyCode::Left | KeyCode::Char('<') => browser.prev_category(),
+            KeyCode::Right | KeyCode::Char('>') => browser.next_category(),
             KeyCode::Tab => browser.toggle_act(),
             KeyCode::Up => browser.move_up(),
             KeyCode::Down => {
@@ -236,6 +236,44 @@ pub fn handle_game_input(key: KeyEvent, ctx: &mut GameContext<'_>) -> InputResul
     {
         open_vessel(state, overlay);
         return InputResult::Continue;
+    }
+
+    // Follow only the shortcut advertised by the current message, with
+    // the same discovery checks as the main screen.
+    if let KeyCode::Char(c) = key.code {
+        match (&*overlay, c.to_ascii_lowercase()) {
+            (GameOverlay::LoomDiscovery, 'l') if loom_state.persistent.discovered => {
+                *overlay = GameOverlay::None;
+                loom_ui.open = true;
+                return InputResult::Continue;
+            }
+            (GameOverlay::HavenDiscovery, 'h')
+            | (GameOverlay::SoulforgeDiscovery, 's')
+            | (GameOverlay::StormglassDiscovery, 'g')
+            | (GameOverlay::DeepDiscovery, 'd')
+            | (GameOverlay::AchievementUnlocked { .. }, 'a')
+            | (
+                GameOverlay::FractureRegionUnlock { .. }
+                | GameOverlay::PatternMilestoneUnlock { .. },
+                'u',
+            ) => {
+                *overlay = GameOverlay::None;
+                return handle_base_game(
+                    key,
+                    state,
+                    haven,
+                    haven_ui,
+                    soulforge_ui,
+                    exchange_ui,
+                    deep_state,
+                    deep_ui,
+                    enhancement,
+                    overlay,
+                    achievements,
+                );
+            }
+            _ => {}
+        }
     }
 
     // 1. Discovery/unlock modals (Enter or Esc dismisses; blocks all other input)
