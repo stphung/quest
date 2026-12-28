@@ -151,7 +151,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::BossHunterI,
         name: "Boss Hunter I",
-        description: "Defeat your first boss",
+        description: "Defeat a boss or dungeon Elite",
         category: AchievementCategory::Combat,
         icon: "\u{1fa93}",
         points: 5,
@@ -159,7 +159,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::BossHunterII,
         name: "Boss Hunter II",
-        description: "Defeat 10 bosses",
+        description: "Defeat 10 bosses or Elites",
         category: AchievementCategory::Combat,
         icon: "\u{1f5e1}\u{fe0f}",
         points: 5,
@@ -167,7 +167,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::BossHunterIII,
         name: "Boss Hunter III",
-        description: "Defeat 50 bosses",
+        description: "Defeat 50 bosses or Elites",
         category: AchievementCategory::Combat,
         icon: "\u{2694}\u{fe0f}",
         points: 10,
@@ -175,7 +175,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::BossHunterIV,
         name: "Boss Hunter IV",
-        description: "Defeat 100 bosses",
+        description: "Defeat 100 bosses or Elites",
         category: AchievementCategory::Combat,
         icon: "\u{1f6e1}\u{fe0f}",
         points: 10,
@@ -183,7 +183,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::BossHunterV,
         name: "Boss Hunter V",
-        description: "Defeat 500 bosses",
+        description: "Defeat 500 bosses or Elites",
         category: AchievementCategory::Combat,
         icon: "\u{1f480}",
         points: 25,
@@ -191,7 +191,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::BossHunterVI,
         name: "Boss Hunter VI",
-        description: "Defeat 1,000 bosses",
+        description: "Defeat 1,000 bosses or Elites",
         category: AchievementCategory::Combat,
         icon: "\u{1f479}",
         points: 25,
@@ -199,7 +199,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::BossHunterVII,
         name: "Boss Hunter VII",
-        description: "Defeat 5,000 bosses",
+        description: "Defeat 5,000 bosses or Elites",
         category: AchievementCategory::Combat,
         icon: "\u{1f47f}",
         points: 50,
@@ -207,7 +207,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::BossHunterVIII,
         name: "Boss Hunter VIII",
-        description: "Defeat 10,000 bosses",
+        description: "Defeat 10,000 bosses or Elites",
         category: AchievementCategory::Combat,
         icon: "\u{1f608}",
         points: 50,
@@ -215,7 +215,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::BossHunterIX,
         name: "Boss Hunter IX",
-        description: "Defeat 25,000 bosses",
+        description: "Defeat 25,000 bosses or Elites",
         category: AchievementCategory::Combat,
         icon: "\u{2620}\u{fe0f}",
         points: 100,
@@ -223,7 +223,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::BossHunterX,
         name: "Boss Hunter X",
-        description: "Defeat 75,000 bosses",
+        description: "Defeat 75,000 bosses or Elites",
         category: AchievementCategory::Combat,
         icon: "\u{1f525}",
         points: 100,
@@ -231,7 +231,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::BossHunterXI,
         name: "Boss Hunter XI",
-        description: "Defeat 250,000 bosses",
+        description: "Defeat 250,000 bosses or Elites",
         category: AchievementCategory::Combat,
         icon: "\u{1f409}",
         points: 250,
@@ -239,7 +239,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::BossHunterXII,
         name: "Boss Hunter XII",
-        description: "Defeat 750,000 bosses",
+        description: "Defeat 750,000 bosses or Elites",
         category: AchievementCategory::Combat,
         icon: "\u{269c}\u{fe0f}",
         points: 250,
@@ -247,7 +247,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::BossHunterXIII,
         name: "Titan Breaker",
-        description: "Defeat 2,500,000 bosses - Even gods kneel before you",
+        description: "Defeat 2,500,000 bosses or Elites - Even gods kneel before you",
         category: AchievementCategory::Combat,
         icon: "\u{1f531}",
         points: 500,
@@ -255,7 +255,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::BossHunterXIV,
         name: "Worldender",
-        description: "Defeat 5,000,000 bosses - Worlds are born and die by your hand",
+        description: "Defeat 5,000,000 bosses or Elites - Worlds are born and die by your hand",
         category: AchievementCategory::Combat,
         icon: "\u{1fa78}",
         points: 500,
@@ -263,7 +263,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::BossHunterXV,
         name: "The Absolute",
-        description: "Defeat 10,000,000 bosses - Beyond power. Beyond reckoning. Beyond all.",
+        description: "Defeat 10,000,000 bosses or Elites - Beyond power. Beyond reckoning. Beyond all.",
         category: AchievementCategory::Combat,
         icon: "\u{1f451}",
         points: 500,
@@ -2816,31 +2816,25 @@ mod tests {
     }
 
     #[test]
-    fn test_boss_hunter_milestone_descriptions_monotonically_increasing() {
-        // BossHunterI is "Defeat your first boss" (no numeric milestone)
-        // BossHunterII onwards have increasing numeric milestones
-        let boss_ids = [
-            AchievementId::BossHunterII,
-            AchievementId::BossHunterIII,
-            AchievementId::BossHunterIV,
-            AchievementId::BossHunterV,
-            AchievementId::BossHunterVI,
-            AchievementId::BossHunterVII,
-            AchievementId::BossHunterVIII,
-        ];
+    fn boss_hunter_descriptions_match_the_kill_targets() {
+        use crate::achievements::milestones::BOSS_HUNTER_MILESTONES;
+        use crate::utils::format::format_number;
 
-        let mut prev_number = 0u64;
-        for id in boss_ids {
-            let def = get_achievement_def(id).unwrap();
-            let number = extract_number_from_description(def.description);
-            assert!(
-                number > prev_number,
-                "BossHunter milestones should be strictly increasing: {:?} ({}) <= {}",
-                id,
-                number,
-                prev_number
-            );
-            prev_number = number;
+        let mut previous = 0;
+        for &(target, id) in BOSS_HUNTER_MILESTONES {
+            assert!(target > previous, "{id:?} must increase the target");
+            previous = target;
+            let description = get_achievement_def(id).unwrap().description;
+            let requirement = description.split(" - ").next().unwrap();
+            if target == 1 {
+                assert_eq!(requirement, "Defeat a boss or dungeon Elite");
+            } else {
+                assert_eq!(
+                    requirement,
+                    format!("Defeat {} bosses or Elites", format_number(target)),
+                    "{id:?}"
+                );
+            }
         }
     }
 
