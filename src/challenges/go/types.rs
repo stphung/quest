@@ -3,6 +3,7 @@
 //! 9x9 board, players place stones to surround territory.
 
 use serde::{Deserialize, Serialize};
+use std::sync::{Arc, OnceLock};
 
 /// Board size (9x9)
 pub const BOARD_SIZE: usize = 9;
@@ -94,6 +95,8 @@ pub struct GoGame {
     pub ai_thinking: bool,
     /// Ticks spent thinking (for delayed AI move)
     pub ai_think_ticks: u32,
+    /// Only this turn can accept the background search's reply.
+    pub(super) reply: Option<Arc<OnceLock<GoMove>>>,
     /// Last move for highlighting
     pub last_move: Option<GoMove>,
     /// Forfeit confirmation pending
@@ -114,6 +117,7 @@ impl GoGame {
             game_result: None,
             ai_thinking: false,
             ai_think_ticks: 0,
+            reply: None,
             last_move: None,
             forfeit_pending: false,
         }
@@ -133,6 +137,7 @@ impl GoGame {
 
     /// Switch to the other player's turn
     pub fn switch_player(&mut self) {
+        self.reply = None;
         self.current_player = self.current_player.opponent();
     }
 }

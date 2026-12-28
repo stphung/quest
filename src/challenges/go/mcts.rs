@@ -3,6 +3,7 @@
 use super::logic::{get_legal_moves, is_legal_move, make_move};
 use super::types::{GoGame, GoMove, GoResult, Stone, BOARD_SIZE};
 use rand::{Rng, RngExt};
+use std::sync::{Arc, OnceLock};
 
 /// UCT exploration constant
 const UCT_C: f64 = 1.4;
@@ -57,13 +58,47 @@ impl MctsNode {
 }
 
 /// Run MCTS and return the best move.
+#[allow(dead_code)] // Synchronous library API. The game uses start_search.
 pub fn mcts_best_move<R: Rng>(game: &GoGame, rng: &mut R) -> GoMove {
     mcts_best_move_with_limit(game, rng, game.difficulty.simulation_count())
 }
 
 /// Run MCTS with a custom simulation limit.
 /// Useful for tests that only need to verify move legality without full simulation count.
+#[allow(dead_code)] // Synchronous library API.
 pub fn mcts_best_move_with_limit<R: Rng>(game: &GoGame, rng: &mut R, simulations: u32) -> GoMove {
+    search(game, rng, simulations, || false).expect("uninterrupted search")
+}
+
+/// The worker owns a snapshot without a reply slot. Dropping the live turn
+/// leaves the worker as the only owner, so it stops between simulations.
+pub(super) fn start_search<R: Rng>(game: &GoGame, rng: &mut R) -> Option<Arc<OnceLock<GoMove>>> {
+    use rand::SeedableRng;
+
+    let position = game.clone();
+    let mut search_rng = rand_chacha::ChaCha8Rng::from_rng(rng);
+    let simulations = game.difficulty.simulation_count();
+    let reply = Arc::new(OnceLock::new());
+    let worker = Arc::clone(&reply);
+    std::thread::Builder::new()
+        .name("go-search".into())
+        .spawn(move || {
+            if let Some(mv) = search(&position, &mut search_rng, simulations, || {
+                Arc::strong_count(&worker) == 1
+            }) {
+                let _ = worker.set(mv);
+            }
+        })
+        .ok()?;
+    Some(reply)
+}
+
+fn search<R: Rng>(
+    game: &GoGame,
+    rng: &mut R,
+    simulations: u32,
+    mut cancelled: impl FnMut() -> bool,
+) -> Option<GoMove> {
     let mut nodes: Vec<MctsNode> = Vec::with_capacity(simulations as usize);
 
     // Create root node
@@ -77,6 +112,9 @@ pub fn mcts_best_move_with_limit<R: Rng>(game: &GoGame, rng: &mut R, simulations
     nodes.push(root);
 
     for _ in 0..simulations {
+        if cancelled() {
+            return None;
+        }
         let mut game_clone = game.clone();
 
         // Selection: traverse tree using UCT
@@ -112,7 +150,7 @@ pub fn mcts_best_move_with_limit<R: Rng>(game: &GoGame, rng: &mut R, simulations
     }
 
     // Select best move (most visits)
-    select_best_move(&nodes)
+    Some(select_best_move(&nodes))
 }
 
 /// Select child with highest UCT value.
@@ -249,6 +287,20 @@ fn select_best_move(nodes: &[MctsNode]) -> GoMove {
 mod tests {
     use super::super::types::GoDifficulty;
     use super::*;
+
+    #[test]
+    fn cancelling_between_simulations_discards_the_partial_search() {
+        use rand::SeedableRng;
+        let game = GoGame::new(GoDifficulty::Master);
+        let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(42);
+        let mut checks = 0;
+        let result = search(&game, &mut rng, 5, || {
+            checks += 1;
+            checks == 2
+        });
+        assert_eq!(checks, 2);
+        assert_eq!(result, None);
+    }
 
     #[test]
     fn test_mcts_returns_move() {

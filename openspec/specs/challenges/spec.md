@@ -258,6 +258,12 @@ Fights, drops, deaths, dungeon runs, fishing, the Loom, Deep missions and autosa
 - **WHEN** the hero dies in a fight while the player is playing Go
 - **THEN** the game of Go goes on unchanged
 
+#### Scenario: The Go opponent needs longer than its minimum delay
+
+- **WHEN** the computer is still searching after the [Go delay](#requirement-play-go-against-the-computer)
+- **THEN** play and autosaves continue while it finishes all its simulations
+- **AND** the reply is played once, only if the same turn is still active
+
 #### Scenario: Haven and challenge discovery pause
 
 - **WHEN** a hero at Prestige Rank 12 who has not found the Haven spends an hour in Sigil Matrix
