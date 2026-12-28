@@ -238,6 +238,12 @@ On success or failure, Quest SHALL apply the resulting multiplier at once, save 
 
 - **WHEN** a standard attempt to reach +8 fails for a hero who has discovered Stormglass
 - **THEN** the slot drops to +6, the hero gets the Stormglass for a failed +8 attempt, and the game is saved with a Time Vault snapshot
+- **AND** the result shows the amount of Stormglass earned below the level change
+
+#### Scenario: Failure before Stormglass discovery
+
+- **WHEN** an attempt fails before the hero discovers Stormglass
+- **THEN** the result shows the level change without a Stormglass reward
 
 #### Scenario: Success counts at once
 
