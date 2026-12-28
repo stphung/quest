@@ -128,9 +128,9 @@ pub enum GameOverlay {
 /// 1. **Chrono Surge** -- `dispatch_chrono_surge()` handles `StartChronoSurge`
 /// 2. **Time Vault** -- `dispatch_time_vault_action()` handles `OpenTimeVault`,
 ///    `RefreshSaveHistoryCommits`, `RestoreSave`, `ForkSave`, `SwitchSaveBranch`,
-///    `DeleteSaveBranch`
+///    `DeleteSaveBranch`, `PushCloud`
 /// 3. **Cloud sync** -- `dispatch_cloud_action()` / `apply_cloud_resolve()` handle
-///    `ValidateToken`, `ChangeRepo`, `LinkCloud`, `PushCloud`, `PullCloud`,
+///    `ValidateToken`, `ChangeRepo`, `LinkCloud`, `PullCloud`,
 ///    `UnlinkCloud`, `ResolveConflict`, `UpdateToken`
 /// 4. **Game routing** -- `route_game_input()` handles `Continue`, `QuitToSelect`,
 ///    `NeedsSave`, `NeedsSaveAll`, `NeedsSaveWithEvent`, `NeedsSaveAllWithEvent`

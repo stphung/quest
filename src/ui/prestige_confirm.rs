@@ -12,6 +12,7 @@ use ratatui::{
 pub fn draw_prestige_confirm(
     frame: &mut Frame,
     game_state: &GameState,
+    vault_slots: usize,
     _ctx: &super::responsive::LayoutContext,
 ) {
     let size = frame.area();
@@ -49,10 +50,14 @@ pub fn draw_prestige_confirm(
             "Prestiging will reset:",
             Style::default().fg(Color::Red),
         )),
-        Line::from("  - Level and XP"),
-        Line::from("  - All attributes"),
-        Line::from("  - All equipped items"),
-        Line::from("  - Current dungeon progress"),
+        Line::from("  - Level, XP and attributes"),
+        Line::from("  - Zone 1, all bosses reset"),
+        Line::from("  - Dungeon and fishing end"),
+        Line::from(if vault_slots == 0 {
+            "  - All equipment lost".into()
+        } else {
+            format!("  - Vault keeps up to {vault_slots} items")
+        }),
         Line::from(""),
         Line::from(Span::styled(
             "You will gain:",
@@ -70,7 +75,7 @@ pub fn draw_prestige_confirm(
             ),
         ]),
         Line::from(vec![
-            Span::raw("  - XP Multiplier: "),
+            Span::raw("  - Base XP: "),
             Span::styled(
                 format!("{:.2}x", current_tier.multiplier),
                 Style::default().fg(Color::Cyan),
@@ -101,7 +106,7 @@ pub fn draw_prestige_confirm(
 
     // Add button hints
     lines.push(Line::from(vec![
-        Span::raw("      "),
+        Span::raw(if dialog_width < 40 { " " } else { "      " }),
         Span::styled(
             "[Y] Yes, Prestige",
             Style::default()
@@ -127,7 +132,34 @@ pub fn draw_prestige_confirm(
         Color::Yellow,
         super::BorderFxContext,
     );
+    if lines.len() > inner.height as usize {
+        lines.retain(|line| line.width() > 0);
+    }
     let paragraph = Paragraph::new(lines).alignment(Alignment::Left);
 
     frame.render_widget(paragraph, inner);
+}
+
+#[test]
+fn smallest_prestige_prompt_explains_the_reset_and_the_choice() {
+    let state = crate::fixtures::fresh("Hero", 0);
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(40, 16)).unwrap();
+    for (slots, equipment) in [(0, "All equipment lost"), (5, "Vault keeps up to 5 items")] {
+        terminal
+            .draw(|frame| {
+                let ctx = super::responsive::LayoutContext::from_frame(frame);
+                draw_prestige_confirm(frame, &state, slots, &ctx);
+            })
+            .unwrap();
+        let text = terminal.backend().to_string();
+        for expected in [
+            "Zone 1, all bosses reset",
+            "Dungeon and fishing end",
+            equipment,
+            "[Y]",
+            "[N] Cancel",
+        ] {
+            assert!(text.contains(expected), "{expected}\n{text}");
+        }
+    }
 }

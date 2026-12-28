@@ -80,7 +80,7 @@ Power Level SHALL be the rounded square root of estimated damage per second time
 
 ### Requirement: Estimate offense for Power Level
 
-For Power Level, Quest SHALL start with the larger of physical and magic damage. Apply damage percentages, flat prestige damage and Ascension. Multiply by the average critical factor (total chance up to 100%, with the excess in the critical multiplier as in [`combat`](../combat/spec.md)) and `1 + double strike chance`, using fractional chances. Divide by the 1.5-second interval adjusted for God Item and Storm Sigil speed. Exclude attack speed affixes and enemy defense. See [`terminal-interface`](../terminal-interface/spec.md) for the DPS beside a fight.
+Power Level SHALL use the higher of physical and magic damage. Apply damage percentages, flat prestige damage and Ascension. Multiply by the mean critical factor (chance capped at 100%, excess handled as in [combat](../combat/spec.md)) and `1 + double strike chance` as a fraction. Divide by 1.5 seconds adjusted for God Item and Storm Sigil speed. Exclude attack speed affixes and enemy defense. See [fight DPS](../terminal-interface/spec.md).
 
 #### Scenario: Fresh hero's Power Level
 
@@ -303,8 +303,6 @@ A hero SHALL qualify for manual prestige only at or above the level for the next
 ### Requirement: Confirm a prestige
 
 P SHALL ask only when eligible. Show losses and compare rank names, base XP multipliers and attribute caps. N or Esc cancels. Y confirms or opens Haven Vault selection. Ignore other keys. Recheck eligibility before applying any prestige effects.
-
-Known gap: If a passive rank raises the target beyond the hero's level during confirmation, the run stays intact but the game starts a new Deep generation, requests a prestige snapshot and remembers any submitted Vault choices.
 
 #### Scenario: Not yet eligible
 

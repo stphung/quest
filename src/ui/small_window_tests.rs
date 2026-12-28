@@ -522,3 +522,108 @@ fn deep_lists_mercenaries_in_the_same_order_every_time() {
     let loaded: DeepState = serde_json::from_str(&saved).unwrap();
     assert_eq!(first, screen(&loaded));
 }
+
+#[test]
+fn deep_forecast_names_full_success_and_never_requires_power() {
+    let mut deep = full_deep();
+    let offer = &mut deep.session.available_missions[0];
+    offer.mission_type = MissionType::Breakthrough;
+    offer.layer = 8;
+    let power = crate::deep::layers::mission_power_threshold(8, MissionType::Breakthrough);
+    let mut ui = deep_ui(DeepView::NewMission, 0);
+    let screen =
+        |deep: &DeepState, ui: &DeepUiState| rows(&deep_screen(160, 45, deep, ui)).join("\n");
+    let detail = screen(&deep, &ui);
+    assert!(detail.contains("Recommended Power"), "{detail}");
+    assert!(detail.contains("Full success"), "{detail}");
+    ui.staging_mission_index = Some(0);
+    ui.staged_squad.push(1);
+    for (strength, odds) in [
+        (1, "No success"),
+        (power, "85% success"),
+        (power * 2, "95% success"),
+    ] {
+        deep.session.roster.get_mut(&1).unwrap().power = strength;
+        let detail = screen(&deep, &ui);
+        assert!(detail.contains(odds), "{detail}");
+        assert!(detail.contains("Full success"), "{detail}");
+    }
+}
+
+#[test]
+fn deep_results_keep_the_collection_key_below_the_rewards() {
+    use crate::deep::{MissionOutcome, MissionResult};
+
+    let mut deep = full_deep();
+    let ui = deep_ui(DeepView::Active, 0);
+    let mut mission = deep.session.active_missions.pop().unwrap();
+    mission.status = MissionStatus::Completed;
+    mission.mission_type = MissionType::Construction(Infrastructure::Watchtower);
+    mission.result = Some(MissionResult {
+        outcome: MissionOutcome::Success,
+        marks_earned: 0,
+        xp_earned: 0,
+        item_ilvl: None,
+        injured_mercs: vec![],
+        lost_mercs: vec![],
+        merc_level_ups: vec![],
+        danger_bonus_xp: false,
+    });
+    for count in [1, 5] {
+        mission.squad = (1..=count).collect();
+        deep.session.pending_results = vec![mission.clone()];
+        for (width, height) in [(80, 24), (80, 30), (40, 16), (160, 45)] {
+            let screen = deep_screen(width, height, &deep, &ui);
+            for text in [
+                "Built Watchtower",
+                "familiarity:",
+                &format!("Merc-{count:02}"),
+                "[Enter] Collect and Close",
+            ] {
+                assert_row(&screen, &[text], "mission results");
+            }
+        }
+    }
+}
+
+#[test]
+fn deep_failures_show_injuries_and_levels_without_success_text() {
+    use crate::deep::{MissionOutcome, MissionResult};
+
+    let mut deep = full_deep();
+    let ui = deep_ui(DeepView::Active, 0);
+    let merc = deep.session.roster.get_mut(&1).unwrap();
+    merc.name = "Calder the Unyielding".into();
+    merc.level = 20;
+    let mut mission = deep.session.active_missions.pop().unwrap();
+    mission.status = MissionStatus::Completed;
+    mission.squad = vec![1];
+    mission.result = Some(MissionResult {
+        outcome: MissionOutcome::Failure,
+        marks_earned: 0,
+        xp_earned: 0,
+        item_ilvl: None,
+        injured_mercs: vec![1],
+        lost_mercs: vec![],
+        merc_level_ups: vec![(1, 1)],
+        danger_bonus_xp: false,
+    });
+    for (layer, kind, claim) in [
+        (20, MissionType::Breakthrough, "Layer cleared"),
+        (30, MissionType::GatewayExpedition, "Gateway opens"),
+    ] {
+        mission.layer = layer;
+        mission.mission_type = kind;
+        deep.session.pending_results = vec![mission.clone()];
+        for (width, height) in [(40, 16), (80, 24), (160, 45)] {
+            let screen = deep_screen(width, height, &deep, &ui);
+            assert_row(&screen, &["FAILURE"], "mission outcome");
+            assert_row(
+                &screen,
+                &["Calder the Unyielding", "L20", "injured"],
+                "injured mercenary",
+            );
+            assert!(!rows(&screen).join("\n").contains(claim));
+        }
+    }
+}

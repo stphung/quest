@@ -52,15 +52,23 @@ pub fn resolve_deep_offline(
 }
 
 /// Process offline XP and announce it on the ticker. Returns the report if XP was gained.
-pub fn apply_offline_xp(state: &mut GameState, haven: &haven::Haven) -> Option<OfflineReport> {
+pub fn apply_offline_xp(
+    state: &mut GameState,
+    haven: &haven::Haven,
+    achievements: &mut crate::achievements::Achievements,
+) -> Option<OfflineReport> {
     let haven_offline_bonus = haven.get_bonus(haven::HavenBonusType::OfflineXpPercent);
     let sigil_offline_bonus =
         crate::stormglass::sigils::SigilBonuses::compute(&state.storm_sigils).offline_xp_percent;
+    let before = state.character_level;
     let report = process_offline_progression(
         &mut rand::rng(),
         state,
         haven_offline_bonus + sigil_offline_bonus,
     );
+    if state.character_level > before {
+        achievements.on_level_up(state.character_level, Some(&state.character_name));
+    }
     if report.xp_gained > 0 {
         state.ticker.push(crate::core::game_state::TickerEntry {
             icon: "\u{2600}",
@@ -110,6 +118,15 @@ impl TimeAsleep {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn offline_levels_are_recorded_before_the_next_prestige() {
+        let mut state = crate::fixtures::fresh("Hero", crate::core::clock::now_secs() - 86400);
+        let mut achievements = crate::achievements::Achievements::default();
+        apply_offline_xp(&mut state, &haven::Haven::new(), &mut achievements).unwrap();
+        assert!(state.character_level > 1);
+        assert_eq!(achievements.highest_level, state.character_level);
+    }
 
     /// The next autosave used to overwrite the time asleep while the
     /// welcome-back message or the Time Vault was open.

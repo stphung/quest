@@ -50,10 +50,17 @@ pub fn render_snake_scene(
         return;
     }
 
-    const MIN_WIDTH: u16 = 28;
-    const MIN_HEIGHT: u16 = 16;
+    const MIN_WIDTH: u16 = 30;
+    const MIN_HEIGHT: u16 = 19;
     if area.width < MIN_WIDTH || area.height < MIN_HEIGHT {
-        render_minigame_too_small(frame, area, "Serpent's Path", MIN_WIDTH, MIN_HEIGHT);
+        render_minigame_too_small(
+            frame,
+            area,
+            "Serpent's Path",
+            MIN_WIDTH,
+            MIN_HEIGHT,
+            game.forfeit_pending,
+        );
         return;
     }
 
@@ -62,7 +69,7 @@ pub fn render_snake_scene(
         area,
         " Serpent's Path ",
         Color::LightGreen,
-        20,
+        15,
         26,
         ctx,
     );

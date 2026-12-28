@@ -75,7 +75,7 @@ The roster SHALL accept the keys below. With a cloud link, playing, creating, re
 
 The player SHALL be able to create a hero only while fewer than three are listed, counting damaged entries. Offer creation in the first empty slot. A full roster SHALL have no such slot and ignore N. Every selectable hero SHALL be visible.
 
-Known gap: If an extra file such as malformed account JSON makes a fourth entry, Down can select it even though the screen draws only three rows.
+If extra saves exist, the three visible rows SHALL scroll with the selection.
 
 #### Scenario: Roster is full
 
@@ -189,7 +189,7 @@ The delete screen SHALL show the hero's name, level and prestige tier, plus play
 
 ### Requirement: Damaged saves in the list
 
-A corrupted entry SHALL show its file name and the corruption warning. Enter SHALL do nothing. Renaming SHALL report a load error and keep the file. Deletion requires the name in the readable header, or `[CORRUPTED]` for an unreadable header. See [`persistence`](../persistence/spec.md) for when malformed account files appear and how entries are sorted.
+A corrupted entry SHALL show its file name and the corruption warning. Enter SHALL do nothing. Offer deletion and ignore the rename key. Deletion requires the name in the readable header, or `[CORRUPTED]` for an unreadable header. See [`persistence`](../persistence/spec.md) for the exclusion of malformed account files and how entries are sorted.
 
 #### Scenario: Play a damaged save
 

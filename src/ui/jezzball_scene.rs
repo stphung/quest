@@ -60,10 +60,37 @@ pub fn render_jezzball_scene(
         return;
     }
 
-    const MIN_WIDTH: u16 = 34;
-    const MIN_HEIGHT: u16 = 18;
+    const MIN_WIDTH: u16 = 38;
+    const MIN_HEIGHT: u16 = 24;
     if area.width < MIN_WIDTH || area.height < MIN_HEIGHT {
-        render_minigame_too_small(frame, area, "Containment Breach", MIN_WIDTH, MIN_HEIGHT);
+        render_minigame_too_small(
+            frame,
+            area,
+            "Containment Breach",
+            MIN_WIDTH,
+            MIN_HEIGHT,
+            game.forfeit_pending,
+        );
+        return;
+    }
+
+    // In a short terminal drop the horizontal borders, keeping every
+    // playable row and both rows of controls.
+    if area.height < MIN_HEIGHT + 4 {
+        let field = Rect {
+            height: area.height - 2,
+            ..area
+        };
+        render_board(frame, field, game);
+        render_status_bar_content(
+            frame,
+            Rect {
+                y: field.bottom(),
+                height: 2,
+                ..area
+            },
+            game,
+        );
         return;
     }
 
@@ -118,10 +145,11 @@ fn render_board(frame: &mut Frame, area: Rect, game: &JezzballGame) {
     }
 
     let visible_w = render_w - 2;
-    let visible_h = render_h - 2;
+    let visible_h = game.grid_height as u16;
+    let border = render_h >= visible_h + 2;
 
     // Top border
-    {
+    if border {
         let mut top = String::new();
         top.push(BORDER_TL);
         for _ in 0..visible_w {
@@ -161,12 +189,12 @@ fn render_board(frame: &mut Frame, area: Rect, game: &JezzballGame) {
 
         frame.render_widget(
             Paragraph::new(Line::from(spans)),
-            Rect::new(x_off, y_off + 1 + y, render_w, 1),
+            Rect::new(x_off, y_off + u16::from(border) + y, render_w, 1),
         );
     }
 
     // Bottom border
-    {
+    if border {
         let mut bot = String::new();
         bot.push(BORDER_BL);
         for _ in 0..visible_w {

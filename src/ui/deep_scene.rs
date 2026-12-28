@@ -415,13 +415,30 @@ fn render_frontier_bar(buffer: &mut [Vec<SceneCell>], width: usize, deep: &DeepS
             col += next.display_name().len() as i32 + 2;
 
             if let Some(needed_layer) = next.required_breakthrough_layer() {
-                let need_label = format!("Need L{}", needed_layer);
+                let cost = crate::deep::economy::guild_upgrade_cost(rank).unwrap_or_default();
+                let need_label = format!("L{needed_layer} + {cost} Marks");
+                if col + need_label.len() as i32 > right_edge {
+                    // Preserve the cost on compact screens, ahead of the rank name.
+                    col = 1;
+                    put_text(buffer, 1, col, &" ".repeat(width - 1), Color::DarkGray);
+                    put_text(
+                        buffer,
+                        1,
+                        col,
+                        &format!("[G] Rank up: {need_label}"),
+                        Color::Cyan,
+                    );
+                    return;
+                }
                 put_text(buffer, 1, col, &need_label, Color::Rgb(80, 120, 80));
                 col += need_label.len() as i32 + 1;
 
-                let suffix = format!(" {}/{}", deepest.max(1), needed_layer);
-                let bar_width = (right_edge - col - suffix.len() as i32 - 1).max(4) as usize;
-                let progress_ratio = (deepest.max(1) as f64 / needed_layer as f64).clamp(0.0, 1.0);
+                let suffix = format!(" {}/{}", deepest, needed_layer);
+                let bar_width = (right_edge - col - suffix.len() as i32 - 1).max(0) as usize;
+                if bar_width < 4 {
+                    return;
+                }
+                let progress_ratio = (deepest as f64 / needed_layer as f64).clamp(0.0, 1.0);
                 let bar_color = if progress_ratio >= 1.0 {
                     Color::Green
                 } else {

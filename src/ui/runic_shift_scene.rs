@@ -57,7 +57,14 @@ pub fn render_runic_shift_scene(
     const MIN_WIDTH: u16 = 36;
     const MIN_HEIGHT: u16 = 18;
     if area.width < MIN_WIDTH || area.height < MIN_HEIGHT {
-        render_minigame_too_small(frame, area, "Sigil Surge", MIN_WIDTH, MIN_HEIGHT);
+        render_minigame_too_small(
+            frame,
+            area,
+            "Sigil Surge",
+            MIN_WIDTH,
+            MIN_HEIGHT,
+            game.forfeit_pending,
+        );
         return;
     }
 

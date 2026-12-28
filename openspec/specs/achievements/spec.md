@@ -72,8 +72,6 @@ The game SHALL add all heroes' kills, bosses, catches, completed dungeons and ch
 
 The game SHALL unlock every level and fishing rank milestone a hero reaches and keep the account's highest values. Progress toward locked tiers SHALL follow the hero most recently loaded or advanced. It can fall when a weaker hero plays.
 
-Known gap: Levels gained from offline XP, including after sleep, reach the achievement record only on another level-up or load. Prestiging first can lose the milestone.
-
 #### Scenario: One hero passes several milestones
 
 - **WHEN** a single hero reaches a level or fishing rank in the table
@@ -319,7 +317,7 @@ Points and titles SHALL have no effect on play. Eight achievements SHALL directl
 
 ### Requirement: Navigate acts and categories
 
-A SHALL open the browser on the start screen or in the main view. A or Esc closes it. Tab switches acts. Left and Right cycle through categories within an act. On the start screen, `,` or `<` also goes left and `.` or `>` goes right. Up and Down move through the list. The act selector above the tabs SHALL show unlocked and total counts and points per act. When Act 2 is off and Act I is selected, the Act II label dims.
+A SHALL open the browser on the start screen or in the main view. A or Esc closes it. Tab switches acts. Left and Right cycle through categories within an act. `<` and `>` also change categories. The start screen accepts comma and period too. Up and Down move through the list. The act selector above the tabs SHALL show unlocked and total counts and points per act. When Act 2 is off and Act I is selected, the Act II label dims.
 
 #### Scenario: Acts partition the categories
 
@@ -328,7 +326,7 @@ A SHALL open the browser on the start screen or in the main view. A or Esc close
 
 ### Requirement: Browse every achievement
 
-The browser SHALL show the score, maximum score and percentage of points earned. Every achievement SHALL be listed, with marks for unlocked and new entries, titles and Power Cores. The selected entry shows points and description. An unlocked entry shows when and by whom. A locked entry shows recorded progress if available. Woven Patterns, Soulforge attempts and Ferryman have no progress bars.
+The browser SHALL show the score, maximum score and percentage of points earned. Every achievement SHALL be listed, with marks for unlocked and new entries, titles and Power Cores. The selected entry shows points and description. An unlocked entry shows the local time and the hero who earned it. A locked entry shows recorded progress if available. Woven Patterns, Soulforge attempts and Ferryman have no progress bars.
 
 #### Scenario: Locked achievements are listed
 

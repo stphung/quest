@@ -605,7 +605,7 @@ fn format_core_time_short(secs: i64) -> String {
     if hours > 0 {
         format!("{}h {:02}m {:02}s", hours, minutes, seconds)
     } else {
-        format!("{}m {:02}s", minutes.max(1), seconds)
+        format!("{}m {:02}s", minutes, seconds)
     }
 }
 
@@ -754,4 +754,10 @@ mod tests {
         assert!(summary.next_ready_secs.is_none());
         assert!(summary.next_ready_ratio.is_none());
     }
+}
+
+#[test]
+fn core_countdown_does_not_round_up_the_last_minute() {
+    assert_eq!(format_core_time_short(59), "0m 59s");
+    assert_eq!(format_core_time_short(60), "1m 00s");
 }

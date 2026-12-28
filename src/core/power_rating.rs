@@ -59,6 +59,16 @@ pub fn compute_power_rating(
     (effective_dps * effective_hp).sqrt().round()
 }
 
+/// Combat modifiers for the current hero, using the last tick's cached bonuses.
+pub fn current_combat_bonuses(state: &GameState) -> CombatBonuses {
+    combat_bonuses(
+        state,
+        &state.cached_haven_bonuses,
+        &state.cached_sigil_bonuses,
+        crate::ascension::ascension_combat_multiplier(state.ascension_level),
+    )
+}
+
 /// The critical hits of the hero in play, from every source, for the screens.
 pub fn hero_crit_stats(state: &GameState) -> CritStats {
     let sigils = &state.cached_sigil_bonuses;

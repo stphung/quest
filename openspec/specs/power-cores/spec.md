@@ -177,8 +177,6 @@ Power Cores SHALL measure real time only, so a Chrono Surge (see the [`stormglas
 
 After the Deep is discovered, its panel on larger terminals SHALL list each core’s PR/day and the combined rate of unlocked cores. Locked cores SHALL show their required Layer. Active cores SHALL show cycle progress and time left or “Ready” when due.
 
-Known gap: With 1–59 seconds left, the panel adds a minute. At 30 seconds it shows `1m 30s`. The core still pays on time.
-
 #### Scenario: Two cores unlocked
 
 - **WHEN** cores I and II are unlocked

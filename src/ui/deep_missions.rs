@@ -750,8 +750,13 @@ pub(super) fn render_deploy(
     if let Some(msg) = &ui.flash_message {
         put_text(buffer, height as i32 - 2, 1, msg, Color::LightRed);
     }
+    let squad_footer;
     let footer = if ui.staging_mission_index.is_some() {
-        "[\u{2191}/\u{2193}] Navigate  [Space] Toggle Merc  [Enter] Launch  [Esc] Cancel"
+        squad_footer = format!(
+            "Squad {}/5  [Space] Toggle  [Enter] Launch  [Esc] Cancel",
+            ui.staged_squad.len()
+        );
+        &squad_footer
     } else {
         "[\u{2190}/\u{2192}] Switch  [\u{2191}/\u{2193}] Select  [Enter] Assign Squad  [Esc] Close"
     };
@@ -1327,7 +1332,13 @@ fn render_new_mission_compact(
         // Compact Phase 1 detail for selected mission
         if let Some(m) = available.get(ui.selected_index) {
             row += 1;
-            if row < content_bottom && !m.description.is_empty() {
+            if row < content_bottom && matches!(m.mission_type, MissionType::Construction(_)) {
+                if let MissionType::Construction(building) = m.mission_type {
+                    let effect = texts::building_offer(&deep.persistent, building, m.layer);
+                    put_text(buffer, row, 1, &effect, Color::DarkGray);
+                    row += 1;
+                }
+            } else if row < content_bottom && !m.description.is_empty() {
                 let desc_trunc: String = m.description.chars().take((width - 4).max(10)).collect();
                 put_text(buffer, row, 1, &desc_trunc, Color::DarkGray);
                 row += 1;
@@ -1341,7 +1352,11 @@ fn render_new_mission_compact(
                 row += 1;
             }
             if row < content_bottom {
-                let mut detail = format!("Pwr: {}  ", m.min_squad_power);
+                let mut detail = if can_fail(m.mission_type) {
+                    format!("Rec. Power {}  ", m.min_squad_power)
+                } else {
+                    String::new()
+                };
                 if m.marks_cost > 0 {
                     let marks = deep.session.warband_marks;
                     let afford = if marks >= m.marks_cost { "" } else { " LOW" };
@@ -1366,7 +1381,7 @@ fn render_new_mission_compact(
     } else {
         // Phase 2: Squad picker for selected mission
         if let Some(mi) = ui.staging_mission_index {
-            if let Some(m) = available.get(mi) {
+            if let Some(m) = ui.staged_offer.as_ref().or_else(|| available.get(mi)) {
                 let tc = mission_type_color(m.mission_type);
                 let forecast = squad_forecast(m, &ui.staged_squad, &deep.session, &deep.persistent);
                 let cost_str = if m.marks_cost > 0 {
@@ -1460,10 +1475,14 @@ fn render_new_mission_compact(
                     texts::forecast_text(m.mission_type, &forecast)
                 };
                 let percent = forecast.power_percent();
-                let power_text = format!(
-                    "Pwr: {}/{} ({}%)  ",
-                    forecast.power, forecast.recommended_power, percent
-                );
+                let power_text = if is_safe {
+                    String::new()
+                } else {
+                    format!(
+                        "Pwr: {}/{} ({}%)  ",
+                        forecast.power, forecast.recommended_power, percent
+                    )
+                };
                 let color = if is_safe {
                     Color::Green
                 } else {
@@ -1549,7 +1568,11 @@ fn render_new_mission_split(
     }
 
     let detail_idx = ui.staging_mission_index.unwrap_or(ui.selected_index);
-    let Some(m) = available.get(detail_idx) else {
+    let Some(m) = ui
+        .staged_offer
+        .as_ref()
+        .or_else(|| available.get(detail_idx))
+    else {
         return;
     };
 
@@ -1860,7 +1883,10 @@ fn put_building_reward(
     layer: u32,
 ) -> i32 {
     for line in [
-        format!("  \u{25c6} {}", texts::building_effect(building)),
+        format!(
+            "  \u{25c6} {}",
+            texts::building_offer(persistent, building, layer)
+        ),
         format!("    {}", texts::building_lasts(persistent, building, layer)),
     ] {
         if row < bottom {
@@ -2103,19 +2129,15 @@ fn render_mission_detail_phase1(
     }
     row += 1; // blank line after Operations
 
-    // ── Requires Section ──
-    if row < content_bottom {
-        put_text(buffer, row, detail_inner_left, "Requires", Color::Cyan);
-        row += 1;
-    }
-
-    if row < content_bottom {
+    if can_fail(mission.mission_type) && row < content_bottom {
+        let power =
+            crate::deep::layers::mission_power_threshold(mission.layer, mission.mission_type);
         put_text(
             buffer,
             row,
             detail_inner_left,
-            &format!("  Min Power  {}", mission.min_squad_power),
-            Color::White,
+            &format!("Recommended Power {power}"),
+            Color::Cyan,
         );
         row += 1;
     }
@@ -2146,7 +2168,7 @@ fn render_mission_detail_phase1(
             row += 1;
         }
     }
-    row += 1; // blank line after Requires
+    row += 1; // blank line after recommendations
 
     // ── Rewards Section ──
     if row < content_bottom {
@@ -2163,7 +2185,13 @@ fn render_mission_detail_phase1(
                 mission.layer,
             );
         } else {
-            put_text(buffer, row, detail_inner_left, "Rewards", Color::Cyan);
+            put_text(
+                buffer,
+                row,
+                detail_inner_left,
+                "Full success rewards",
+                Color::Cyan,
+            );
             row += 1;
 
             row = put_marks_reward(
@@ -2391,7 +2419,13 @@ fn render_squad_summary_panel(
                 mission.layer,
             );
         } else {
-            put_text(buffer, row, detail_inner_left, "Rewards", Color::Cyan);
+            put_text(
+                buffer,
+                row,
+                detail_inner_left,
+                "Full success rewards",
+                Color::Cyan,
+            );
             row += 1;
 
             row = put_marks_reward(

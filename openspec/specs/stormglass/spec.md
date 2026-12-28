@@ -148,8 +148,6 @@ Loading a hero or replacing the active save files during play SHALL close the Ex
 
 Invoke Challenge SHALL cost 3,000 Stormglass and draw three distinct types at random from the 14, excluding pending ones. Fewer than three eligible types SHALL block payment. A pick SHALL never duplicate a pending challenge.
 
-Known gap: Discovery continues in the Exchange. A discovery before Y can leave fewer than three choices for the full price. A discovery after payment can put an offered type in the menu, where picking it adds a duplicate.
-
 #### Scenario: Invoke presents three choices
 
 - **WHEN** the player pays 3,000 Stormglass to invoke a challenge and at least three non-pending challenge types exist

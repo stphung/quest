@@ -42,7 +42,7 @@ Buffer {
         "││                                                                                                                                                            ││",
         "││ Consumers:                                                            ── Upgrade to Level 2 ──                                                             ││",
         "││   S0 → ✨ Forged Light                                                Cost:       125 🔥 (50% of buffer)                                                   ││", // hidden by multi-width symbols: [(11, " "), (90, " ")]
-        "││                                                                       Build time: 2h 00m 00s                                                               ││",
+        "││                                                                       Production stops for 2h 00m 00s                                                      ││",
         "││                                                                       Production: 25 → 38/hr                                                               ││",
         "││                                                                       Buffer:     250 → 375                                                                ││",
         "││                                                                                                                                                            ││",
@@ -276,7 +276,7 @@ Buffer {
         x: 158, y: 36, fg: Rgb(180, 120, 220), bg: Reset, underline: Reset, modifier: NONE,
         x: 2, y: 37, fg: Reset, bg: Rgb(10, 5, 18), underline: Reset, modifier: NONE,
         x: 72, y: 37, fg: Rgb(120, 100, 160), bg: Rgb(10, 5, 18), underline: Reset, modifier: NONE,
-        x: 95, y: 37, fg: Reset, bg: Rgb(10, 5, 18), underline: Reset, modifier: NONE,
+        x: 104, y: 37, fg: Reset, bg: Rgb(10, 5, 18), underline: Reset, modifier: NONE,
         x: 158, y: 37, fg: Rgb(180, 120, 220), bg: Reset, underline: Reset, modifier: NONE,
         x: 2, y: 38, fg: Reset, bg: Rgb(10, 5, 18), underline: Reset, modifier: NONE,
         x: 72, y: 38, fg: Rgb(120, 100, 160), bg: Rgb(10, 5, 18), underline: Reset, modifier: NONE,

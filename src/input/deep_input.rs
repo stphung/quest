@@ -40,6 +40,11 @@ pub(super) fn handle_deep(
     // Clear any transient error message on the next key press.
     deep_ui.flash_message = None;
 
+    // Every key belongs to the confirmation, including help and navigation.
+    if deep_ui.promotion_pending {
+        return handle_roster(key, deep_state, deep_ui, game_state, achievements);
+    }
+
     // [?] toggles help panel from any view.
     if key.code == KeyCode::Char('?') {
         deep_ui.show_help = !deep_ui.show_help;
@@ -476,6 +481,8 @@ fn handle_mission_pool(
                 );
                 if active < max {
                     deep_ui.staging_mission_index = Some(deep_ui.selected_index);
+                    deep_ui.staged_offer =
+                        Some(deep_state.session.available_missions[deep_ui.selected_index].clone());
                     deep_ui.staged_squad.clear();
                     deep_ui.selected_index = 0; // Reset cursor for roster browsing.
                 } else {
@@ -530,6 +537,8 @@ fn handle_squad_assignment(
                     // Cap squad size at 5.
                     if deep_ui.staged_squad.len() < 5 {
                         deep_ui.staged_squad.push(merc_id);
+                    } else {
+                        deep_ui.flash_message = Some("Squad full (5/5)".into());
                     }
                 }
             }
@@ -543,7 +552,9 @@ fn handle_squad_assignment(
             }
 
             if let Some(mission_idx) = deep_ui.staging_mission_index {
-                if mission_idx < deep_state.session.available_missions.len() {
+                if deep_ui.staged_offer.as_ref().is_some_and(|offer| {
+                    deep_state.session.available_missions.get(mission_idx) == Some(offer)
+                }) {
                     let now = UtcTime::now();
                     if let Err(SquadAssignmentError::InsufficientMarks {
                         required,
@@ -572,6 +583,7 @@ fn handle_squad_assignment(
 
                     // Clean up staging state and switch to Active tab.
                     deep_ui.staging_mission_index = None;
+                    deep_ui.staged_offer = None;
                     deep_ui.staged_squad.clear();
                     deep_ui.view = DeepView::Active;
                     deep_ui.selected_index = 0;
@@ -580,14 +592,18 @@ fn handle_squad_assignment(
                 }
             }
 
-            // Staging index was invalid — clean up.
+            // Another squad can clear a layer and replace the offer while we pick.
+            deep_ui.flash_message = Some("Offers changed. Choose a mission again.".into());
+            deep_ui.selected_index = 0;
             deep_ui.staging_mission_index = None;
+            deep_ui.staged_offer = None;
             deep_ui.staged_squad.clear();
             InputResult::Continue
         }
         KeyCode::Esc => {
             // Cancel squad assignment, return to mission list.
             deep_ui.staging_mission_index = None;
+            deep_ui.staged_offer = None;
             deep_ui.staged_squad.clear();
             deep_ui.selected_index = 0;
             InputResult::Continue

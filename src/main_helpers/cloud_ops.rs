@@ -833,7 +833,7 @@ mod tests {
         fn poll(
             &mut self,
             cloud: &mut CloudSyncState,
-            autosave: &mut Option<JoinHandle<()>>,
+            autosave: &mut Option<JoinHandle<bool>>,
         ) -> bool {
             let action = self.poll_frame(cloud, autosave);
             self.apply(action.expect("a cloud operation should have finished"))
@@ -843,7 +843,7 @@ mod tests {
         fn poll_frame(
             &mut self,
             cloud: &mut CloudSyncState,
-            autosave: &mut Option<JoinHandle<()>>,
+            autosave: &mut Option<JoinHandle<bool>>,
         ) -> Option<CloudActionResult> {
             poll_cloud_result(
                 cloud,
@@ -1074,6 +1074,52 @@ mod tests {
         let json: serde_json::Value =
             serde_json::from_slice(file.as_blob().unwrap().content()).unwrap();
         json["levels"][0].as_u64().unwrap() as u8
+    }
+
+    #[test]
+    fn manual_cloud_push_snapshots_the_live_game_and_refuses_a_stale_upload() {
+        let mut game = Game::new();
+        game.set_progress(1);
+        game.snapshot();
+        let (remote, mut cloud) = game.link_cloud();
+        game.set_progress(4);
+        game.open_vault();
+        cloud.op_in_flight = true;
+        game.dispatch_linked(InputResult::PushCloud, &mut cloud);
+        assert_eq!(game.level_on("main"), 1);
+        cloud.op_in_flight = false;
+        assert!(matches!(
+            game.dispatch_linked(InputResult::PushCloud, &mut cloud),
+            TimeVaultAction::Handled
+        ));
+        assert!(cloud.op_in_flight);
+        cloud
+            .rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        assert_eq!(level_in(remote.path(), "main"), 4);
+        cloud.op_in_flight = false;
+        // A file write failure is just as important as a Git failure.
+        let hero = game.dir.path().join("my_hero.json");
+        std::fs::remove_file(&hero).unwrap();
+        std::fs::create_dir(&hero).unwrap();
+        game.dispatch_linked(InputResult::PushCloud, &mut cloud);
+        assert!(!cloud.op_in_flight);
+        assert!(game
+            .browser()
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("Save failed"));
+        assert_eq!(level_in(remote.path(), "main"), 4);
+        std::fs::remove_dir(&hero).unwrap();
+        game.browser().error = None;
+        game.set_progress(6);
+        std::fs::write(game.dir.path().join(".git/index.lock"), "").unwrap();
+        game.dispatch_linked(InputResult::PushCloud, &mut cloud);
+        assert!(!cloud.op_in_flight);
+        assert!(game.browser().error.is_some());
+        assert_eq!(level_in(remote.path(), "main"), 4);
     }
 
     /// Git replaces the files and only then notices the lock. The game took
@@ -1405,7 +1451,7 @@ mod tests {
                     &loom,
                 )
                 .join()
-                .unwrap();
+                .unwrap()
             })
         };
         game.set_progress(4);
@@ -1771,7 +1817,7 @@ mod tests {
         cloud.tx.send(done).unwrap();
 
         game.set_progress(6);
-        let mut autosave = Some(std::thread::spawn(|| {}));
+        let mut autosave = Some(std::thread::spawn(|| true));
         let action = game.poll_frame(&mut cloud, &mut autosave).unwrap();
         assert!(
             autosave.is_none(),

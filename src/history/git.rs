@@ -18,6 +18,8 @@ use super::types::{CommitInfo, CommitMetadata, SaveEvent, TimelineInfo};
 /// Errors produced by history git operations.
 #[derive(Debug)]
 pub enum HistoryError {
+    /// A required file could not be written before taking a snapshot.
+    SaveFailed,
     /// An underlying libgit2 error.
     Git(git2::Error),
     /// `commit()` was called but no files had changed.
@@ -139,6 +141,7 @@ impl HistoryError {
 impl std::fmt::Display for HistoryError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            HistoryError::SaveFailed => write!(f, "Save failed. Check disk space and permissions."),
             HistoryError::Git(e) => write!(f, "git error: {e}"),
             HistoryError::NothingToCommit => write!(f, "nothing to commit"),
             HistoryError::BranchNotFound(name) => write!(f, "branch not found: {name}"),

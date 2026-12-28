@@ -82,6 +82,10 @@ pub(super) fn handle_vault_selection(
                 // At max selections: prestige immediately.
                 // Under max: require a second Enter to confirm.
                 if selected_slots.len() >= vault_slots || *confirm_pending {
+                    if !crate::character::prestige::can_prestige(state) {
+                        *overlay = GameOverlay::None;
+                        return InputResult::Continue;
+                    }
                     // Remember selections for next time
                     haven.last_vault_selections = selected_slots.clone();
                     crate::character::prestige::perform_prestige_with_vault(state, selected_slots);
@@ -115,6 +119,10 @@ pub(super) fn handle_prestige_confirm(
 ) -> InputResult {
     match key.code {
         KeyCode::Char('y') | KeyCode::Char('Y') => {
+            if !crate::character::prestige::can_prestige(state) {
+                *overlay = GameOverlay::None;
+                return InputResult::Continue;
+            }
             if haven.vault_tier() > 0 {
                 // Pre-populate with last vault selections (filtered to slots with items,
                 // truncated to current vault capacity)

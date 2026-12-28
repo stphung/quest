@@ -459,6 +459,32 @@ pub fn draw_ui_with_update(
         return;
     }
 
+    // Boards own the keys and need the terminal width. Keep a zone header
+    // only where it leaves room for the tallest board and its controls.
+    if game_state.active_minigame.is_some() {
+        let mut board = frame.area();
+        if ctx.tier >= SizeTier::L && board.height >= 31 {
+            stats_panel::draw_zone_info(
+                frame,
+                Rect { height: 3, ..board },
+                game_state,
+                achievements,
+                &ctx,
+            );
+            board.y += 3;
+            board.height -= 3;
+        }
+        draw_right_content(
+            frame,
+            board,
+            game_state,
+            achievements,
+            &ctx,
+            max_fishing_rank,
+        );
+        return;
+    }
+
     let hints = key_hints::HintContext {
         haven_discovered,
         soulforge_discovered,
@@ -628,13 +654,7 @@ fn draw_m_layout(
     constraints.push(Constraint::Min(5)); // Activity area (full width)
     constraints.push(Constraint::Length(1)); // Event ticker
 
-    // A minigame needs the rows, and takes the keys away from the hints anyway
-    let hint_rows = if game_state.active_minigame.is_some() {
-        1
-    } else {
-        HINT_ROWS
-    };
-    constraints.push(Constraint::Length(hint_rows)); // Key hints
+    constraints.push(Constraint::Length(HINT_ROWS)); // Key hints
 
     let chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -695,8 +715,7 @@ fn draw_s_layout(
     let area = frame.area();
 
     // Check if a minigame or special view is active — if so, give it all the space
-    let has_special_activity = game_state.active_minigame.is_some()
-        || game_state.challenge_menu.is_open
+    let has_special_activity = game_state.challenge_menu.is_open
         || game_state.active_fishing.is_some()
         || game_state.active_dungeon.is_some();
 
@@ -917,24 +936,6 @@ fn draw_right_panel(
     ctx: &LayoutContext,
     max_fishing_rank: u32,
 ) {
-    // Skip border wrapping for minigames — they have their own frames
-    if game_state.active_minigame.is_some() {
-        let chunks = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Length(3), Constraint::Min(10)])
-            .split(area);
-        stats_panel::draw_zone_info(frame, chunks[0], game_state, achievements, ctx);
-        draw_right_content(
-            frame,
-            chunks[1],
-            game_state,
-            achievements,
-            ctx,
-            max_fishing_rank,
-        );
-        return;
-    }
-
     // Get zone name and color for the border
     let prog = &game_state.zone_progression;
     let zone = crate::zones::get_zone(prog.current_zone_id);
@@ -1078,10 +1079,34 @@ fn format_hp_label(name: &str, current: u64, max: u64) -> String {
     format!("{}:{}/{}", name, cur_s, max_s)
 }
 
+/// Up to four columns including the unit, so even the narrowest fight
+/// can show both timers, DPS and the latest hit without dropping digits.
+fn compact_damage(n: u64) -> String {
+    if n < 10_000 {
+        return n.to_string();
+    }
+    let mut scaled = n as f64;
+    for unit in ["K", "M", "B", "T", "Q", "E"] {
+        scaled /= 1000.0;
+        if scaled.round() < 1000.0 {
+            return if scaled < 9.95 {
+                format!("{scaled:.1}{unit}")
+            } else {
+                format!("{scaled:.0}{unit}")
+            };
+        }
+    }
+    unreachable!()
+}
+
+fn dps_label(dps: f64) -> String {
+    format!(" DPS:{}", compact_damage(dps.round() as u64))
+}
+
 /// Combat/idle status strip: delegates to shared table layout with player DPS.
 fn draw_status_strip_combat(frame: &mut Frame, row0: Rect, row1: Rect, game_state: &GameState) {
     let row1_info = Span::styled(
-        format!(" DPS:{:.0}", combat_scene::player_dps(game_state)),
+        dps_label(combat_scene::player_dps(game_state)),
         Style::default().fg(Color::DarkGray),
     );
     let msg = throbber::waiting_message(game_state.character_xp);
@@ -1106,7 +1131,14 @@ fn render_flash(frame: &mut Frame, area: Rect, flash: Option<&crate::combat::typ
             }
             s
         };
-        let text = Paragraph::new(Span::styled(&flash.text, style.bg(Color::Reset)))
+        let mut label = flash.text.clone();
+        if Line::from(label.as_str()).width() > area.width as usize {
+            let digits = label.trim_matches(|c: char| !c.is_ascii_digit());
+            if let Ok(n) = digits.parse::<u64>() {
+                label = label.replace(digits, &compact_damage(n));
+            }
+        }
+        let text = Paragraph::new(Span::styled(label, style.bg(Color::Reset)))
             .alignment(ratatui::layout::Alignment::Right);
         frame.render_widget(text, area);
     }
@@ -1137,10 +1169,12 @@ fn draw_status_strip_table(
 
     // Proportional 4-column layout: [HP Gauge] [Timer w/ label] [Info] [Flash]
     let col_constraints = [
-        Constraint::Percentage(38), // HP Gauge
-        Constraint::Fill(1),        // Timer LineGauge (with label)
-        Constraint::Percentage(15), // Info (DPS / room)
-        Constraint::Percentage(15), // Flash
+        Constraint::Length(
+            (row0.width.saturating_mul(38) / 100).min(row0.width.saturating_sub(25)),
+        ),
+        Constraint::Fill(1),
+        Constraint::Length(9),
+        Constraint::Length(6),
     ];
 
     // --- Row 1: Player ---
@@ -1210,7 +1244,8 @@ fn draw_status_strip_table(
 
         // Dynamic name truncation based on gauge width
         let gauge_width = cols1[0].width as usize;
-        let name_budget = gauge_width.saturating_sub(12).max(4);
+        let numbers = format_hp_label("", enemy.current_hp, enemy.max_hp);
+        let name_budget = gauge_width.saturating_sub(numbers.len());
         let name: String = enemy.name.chars().take(name_budget).collect();
         let enemy_label = format_hp_label(&name, enemy.current_hp, enemy.max_hp);
 
@@ -1255,9 +1290,15 @@ fn draw_status_strip_table(
         }
 
         // Enemy DPS
-        let enemy_dps = enemy.damage as f64 / enemy_interval;
+        let bonuses = crate::core::power_rating::current_combat_bonuses(game_state);
+        let enemy_dps = crate::combat::attacks::enemy_hit(
+            enemy.damage,
+            &game_state.cached_derived_stats,
+            &bonuses,
+        ) as f64
+            / enemy_interval;
         let enemy_dps_text = Paragraph::new(Span::styled(
-            format!(" DPS:{:.0}", enemy_dps),
+            dps_label(enemy_dps),
             Style::default().fg(Color::DarkGray),
         ));
         frame.render_widget(enemy_dps_text, cols1[2]);

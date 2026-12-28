@@ -73,7 +73,14 @@ pub fn render_go_scene(
     const MIN_WIDTH: u16 = 27;
     const MIN_HEIGHT: u16 = 14;
     if area.width < MIN_WIDTH || area.height < MIN_HEIGHT {
-        render_minigame_too_small(frame, area, "Go", MIN_WIDTH, MIN_HEIGHT);
+        render_minigame_too_small(
+            frame,
+            area,
+            "Go",
+            MIN_WIDTH,
+            MIN_HEIGHT,
+            game.forfeit_pending,
+        );
         return;
     }
 
@@ -191,11 +198,12 @@ fn render_status_bar_content(frame: &mut Frame, area: Rect, game: &GoGame) {
     }
 
     // Show pass feedback when opponent passed
-    let (status_text, status_color) = if game.last_move == Some(GoMove::Pass) {
-        ("Foe passed - [P] ends the game", Color::Yellow)
-    } else {
-        ("Your turn", Color::White)
-    };
+    let (status_text, status_color) =
+        if game.last_move == Some(GoMove::Pass) && game.current_player == Stone::Black {
+            ("Foe passed - [P] ends the game", Color::Yellow)
+        } else {
+            ("Your turn", Color::White)
+        };
 
     render_status_bar(
         frame,
@@ -266,7 +274,7 @@ fn render_info_panel(frame: &mut Frame, area: Rect, game: &GoGame) {
     ]);
 
     // Show pass indicator when opponent passed
-    if game.last_move == Some(GoMove::Pass) {
+    if game.last_move == Some(GoMove::Pass) && game.current_player == Stone::Black {
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled(
             ">> Foe passed! <<",

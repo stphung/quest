@@ -38,7 +38,14 @@ pub fn render_vault_warden(
     let min_height = grid_display_height + 6;
 
     if area.width < min_width || area.height < min_height {
-        render_minigame_too_small(frame, area, "Vault Warden", min_width, min_height);
+        render_minigame_too_small(
+            frame,
+            area,
+            "Vault Warden",
+            min_width,
+            min_height,
+            game.forfeit_pending,
+        );
         return;
     }
 
@@ -48,7 +55,11 @@ pub fn render_vault_warden(
         " Vault Warden ",
         BORDER_COLOR,
         grid_display_height,
-        26,
+        if area.width >= grid_display_width + 28 {
+            26
+        } else {
+            0
+        },
         ctx,
     );
 
@@ -109,11 +120,22 @@ fn render_status_bar_content(frame: &mut Frame, area: Rect, game: &VaultWardenGa
     render_status_bar(
         frame,
         area,
-        "Arranging relics...",
+        if game.attempts_remaining == 0 {
+            "No restarts left. [R] loses the game!"
+        } else {
+            "Arranging relics..."
+        },
         BORDER_COLOR,
         &[
             ("[Arrows]", "Move"),
-            ("[R]", "Restart"),
+            (
+                "[R]",
+                if game.attempts_remaining == 0 {
+                    "Lose"
+                } else {
+                    "Restart"
+                },
+            ),
             ("[Esc]", "Forfeit"),
         ],
     );

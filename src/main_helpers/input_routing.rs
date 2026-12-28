@@ -37,12 +37,12 @@ pub enum InputAction {
 /// exit the game loop.
 pub fn route_game_input(
     result: InputResult,
-    ctx: &GameContext<'_>,
+    ctx: &mut GameContext<'_>,
     character_manager: &CharacterManager,
     last_save_instant: &mut Option<Instant>,
     last_save_time: &mut Option<UtcTime>,
 ) -> InputAction {
-    let state = &*ctx.state;
+    let state = &mut *ctx.state;
     let global_achievements = &*ctx.achievements;
     let haven = &*ctx.haven;
     let enhancement = &*ctx.enhancement;
@@ -68,38 +68,29 @@ pub fn route_game_input(
             }
             InputAction::QuitToSelect
         }
-        InputResult::NeedsSave | InputResult::NeedsSaveAll => {
-            if !debug_mode {
-                save_files(
-                    character_manager,
-                    state,
-                    global_achievements,
-                    haven,
-                    enhancement,
-                    deep,
-                    loom_state,
-                );
-                *last_save_instant = Some(Instant::now());
-                *last_save_time = Some(UtcTime::now());
+        InputResult::NeedsSave
+        | InputResult::NeedsSaveAll
+        | InputResult::NeedsSaveWithEvent(_)
+        | InputResult::NeedsSaveAllWithEvent(_) => {
+            if debug_mode {
+                return InputAction::Continue;
             }
-            InputAction::Continue
-        }
-        InputResult::NeedsSaveWithEvent(event) | InputResult::NeedsSaveAllWithEvent(event) => {
-            if !debug_mode {
-                save_files(
-                    character_manager,
-                    state,
-                    global_achievements,
-                    haven,
-                    enhancement,
-                    deep,
-                    loom_state,
-                );
-                *last_save_instant = Some(Instant::now());
-                *last_save_time = Some(UtcTime::now());
-                InputAction::DeferCommit(event)
-            } else {
-                InputAction::Continue
+            let saved = save_files(
+                character_manager,
+                state,
+                global_achievements,
+                haven,
+                enhancement,
+                deep,
+                loom_state,
+            );
+            if !super::persistence::record_save(saved, state, last_save_instant, last_save_time) {
+                return InputAction::Continue;
+            }
+            match result {
+                InputResult::NeedsSaveWithEvent(event)
+                | InputResult::NeedsSaveAllWithEvent(event) => InputAction::DeferCommit(event),
+                _ => InputAction::Continue,
             }
         }
         // StartChronoSurge is handled by dispatch_chrono_surge() before reaching
@@ -212,6 +203,44 @@ pub fn dispatch_time_vault_action(
     last_commit_instant: &mut Option<Instant>,
     last_commit_time: &mut Option<UtcTime>,
 ) -> TimeVaultAction {
+    // A manual upload includes changes since the last milestone. Unlike a
+    // switch, it must also push an existing snapshot when nothing changed.
+    if matches!(result, InputResult::PushCloud) {
+        if debug_mode || cloud.op_in_flight || cloud.config.is_none() {
+            return TimeVaultAction::Handled;
+        }
+        let Some(repo) = history_repo else {
+            return TimeVaultAction::Handled;
+        };
+        let snapshot = save_and_commit(
+            state,
+            character_manager,
+            global_achievements,
+            haven,
+            enhancement,
+            deep,
+            loom_state,
+            repo,
+            last_save_time,
+            last_commit_instant,
+            last_commit_time,
+        );
+        if let Err(error) = snapshot {
+            let message = vault_error(&error);
+            cloud.status = crate::history::cloud::CloudStatus::Error(message.clone());
+            if let GameOverlay::TimeVault { browser } = overlay {
+                browser.error = Some(message);
+                browser.cloud_status = cloud.status.clone();
+            }
+            return TimeVaultAction::Handled;
+        }
+        if let GameOverlay::TimeVault { browser } = overlay {
+            super::cloud_ops::refresh_after_sync(repo, browser);
+        }
+        super::cloud_sync::start_upload(cloud, overlay, quest_dir);
+        return TimeVaultAction::Handled;
+    }
+
     // Snapshot the current progress, let `replace` change the save files, and
     // reload the hero. The browser then selects the branch `select`, if any.
     let mut replace_saves = |replace: &dyn Fn(&HistoryRepo) -> Result<(), HistoryError>,
@@ -228,13 +257,14 @@ pub fn dispatch_time_vault_action(
             deep,
             loom_state,
             repo,
-            cloud,
-            quest_dir,
             last_save_time,
             last_commit_instant,
             last_commit_time,
         );
-        if let Err(error) = snapshot.and_then(|()| replace(repo)) {
+        if matches!(snapshot, Ok(true)) {
+            super::cloud_sync::start_upload(cloud, overlay, quest_dir);
+        }
+        if let Err(error) = snapshot.and_then(|_| replace(repo)) {
             if let GameOverlay::TimeVault { ref mut browser } = overlay {
                 browser.error = Some(vault_error(&error));
             }
@@ -314,10 +344,8 @@ pub fn dispatch_time_vault_action(
     }
 }
 
-/// Save current state to disk, create an AutoSave commit, and optionally
-/// push to cloud. Shared by RestoreSave, ForkSave, and SwitchSaveBranch.
-///
-/// On an error, don't replace the save files: the progress is in no snapshot.
+/// Return whether the save created a new snapshot. Restores upload only a
+/// new snapshot. A manual push also sends any older outstanding snapshots.
 #[allow(clippy::too_many_arguments)]
 fn save_and_commit(
     state: &GameState,
@@ -328,14 +356,12 @@ fn save_and_commit(
     deep: &DeepState,
     loom_state: &crate::loom::LoomState,
     repo: &HistoryRepo,
-    cloud: &mut CloudSyncState,
-    quest_dir: &Path,
     last_save_time: &mut Option<UtcTime>,
     last_commit_instant: &mut Option<Instant>,
     last_commit_time: &mut Option<UtcTime>,
-) -> Result<(), HistoryError> {
+) -> Result<bool, HistoryError> {
     let before = repo.head_id();
-    let snapshot = snapshot_current(
+    snapshot_current(
         character_manager,
         state,
         global_achievements,
@@ -344,23 +370,14 @@ fn save_and_commit(
         deep,
         loom_state,
         repo,
-    );
+    )?;
     *last_save_time = Some(UtcTime::now());
-    if snapshot.is_ok() && repo.head_id() != before {
+    let created = repo.head_id() != before;
+    if created {
         *last_commit_instant = Some(Instant::now());
         *last_commit_time = Some(UtcTime::now());
-        if !cloud.op_in_flight {
-            if let Some(ref config) = cloud.config {
-                super::cloud_ops::spawn_cloud_push(
-                    &mut cloud.op_in_flight,
-                    &cloud.tx,
-                    quest_dir,
-                    &config.token,
-                );
-            }
-        }
     }
-    snapshot
+    Ok(created)
 }
 
 /// Reload the character from disk after a Time Vault operation (restore, fork,
@@ -483,7 +500,7 @@ mod tests {
         fn route(&mut self, result: InputResult) -> InputAction {
             route_game_input(
                 result,
-                &self.h.ctx(),
+                &mut self.h.ctx(),
                 &self.manager,
                 &mut self.last_save_instant,
                 &mut self.last_save_time,
@@ -617,6 +634,23 @@ mod tests {
             assert_eq!(s.files(), ALL_FILES, "{result:?}");
             assert_eq!(s.on_disk().character_level, 42, "{result:?}");
             assert!(s.save_is_stamped(), "{result:?}");
+        }
+    }
+
+    #[test]
+    fn a_failed_save_does_not_advance_the_clock_or_schedule_a_snapshot() {
+        for file in ALL_FILES {
+            let mut s = Session::new();
+            std::fs::create_dir(s.dir.path().join(file)).unwrap();
+            for action in [
+                InputResult::NeedsSave,
+                InputResult::NeedsSaveWithEvent(SaveEvent::ManualSave),
+            ] {
+                let result = s.route(action);
+                assert!(!s.save_is_stamped(), "{file}");
+                assert!(!matches!(result, InputAction::DeferCommit(_)));
+            }
+            assert!(!s.h.state.ticker.is_empty());
         }
     }
 

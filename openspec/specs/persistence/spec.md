@@ -226,7 +226,7 @@ A failed hero load SHALL return an error and leave the file in place. The roster
 
 ### Requirement: Distinguish heroes from shared files
 
-The roster SHALL scan `.json` files. It SHALL skip valid JSON without a string `character_name` and flag files it cannot read or parse. Sort by last save, newest first, using zero for an unreadable header.
+The roster SHALL scan `.json` files. It SHALL skip valid JSON without a string `character_name` and flag unreadable hero files. Skip unreadable files with reserved account names and `.cloud.json`. Sort by last save, newest first, using zero for an unreadable header.
 
 #### Scenario: Account files excluded from character list
 
@@ -236,7 +236,7 @@ The roster SHALL scan `.json` files. It SHALL skip valid JSON without a string `
 #### Scenario: Damaged account file
 
 - **WHEN** `haven.json` holds text that is not valid JSON
-- **THEN** it appears in the character list as a corrupted save, because the game cannot tell what the file was
+- **THEN** the character list omits it and never offers to delete it as a hero
 
 #### Scenario: Listing ordered by recency
 
@@ -344,12 +344,12 @@ Quest SHALL write a temporary file in the same directory before replacing each d
 
 ### Requirement: Continue after an ordinary save failure
 
-If a file cannot be written during ordinary play, Quest SHALL continue without warning and try again on the next save. Creation and rename errors are visible (see [`character-roster`](../character-roster/spec.md)). There is no lock between separate running copies of the game.
+If a file cannot be written during ordinary play, Quest SHALL warn in the ticker, keep the last successful save time and try again on the next save. Creation and rename errors are visible (see [`character-roster`](../character-roster/spec.md)). There is no lock between separate running copies of the game.
 
 #### Scenario: Disk is full
 
 - **WHEN** an autosave cannot write because the disk is full
-- **THEN** the game goes on without a message, and the next autosave tries again 30 seconds later
+- **THEN** the ticker reports a failed save and the next autosave tries again 30 seconds later
 
 #### Scenario: Two games use one save folder
 

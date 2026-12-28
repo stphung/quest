@@ -233,8 +233,8 @@ pub(super) fn build_startup_splash_text(
             CloudStatus::Linked => (
                 "\u{2601}",
                 match &repo_label {
-                    Some(r) => format!("synced @ {}", r),
-                    None => "synced".to_string(),
+                    Some(r) => format!("linked @ {}", r),
+                    None => "linked".to_string(),
                 },
             ),
             CloudStatus::Syncing => (
@@ -279,7 +279,9 @@ pub(super) fn build_startup_splash_text(
     )]));
 
     let has_create_slot = characters.len() < 3;
-    for i in 0..3 {
+    // A manual import can leave more than three files in the folder.
+    let first = selected_index.saturating_sub(2);
+    for i in first..first + 3 {
         if let Some(character) = characters.get(i) {
             let is_selected = i == selected_index;
             let marker = if is_selected { "\u{25b6} " } else { "  " };
@@ -368,6 +370,15 @@ pub(super) fn build_startup_splash_text(
             Span::styled("  \u{2570} ", hero_border),
             Span::styled("[Enter]", Style::default().fg(Color::Green)),
             Span::styled(" Create", label_style),
+        ]
+    } else if characters
+        .get(selected_index)
+        .is_some_and(|hero| hero.is_corrupted)
+    {
+        vec![
+            Span::styled("  ╰ ", hero_border),
+            Span::styled("[D]", key_style),
+            Span::styled(" Delete", label_style),
         ]
     } else {
         vec![
@@ -738,7 +749,7 @@ mod tests {
     /// The game starts from 16 rows, of which the text has 13.
     #[test]
     fn heroes_are_in_sight_on_the_start_screen_of_a_low_window() {
-        let heroes: Vec<CharacterInfo> = ["Astrid", "Bjorn", "Sigrid"]
+        let mut heroes: Vec<CharacterInfo> = ["Astrid", "Bjorn", "Sigrid", "extra"]
             .iter()
             .map(|name| CharacterInfo {
                 character_id: String::new(),
@@ -752,6 +763,8 @@ mod tests {
                 is_corrupted: false,
             })
             .collect();
+        heroes[3].filename = "broken.json".into();
+        heroes[3].is_corrupted = true;
         let draw = |saved: usize, selected: usize, rows: usize| -> String {
             let text = build_startup_splash_text(
                 None,
@@ -770,6 +783,12 @@ mod tests {
             let rows: Vec<String> = text.iter().take(rows).map(Line::to_string).collect();
             rows.join("\n")
         };
+        let damaged = draw(4, 3, 15);
+        assert!(
+            damaged.contains("broken.json") && damaged.contains("[D] Delete"),
+            "{damaged}"
+        );
+        assert!(!damaged.contains("[Enter] Play") && !damaged.contains("[R] Rename"));
         for rows in 13..60 {
             let screen = draw(0, 0, rows);
             assert!(screen.contains("[Enter] Create"), "{rows} rows\n{screen}");

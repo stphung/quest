@@ -33,7 +33,7 @@ pub(super) fn render_mission_results(
     let modal_width = target_width.min(area.width.saturating_sub(4));
     // Extra rows needed for per-merc progress bars (1 bar line per surviving squad member)
     let squad_bar_rows = mission.squad.len() as u16;
-    let modal_height = (24 + squad_bar_rows).min(area.height.saturating_sub(4));
+    let modal_height = (24 + squad_bar_rows).min(area.height.saturating_sub(2));
     let x = area.x + (area.width.saturating_sub(modal_width)) / 2;
     let y = area.y + (area.height.saturating_sub(modal_height)) / 2;
     let modal_area = Rect::new(x, y, modal_width, modal_height);
@@ -62,15 +62,17 @@ pub(super) fn render_mission_results(
 
     // Mission header
     lines.push(Line::from(""));
-    lines.push(Line::from(vec![Span::styled(
-        format!(
-            "{} \u{2014} Layer {} \u{2014} {}",
-            mission.mission_type.display_name(),
-            mission.layer,
-            crate::deep::LayerTier::from_layer(mission.layer).display_name()
-        ),
-        Style::default().fg(Color::White),
-    )]));
+    let mut heading = format!(
+        "{} — Layer {}",
+        mission.mission_type.display_name(),
+        mission.layer
+    );
+    let tier = crate::deep::LayerTier::from_layer(mission.layer).display_name();
+    if heading.chars().count() + 3 + tier.len() <= inner.width as usize {
+        heading.push_str(" — ");
+        heading.push_str(tier);
+    }
+    lines.push(Line::styled(heading, Style::default().fg(Color::White)));
 
     // Outcome
     lines.push(Line::from(vec![
@@ -92,6 +94,17 @@ pub(super) fn render_mission_results(
             .add_modifier(Modifier::BOLD),
     )));
 
+    if let crate::deep::MissionType::Construction(building) = mission.mission_type {
+        if result.outcome == MissionOutcome::Success {
+            lines.push(Line::from(format!("  Built {}", building.display_name())));
+        }
+    }
+    if let Some(layer) = deep.persistent.layer_record(mission.layer) {
+        lines.push(Line::from(format!(
+            "  Layer {} familiarity: {}%",
+            mission.layer, layer.familiarity
+        )));
+    }
     if result.marks_earned > 0 {
         lines.push(Line::from(Span::styled(
             format!("  + {} Warband Marks", result.marks_earned),
@@ -121,6 +134,10 @@ pub(super) fn render_mission_results(
             .add_modifier(Modifier::BOLD),
     )));
 
+    // Leave room for each mercenary and the collection key before adding bars.
+    let body_rows = inner.height.saturating_sub(1) as usize;
+    let header_rows = lines.iter().filter(|line| line.width() > 0).count();
+    let show_bars = header_rows + 2 * mission.squad.len() <= body_rows;
     for merc_id in &mission.squad {
         if let Some(merc) = deep.session.find_merc(*merc_id) {
             let level_up = result
@@ -145,27 +162,36 @@ pub(super) fn render_mission_results(
             };
 
             // Build merc header line
-            let level_display = if level_up.is_some() {
+            let level_display = if level_up.is_some() && !result.injured_mercs.contains(merc_id) {
                 String::new() // level info is in the label
             } else {
                 format!(" L{}", merc.level)
             };
-            lines.push(Line::from(vec![
-                Span::styled(format!("  {} ", icon), Style::default().fg(color)),
+            let status = Line::from(vec![
+                Span::styled(format!("  {icon} "), Style::default().fg(color)),
                 Span::styled(
                     format!(
-                        "{} ({}{})",
+                        "{} ({}{level_display})",
                         merc.name,
-                        merc.archetype.display_name(),
-                        level_display,
+                        merc.archetype.display_name()
                     ),
                     Style::default().fg(Color::White),
                 ),
-                Span::styled(format!(" \u{2014} {}", label), Style::default().fg(color)),
-            ]));
+                Span::styled(format!(" — {label}"), Style::default().fg(color)),
+            ]);
+            // The longest generated name still fits with a level and "injured"
+            // when we omit the class and icon in a 40-column terminal.
+            lines.push(if status.width() <= inner.width as usize {
+                status
+            } else {
+                Line::styled(
+                    format!("{}{level_display} {label}", merc.name),
+                    Style::default().fg(color),
+                )
+            });
 
             // Progress bar toward next level (skip for lost mercs and max level)
-            if !result.lost_mercs.contains(merc_id) && merc.level < 20 {
+            if show_bars && !result.lost_mercs.contains(merc_id) && merc.level < 20 {
                 let needed = Mercenary::missions_to_next_level(merc.level);
                 let progress = if needed > 0 {
                     merc.missions_completed % needed
@@ -181,7 +207,7 @@ pub(super) fn render_mission_results(
                 let filled = ((ratio * bar_width as f64).round() as usize).min(bar_width);
                 let bar: String =
                     "\u{2588}".repeat(filled) + &"\u{2591}".repeat(bar_width - filled);
-                let bar_color = if level_up.is_some() {
+                let bar_color = if level_up.is_some() && !result.injured_mercs.contains(merc_id) {
                     Color::Rgb(255, 215, 0)
                 } else {
                     Color::Cyan
@@ -237,15 +263,15 @@ pub(super) fn render_mission_results(
     ]));
     lines.push(Line::from(Span::styled(
         format!(
-            "  Roster: {} ready  {} injured  {} lost",
-            ready_count, injured_count, lost_count
+            "{}{ready_count} ready  {injured_count} injured  {lost_count} lost",
+            if inner.width < 40 { "" } else { "  Roster: " }
         ),
         Style::default().fg(Color::DarkGray),
     )));
 
     // Debrief narrative — per-layer, per-mission-type unique text
     let narrative = crate::deep::narratives::layer_narrative(mission.layer, &mission.mission_type);
-    if !narrative.is_empty() {
+    if result.outcome == MissionOutcome::Success && !narrative.is_empty() {
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled(
             narrative,
@@ -256,6 +282,11 @@ pub(super) fn render_mission_results(
     }
 
     lines.push(Line::from(""));
+    // Enter is the only key accepted while a result is open.
+    if lines.len() > body_rows {
+        lines.retain(|line| line.width() > 0);
+        lines.truncate(body_rows);
+    }
     lines.push(Line::from(Span::styled(
         "[Enter] Collect and Close",
         Style::default().fg(Color::DarkGray),

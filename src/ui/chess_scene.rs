@@ -30,10 +30,17 @@ pub fn render_chess_scene(
         return;
     }
 
-    const MIN_WIDTH: u16 = 45;
-    const MIN_HEIGHT: u16 = 22;
+    const MIN_WIDTH: u16 = 46;
+    const MIN_HEIGHT: u16 = 23;
     if area.width < MIN_WIDTH || area.height < MIN_HEIGHT {
-        render_minigame_too_small(frame, area, "Chess", MIN_WIDTH, MIN_HEIGHT);
+        render_minigame_too_small(
+            frame,
+            area,
+            "Chess",
+            MIN_WIDTH,
+            MIN_HEIGHT,
+            game.forfeit_pending,
+        );
         return;
     }
 
@@ -406,7 +413,12 @@ fn render_chess_game_over(
                 (GameResultType::Loss, "DEFEAT", "Checkmate", String::new())
             }
         }
-        ChessResult::Draw => (GameResultType::Draw, "DRAW", "Stalemate", String::new()),
+        ChessResult::Draw => (
+            GameResultType::Draw,
+            "DRAW",
+            "The game is drawn",
+            String::new(),
+        ),
     };
 
     // Render banner at bottom of board area

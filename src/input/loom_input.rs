@@ -347,10 +347,11 @@ fn handle_build_input(
                     let max = loom_state.persistent.max_shuttles();
                     if current >= max {
                         build.step = BuildStep::Blocked {
-                            message: format!(
-                                "Shuttle capacity reached ({}/{}). Demolish a shuttle or complete more patterns.",
-                                current, max
-                            ),
+                            message: if max == crate::loom::types::MAX_SHUTTLES {
+                                format!("All {max} slots full. Demolish a shuttle.")
+                            } else {
+                                format!("{current}/{max} slots full. Demolish a shuttle or complete more patterns.")
+                            },
                         };
                         return InputResult::Continue;
                     }
@@ -442,11 +443,28 @@ fn handle_build_input(
                     sources_a,
                     sources_b,
                 );
-                loom_ui.build = None;
-                loom_ui.graph_dirty = true; // trigger rebuild to restore selection
                 match result {
-                    Ok(_) => InputResult::NeedsSave,
-                    Err(_) => InputResult::Continue,
+                    Ok(_) => {
+                        loom_ui.build = None;
+                        loom_ui.graph_dirty = true;
+                        InputResult::NeedsSave
+                    }
+                    Err(error) => {
+                        use crate::loom::logic::ShuttleError;
+                        let message = match error {
+                            ShuttleError::InsufficientResources => format!(
+                                "Need {:.0} {:?} in a source buffer",
+                                crate::loom::logic::shuttle_build_cost(recipe.tier),
+                                recipe.input_a
+                            ),
+                            ShuttleError::AtCapacity => "All shuttle slots are full".into(),
+                            ShuttleError::TierLocked => "Shuttle tier locked".into(),
+                            ShuttleError::InvalidSource => "Source unavailable".into(),
+                            ShuttleError::InvalidRecipe => "Recipe unavailable".into(),
+                        };
+                        build.step = BuildStep::Blocked { message };
+                        InputResult::Continue
+                    }
                 }
             }
             _ => InputResult::Continue,
@@ -809,5 +827,14 @@ mod tests {
         let build = press(&mut ui, &keys);
         assert_eq!(build.selected_sources_b, [ember, third]);
         assert!(matches!(build.step, BuildStep::Confirm));
+        crate::loom::discovery::complete_discovery(&mut state);
+        state.persistent.patterns[0].completed = true;
+        let result = handle_loom(key(Enter), &mut state, &mut ui);
+        assert_eq!(result, InputResult::Continue);
+        let BuildStep::Blocked { message } = &ui.build.unwrap().step else {
+            panic!("missing build error")
+        };
+        assert!(message.contains("250"), "{message}");
+        assert!(state.persistent.shuttles.is_empty());
     }
 }

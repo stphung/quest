@@ -366,7 +366,11 @@ pub(super) fn render_confirming_content(
             buffer,
             row + 1,
             w,
-            "[\u{2190}\u{2192}] Switch mode",
+            if can_afford_oc {
+                "[←→] Switch mode"
+            } else {
+                "Not enough PR for Soul Tithe"
+            },
             Color::DarkGray,
         );
 

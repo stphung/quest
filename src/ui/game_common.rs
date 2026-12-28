@@ -18,7 +18,7 @@ use super::responsive::{LayoutContext, SizeTier};
 pub struct GameLayout {
     /// Main content area (board/grid) - top left, inside outer border
     pub content: Rect,
-    /// Status bar area (2 lines) - bottom left, inside outer border
+    /// Status bar area (2 lines), spanning both columns when controls need the space.
     pub status_bar: Rect,
     /// Info panel area - right side, with its own border
     pub info_panel: Rect,
@@ -88,10 +88,18 @@ pub fn create_game_layout(
         .constraints([Constraint::Min(content_min_height), Constraint::Length(2)])
         .split(h_chunks[0]);
 
+    let mut status_bar = v_chunks[1];
+    let mut info_panel = h_chunks[1];
+    // The hint for building a wall in Containment needs 59 columns. On
+    // narrower boards give controls the two rows below both panels.
+    if status_bar.width < 59 {
+        status_bar.width = inner.width;
+        info_panel.height = v_chunks[0].height;
+    }
     GameLayout {
         content: v_chunks[0],
-        status_bar: v_chunks[1],
-        info_panel: h_chunks[1],
+        status_bar,
+        info_panel,
     }
 }
 
@@ -528,6 +536,7 @@ pub fn render_minigame_too_small(
     game_name: &str,
     min_width: u16,
     min_height: u16,
+    forfeit_pending: bool,
 ) {
     frame.render_widget(Clear, area);
     let lines = vec![
@@ -557,7 +566,11 @@ pub fn render_minigame_too_small(
         )),
         Line::from(""),
         Line::from(Span::styled(
-            "[Esc] Forfeit",
+            if forfeit_pending {
+                "Forfeit game? [Esc] Confirm  [Any] Cancel"
+            } else {
+                "[Esc] Forfeit"
+            },
             Style::default().fg(Color::DarkGray),
         )),
     ];

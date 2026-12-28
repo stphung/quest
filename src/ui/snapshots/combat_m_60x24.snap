@@ -5,7 +5,7 @@ expression: frame
 Buffer {
     area: Rect { x: 0, y: 0, width: 60, height: 24 },
     content: [
-        " Combat Lv.45 | P:5 Diamond 4.04x | Zone 8: Sunken Kingdom (",
+        " Combat Lv.45 | P:5 Diamond 2.54x | Zone 8: Sunken Kingdom (",
         "                     XP: 0/30186 (0.0%)                     ",
         "┌ ⚔ Combat ⚔ ──────────────────────────────────────────────┐",
         "│████████████████████Player HP: 333/500                    │",
@@ -24,7 +24,7 @@ Buffer {
         "│║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║│",
         "│║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║║│",
         "│██████████████████Tidal Kraken: 512/820                   │",
-        "│        ⠙ In Combat | You: 1.5s  Foe: 2.0s | DPS: 7       │",
+        "│        ⠙ In Combat | You: 1.5s  Foe: 2.0s | DPS: 1       │",
         "└──────────────────────────────────────────────────────────┘",
         "💎750 SG │ Awaiting adventure...                            ", // hidden by multi-width symbols: [(1, " ")]
         "[Esc] Quit           [P] Prestige  [G] Stormglass           ",

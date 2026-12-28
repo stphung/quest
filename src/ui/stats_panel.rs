@@ -5,7 +5,7 @@ use super::stats_attributes::{attr_bg_color, attr_color, format_modifier};
 use super::stats_equipment::draw_equipment_names_only;
 use super::stats_prestige::{draw_deep_panel, format_eta};
 use crate::character::attributes::AttributeType;
-use crate::character::derived_stats::DerivedStats;
+
 use crate::character::prestige::{get_adventurer_rank, get_prestige_tier};
 use crate::core::game_logic::xp_for_next_level;
 use crate::core::game_state::GameState;
@@ -21,6 +21,14 @@ use ratatui::{
 
 // Re-export for haven_scene.rs which uses super::stats_panel::enhancement_style
 pub(super) use super::stats_equipment::enhancement_style;
+
+fn kill_xp_multiplier(state: &GameState) -> f64 {
+    let stats = &state.cached_derived_stats;
+    let bonus = state.cached_haven_bonuses.xp_gain_percent + state.cached_sigil_bonuses.xp_percent;
+    crate::core::xp::prestige_multiplier(state.prestige_rank, stats.charisma_modifier)
+        * stats.xp_multiplier
+        * (1.0 + bonus / 100.0)
+}
 
 /// Cached map of prestige rank → unlocked feature/zone names.
 /// Built once from zone data + hardcoded feature unlocks, avoids
@@ -242,9 +250,7 @@ fn draw_hero_panel(
     }
 
     let tier = get_prestige_tier(game_state.prestige_rank);
-    let cha_mod = game_state.attributes.modifier(AttributeType::Charisma);
-    let effective_multiplier =
-        DerivedStats::prestige_multiplier(tier.multiplier, &game_state.attributes);
+    let effective_multiplier = kill_xp_multiplier(game_state);
 
     // Prestige row 1: Rank + prestige count
     let rank_spans = vec![
@@ -304,30 +310,16 @@ fn draw_hero_panel(
     }
 
     // Prestige row 3: XP multiplier
-    let mut xp_spans = vec![
-        Span::styled("⚡ XP: ", Style::default().add_modifier(Modifier::BOLD)),
+    prestige_lines.push(Line::from(vec![
         Span::styled(
-            format!("{:.2}x", tier.multiplier),
-            Style::default().fg(Color::Cyan),
+            "⚡ Kill XP: ",
+            Style::default().add_modifier(Modifier::BOLD),
         ),
-    ];
-    if cha_mod != 0 {
-        xp_spans.push(Span::styled(
-            format!(" +{:.1} CHA", cha_mod as f64 * 0.1),
-            Style::default().fg(Color::Yellow),
-        ));
-    }
-    xp_spans.push(Span::styled(
-        " \u{2192} ",
-        Style::default().fg(Color::DarkGray),
-    ));
-    xp_spans.push(Span::styled(
-        format!("{:.2}x", effective_multiplier),
-        Style::default()
-            .fg(Color::Green)
-            .add_modifier(Modifier::BOLD),
-    ));
-    prestige_lines.push(Line::from(xp_spans));
+        Span::styled(
+            format!("{effective_multiplier:.2}x"),
+            Style::default().fg(Color::Green),
+        ),
+    ]));
 
     // Prestige row 4: Unlock hint (uses cached lookup to avoid per-frame zone scan)
     let next_prestige = get_next_prestige_tier(game_state.prestige_rank);
@@ -338,7 +330,7 @@ fn draw_hero_panel(
             format!("\u{1f513} +{:.2}x mult", mult_delta)
         } else {
             format!(
-                "\u{1f513} +{:.2}x mult \u{00b7} Unlocks: {}",
+                "\u{1f513} +{:.2}x mult \u{00b7} Rank for: {}",
                 mult_delta,
                 unlocks.join(", ")
             )
@@ -562,7 +554,7 @@ pub(super) fn draw_zone_info(
     put_text_centered(&mut buffer, 0, width, &subzone_line, Color::White);
 
     // --- Row 1: Boss progress ---
-    if height > 1 {
+    if height > 1 && game_state.active_dungeon.is_none() && game_state.active_fishing.is_none() {
         if let Some(weapon) = prog.boss_weapon_blocked(achievements) {
             let text = format!("\u{2694}\u{fe0f} BOSS: {} [Need {}!]", boss_name, weapon);
             put_text_centered(&mut buffer, 1, width, &text, Color::Yellow);
@@ -740,8 +732,7 @@ pub(super) fn draw_compact_stats_bar(
     achievements: &crate::achievements::Achievements,
 ) {
     let tier = get_prestige_tier(game_state.prestige_rank);
-    let effective_multiplier =
-        DerivedStats::prestige_multiplier(tier.multiplier, &game_state.attributes);
+    let effective_multiplier = kill_xp_multiplier(game_state);
 
     let prog = &game_state.zone_progression;
     let current_zone = crate::zones::get_zone(prog.current_zone_id);
@@ -877,6 +868,19 @@ fn format_play_time(total_seconds: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn kill_xp_includes_gear_attributes_haven_and_sigils() {
+        let mut state = crate::fixtures::fresh("Hero", 0);
+        state.cached_derived_stats.charisma_modifier = 5;
+        state.cached_derived_stats.xp_multiplier = 2.0;
+        state.cached_haven_bonuses.xp_gain_percent = 20.0;
+        state.cached_sigil_bonuses.xp_percent = 30.0;
+        assert_eq!(
+            super::kill_xp_multiplier(&state),
+            crate::core::xp::prestige_multiplier(0, 5) * 3.0
+        );
+    }
+
     use super::{format_play_time, prestige_unlock_names};
 
     /// Beating the boss of Zone 10 opens Zone 11 at any rank.

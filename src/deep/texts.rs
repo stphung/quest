@@ -144,6 +144,26 @@ pub fn building_effect(building: Infrastructure) -> String {
     }
 }
 
+/// Construction itself raises familiarity before the tower takes effect.
+pub fn building_offer(persistent: &DeepPersistent, building: Infrastructure, layer: u32) -> String {
+    if building == Infrastructure::Watchtower {
+        let familiarity = persistent
+            .layer_record(layer)
+            .map_or(0, |record| record.familiarity);
+        let after = familiarity
+            .saturating_add(super::layers::familiarity_gain(MissionType::Construction(
+                building,
+            )))
+            .min(100);
+        if FamiliarityLevel::from_familiarity(after) == FamiliarityLevel::Mastered {
+            return "No further tier bonus".into();
+        }
+        let gain = WATCHTOWER_FAMILIARITY.min(100 - after);
+        return format!("+{gain} familiarity here, once");
+    }
+    building_effect(building)
+}
+
 /// How long a new building on `layer` would be of use.
 pub fn building_lasts(persistent: &DeepPersistent, building: Infrastructure, layer: u32) -> String {
     match building {
@@ -301,6 +321,20 @@ mod tests {
     }
 
     /// Texts of a detail panel in a terminal of 80 columns.
+    #[test]
+    fn watchtower_counts_the_build_missions_own_gain() {
+        let mut deep = DeepPersistent::new();
+        for (before, expected) in [
+            (0, "+40"),
+            (69, "+26"),
+            (70, "No further"),
+            (100, "No further"),
+        ] {
+            deep.layer_record_mut(1).familiarity = before;
+            assert!(building_offer(&deep, Infrastructure::Watchtower, 1).starts_with(expected));
+        }
+    }
+
     #[test]
     fn texts_fit_the_detail_panels() {
         for &class in MercArchetype::ALL {

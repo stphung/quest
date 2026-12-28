@@ -34,7 +34,7 @@ Buffer {
         "││                                                                                                ││",
         "││                                                                                                ││",
         "│└────────────────────────────────────────────────────────────────────────────────────────────────┘│",
-        "└─────────────────── [↑↓] Navigate  [Space] Toggle  [Enter] Confirm  [Esc] Back ───────────────────┘",
+        "└────────────────── [↑↓] Navigate  [Space] Toggle  [Enter] Confirm  [Esc] Cancel ──────────────────┘",
     ],
     styles: [
         x: 0, y: 0, fg: Rgb(180, 120, 220), bg: Reset, underline: Reset, modifier: NONE,
@@ -199,7 +199,7 @@ Buffer {
         x: 98, y: 26, fg: Rgb(180, 120, 220), bg: Reset, underline: Reset, modifier: NONE,
         x: 2, y: 27, fg: Reset, bg: Rgb(10, 5, 18), underline: Reset, modifier: NONE,
         x: 98, y: 27, fg: Rgb(180, 120, 220), bg: Reset, underline: Reset, modifier: NONE,
-        x: 20, y: 29, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 80, y: 29, fg: Rgb(180, 120, 220), bg: Reset, underline: Reset, modifier: NONE,
+        x: 19, y: 29, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
+        x: 81, y: 29, fg: Rgb(180, 120, 220), bg: Reset, underline: Reset, modifier: NONE,
     ]
 }

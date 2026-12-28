@@ -8,7 +8,7 @@ Quest provides a bug report, a local frame timing log and a debug menu. This cap
 
 ### Requirement: Build a bug report during play
 
-Pressing `!` in the main view SHALL copy the save data to the clipboard and show a summary, including whether the copy worked and any error. Play continues behind the report. Esc SHALL cancel. Enter SHALL close the report and open a GitHub issue form with the summary filled in. If the browser cannot start, the game SHALL show the address of the empty form until the player presses Esc.
+Pressing `!` in the main view SHALL copy the save data to the clipboard and show a summary, including whether the copy worked and any error. A clipboard command must accept the data and exit successfully. Play continues behind the report. Esc SHALL cancel. Enter SHALL close the report and open a GitHub issue form with the summary filled in. If the browser cannot start, the game SHALL show the address of the empty form until the player presses Esc.
 
 #### Scenario: Report a bug
 

@@ -1353,3 +1353,166 @@ fn flag_on_v_in_the_signal_window_opens_the_vessel_screen() {
         );
     }
 }
+
+#[test]
+fn a_sixth_mercenary_gets_an_explanation() {
+    let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+    crate::deep::complete_discovery(&mut h.deep_state, &mut ChaCha8Rng::seed_from_u64(1));
+    let roster = &mut h.deep_state.session.roster;
+    let mut merc = roster.values().next().unwrap().clone();
+    for id in 101..104 {
+        merc.id = id;
+        roster.insert(id, merc.clone());
+    }
+    h.deep_ui.open = true;
+    h.deep_ui.view = crate::deep::DeepView::NewMission;
+    h.press(KeyCode::Enter);
+    for _ in 0..5 {
+        h.char(' ');
+        h.press(KeyCode::Down);
+    }
+    h.char(' ');
+    assert_eq!(h.deep_ui.staged_squad.len(), 5);
+    assert_eq!(h.deep_ui.flash_message.as_deref(), Some("Squad full (5/5)"));
+    assert!(render_deep(&h, 100, 30).contains("Squad full (5/5)"));
+}
+
+#[test]
+fn deep_requires_a_fresh_selection_when_a_different_mission_reuses_the_slot() {
+    use crate::deep::{DeepView, MissionType};
+
+    let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+    crate::deep::complete_discovery(&mut h.deep_state, &mut ChaCha8Rng::seed_from_u64(1));
+    h.deep_ui.open = true;
+    h.deep_ui.view = DeepView::NewMission;
+    h.deep_state.session.warband_marks = 500;
+    h.replay("Enter Space");
+    let squad = h.deep_ui.staged_squad.clone();
+    assert_eq!(squad.len(), 1);
+
+    // Isolate a change of mission type. The price and index still match.
+    let offer = &mut h.deep_state.session.available_missions[0];
+    let price = offer.marks_cost;
+    let replacement = match offer.mission_type {
+        MissionType::SupplyRun => MissionType::Recon,
+        _ => MissionType::SupplyRun,
+    };
+    offer.mission_type = replacement;
+    assert_eq!(h.replay("Enter"), InputResult::Continue);
+    assert!(h.deep_state.session.active_missions.is_empty());
+    assert_eq!(h.deep_state.session.warband_marks, 500);
+    assert!(h.deep_state.session.roster[&squad[0]].is_available());
+    assert!(h.deep_ui.staging_mission_index.is_none());
+    assert!(h.deep_ui.staged_offer.is_none());
+    assert!(h.deep_ui.staged_squad.is_empty());
+
+    assert_eq!(h.replay("Enter Space Enter"), InputResult::NeedsSave);
+    let active = &h.deep_state.session.active_missions;
+    assert_eq!(active.len(), 1);
+    assert_eq!(active[0].mission_type, replacement);
+    assert_eq!(active[0].squad, squad);
+    assert_eq!(h.deep_state.session.warband_marks, 500 - price);
+    assert_eq!(h.deep_ui.view, DeepView::Active);
+}
+
+#[test]
+fn deep_rejects_replaced_offers_and_help_cancels_a_promotion() {
+    use crate::deep::DeepView;
+    let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+    crate::deep::complete_discovery(&mut h.deep_state, &mut ChaCha8Rng::seed_from_u64(1));
+    h.deep_state.session.warband_marks = 5_000;
+    h.deep_ui.open = true;
+    h.deep_ui.view = DeepView::NewMission;
+    h.press(KeyCode::Enter);
+    h.char(' ');
+    assert_eq!(h.deep_ui.staged_squad.len(), 1);
+    h.deep_state.session.available_missions[0].marks_cost += 1;
+    assert_eq!(h.press(KeyCode::Enter), InputResult::Continue);
+    assert_eq!(h.deep_state.session.warband_marks, 5000);
+    assert!(h.deep_ui.staged_squad.is_empty());
+    assert!(h
+        .deep_ui
+        .flash_message
+        .as_deref()
+        .unwrap()
+        .contains("changed"));
+    h.deep_ui.view = DeepView::Roster;
+    h.deep_ui.promotion_pending = true;
+    h.char('?');
+    assert!(!h.deep_ui.promotion_pending);
+}
+
+#[test]
+fn a_passive_rank_can_make_prestige_ineligible_while_confirming() {
+    for vault in [false, true] {
+        let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+        h.state.character_level =
+            crate::character::prestige::get_next_prestige_tier(0).required_level as u32;
+        if vault {
+            h.haven.rooms.insert(HavenRoomId::Vault, 1);
+        }
+        h.replay("p");
+        if vault {
+            h.replay("y Enter");
+        }
+        h.state.prestige_rank = 1;
+        assert_eq!(
+            h.replay(if vault { "Enter" } else { "y" }),
+            InputResult::Continue
+        );
+        assert!(h.overlay_is_none());
+        assert_eq!(h.state.prestige_rank, 1);
+        assert!(h.state.character_level > 1);
+    }
+}
+#[test]
+fn message_shortcuts_and_achievement_section_keys_work_in_play() {
+    let mut h = achievements_ready();
+    h.haven.discovered = true;
+    h.overlay = GameOverlay::HavenDiscovery;
+    h.char('H');
+    assert!(h.haven_ui.showing);
+    h.replay("Esc");
+    h.overlay = GameOverlay::AchievementUnlocked {
+        achievements: vec![AchievementId::Level100],
+    };
+    h.char('a');
+    let category = |h: &InputHarness| match &h.overlay {
+        GameOverlay::Achievements { browser, .. } => browser.selected_category,
+        _ => panic!("not browsing"),
+    };
+    let first = category(&h);
+    h.char('>');
+    assert_ne!(category(&h), first);
+    h.char('<');
+    assert_eq!(category(&h), first);
+}
+
+#[test]
+fn the_advertised_shortcut_opens_each_discovered_screen() {
+    let mut h = ascension_ready();
+    h.overlay = GameOverlay::FractureRegionUnlock {
+        region: crate::zones::FractureRegion::RedFault,
+    };
+    h.char('u');
+    assert!(matches!(h.overlay, GameOverlay::AscensionConfirm));
+    let mut h = ascension_ready();
+    h.overlay = GameOverlay::DeepDiscovery;
+    h.char('d');
+    assert!(h.deep_ui.open);
+    let mut h = ascension_ready();
+    h.loom_state.persistent.discovered = true;
+    h.overlay = GameOverlay::LoomDiscovery;
+    h.char('l');
+    assert!(h.loom_ui.open);
+    let mut h = ascension_ready();
+    h.enhancement.discovered = true;
+    h.overlay = GameOverlay::SoulforgeDiscovery;
+    h.char('s');
+    assert!(h.soulforge_ui.open);
+    let mut h = ascension_ready();
+    h.state.stormglass_discovered = true;
+    h.overlay = GameOverlay::StormglassDiscovery;
+    h.char('g');
+    assert!(h.exchange_ui.open);
+}

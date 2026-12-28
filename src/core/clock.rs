@@ -91,6 +91,7 @@ impl UtcTime {
     }
 
     /// Formats the time in UTC, with `strftime` codes such as `%Y-%m-%d`.
+    #[allow(dead_code)]
     pub fn format_utc(self, format: &str) -> String {
         self.format_in(TimeZone::UTC, format)
     }

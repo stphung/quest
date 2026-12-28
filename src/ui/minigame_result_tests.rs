@@ -211,3 +211,31 @@ fn morris_says_when_a_piece_can_fly() {
     g.pieces_on_board = (3, 4);
     assert!(screen(game, true).contains("(flying!)"));
 }
+
+#[test]
+fn challenge_prompts_follow_the_actual_state() {
+    let mut game = started("vault_warden");
+    let ActiveMinigame::VaultWarden(g) = &mut game else {
+        unreachable!()
+    };
+    g.attempts_remaining = 0;
+    assert!(screen(game, true).contains("[R] loses the game"));
+    let mut game = started("go");
+    let ActiveMinigame::Go(g) = &mut game else {
+        unreachable!()
+    };
+    g.current_player = crate::challenges::go::Stone::White;
+    g.last_move = Some(crate::challenges::go::GoMove::Pass);
+    g.ai_thinking = true;
+    assert!(!screen(game, true).contains("Foe passed"));
+    let draw = lose!("chess", Chess, ChessResult::Draw, false);
+    assert!(!draw.contains("Stalemate"));
+    let mut game = started("rune");
+    let ActiveMinigame::Rune(g) = &mut game else {
+        unreachable!()
+    };
+    g.secret_code.clear();
+    g.forfeit_pending = true;
+    g.game_result = Some(crate::challenges::rune::RuneResult::Loss);
+    assert!(screen(game, true).contains("No code was drawn."));
+}

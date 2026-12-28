@@ -7,12 +7,12 @@ Buffer {
     content: [
         "┌ Fishing ─────────────────────────────────────────────────────────────────────┐┌ The Expanse ─────────────────────────────────────────────────────────────────┐",
         "│Level 80 Legend                                              ⚡ Power Level: 0││                           Subzone 1/4: Void's Edge                           │", // hidden by multi-width symbols: [(63, " ")]
-        "│⏱️ 2w 2d 16h 0m 0s                                                            ││                              [Boss in 10 kills]                              │", // hidden by multi-width symbols: [(2, " ")]
+        "│⏱️ 2w 2d 16h 0m 0s                                                            ││                               *                                              │", // hidden by multi-width symbols: [(2, " ")]
         "│                              XP: 0/71554 (0.0%)                              ││     The last solid ground before everything dissolves into possibility.      │",
         "│────────────────────────────────── Prestige ──────────────────────────────────││                                                                              │",
         "│🏆 Rank: 25 (Eternal) | 🔄 32                                                 ││ ████████████████████████████████Zone 11 / 11 ████████████████████████        │", // hidden by multi-width symbols: [(2, " "), (26, " ")]
         "│✦ Ascension III — ×8.0 power                                                  ││                                                                              │",
-        "│⚡ XP: 5.76x +4.5 CHA → 10.26x                                                ││──────────────────────────────────────────────────────────────────────────────│", // hidden by multi-width symbols: [(2, " ")]
+        "│⚡ Kill XP: 5.76x                                                             ││──────────────────────────────────────────────────────────────────────────────│", // hidden by multi-width symbols: [(2, " ")]
         "│🔓 +0.13x mult                                                                ││🎣 Rank: Myth Seeker (22)                                                     │", // hidden by multi-width symbols: [(2, " "), (82, " ")]
         "│███████████████████       Lv 80/325 to Eternal (P26)                          ││██                     40/1500 to Leviathan Lurer (23)                        │",
         "│──────────────────────── Attributes · Crit 5% (×2.00) ────────────────────────││──────────────────────────────────────────────────────────────────────────────│",
@@ -96,13 +96,12 @@ Buffer {
         x: 97, y: 2, fg: Reset, bg: Rgb(10, 1, 12), underline: Reset, modifier: NONE,
         x: 102, y: 2, fg: Reset, bg: Rgb(9, 1, 12), underline: Reset, modifier: NONE,
         x: 108, y: 2, fg: Reset, bg: Rgb(10, 1, 12), underline: Reset, modifier: NONE,
-        x: 111, y: 2, fg: DarkGray, bg: Rgb(10, 1, 12), underline: Reset, modifier: NONE,
-        x: 112, y: 2, fg: DarkGray, bg: Rgb(10, 2, 13), underline: Reset, modifier: NONE,
-        x: 117, y: 2, fg: DarkGray, bg: Rgb(11, 2, 14), underline: Reset, modifier: NONE,
-        x: 119, y: 2, fg: DarkGray, bg: Rgb(11, 3, 14), underline: Reset, modifier: NONE,
-        x: 123, y: 2, fg: DarkGray, bg: Rgb(12, 3, 15), underline: Reset, modifier: NONE,
-        x: 125, y: 2, fg: DarkGray, bg: Rgb(12, 4, 15), underline: Reset, modifier: NONE,
-        x: 129, y: 2, fg: Reset, bg: Rgb(12, 4, 15), underline: Reset, modifier: NONE,
+        x: 112, y: 2, fg: Rgb(170, 43, 130), bg: Rgb(10, 2, 13), underline: Reset, modifier: NONE,
+        x: 113, y: 2, fg: Reset, bg: Rgb(10, 2, 13), underline: Reset, modifier: NONE,
+        x: 117, y: 2, fg: Reset, bg: Rgb(11, 2, 14), underline: Reset, modifier: NONE,
+        x: 119, y: 2, fg: Reset, bg: Rgb(11, 3, 14), underline: Reset, modifier: NONE,
+        x: 123, y: 2, fg: Reset, bg: Rgb(12, 3, 15), underline: Reset, modifier: NONE,
+        x: 125, y: 2, fg: Reset, bg: Rgb(12, 4, 15), underline: Reset, modifier: NONE,
         x: 132, y: 2, fg: Reset, bg: Rgb(13, 4, 16), underline: Reset, modifier: NONE,
         x: 135, y: 2, fg: Reset, bg: Rgb(12, 4, 15), underline: Reset, modifier: NONE,
         x: 142, y: 2, fg: Reset, bg: Rgb(12, 3, 15), underline: Reset, modifier: NONE,
@@ -198,11 +197,8 @@ Buffer {
         x: 1, y: 7, fg: Reset, bg: Reset, underline: Reset, modifier: BOLD,
         x: 2, y: 7, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 3, y: 7, fg: Reset, bg: Reset, underline: Reset, modifier: BOLD,
-        x: 8, y: 7, fg: Cyan, bg: Reset, underline: Reset, modifier: NONE,
-        x: 13, y: 7, fg: Yellow, bg: Reset, underline: Reset, modifier: NONE,
-        x: 22, y: 7, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 25, y: 7, fg: Green, bg: Reset, underline: Reset, modifier: BOLD,
-        x: 31, y: 7, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 13, y: 7, fg: Green, bg: Reset, underline: Reset, modifier: NONE,
+        x: 18, y: 7, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 80, y: 7, fg: White, bg: Reset, underline: Reset, modifier: NONE,
         x: 0, y: 8, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 1, y: 8, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
