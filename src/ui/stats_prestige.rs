@@ -48,35 +48,37 @@ pub(super) fn highest_fishing_badge(
     None
 }
 
+/// Share the encounter dots between the hunt and the completed trophy.
+fn leviathan_progress(encounters: usize, width: u16) -> Vec<Span<'static>> {
+    let mut spans = vec![Span::styled(
+        "\u{1F40B} ",
+        Style::default().add_modifier(Modifier::BOLD),
+    )];
+
+    // The spaced dots and the longest suffix (trophy or +xx.x%) need 42 cells.
+    // In narrower panels group the dots in fives so they're still easy to count.
+    for i in 0..10 {
+        let (dot, color) = if i < encounters {
+            ("●", Color::Cyan)
+        } else {
+            ("○", Color::DarkGray)
+        };
+        spans.push(Span::styled(dot, Style::default().fg(color)));
+        if width >= 42 || i == 4 || i == 9 {
+            spans.push(Span::raw(" "));
+        }
+    }
+    spans.push(Span::raw("  "));
+    spans
+}
+
 /// Builds the Leviathan hunt tracker line for the fishing panel at rank 40.
 ///
 /// Layout: `🐋 ● ● ● ● ○ ○ ○ ○ ○ ○   ⚡ ▰▰▰▱▱▱▱ +6.5%`
-pub(super) fn build_leviathan_tracker_line(fishing: &FishingState) -> Line<'static> {
+pub(super) fn build_leviathan_tracker_line(fishing: &FishingState, width: u16) -> Line<'static> {
     let encounters = fishing.leviathan_encounters.min(10) as usize;
     let in_catch_phase = encounters >= 10;
-
-    let mut spans: Vec<Span<'static>> = Vec::new();
-
-    // Whale prefix
-    spans.push(Span::styled(
-        "\u{1F40B} ",
-        Style::default().add_modifier(Modifier::BOLD),
-    ));
-
-    // Encounter progress dots
-    for i in 0..10 {
-        if i < encounters {
-            spans.push(Span::styled("\u{25CF} ", Style::default().fg(Color::Cyan)));
-        } else {
-            spans.push(Span::styled(
-                "\u{25CB} ",
-                Style::default().fg(Color::DarkGray),
-            ));
-        }
-    }
-
-    // Separator
-    spans.push(Span::raw("  "));
+    let mut spans = leviathan_progress(encounters, width);
 
     // Lightning bolt
     spans.push(Span::styled(
@@ -133,21 +135,8 @@ pub(super) fn build_leviathan_tracker_line(fishing: &FishingState) -> Line<'stat
 /// Builds the Leviathan trophy line shown after the Leviathan has been caught.
 ///
 /// Layout: `🐋 ● ● ● ● ● ● ● ● ● ●   Storm Leviathan ✓`
-pub(super) fn build_leviathan_trophy_line() -> Line<'static> {
-    let mut spans: Vec<Span<'static>> = Vec::new();
-
-    // Whale prefix
-    spans.push(Span::styled(
-        "\u{1F40B} ",
-        Style::default().add_modifier(Modifier::BOLD),
-    ));
-
-    // All 10 dots filled
-    for _ in 0..10 {
-        spans.push(Span::styled("\u{25CF} ", Style::default().fg(Color::Cyan)));
-    }
-
-    spans.push(Span::raw("  "));
+pub(super) fn build_leviathan_trophy_line(width: u16) -> Line<'static> {
+    let mut spans = leviathan_progress(10, width);
     spans.push(Span::styled(
         "Storm Leviathan \u{2713}",
         Style::default()

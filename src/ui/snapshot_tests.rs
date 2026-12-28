@@ -459,6 +459,63 @@ fn snapshot_fishing_active() {
     assert_frame_snapshot("fishing_active_l_80x30", &state, 80, 30);
 }
 
+#[test]
+fn leviathan_hunt_shows_the_whole_lure_bonus_and_catch_chance() {
+    let mut state = fixtures::fresh("Fishing", CREATED_AT);
+    fixtures::active_fishing_session(&mut state);
+    state.fishing.rank = 40;
+    state.fishing.storm_lure_active = true;
+    for (encounters, tracking, ramp, expected) in [
+        (4, 0.06, 0.005, "+6.5%"),
+        (9, 0.135, 0.10, "+23.5%"),
+        (10, 0.15, 0.10, "50.0%"),
+    ] {
+        state.fishing.leviathan_encounters = encounters;
+        state.fishing.lure_tracking_bonus = tracking;
+        state.fishing.lure_miss_ramp = ramp;
+        for (width, height) in [(80, 30), (40, 16), (60, 24), (160, 45)] {
+            let rows = render_rows(&Scene::new(&state), width, height);
+            let hunt = rows
+                .iter()
+                .position(|row| row.contains("Storm Leviathan Hunt"))
+                .unwrap();
+            let tracker = &rows[hunt + 1];
+            assert_eq!(tracker.matches('●').count(), encounters as usize);
+            assert_eq!(tracker.matches('○').count(), 10 - encounters as usize);
+            assert!(tracker.contains(expected), "{width}x{height}: {tracker}");
+            assert_eq!(
+                rows.iter().any(|row| row.contains("Caught: 1/6")),
+                width >= 80 && height >= 30
+            );
+        }
+    }
+}
+
+#[test]
+fn leviathan_trophy_fits_below_the_rank_of_a_second_hero() {
+    let mut state = fixtures::fresh("Fishing", CREATED_AT);
+    fixtures::active_fishing_session(&mut state);
+    state.fishing.rank = 40;
+    state.fishing.leviathan_encounters = 2;
+    let mut scene = Scene::new(&state);
+    scene
+        .achievements
+        .unlock(AchievementId::StormLeviathan, Some("Other".into()));
+    for (width, height) in [(80, 30), (40, 16), (60, 24), (160, 45)] {
+        let rows = render_rows(&scene, width, height);
+        let rank = rows
+            .iter()
+            .position(|row| row.contains("The Unchained (40)"))
+            .unwrap();
+        let trophy = &rows[rank + 1];
+        assert_eq!(trophy.matches('●').count(), 10);
+        assert!(
+            trophy.contains("Storm Leviathan ✓"),
+            "{width}x{height}: {trophy}"
+        );
+    }
+}
+
 /// At the rank limit the bar says what raises it. Below it, it counts fish.
 #[test]
 fn the_fishing_bar_says_what_raises_the_rank_limit() {
