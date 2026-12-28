@@ -511,3 +511,73 @@ fn deep_forecast_names_full_success_and_never_requires_power() {
         assert!(detail.contains("Full success"), "{detail}");
     }
 }
+
+#[test]
+fn deep_results_keep_the_collection_key_below_the_rewards() {
+    use crate::deep::{MissionOutcome, MissionResult};
+
+    let mut deep = full_deep();
+    let ui = deep_ui(DeepView::Active, 0);
+    let mut mission = deep.session.active_missions.pop().unwrap();
+    mission.status = MissionStatus::Completed;
+    mission.mission_type = MissionType::Construction(Infrastructure::Watchtower);
+    mission.result = Some(MissionResult {
+        outcome: MissionOutcome::Success,
+        marks_earned: 0,
+        xp_earned: 0,
+        item_ilvl: None,
+        injured_mercs: vec![],
+        lost_mercs: vec![],
+        merc_level_ups: vec![],
+        danger_bonus_xp: false,
+    });
+    for count in [1, 5] {
+        mission.squad = (1..=count).collect();
+        deep.session.pending_results = vec![mission.clone()];
+        for (width, height) in [(80, 24), (80, 30), (40, 16), (160, 45)] {
+            let screen = deep_screen(width, height, &deep, &ui);
+            for text in [
+                "Built Watchtower",
+                "familiarity:",
+                &format!("Merc-{count:02}"),
+                "[Enter] Collect and Close",
+            ] {
+                assert_row(&screen, &[text], "mission results");
+            }
+        }
+    }
+}
+
+#[test]
+fn deep_failures_show_injuries_and_levels_without_success_text() {
+    use crate::deep::{MissionOutcome, MissionResult};
+
+    let mut deep = full_deep();
+    let ui = deep_ui(DeepView::Active, 0);
+    deep.session.roster.get_mut(&1).unwrap().level = 2;
+    let mut mission = deep.session.active_missions.pop().unwrap();
+    mission.status = MissionStatus::Completed;
+    mission.squad = vec![1];
+    mission.result = Some(MissionResult {
+        outcome: MissionOutcome::Failure,
+        marks_earned: 0,
+        xp_earned: 0,
+        item_ilvl: None,
+        injured_mercs: vec![1],
+        lost_mercs: vec![],
+        merc_level_ups: vec![(1, 1)],
+        danger_bonus_xp: false,
+    });
+    for (layer, kind, claim) in [
+        (20, MissionType::Breakthrough, "Layer cleared"),
+        (30, MissionType::GatewayExpedition, "Gateway opens"),
+    ] {
+        mission.layer = layer;
+        mission.mission_type = kind;
+        deep.session.pending_results = vec![mission.clone()];
+        let screen = deep_screen(160, 45, &deep, &ui);
+        assert_row(&screen, &["FAILURE"], "mission outcome");
+        assert_row(&screen, &["Merc-01", "L2", "injured"], "injured mercenary");
+        assert!(!rows(&screen).join("\n").contains(claim));
+    }
+}

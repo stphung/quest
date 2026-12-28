@@ -33,7 +33,7 @@ pub(super) fn render_mission_results(
     let modal_width = target_width.min(area.width.saturating_sub(4));
     // Extra rows needed for per-merc progress bars (1 bar line per surviving squad member)
     let squad_bar_rows = mission.squad.len() as u16;
-    let modal_height = (24 + squad_bar_rows).min(area.height.saturating_sub(4));
+    let modal_height = (24 + squad_bar_rows).min(area.height.saturating_sub(2));
     let x = area.x + (area.width.saturating_sub(modal_width)) / 2;
     let y = area.y + (area.height.saturating_sub(modal_height)) / 2;
     let modal_area = Rect::new(x, y, modal_width, modal_height);
@@ -132,6 +132,10 @@ pub(super) fn render_mission_results(
             .add_modifier(Modifier::BOLD),
     )));
 
+    // Leave room for each mercenary and the collection key before adding bars.
+    let body_rows = inner.height.saturating_sub(1) as usize;
+    let header_rows = lines.iter().filter(|line| line.width() > 0).count();
+    let show_bars = header_rows + 2 * mission.squad.len() <= body_rows;
     for merc_id in &mission.squad {
         if let Some(merc) = deep.session.find_merc(*merc_id) {
             let level_up = result
@@ -176,7 +180,7 @@ pub(super) fn render_mission_results(
             ]));
 
             // Progress bar toward next level (skip for lost mercs and max level)
-            if !result.lost_mercs.contains(merc_id) && merc.level < 20 {
+            if show_bars && !result.lost_mercs.contains(merc_id) && merc.level < 20 {
                 let needed = Mercenary::missions_to_next_level(merc.level);
                 let progress = if needed > 0 {
                     merc.missions_completed % needed
@@ -267,6 +271,11 @@ pub(super) fn render_mission_results(
     }
 
     lines.push(Line::from(""));
+    // Enter is the only key accepted while a result is open.
+    if lines.len() > body_rows {
+        lines.retain(|line| line.width() > 0);
+        lines.truncate(body_rows);
+    }
     lines.push(Line::from(Span::styled(
         "[Enter] Collect and Close",
         Style::default().fg(Color::DarkGray),
