@@ -923,7 +923,7 @@ pub fn render_deep_discovery_modal(frame: &mut Frame, area: Rect, _ctx: &LayoutC
         )),
         Line::from(""),
         Line::from(Span::styled(
-            "Send mercenaries on hour-long expeditions.",
+            "Send mercenaries on expeditions.",
             Style::default().fg(Color::Cyan),
         )),
         Line::from(Span::styled(

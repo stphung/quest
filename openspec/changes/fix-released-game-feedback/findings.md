@@ -16,7 +16,7 @@ Checked against c830e259. The numbers below are the audit IDs. All cloud checks 
 | 50 | Fixed | A discovery just before payment previously reduced the roll below three choices. The confirmation now rechecks eligibility and the pick avoids duplicate challenges. |
 | 51 | Fixed | #940 corrected the amount. Deep screens now identify full-success rewards. |
 | 52 | Already addressed | The current forecast shares resolution odds. Added tests for no full success below 75% and explicit numeric chances. A live Breakthrough showed no full success at 14/25 and 90% at 30/25. |
-| 53, 54, 55, 56 | Fixed | Deep reports reflect actual outcomes, familiarity and mercenary levels. Deploy distinguishes recommendations and the guild shows the price. Reviewed Deep snapshots. |
+| 53, 54, 55, 56 | Fixed | Deep reports reflect actual outcomes, familiarity and mercenary levels. Deploy distinguishes recommendations and the guild shows the price. Reviewed Deep snapshots. Result tests cover the Enter hint with one and five mercenaries and injury and level text at 40 columns. |
 | 57, 58, 59, 60 | Fixed | Infrastructure descriptions and Watchtower limits match their effects. Input replays cover cancellation and squad limits. |
 | 61, 62, 63 | Fixed | Power Core countdown uses the remaining seconds. Layer views distinguish the frontier from cleared and unreached layers. |
 | 64, 65 | Fixed | Achievement descriptions specify clearing a layer or succeeding on a Breakthrough. |
@@ -30,5 +30,10 @@ Checked against c830e259. The numbers below are the audit IDs. All cloud checks 
 | 90, 91, 92, 94, 97, 99 | Fixed | Vault dialogs and snapshots describe linking, loading a branch, deletion scope and conflicts. The active branch omits the switch action. |
 | 95, 96, 100 | Fixed | Typing tests cover sanitized collisions and case-only renames. Reserved malformed account files stay out of the roster. A selected damaged hero remains visible and only offers deletion. |
 | 98 | Fixed | A disposable command that accepts input then exits with failure now reports a clipboard error. |
-| 43, 46, 49, 66, 69, 70, 74, 82, 87, 93 | Needs a decision | Marked opinion in #939. No changes to balance, narrative or the scope of these prompts. |
+| 66, 70 | Fixed separately | #957 removed the one-hour claim. #956 explains the starting extractor and how to unlock missing sources. |
+| 43, 46, 49, 69, 74, 82, 87, 93 | Needs a decision | Marked opinion in #939. No changes to balance, narrative or the scope of these prompts. |
 | 101–126 | Deferred | Act II remains disabled and on hold under #734. No held god-item work under #235. |
+
+## Save reliability follow-up
+
+On leaving a hero, the game still returns to the roster and snapshots partial progress when a file cannot be written. With a directory blocking `achievements.json` in a disposable save folder, the new snapshot contained the hero alone. The quit path already ignored this failure before #939. Handle it separately from the save indicator and manual upload fixes above.

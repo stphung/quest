@@ -840,6 +840,44 @@ fn loom_hotkey_is_gated_on_discovery() {
     assert!(h.loom_ui.open, "[L] did not open the Loom of Worlds");
 }
 
+#[test]
+fn loom_blocked_build_explains_how_to_get_each_missing_input() {
+    use ratatui::{backend::TestBackend, Terminal};
+
+    let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+    crate::loom::complete_discovery(&mut h.loom_state);
+    h.loom_state.persistent.patterns[0].completed = true;
+    // Forged Light needs Ember (already unlocked) and Void Essence.
+    assert!(matches!(h.replay("l b Down Enter"), InputResult::Continue));
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    terminal
+        .draw(|frame| {
+            crate::ui::loom_scene::render_loom_overlay(
+                frame,
+                frame.area(),
+                &mut h.loom_state,
+                &mut h.loom_ui,
+                0,
+            );
+        })
+        .unwrap();
+    let screen = terminal.backend().to_string();
+    assert!(screen.contains("Unlock the Void Condenser for Void Essence."));
+    assert!(screen.contains("at least half full for 2h, or both for 1h."));
+    assert!(!screen.contains("lower-tier shuttle"));
+
+    for pattern in h.loom_state.persistent.patterns.iter_mut().take(8) {
+        pattern.completed = true;
+    }
+    // Condensed Ember needs a shuttle for Stillborn Song.
+    h.replay("Esc b Right Enter");
+    let crate::loom::BuildStep::Blocked { message } = h.loom_ui.build.unwrap().step else {
+        panic!("expected a missing shuttle");
+    };
+    assert!(message.contains("lower-tier shuttle for Stillborn Song"));
+    assert!(!message.contains("extractor"));
+}
+
 /// A harness eligible for Ascension I: the Deep is discovered, layer 3 is
 /// reached (Ascension I's gate), and enough PR is banked to afford it.
 fn ascension_ready() -> InputHarness {
