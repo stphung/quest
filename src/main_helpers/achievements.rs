@@ -186,7 +186,8 @@ mod tests {
         let mut achievements = Achievements::default();
         let mut voyage = VoyageState::begin(ID.to_string(), 1, UtcTime::now());
         achievements.on_vessel_arrived(Some("Hero"));
-        assert!(!achievements.is_modal_ready());
+        let start = achievements.accumulation_start.unwrap();
+        assert!(!achievements.is_modal_ready_at(start));
         announce_at_sea(achievements.take_modal_queue(), &mut voyage);
         let shown = messages(&voyage);
         assert!(shown > 0);

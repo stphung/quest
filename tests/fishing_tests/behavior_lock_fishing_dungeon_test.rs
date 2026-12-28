@@ -939,14 +939,13 @@ fn test_achievement_modal_queue_with_accumulation_window() {
         !achievements.modal_queue.is_empty(),
         "Modal queue should have achievement"
     );
-    assert!(
-        achievements.accumulation_start.is_some(),
-        "Accumulation timer should be started"
-    );
+    let start = achievements
+        .accumulation_start
+        .expect("Accumulation timer should be started");
 
     // Not ready immediately (500ms hasn't elapsed)
     assert!(
-        !achievements.is_modal_ready(),
+        !achievements.is_modal_ready_at(start),
         "Modal should not be ready immediately"
     );
 }

@@ -552,12 +552,8 @@ fn test_is_modal_ready_before_500ms_returns_false() {
     // Unlock triggers modal queue and starts accumulation timer
     achievements.unlock(AchievementId::SlayerI, Some("Hero".to_string()));
 
-    // Manually set the accumulation_start to 100ms ago, leaving a 400ms buffer
-    // under the 500ms threshold so scheduler jitter can't flip the assertion.
-    achievements.accumulation_start =
-        Some(std::time::Instant::now() - std::time::Duration::from_millis(100));
-
-    assert!(!achievements.is_modal_ready());
+    let start = achievements.accumulation_start.unwrap();
+    assert!(!achievements.is_modal_ready_at(start + std::time::Duration::from_millis(499)));
 }
 
 #[test]
@@ -627,11 +623,8 @@ fn test_is_modal_ready_exactly_at_500ms() {
     let mut achievements = Achievements::default();
     achievements.unlock(AchievementId::SlayerI, Some("Hero".to_string()));
 
-    // 501ms ago (500ms threshold + 1ms buffer to avoid boundary flake)
-    achievements.accumulation_start =
-        Some(std::time::Instant::now() - std::time::Duration::from_millis(501));
-
-    assert!(achievements.is_modal_ready());
+    let start = achievements.accumulation_start.unwrap();
+    assert!(achievements.is_modal_ready_at(start + std::time::Duration::from_millis(500)));
 }
 
 // =========================================================================

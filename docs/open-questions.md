@@ -60,7 +60,5 @@ These parts are written, but nothing in the game uses them:
   character select, the prestige and discovery dialogs, and in the Deep the recruits,
   mission launch, results and help.
 - Minigame snapshots show only a fresh game, never a win, a loss or giving up.
-- A few achievement tests compare against the real clock and can fail if the computer stalls
-  for half a second.
 - The save files that tests load come from one version of the game only, except for those of Act 2.
 - Nothing runs the benchmarks automatically.

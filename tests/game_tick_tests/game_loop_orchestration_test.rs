@@ -259,8 +259,9 @@ fn test_achievement_modal_not_shown_when_overlay_active() {
     achievements.unlock(AchievementId::SlayerI, Some("Test".to_string()));
 
     // Modal is not ready immediately (500ms accumulation window)
+    let start = achievements.accumulation_start.unwrap();
     assert!(
-        !achievements.is_modal_ready(),
+        !achievements.is_modal_ready_at(start),
         "Modal should not be ready immediately"
     );
     assert!(
