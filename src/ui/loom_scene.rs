@@ -1149,12 +1149,13 @@ fn render_bottom_panel_pattern(
     lines.push(Line::from("")); // placeholder for gauge row
 
     // Flavor text (italic, muted purple, quoted) — word-wrap to fit panel width.
-    if !pattern.flavor.is_empty() {
+    let flavor = crate::loom::discovery::pattern_flavor(pattern);
+    if !flavor.is_empty() {
         let flavor_style = Style::default()
             .fg(Color::Rgb(130, 110, 160))
             .add_modifier(Modifier::ITALIC);
         let max_width = area.width.saturating_sub(3) as usize;
-        let quoted = format!("\u{201c}{}\u{201d}", pattern.flavor);
+        let quoted = format!("\u{201c}{flavor}\u{201d}");
         let mut line_buf = String::from(" ");
         for word in quoted.split_whitespace() {
             if line_buf.len() + word.len() + 1 > max_width && line_buf.len() > 1 {
