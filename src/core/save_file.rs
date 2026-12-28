@@ -1,5 +1,8 @@
 //! Writes save files so that a crash or a full disk never damages one.
 
+mod recovery;
+pub use recovery::{complete_save, recover, save_group};
+
 use serde::{de::DeserializeOwned, Serialize};
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -43,6 +46,11 @@ pub fn load_json_or_default<T: DeserializeOwned + Default>(path: io::Result<Path
         .unwrap_or_default()
 }
 
+// Inject a failure at the actual replacement, including on an autosave thread.
+// Tests use a unique temporary directory, so other saves are unaffected.
+#[cfg(test)]
+pub(crate) static FAIL_RENAME: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
 fn replace_file(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
     let target = follow_links(path)?;
     let (temp, mut file) = create_temp_file(&target)?;
@@ -58,6 +66,15 @@ fn replace_file(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) ->
         // Without this, a power cut can leave an empty file under the new name.
         file.sync_all().or_else(ignore_unsupported)?;
         drop(file);
+        #[cfg(test)]
+        if FAIL_RENAME
+            .lock()
+            .unwrap()
+            .take_if(|p| *p == target)
+            .is_some()
+        {
+            return Err(io::Error::other("injected rename failure"));
+        }
         fs::rename(&temp, &target)
     })();
     if result.is_err() {
@@ -124,7 +141,7 @@ pub fn remove_leftovers(quest_dir: &Path) {
         let is_temp = entry
             .file_name()
             .to_str()
-            .is_some_and(|name| name.starts_with(TEMP_PREFIX));
+            .is_some_and(|name| name.starts_with(TEMP_PREFIX) && name != recovery::JOURNAL);
         let age = entry
             .metadata()
             .and_then(|meta| meta.modified())
@@ -257,6 +274,7 @@ mod tests {
         for (name, is_old) in [
             (".quest-save-1-0.tmp", true),
             (".quest-save-2-0.tmp", false),
+            (recovery::JOURNAL, true),
             ("hero.json", true),
         ] {
             let file = File::create(dir.path().join(name)).unwrap();
@@ -265,6 +283,9 @@ mod tests {
             }
         }
         remove_leftovers(dir.path());
-        assert_eq!(names(dir.path()), [".quest-save-2-0.tmp", "hero.json"]);
+        assert_eq!(
+            names(dir.path()),
+            [".quest-save-2-0.tmp", recovery::JOURNAL, "hero.json"]
+        );
     }
 }

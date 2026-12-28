@@ -263,6 +263,7 @@ pub fn backup_saves() -> Result<Option<PathBuf>, Box<dyn Error>> {
         return Ok(None); // No saves to backup
     }
 
+    let _guard = crate::core::save_file::complete_save(&quest_dir)?;
     // Find all JSON files (character saves)
     let saves: Vec<_> = fs::read_dir(&quest_dir)?
         .filter_map(|e| e.ok())

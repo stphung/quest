@@ -12,6 +12,7 @@ use git2::{
 };
 
 use super::types::{CommitInfo, CommitMetadata, SaveEvent, TimelineInfo};
+use crate::core::save_file::complete_save;
 
 // ── HistoryError ────────────────────────────────────────────────────────
 
@@ -41,7 +42,7 @@ pub(super) fn replace_saves(
     repo: &Repository,
     commit: &git2::Commit<'_>,
 ) -> Result<(), git2::Error> {
-    check_unlocked(repo)?;
+    let _guard = check_unlocked(repo)?;
     write_saves(repo, commit)?;
     repo.reset(commit.as_object(), git2::ResetType::Mixed, None)
 }
@@ -84,10 +85,11 @@ fn tree_with_backups<'r>(
 
 /// Fail if another program, or a game that was killed, has locked the history.
 ///
-/// Call this before replacing save files. Git replaces them first and only then
+/// Hold the returned guard until the replacement is finished so no regular save
+/// can start halfway through. Git replaces the files first and only then
 /// notices the lock. That looks as if nothing had changed, so the game would
 /// keep its old progress and save it over the new files.
-pub(super) fn check_unlocked(repo: &Repository) -> Result<(), git2::Error> {
+pub(super) fn check_unlocked(repo: &Repository) -> Result<std::fs::File, git2::Error> {
     let active = repo.find_reference("HEAD").and_then(|head| {
         let target = head.symbolic_target()?;
         Ok(target.map(str::to_string))
@@ -96,7 +98,12 @@ pub(super) fn check_unlocked(repo: &Repository) -> Result<(), git2::Error> {
     for name in ["index", "HEAD"].into_iter().chain(active.as_deref()) {
         check_file_unlocked(repo, name)?;
     }
-    Ok(())
+    complete_save(save_dir(repo)?).map_err(|e| git2::Error::from_str(&e.to_string()))
+}
+
+fn save_dir(repo: &Repository) -> Result<&Path, git2::Error> {
+    repo.workdir()
+        .ok_or_else(|| git2::Error::from_str("missing save directory"))
 }
 
 /// Fail if this file of the history, such as `refs/heads/main`, is locked.
@@ -186,6 +193,8 @@ impl HistoryRepo {
     /// is created, all files are staged, and an initial commit is recorded.
     /// The default branch is renamed to "main" if it was created as "master".
     pub fn init(quest_dir: &Path) -> Result<Self, HistoryError> {
+        std::fs::create_dir_all(quest_dir).map_err(|e| git2::Error::from_str(&e.to_string()))?;
+        let _guard = complete_save(quest_dir).map_err(|_| HistoryError::SaveFailed)?;
         let is_new = !quest_dir.join(".git").exists();
 
         let repo = if is_new {
@@ -314,6 +323,7 @@ impl HistoryRepo {
     }
 
     fn add_commit(&self, message: &str) -> Result<(), HistoryError> {
+        let _guard = complete_save(save_dir(&self.repo)?).map_err(|_| HistoryError::SaveFailed)?;
         if !self.has_changes()? {
             return Err(HistoryError::NothingToCommit);
         }
@@ -450,7 +460,7 @@ impl HistoryRepo {
     /// branch pointing at `commit_id`, and performs a hard checkout.
     pub fn fork_timeline(&self, branch_name: &str, commit_id: &str) -> Result<(), HistoryError> {
         validate_branch_name(branch_name)?;
-        check_unlocked(&self.repo)?;
+        let _guard = check_unlocked(&self.repo)?;
 
         // Check for duplicate.
         if self
@@ -491,7 +501,7 @@ impl HistoryRepo {
             .map_err(|_| HistoryError::BranchNotFound(branch_name.to_string()))?
             .get()
             .peel_to_commit()?;
-        check_unlocked(&self.repo)?;
+        let _guard = check_unlocked(&self.repo)?;
 
         let refname = format!("refs/heads/{branch_name}");
         write_saves(&self.repo, &commit)?;

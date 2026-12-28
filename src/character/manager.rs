@@ -66,15 +66,18 @@ pub struct CharacterManager {
 
 impl CharacterManager {
     pub fn new() -> io::Result<Self> {
-        let quest_dir = crate::core::paths::get_quest_dir()?;
-        fs::create_dir_all(&quest_dir)?;
-        Ok(Self { quest_dir })
+        Self::with_dir(crate::core::paths::get_quest_dir()?)
+    }
+
+    pub fn save_dir(&self) -> &std::path::Path {
+        &self.quest_dir
     }
 
     /// Creates a CharacterManager with a custom directory path.
     /// The game uses `new()` for the player's own saves.
     pub fn with_dir(quest_dir: PathBuf) -> io::Result<Self> {
         fs::create_dir_all(&quest_dir)?;
+        crate::core::save_file::recover(&quest_dir)?;
         Ok(Self { quest_dir })
     }
 }
