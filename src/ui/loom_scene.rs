@@ -569,16 +569,13 @@ fn render_bottom_panel(
                 lines
             }
             crate::loom::BuildStep::Blocked { message } => {
-                vec![
-                    Line::from(Span::styled(
-                        " Build Blocked",
-                        Style::default().fg(Color::Rgb(220, 60, 60)),
-                    )),
-                    Line::from(Span::styled(
-                        format!(" {}", message),
-                        Style::default().fg(Color::Rgb(160, 100, 100)),
-                    )),
-                ]
+                let mut lines = vec![Line::styled(" Build Blocked", Color::Rgb(220, 60, 60))];
+                lines.extend(
+                    message
+                        .lines()
+                        .map(|line| Line::styled(format!(" {line}"), Color::Rgb(160, 100, 100))),
+                );
+                lines
             }
         };
         frame.render_widget(
@@ -1471,6 +1468,32 @@ fn resource_name(resource: &crate::loom::types::Resource) -> &'static str {
     }
 }
 
+pub(crate) fn missing_source_message(missing: &[crate::loom::Resource]) -> String {
+    use crate::loom::{logic::node_native_resource, NodeId};
+
+    let mut lines = Vec::new();
+    let mut needs_extractor = false;
+    for resource in missing {
+        let name = resource_name(resource);
+        if let Some(node) = NodeId::ALL
+            .iter()
+            .find(|&&id| node_native_resource(id) == *resource)
+        {
+            lines.push(format!("Unlock the {} for {name}.", node.name()));
+            needs_extractor = true;
+        } else {
+            lines.push(format!("Build a lower-tier shuttle for {name}."));
+        }
+    }
+    if needs_extractor {
+        lines.push(
+            "Keep a neighboring extractor's buffer at least half full for 2h, or both for 1h."
+                .into(),
+        );
+    }
+    lines.join("\n")
+}
+
 /// The recipe being built, and which input to pick sources for.
 fn source_step_header(
     recipe: &crate::loom::recipes::Recipe,
@@ -1577,8 +1600,8 @@ pub fn render_loom_discovery_modal(
             Style::default().fg(Color::LightMagenta),
         )),
         Line::from(""),
-        Line::from("A vast pipeline network hums with"),
-        Line::from("potential. Six nodes await your command."),
+        Line::from("The Ember Spindle hums to life."),
+        Line::from("Five more extractors lie dormant."),
         Line::from(""),
         Line::from(Span::styled(
             "Press [L] to open the Loom.",
