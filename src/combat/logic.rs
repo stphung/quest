@@ -1902,6 +1902,48 @@ mod tests {
     }
 
     #[test]
+    fn boss_hunter_counts_bosses_and_dungeon_elites() {
+        use crate::achievements::AchievementId;
+
+        let mut rng = seeded_rng();
+        // Zone 1 ends at subzone 3. A pending overworld boss waits outside a dungeon.
+        for (room, boss_subzone, counts) in [
+            (None, None, false),
+            (None, Some(1), true),
+            (None, Some(3), true),
+            (Some(RoomType::Combat), None, false),
+            (Some(RoomType::Combat), Some(3), false),
+            (Some(RoomType::Elite), None, true),
+            (Some(RoomType::Boss), None, true),
+        ] {
+            let mut state = room.map_or_else(
+                || GameState::new("Hero".to_string(), 0),
+                setup_dungeon_with_room_type,
+            );
+            if let Some(subzone) = boss_subzone {
+                state.zone_progression.current_subzone_id = subzone;
+                state.zone_progression.fighting_boss = true;
+            }
+            state.combat_state.current_enemy = Some(Enemy::new("Target".to_string(), 1, 0));
+            let mut achievements = Achievements::default();
+            force_player_attack(
+                &mut rng,
+                &mut state,
+                &CombatBonuses::default(),
+                &mut achievements,
+            );
+
+            assert_eq!(achievements.total_kills, 1);
+            assert_eq!(
+                achievements.total_bosses_defeated,
+                u64::from(counts),
+                "{room:?}, boss subzone {boss_subzone:?}"
+            );
+            assert_eq!(achievements.is_unlocked(AchievementId::BossHunterI), counts);
+        }
+    }
+
+    #[test]
     fn test_dungeon_combat_room_kill_emits_enemy_died() {
         let mut rng = seeded_rng();
         let mut state = setup_dungeon_with_room_type(RoomType::Combat);
