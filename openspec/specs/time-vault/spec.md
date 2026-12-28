@@ -79,12 +79,18 @@ Snapshots SHALL include all tracked saves and update backups. A new backup alone
 
 ### Requirement: Capture outstanding changes on exit
 
-Returning from a hero SHALL finish background saving and snapshot the session, using any pending milestone as the label. Closing the program from the roster SHALL request another snapshot when at least one entry remains. Unchanged contents SHALL produce no duplicate snapshot.
+Returning from a hero SHALL finish background saving and snapshot the session, using any pending milestone as the label. If the exit save fails, Quest SHALL keep the session open and defer any queued snapshot until a complete save succeeds. Closing the program from the roster SHALL request another snapshot when at least one entry remains. Unchanged contents SHALL produce no duplicate snapshot.
 
 #### Scenario: Leaving the game records a snapshot
 
 - **WHEN** the player quits to the start screen without having reached a milestone since the last snapshot
 - **THEN** a new snapshot with the progress of the whole session is added to the active timeline
+
+#### Scenario: A failed exit save while a milestone is waiting
+
+- **WHEN** a milestone is waiting for a snapshot and a shared file fails to save on exit
+- **THEN** no snapshot or upload of the partial save occurs
+- **AND** a successful retry records the complete save with the waiting milestone label
 
 #### Scenario: No change means no snapshot
 

@@ -54,7 +54,7 @@ pub fn route_game_input(
         InputResult::Continue => InputAction::Continue,
         InputResult::QuitToSelect => {
             if !debug_mode {
-                save_all(
+                let saved = save_all(
                     character_manager,
                     state,
                     global_achievements,
@@ -65,6 +65,13 @@ pub fn route_game_input(
                     None,
                     None,
                 );
+                if !super::persistence::record_save(saved, state, last_save_instant, last_save_time)
+                {
+                    // Leaving the game loop would snapshot the partial write.
+                    // Dismiss any pending-challenge prompt so Esc can retry.
+                    *ctx.overlay = GameOverlay::None;
+                    return InputAction::Continue;
+                }
             }
             InputAction::QuitToSelect
         }
@@ -664,6 +671,106 @@ mod tests {
         ));
         assert_eq!(s.files(), ALL_FILES);
         assert_eq!(s.on_disk().character_level, 42);
+    }
+
+    #[test]
+    fn failed_quit_keeps_progress_until_a_complete_retry() {
+        for file in ALL_FILES {
+            let mut s = Session::new();
+            s.repo = Some(HistoryRepo::init(s.dir.path()).unwrap());
+            s.h.state.character_level = 42;
+            s.h.achievements.total_kills = 123;
+            let blocked = s.dir.path().join(file);
+            std::fs::create_dir(&blocked).unwrap();
+
+            assert!(
+                matches!(s.press("Esc"), Routed::Game(InputAction::Continue)),
+                "{file}"
+            );
+            assert_eq!(s.levels("main"), [0]);
+            assert!(!s.save_is_stamped());
+            assert_eq!(s.h.state.character_level, 42);
+            assert_eq!(s.h.achievements.total_kills, 123);
+            s.h.state.ticker.tick();
+            assert!(s
+                .h
+                .state
+                .ticker
+                .visible_entries(80)
+                .iter()
+                .any(|(entry, _)| entry.text.contains("Save failed")));
+
+            std::fs::remove_dir(blocked).unwrap();
+            s.h.state.character_level += 1;
+            assert!(matches!(
+                s.press("Esc"),
+                Routed::Game(InputAction::QuitToSelect)
+            ));
+            assert_eq!(s.on_disk().character_level, 43);
+            assert_eq!(crate::achievements::load_achievements().total_kills, 123);
+            assert_eq!(s.files(), ALL_FILES);
+            assert!(commit_save(
+                &s.h.state,
+                &SaveEvent::AutoSave,
+                s.repo.as_ref().unwrap()
+            ));
+            assert_eq!(s.levels("main"), [43, 0]);
+            let git = git2::Repository::open(s.dir.path()).unwrap();
+            let tree = git.head().unwrap().peel_to_tree().unwrap();
+            for path in ALL_FILES {
+                assert!(
+                    tree.get_name(path).is_some(),
+                    "missing {path} after retrying {file}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_failed_quit_holds_a_queued_milestone_and_keeps_waiting_challenges() {
+        let mut s = Session::new();
+        s.repo = Some(HistoryRepo::init(s.dir.path()).unwrap());
+        let InputAction::DeferCommit(event) =
+            s.route(InputResult::NeedsSaveWithEvent(SaveEvent::DungeonCompleted))
+        else {
+            panic!("a milestone should be waiting");
+        };
+        let saved_at = s.last_save_time;
+        let blocked = s.dir.path().join("achievements.json");
+        std::fs::remove_file(&blocked).unwrap();
+        std::fs::create_dir(&blocked).unwrap();
+        s.h.state
+            .challenge_menu
+            .add_challenge(create_challenge(&ChallengeType::Chess));
+        s.h.achievements.total_kills = 456;
+        let result = s.press("Esc Enter");
+        assert!(matches!(result, Routed::Game(InputAction::Continue)));
+        assert!(matches!(s.h.overlay, GameOverlay::None));
+        assert_eq!(s.h.state.challenge_menu.challenges.len(), 1);
+        assert_eq!(s.last_save_time, saved_at);
+        assert!(s.last_save_instant.is_none());
+        assert!(!crate::main_helpers::persistence::commit_is_due(
+            s.last_save_instant,
+            false
+        ));
+        assert_eq!(s.levels("main"), [0]);
+
+        std::fs::remove_dir(blocked).unwrap();
+        assert!(matches!(
+            s.press("Esc"),
+            Routed::Game(InputAction::Continue)
+        ));
+        assert!(matches!(s.h.overlay, GameOverlay::QuitConfirm));
+        assert!(matches!(
+            s.press("Enter"),
+            Routed::Game(InputAction::QuitToSelect)
+        ));
+        assert_eq!(crate::achievements::load_achievements().total_kills, 456);
+        let repo = s.repo.as_ref().unwrap();
+        assert!(commit_save(&s.h.state, &event, repo));
+        assert!(repo.list_commits("main").unwrap()[0]
+            .message
+            .starts_with("Completed a dungeon"));
     }
 
     #[test]
