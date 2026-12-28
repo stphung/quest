@@ -31,7 +31,9 @@ Checked against c830e259. The numbers below are the audit IDs. All cloud checks 
 | 95, 96, 100 | Fixed | Typing tests cover sanitized collisions and case-only renames. Reserved malformed account files stay out of the roster. A selected damaged hero remains visible and only offers deletion. |
 | 98 | Fixed | A disposable command that accepts input then exits with failure now reports a clipboard error. |
 | 66, 70 | Fixed separately | #957 removed the one-hour claim. #956 explains the starting extractor and how to unlock missing sources. |
-| 43, 46, 49, 69, 74, 82, 87, 93 | Needs a decision | Marked opinion in #939. No changes to balance, narrative or the scope of these prompts. |
+| 43, 74, 82 | Fixed separately | #960 explains the seven-day offline XP cap. #958 corrects four Loom stories. #959 clarifies that Sigil Matrix mistakes carry no penalty. |
+| 93 | Fixed | Snapshot labels identify one hero when recorded. Restore warns that it replaces all heroes and shared progress, including at 40×16 and for unnamed snapshots. A two-hero restore test checks both levels and shared progress through another save. |
+| 46, 49, 69, 87 | Tracked separately | Other #939 work covers the Haven bonus list, Soulforge payout, Loom text and Boss Hunter description. |
 | 101–126 | Deferred | Act II remains disabled and on hold under #734. No held god-item work under #235. |
 
 ## Mission selection follow-up

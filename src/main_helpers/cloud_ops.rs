@@ -2344,6 +2344,33 @@ mod tests {
     }
 
     #[test]
+    fn restore_replaces_both_heroes_and_shared_progress() {
+        let mut game = Game::new();
+        let mut other = fixtures::fresh("Other", 0);
+        game.state.character_level = 12;
+        other.character_level = 20;
+        game.manager.save_character(&other).unwrap();
+        game.set_progress(3);
+        let old = game.snapshot();
+
+        game.state.character_level = 14;
+        other.character_level = 25;
+        game.manager.save_character(&other).unwrap();
+        game.set_progress(7);
+        game.vault(InputResult::RestoreSave { commit_id: old }, 1_000);
+
+        assert_eq!(game.state.character_level, 12);
+        game.assert_progress_survives_save(3);
+        assert_eq!(
+            game.manager
+                .load_character("other.json")
+                .unwrap()
+                .character_level,
+            20
+        );
+    }
+
+    #[test]
     fn fork_and_switch_reload_every_account_system() {
         let mut game = Game::new();
         game.set_progress(3);
