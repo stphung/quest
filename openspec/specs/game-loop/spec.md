@@ -253,7 +253,7 @@ After offline XP, Quest SHALL show the full absence in hours and minutes, XP, co
 #### Scenario: Away longer than the cap
 
 - **WHEN** a hero is opened after 10 days
-- **THEN** the message says that the player was away for 240 hours, and the experience in it is worth 7 days
+- **THEN** the message shows 240 hours away and says that offline XP was capped at 7 days
 
 #### Scenario: Offline bonus from a sigil alone
 
