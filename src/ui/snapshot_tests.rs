@@ -547,6 +547,13 @@ fn challenges_get_the_whole_board_at_eighty_columns() {
         for height in [30, 40] {
             let screen = render_rows(&Scene::new(&state), 80, height).join("\n");
             assert!(!screen.contains("Terminal too small"), "{name}\n{screen}");
+            match name {
+                "rune" => assert!(screen.contains("[Esc] Quit"), "{name}\n{screen}"),
+                "sudoku" | "jezzball" | "go" => {
+                    assert!(screen.contains("[Esc] Forfeit"), "{name}\n{screen}")
+                }
+                _ => {}
+            }
             assert!(!screen.contains("[P] Prestige"), "{name}\n{screen}");
         }
     }

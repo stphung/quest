@@ -155,7 +155,7 @@ Standardized layout for all minigame scenes:
 └─────────────────────────────────┴─────────────┘
 ```
 
-Returns `GameLayout { content, status_bar, info_panel }`. Below 80 columns the info panel gets no width, so the board has the whole area.
+Returns `GameLayout { content, status_bar, info_panel }`. Below 80 columns the info panel gets no width, so the board has the whole area. Where the board column has fewer than 59 columns, the status and controls use the two rows below both panels.
 
 ### Status Bar Renderers
 - `render_status_bar()`: normal controls display with key hints
