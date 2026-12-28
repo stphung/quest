@@ -484,3 +484,30 @@ fn deep_lists_mercenaries_in_the_same_order_every_time() {
     let loaded: DeepState = serde_json::from_str(&saved).unwrap();
     assert_eq!(first, screen(&loaded));
 }
+
+#[test]
+fn deep_forecast_names_full_success_and_never_requires_power() {
+    let mut deep = full_deep();
+    let offer = &mut deep.session.available_missions[0];
+    offer.mission_type = MissionType::Breakthrough;
+    offer.layer = 8;
+    let power = crate::deep::layers::mission_power_threshold(8, MissionType::Breakthrough);
+    let mut ui = deep_ui(DeepView::NewMission, 0);
+    let screen =
+        |deep: &DeepState, ui: &DeepUiState| rows(&deep_screen(160, 45, deep, ui)).join("\n");
+    let detail = screen(&deep, &ui);
+    assert!(detail.contains("Recommended Power"), "{detail}");
+    assert!(detail.contains("Full success"), "{detail}");
+    ui.staging_mission_index = Some(0);
+    ui.staged_squad.push(1);
+    for (strength, odds) in [
+        (1, "No success"),
+        (power, "85% success"),
+        (power * 2, "95% success"),
+    ] {
+        deep.session.roster.get_mut(&1).unwrap().power = strength;
+        let detail = screen(&deep, &ui);
+        assert!(detail.contains(odds), "{detail}");
+        assert!(detail.contains("Full success"), "{detail}");
+    }
+}

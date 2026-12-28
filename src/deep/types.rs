@@ -1101,6 +1101,8 @@ pub struct DeepUiState {
     pub event_choice_index: usize,
     /// Mission id being configured in the NewMission view.
     pub staging_mission_index: Option<usize>,
+    /// The offer as selected. Pool refreshes can reuse the index.
+    pub staged_offer: Option<AvailableMission>,
     /// Currently selected mercs for the staged mission.
     pub staged_squad: Vec<u64>,
     /// Transient error/info message shown in the footer area. Cleared on next action.
@@ -1130,6 +1132,7 @@ impl DeepUiState {
             event_mission_id: None,
             event_choice_index: 0,
             staging_mission_index: None,
+            staged_offer: None,
             staged_squad: Vec::new(),
             flash_message: None,
             hub_visit_count: 0,
@@ -1164,6 +1167,7 @@ impl DeepUiState {
         self.event_modal_open = false;
 
         self.staging_mission_index = None;
+        self.staged_offer = None;
         self.staged_squad.clear();
         self.flash_message = None;
         self.hub_visit_count = self.hub_visit_count.saturating_add(1);
@@ -1179,6 +1183,7 @@ impl DeepUiState {
         self.event_modal_open = false;
 
         self.staging_mission_index = None;
+        self.staged_offer = None;
         self.staged_squad.clear();
         self.flash_message = None;
         self.show_help = false;

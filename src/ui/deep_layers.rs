@@ -205,7 +205,7 @@ fn tier_layer_range(tier: LayerTier) -> (u32, u32) {
 }
 
 /// Rows of the danger profile card without a mission to clear the Layer.
-const DANGER_CARD_ROWS: i32 = 7;
+const DANGER_CARD_ROWS: i32 = 6;
 /// Rows that the familiarity and the buildings need below it.
 const BELOW_CARD_ROWS: i32 = 11;
 
@@ -222,7 +222,7 @@ fn render_danger_profile_card(
     clearing: Option<MissionType>,
 ) -> i32 {
     // The mission that clears the Layer has a row only while it is on offer.
-    let height = if clearing.is_some() { 7 } else { 6 };
+    let height = if clearing.is_some() { 6 } else { 5 };
     if inner_w < 20 || top + height >= bottom_limit {
         return top;
     }
@@ -268,15 +268,6 @@ fn render_danger_profile_card(
     let use_short_labels = inner_w < 40;
     let label_width = if use_short_labels { 6 } else { 12 };
     let mut rows = vec![
-        (
-            if use_short_labels {
-                "Supply"
-            } else {
-                "Supply Run"
-            },
-            thresholds.supply_run,
-            Color::Green,
-        ),
         ("Recon", thresholds.recon, Color::Cyan),
         (
             if use_short_labels {
@@ -341,11 +332,7 @@ pub(super) fn render_layers(
 
     // ── Title ──
     put_text(buffer, 0, 1, "LAYERS", DEEP_BORDER_COLOR);
-    let header_str = format!(
-        "Frontier: Layer {}    Deepest Descent: Layer {}",
-        frontier,
-        deepest.max(1)
-    );
+    let header_str = format!("Frontier L{}  Cleared {}", frontier, deepest);
     put_text(
         buffer,
         0,
@@ -560,7 +547,7 @@ fn put_shaft_end(
 ) {
     let deepest = deep.persistent.deepest_layer_reached;
     if row < content_bottom {
-        let next = deepest + 1;
+        let next = deep.persistent.frontier_layer() + 1;
         let tc = layer_tier_color(LayerTier::from_layer(next));
         put_text(
             buffer,
@@ -856,7 +843,7 @@ fn render_layers_split(
             buffer,
             row,
             detail_inner_left,
-            "Power Required:",
+            "Recommended Power:",
             Color::Cyan,
         );
         row += 1;
@@ -866,11 +853,6 @@ fn render_layers_split(
             _ => "Breakthrough:",
         };
         let mut power_lines = vec![
-            (
-                "Supply Run:",
-                thresholds.supply_run,
-                "safest Warband Marks income",
-            ),
             ("Recon:", thresholds.recon, "boosts familiarity/speed"),
             (
                 "Expedition:",
@@ -919,7 +901,9 @@ fn render_layers_split(
         let built = layer.has_infrastructure(*infra);
 
         let in_use = gets_missions || *infra == Infrastructure::Bridge;
-        let effect = if gets_missions || (built && in_use) {
+        let effect = if !built && gets_missions {
+            texts::building_offer(&deep.persistent, *infra, layer.index)
+        } else if gets_missions || (built && in_use) {
             texts::building_effect(*infra)
         } else if built {
             "no longer in use".to_string()

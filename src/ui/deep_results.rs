@@ -92,6 +92,17 @@ pub(super) fn render_mission_results(
             .add_modifier(Modifier::BOLD),
     )));
 
+    if let crate::deep::MissionType::Construction(building) = mission.mission_type {
+        if result.outcome == MissionOutcome::Success {
+            lines.push(Line::from(format!("  Built {}", building.display_name())));
+        }
+    }
+    if let Some(layer) = deep.persistent.layer_record(mission.layer) {
+        lines.push(Line::from(format!(
+            "  Layer {} familiarity: {}%",
+            mission.layer, layer.familiarity
+        )));
+    }
     if result.marks_earned > 0 {
         lines.push(Line::from(Span::styled(
             format!("  + {} Warband Marks", result.marks_earned),
@@ -145,7 +156,7 @@ pub(super) fn render_mission_results(
             };
 
             // Build merc header line
-            let level_display = if level_up.is_some() {
+            let level_display = if level_up.is_some() && !result.injured_mercs.contains(merc_id) {
                 String::new() // level info is in the label
             } else {
                 format!(" L{}", merc.level)
@@ -181,7 +192,7 @@ pub(super) fn render_mission_results(
                 let filled = ((ratio * bar_width as f64).round() as usize).min(bar_width);
                 let bar: String =
                     "\u{2588}".repeat(filled) + &"\u{2591}".repeat(bar_width - filled);
-                let bar_color = if level_up.is_some() {
+                let bar_color = if level_up.is_some() && !result.injured_mercs.contains(merc_id) {
                     Color::Rgb(255, 215, 0)
                 } else {
                     Color::Cyan
@@ -245,7 +256,7 @@ pub(super) fn render_mission_results(
 
     // Debrief narrative — per-layer, per-mission-type unique text
     let narrative = crate::deep::narratives::layer_narrative(mission.layer, &mission.mission_type);
-    if !narrative.is_empty() {
+    if result.outcome == MissionOutcome::Success && !narrative.is_empty() {
         lines.push(Line::from(""));
         lines.push(Line::from(Span::styled(
             narrative,

@@ -1007,13 +1007,11 @@ fn mission_description(mission_type: MissionType, layer: u32) -> &'static str {
             "Establish a forward outpost to reduce future mission times."
         }
         (MissionType::Construction(Infrastructure::SupplyCache), _) => {
-            "Cache supplies to improve resource yields on this layer."
+            "Earn extra Supply Run Marks here."
         }
-        (MissionType::Construction(Infrastructure::Watchtower), _) => {
-            "Build a watchtower to boost familiarity and auto-resolve quality."
-        }
+        (MissionType::Construction(Infrastructure::Watchtower), _) => "Gain familiarity here once.",
         (MissionType::Construction(Infrastructure::Bridge), _) => {
-            "Construct a shortcut bridge to bypass this layer."
+            "Shorten missions on deeper layers."
         }
     }
 }

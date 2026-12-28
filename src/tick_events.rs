@@ -440,10 +440,10 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                     });
                 }
             }
-            TickEvent::DeepMissionComplete { .. } => {
+            TickEvent::DeepMissionComplete { message } => {
                 game_state.ticker.push(TickerEntry {
                     icon: "\u{1F4DC}",
-                    text: "Mission Complete!".to_string(),
+                    text: message.trim_start_matches("📜 ").to_string(),
                     color: Color::Cyan,
                     bold: true,
                     segments: None,

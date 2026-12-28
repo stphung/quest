@@ -1827,7 +1827,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::FirstBreakthrough,
         name: "Breakthrough",
-        description: "Complete your first breakthrough mission in The Deep",
+        description: "Succeed in a Breakthrough mission in The Deep",
         category: AchievementCategory::Deep,
         icon: "\u{2B50}",
         points: 25,
@@ -1835,7 +1835,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::Layer5Cleared,
         name: "Warrens Explorer",
-        description: "Reach Layer 5 of The Deep",
+        description: "Clear Layer 5 of The Deep",
         category: AchievementCategory::Deep,
         icon: "\u{1F5FA}",
         points: 25,
@@ -1843,7 +1843,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::Layer10Cleared,
         name: "Hollows Delver",
-        description: "Reach Layer 10 of The Deep",
+        description: "Clear Layer 10 of The Deep",
         category: AchievementCategory::Deep,
         icon: "\u{1F5FA}",
         points: 50,
@@ -1851,7 +1851,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::Layer15Cleared,
         name: "Sunken Pioneer",
-        description: "Reach Layer 15 of The Deep",
+        description: "Clear Layer 15 of The Deep",
         category: AchievementCategory::Deep,
         icon: "\u{1F5FA}",
         points: 100,
@@ -1859,7 +1859,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::Layer20Cleared,
         name: "Abyss Breacher",
-        description: "Reach Layer 20 of The Deep",
+        description: "Clear Layer 20 of The Deep",
         category: AchievementCategory::Deep,
         icon: "\u{1F5FA}",
         points: 250,
@@ -1867,7 +1867,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::Layer25Cleared,
         name: "Abyssal Pioneer",
-        description: "Reach Layer 25 of The Deep \u{2014} the true abyss opens before you",
+        description: "Clear Layer 25 of The Deep \u{2014} the true abyss opens before you",
         category: AchievementCategory::Deep,
         icon: "\u{1F30C}",
         points: 500,
@@ -1875,7 +1875,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::VoidExplorer,
         name: "Void Explorer",
-        description: "Reach Layer 26 of The Deep \u{2014} descend into The Void",
+        description: "Clear Layer 26 of The Deep \u{2014} descend into The Void",
         category: AchievementCategory::Deep,
         icon: "\u{1F573}\u{fe0f}",
         points: 500,
@@ -1932,7 +1932,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::PowerCoreI,
         name: "Power Core I",
-        description: "Reach Deep Layer 3 \u{2014} activate the Red Fault power core (2 PR/day)",
+        description: "Clear Deep Layer 3 \u{2014} activate the Red Fault power core (2 PR/day)",
         category: AchievementCategory::Deep,
         icon: "\u{2B21}",
         points: 10,
@@ -1940,7 +1940,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::PowerCoreII,
         name: "Power Core II",
-        description: "Reach Deep Layer 7 \u{2014} activate the Mirror Scar power core (3 PR/day)",
+        description: "Clear Deep Layer 7 \u{2014} activate the Mirror Scar power core (3 PR/day)",
         category: AchievementCategory::Deep,
         icon: "\u{2B21}",
         points: 25,
@@ -1948,7 +1948,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::PowerCoreIII,
         name: "Power Core III",
-        description: "Reach Deep Layer 12 \u{2014} activate the Black Mouth power core (5 PR/day)",
+        description: "Clear Deep Layer 12 \u{2014} activate the Black Mouth power core (5 PR/day)",
         category: AchievementCategory::Deep,
         icon: "\u{2B21}",
         points: 50,
@@ -1956,7 +1956,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::PowerCoreIV,
         name: "Power Core IV",
-        description: "Reach Deep Layer 18 \u{2014} activate the Hollow Throne power core (8 PR/day)",
+        description: "Clear Deep Layer 18 \u{2014} activate the Hollow Throne power core (8 PR/day)",
         category: AchievementCategory::Deep,
         icon: "\u{2B21}",
         points: 100,
@@ -1964,7 +1964,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::PowerCoreV,
         name: "Power Core V",
-        description: "Reach Deep Layer 25 \u{2014} activate the Wailing Reach power core (12 PR/day)",
+        description: "Clear Deep Layer 25 \u{2014} activate the Wailing Reach power core (12 PR/day)",
         category: AchievementCategory::Deep,
         icon: "\u{2B21}",
         points: 250,
@@ -1972,7 +1972,7 @@ pub const ALL_ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: AchievementId::PowerCoreVI,
         name: "Power Core VI",
-        description: "Reach Deep Layer 30 \u{2014} activate the Origin Wound power core (18 PR/day)",
+        description: "Clear Deep Layer 30 \u{2014} activate the Origin Wound power core (18 PR/day)",
         category: AchievementCategory::Deep,
         icon: "\u{2B21}",
         points: 500,

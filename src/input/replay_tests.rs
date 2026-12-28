@@ -1302,3 +1302,30 @@ fn flag_on_v_in_the_signal_window_opens_the_vessel_screen() {
         );
     }
 }
+
+#[test]
+fn deep_rejects_replaced_offers_and_help_cancels_a_promotion() {
+    use crate::deep::DeepView;
+    let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+    crate::deep::complete_discovery(&mut h.deep_state, &mut ChaCha8Rng::seed_from_u64(1));
+    h.deep_state.session.warband_marks = 5_000;
+    h.deep_ui.open = true;
+    h.deep_ui.view = DeepView::NewMission;
+    h.press(KeyCode::Enter);
+    h.char(' ');
+    assert_eq!(h.deep_ui.staged_squad.len(), 1);
+    h.deep_state.session.available_missions[0].marks_cost += 1;
+    assert_eq!(h.press(KeyCode::Enter), InputResult::Continue);
+    assert_eq!(h.deep_state.session.warband_marks, 5000);
+    assert!(h.deep_ui.staged_squad.is_empty());
+    assert!(h
+        .deep_ui
+        .flash_message
+        .as_deref()
+        .unwrap()
+        .contains("changed"));
+    h.deep_ui.view = DeepView::Roster;
+    h.deep_ui.promotion_pending = true;
+    h.char('?');
+    assert!(!h.deep_ui.promotion_pending);
+}
