@@ -200,11 +200,14 @@ pub fn render_achievement_unlocked_modal(
         return;
     }
 
+    const MAX_NAMES: usize = 12;
     let is_single = achievements.len() == 1;
     let modal_height = if is_single {
         9u16.min(area.height.saturating_sub(4))
     } else {
-        ((6 + achievements.len()).min(20) as u16).min(area.height.saturating_sub(4))
+        // Two borders, count, points, spacer and keys, plus names and any overflow row.
+        let list_rows = achievements.len().min(MAX_NAMES + 1);
+        (6 + list_rows as u16).min(area.height.saturating_sub(4))
     };
     let modal_width = 50u16.min(area.width.saturating_sub(4));
 
@@ -233,9 +236,10 @@ pub fn render_achievement_unlocked_modal(
         super::BorderFxContext,
     );
 
-    let mut lines = vec![Line::from("")];
+    let mut lines = Vec::new();
 
     if is_single {
+        lines.push(Line::from(""));
         // Single achievement: show icon, name, and description
         if let Some(def) = get_achievement_def(achievements[0]) {
             lines.push(Line::from(Span::styled(
@@ -262,9 +266,13 @@ pub fn render_achievement_unlocked_modal(
                 .fg(Color::Yellow)
                 .add_modifier(Modifier::BOLD),
         )));
-        lines.push(Line::from(""));
-
-        for id in achievements.iter().take(12) {
+        let list_rows = usize::from(inner.height.saturating_sub(4));
+        let shown = if achievements.len() > list_rows {
+            list_rows.saturating_sub(1) // reserve a row for the remaining count
+        } else {
+            achievements.len().min(MAX_NAMES)
+        };
+        for id in achievements.iter().take(shown) {
             if let Some(def) = get_achievement_def(*id) {
                 lines.push(Line::from(Span::styled(
                     format!("  {}  {}", def.icon, def.name),
@@ -273,9 +281,9 @@ pub fn render_achievement_unlocked_modal(
             }
         }
 
-        if achievements.len() > 12 {
+        if achievements.len() > shown {
             lines.push(Line::from(Span::styled(
-                format!("  ...and {} more", achievements.len() - 12),
+                format!("  ...and {} more", achievements.len() - shown),
                 Style::default().fg(Color::DarkGray),
             )));
         }
@@ -293,9 +301,8 @@ pub fn render_achievement_unlocked_modal(
 
     lines.push(Line::from(""));
     lines.push(Line::from(vec![
-        Span::styled("[Enter] to continue", Style::default().fg(Color::DarkGray)),
-        Span::styled(" | ", Style::default().fg(Color::DarkGray)),
-        Span::styled("A = Achievements", Style::default().fg(Color::Magenta)),
+        Span::styled("[Enter] Continue  ", Style::default().fg(Color::DarkGray)),
+        Span::styled("[A] Achievements", Style::default().fg(Color::Magenta)),
     ]));
 
     let para = Paragraph::new(lines).alignment(Alignment::Center);

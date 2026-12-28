@@ -70,6 +70,52 @@ fn assert_frame(screen: &Buffer, x: u16, top: u16, bottom: u16) {
 }
 
 #[test]
+fn achievement_unlocks_keep_both_keys_and_the_total_visible() {
+    use crate::achievements::milestones::SLAYER_MILESTONES;
+
+    let ids: Vec<_> = SLAYER_MILESTONES.iter().map(|&(_, id)| id).collect();
+    for (width, height, count, points, hidden) in [
+        (40, 16, 1, 5, 0),
+        (40, 16, 2, 10, 0),
+        (40, 16, 6, 80, 0),
+        (40, 16, 7, 130, 2),
+        (80, 30, 1, 5, 0),
+        (80, 30, 12, 880, 0),
+        (80, 30, 13, 1380, 1),
+        (80, 30, 15, 2380, 3),
+    ] {
+        let screen = draw(width, height, |f, area, ctx| {
+            super::achievement_browser_scene::render_achievement_unlocked_modal(
+                f,
+                area,
+                &ids[..count],
+                ctx,
+            );
+        });
+        assert_row(
+            &screen,
+            &["[Enter]", "Continue", "[A]", "Achievements"],
+            "keys",
+        );
+        assert_row(&screen, &[&format!("+{points} pts")], "total points");
+        let names = rows(&screen)
+            .iter()
+            .filter(|line| line.contains("Slayer "))
+            .count();
+        assert_eq!(names, count - hidden);
+        if hidden > 0 {
+            assert_row(
+                &screen,
+                &[&format!("...and {hidden} more")],
+                "remaining names",
+            );
+        } else {
+            assert!(!rows(&screen).iter().any(|line| line.contains("...and")));
+        }
+    }
+}
+
+#[test]
 fn offline_welcome_distinguishes_time_away_from_capped_xp() {
     use crate::core::constants::MAX_OFFLINE_SECONDS;
     use crate::core::offline::OfflineReport;
