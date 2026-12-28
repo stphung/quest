@@ -11,6 +11,24 @@ pub fn complete_discovery(loom: &mut LoomState) {
     super::logic::initialize_loom(loom);
 }
 
+const CROSSED_STREAMS: &str = "Two streams crossed without breaking. Forged light and purified void, flowing through each other. A year ago this seemed impossible. Now it feels like the obvious next step.";
+const PRESSURE_TEST: &str = "Two forces, one thread. Forged light and echo glass pulling in opposite directions. My hands don\u{2019}t shake anymore. I held them steady and the thread held too.";
+const GRAND_HARMONY: &str = "Everything aligned. Every thread, every node, every silence. Eight resources in concert for thirty-six hours. I didn\u{2019}t sleep. I didn\u{2019}t need to. The Loom sustained me.";
+const EVERYTHING_FLOWS: &str = "I stopped fighting the current. Five resources, all flowing at once, all connected. I\u{2019}m part of the flow now. The distinction between weaver and woven is dissolving.";
+
+/// Earlier Looms saved the stories alongside their requirements. Correct the
+/// old wording on screen without changing the saved patterns or their progress.
+pub(crate) fn pattern_flavor(pattern: &WovenPattern) -> &str {
+    let story = pattern.flavor.as_str();
+    match pattern.name.as_str() {
+        "Crossed Streams" if story.contains("Light and glass") => CROSSED_STREAMS,
+        "Pressure Test" if story.starts_with("Three forces") => PRESSURE_TEST,
+        "Grand Harmony" if story.contains("Nine resources") => GRAND_HARMONY,
+        "Everything Flows" if story.contains("Thirteen resources") => EVERYTHING_FLOWS,
+        _ => story,
+    }
+}
+
 fn create_pattern_sequence() -> Vec<WovenPattern> {
     vec![
         // ── Chapter I: The Awakening (1-8) ── ~3 days (72 hours) ──
@@ -106,7 +124,7 @@ fn create_pattern_sequence() -> Vec<WovenPattern> {
         pattern(
             12,
             "Crossed Streams",
-            "Two streams crossed without breaking. Light and glass, flowing through each other. A year ago this would have been impossible. Now it feels like the obvious next step.",
+            CROSSED_STREAMS,
             vec![
                 (Resource::ForgedLight, 30.0, 24.0),
                 (Resource::PurifiedVoid, 18.0, 24.0),
@@ -124,7 +142,7 @@ fn create_pattern_sequence() -> Vec<WovenPattern> {
         pattern(
             14,
             "Pressure Test",
-            "Three forces, one thread. Condensed ember, echo, and purified void \u{2014} all pulling in different directions. My hands don\u{2019}t shake anymore. I held them steady and the thread held too.",
+            PRESSURE_TEST,
             vec![
                 (Resource::ForgedLight, 45.0, 36.0),
                 (Resource::EchoGlass, 35.0, 36.0),
@@ -183,7 +201,7 @@ fn create_pattern_sequence() -> Vec<WovenPattern> {
         pattern(
             21,
             "Grand Harmony",
-            "Everything aligned. Every thread, every node, every silence. Nine resources flowing in perfect concert for thirty-six hours. I didn\u{2019}t sleep. I didn\u{2019}t need to. The Loom sustained me.",
+            GRAND_HARMONY,
             vec![
                 (Resource::Ember, 62.5, 36.0),
                 (Resource::Reflection, 62.5, 36.0),
@@ -236,7 +254,7 @@ fn create_pattern_sequence() -> Vec<WovenPattern> {
         pattern(
             26,
             "Everything Flows",
-            "I stopped fighting the current. Thirteen resources, all flowing at once, all connected. I\u{2019}m not directing anymore \u{2014} I\u{2019}m part of the flow. The distinction between weaver and woven is dissolving.",
+            EVERYTHING_FLOWS,
             vec![
                 (Resource::ForgedLight, 60.0, 72.0),
                 (Resource::EchoGlass, 55.0, 72.0),
@@ -404,6 +422,49 @@ mod tests {
     }
 
     // ── pattern rate and duration checks ─────────────────────────────────────
+
+    #[test]
+    fn pattern_stories_match_the_required_resources() {
+        let patterns = create_pattern_sequence();
+        let resources = |index: usize| {
+            patterns[index]
+                .requirements
+                .iter()
+                .map(|req| req.resource)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            resources(12),
+            [Resource::ForgedLight, Resource::PurifiedVoid]
+        );
+        assert!(patterns[12]
+            .flavor
+            .contains("Forged light and purified void"));
+        assert_eq!(resources(14), [Resource::ForgedLight, Resource::EchoGlass]);
+        assert!(patterns[14]
+            .flavor
+            .starts_with("Two forces, one thread. Forged light and echo glass"));
+        assert_eq!(resources(21).len(), 8);
+        assert!(patterns[21].flavor.contains("Eight resources"));
+        assert_eq!(resources(26).len(), 5);
+        assert!(patterns[26].flavor.contains("Five resources"));
+    }
+
+    #[test]
+    fn saved_stories_show_the_same_corrections_as_new_looms() {
+        let mut patterns = create_pattern_sequence();
+        for (index, old) in [
+            (12, "Two streams crossed without breaking. Light and glass, flowing through each other."),
+            (14, "Three forces, one thread. Condensed ember, echo, and purified void"),
+            (21, "Nine resources flowing in perfect concert for thirty-six hours."),
+            (26, "Thirteen resources, all flowing at once, all connected."),
+        ] {
+            let pattern = &mut patterns[index];
+            let current = std::mem::replace(&mut pattern.flavor, old.into());
+            assert_eq!(pattern_flavor(pattern), current);
+            assert_eq!(pattern.flavor, old);
+        }
+    }
 
     #[test]
     fn test_first_pattern_requires_ember_at_25_per_hour() {
