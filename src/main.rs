@@ -30,7 +30,7 @@ mod zones;
 use crate::core::clock::{self, UtcTime};
 use character::manager::CharacterManager;
 use core::constants::*;
-use input::{GameOverlay, HavenUiState, SoulforgeUiState};
+use input::{GameOverlay, HavenUiState, InputResult, SoulforgeUiState};
 use main_helpers::achievements::{
     announce_at_sea, show_achievements_at_sea, track_input_achievements,
 };
@@ -47,8 +47,8 @@ use main_helpers::messages::open_next_message;
 use main_helpers::offline::{apply_offline_xp, TimeAsleep};
 use main_helpers::overlay::draw_game_overlays;
 use main_helpers::persistence::{
-    commit_save, extract_save_event, finish_background_save, name_next_commit, save_files,
-    spawn_background_save,
+    commit_save, extract_save_event, finish_background_save, name_next_commit, record_save,
+    save_files, spawn_background_save,
 };
 use main_helpers::scene::{current_scene_kind, is_realtime_minigame, is_wide_scene};
 use main_helpers::update::{
@@ -374,7 +374,7 @@ fn main() -> io::Result<()> {
                     let mut prev_scene_kind = current_scene_kind(&state);
 
                     // Background autosave thread handle
-                    let mut autosave_handle: Option<std::thread::JoinHandle<()>> = None;
+                    let mut autosave_handle: Option<std::thread::JoinHandle<bool>> = None;
 
                     // Save indicator state (for non-debug mode)
                     let mut last_save_instant: Option<Instant> = None;
@@ -407,6 +407,17 @@ fn main() -> io::Result<()> {
                     };
 
                     'game_loop: loop {
+                        if autosave_handle
+                            .as_ref()
+                            .is_some_and(|save| save.is_finished())
+                        {
+                            record_save(
+                                finish_background_save(&mut autosave_handle),
+                                &mut state,
+                                &mut last_save_instant,
+                                &mut last_save_time,
+                            );
+                        }
                         // Apply finished cloud operations. This comes before the
                         // voyage branch so that both loops do it, and it reloads
                         // before anything can save.
@@ -464,6 +475,7 @@ fn main() -> io::Result<()> {
                         // branch, which would otherwise keep the launch out of
                         // the history.
                         if pending_commit.is_some()
+                            && autosave_handle.is_none()
                             && main_helpers::persistence::commit_is_due(
                                 last_save_instant,
                                 vessel::on_voyage(&state),
@@ -1115,7 +1127,8 @@ fn main() -> io::Result<()> {
                                         chrono_surge = None;
                                         chrono_summary = Some(summary);
                                         if !debug_mode {
-                                            save_files(
+                                            finish_background_save(&mut autosave_handle);
+                                            let saved = save_files(
                                                 &character_manager,
                                                 &state,
                                                 &global_achievements,
@@ -1124,9 +1137,14 @@ fn main() -> io::Result<()> {
                                                 &deep_state,
                                                 &loom_state,
                                             );
-                                            last_save_instant = Some(Instant::now());
-                                            last_save_time = Some(UtcTime::now());
-                                            name_next_commit(&mut pending_commit, surge_event);
+                                            if record_save(
+                                                saved,
+                                                &mut state,
+                                                &mut last_save_instant,
+                                                &mut last_save_time,
+                                            ) {
+                                                name_next_commit(&mut pending_commit, surge_event);
+                                            }
                                         }
                                     }
                                     continue;
@@ -1178,7 +1196,17 @@ fn main() -> io::Result<()> {
 
                                 // An autosave still being written would land on top
                                 // of the files these actions put in place.
-                                if result.replaces_save_files() {
+                                if result.replaces_save_files()
+                                    || matches!(
+                                        result,
+                                        InputResult::PushCloud
+                                            | InputResult::NeedsSave
+                                            | InputResult::NeedsSaveAll
+                                            | InputResult::NeedsSaveWithEvent(_)
+                                            | InputResult::NeedsSaveAllWithEvent(_)
+                                            | InputResult::QuitToSelect
+                                    )
+                                {
                                     finish_background_save(&mut autosave_handle);
                                 }
 
@@ -1288,7 +1316,7 @@ fn main() -> io::Result<()> {
                                 }
 
                                 let route_action = {
-                                    let route_ctx = main_helpers::game_context::GameContext {
+                                    let mut route_ctx = main_helpers::game_context::GameContext {
                                         state: &mut state,
                                         haven: &mut haven,
                                         haven_ui: &mut haven_ui,
@@ -1306,7 +1334,7 @@ fn main() -> io::Result<()> {
                                     };
                                     route_game_input(
                                         result,
-                                        &route_ctx,
+                                        &mut route_ctx,
                                         &character_manager,
                                         &mut last_save_instant,
                                         &mut last_save_time,
@@ -1399,7 +1427,8 @@ fn main() -> io::Result<()> {
                                 last_autosave = Instant::now();
                                 // Immediate save with updated last_save_time
                                 if !debug_mode {
-                                    save_files(
+                                    finish_background_save(&mut autosave_handle);
+                                    let saved = save_files(
                                         &character_manager,
                                         &state,
                                         &global_achievements,
@@ -1408,8 +1437,12 @@ fn main() -> io::Result<()> {
                                         &deep_state,
                                         &loom_state,
                                     );
-                                    last_save_instant = Some(Instant::now());
-                                    last_save_time = Some(UtcTime::now());
+                                    record_save(
+                                        saved,
+                                        &mut state,
+                                        &mut last_save_instant,
+                                        &mut last_save_time,
+                                    );
                                 }
                             }
                         }
@@ -1431,7 +1464,8 @@ fn main() -> io::Result<()> {
                             );
 
                             if batch_result.needs_save && !debug_mode {
-                                save_files(
+                                finish_background_save(&mut autosave_handle);
+                                let saved = save_files(
                                     &character_manager,
                                     &state,
                                     &global_achievements,
@@ -1440,6 +1474,12 @@ fn main() -> io::Result<()> {
                                     &deep_state,
                                     &loom_state,
                                 );
+                                record_save(
+                                    saved,
+                                    &mut state,
+                                    &mut last_save_instant,
+                                    &mut last_save_time,
+                                );
                             }
 
                             if let Some((summary, surge_event)) = batch_result.completed {
@@ -1447,7 +1487,8 @@ fn main() -> io::Result<()> {
                                 chrono_surge = None;
                                 chrono_summary = Some(summary);
                                 if !debug_mode {
-                                    save_files(
+                                    finish_background_save(&mut autosave_handle);
+                                    let saved = save_files(
                                         &character_manager,
                                         &state,
                                         &global_achievements,
@@ -1456,9 +1497,14 @@ fn main() -> io::Result<()> {
                                         &deep_state,
                                         &loom_state,
                                     );
-                                    last_save_instant = Some(Instant::now());
-                                    last_save_time = Some(UtcTime::now());
-                                    name_next_commit(&mut pending_commit, surge_event);
+                                    if record_save(
+                                        saved,
+                                        &mut state,
+                                        &mut last_save_instant,
+                                        &mut last_save_time,
+                                    ) {
+                                        name_next_commit(&mut pending_commit, surge_event);
+                                    }
                                 }
                             }
 
@@ -1509,7 +1555,8 @@ fn main() -> io::Result<()> {
                                     || save_event.is_some())
                                     && !debug_mode
                                 {
-                                    save_files(
+                                    finish_background_save(&mut autosave_handle);
+                                    let saved = save_files(
                                         &character_manager,
                                         &state,
                                         &global_achievements,
@@ -1518,10 +1565,15 @@ fn main() -> io::Result<()> {
                                         &deep_state,
                                         &loom_state,
                                     );
-                                    last_save_instant = Some(Instant::now());
-                                    last_save_time = Some(UtcTime::now());
-                                    if let Some(event) = save_event {
-                                        name_next_commit(&mut pending_commit, event);
+                                    if record_save(
+                                        saved,
+                                        &mut state,
+                                        &mut last_save_instant,
+                                        &mut last_save_time,
+                                    ) {
+                                        if let Some(event) = save_event {
+                                            name_next_commit(&mut pending_commit, event);
+                                        }
                                     }
                                 }
 
@@ -1600,7 +1652,8 @@ fn main() -> io::Result<()> {
                                             );
                                             // Persist changes and commit
                                             if let Some(event) = settled.filter(|_| !debug_mode) {
-                                                save_files(
+                                                finish_background_save(&mut autosave_handle);
+                                                let saved = save_files(
                                                     &character_manager,
                                                     &state,
                                                     &global_achievements,
@@ -1609,9 +1662,14 @@ fn main() -> io::Result<()> {
                                                     &deep_state,
                                                     &loom_state,
                                                 );
-                                                last_save_instant = Some(Instant::now());
-                                                last_save_time = Some(UtcTime::now());
-                                                name_next_commit(&mut pending_commit, event);
+                                                if record_save(
+                                                    saved,
+                                                    &mut state,
+                                                    &mut last_save_instant,
+                                                    &mut last_save_time,
+                                                ) {
+                                                    name_next_commit(&mut pending_commit, event);
+                                                }
                                             }
                                         }
                                     }
@@ -1637,26 +1695,16 @@ fn main() -> io::Result<()> {
                             // only counts actual suspension time, not active play time
                             state.last_save_time = clock::now_secs();
                             last_autosave = Instant::now();
-                            last_save_time = Some(UtcTime::now());
-
-                            // Skip file I/O in debug mode
-                            if !debug_mode {
-                                // Only spawn a background save if the previous one finished
-                                let can_save =
-                                    autosave_handle.as_ref().is_none_or(|h| h.is_finished());
-                                if can_save {
-                                    // Drop the finished handle before spawning a new one
-                                    autosave_handle = Some(spawn_background_save(
-                                        &character_manager,
-                                        &state,
-                                        &global_achievements,
-                                        &haven,
-                                        &enhancement,
-                                        &deep_state,
-                                        &loom_state,
-                                    ));
-                                    last_save_instant = Some(Instant::now());
-                                }
+                            if !debug_mode && autosave_handle.is_none() {
+                                autosave_handle = Some(spawn_background_save(
+                                    &character_manager,
+                                    &state,
+                                    &global_achievements,
+                                    &haven,
+                                    &enhancement,
+                                    &deep_state,
+                                    &loom_state,
+                                ));
                             }
                         }
 

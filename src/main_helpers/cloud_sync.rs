@@ -94,7 +94,7 @@ pub fn poll_cloud_result(
     character_manager: &CharacterManager,
     character_name: &str,
     enhancement: &enhancement::EnhancementProgress,
-    autosave: &mut Option<std::thread::JoinHandle<()>>,
+    autosave: &mut Option<std::thread::JoinHandle<bool>>,
     history_repo: Option<&history::HistoryRepo>,
     snapshot: impl FnOnce() -> Result<(), HistoryError>,
 ) -> Option<CloudActionResult> {
@@ -226,7 +226,7 @@ pub fn start_upload(
 
 /// Dispatch async (non-blocking) cloud `InputResult` variants.
 ///
-/// Handles: `ValidateToken`, `ChangeRepo`, `LinkCloud`, `PushCloud`, `PullCloud`,
+/// Handles: `ValidateToken`, `ChangeRepo`, `LinkCloud`, `PullCloud`,
 /// `UnlinkCloud`, `UpdateToken`.
 ///
 /// Returns `true` if the result was handled (caller should `continue` the event loop),
@@ -278,10 +278,6 @@ pub fn dispatch_cloud_action(
                     browser.cloud_status = cloud.status.clone();
                 }
             }
-            true
-        }
-        InputResult::PushCloud => {
-            start_upload(cloud, overlay, quest_dir);
             true
         }
         InputResult::PullCloud => {
@@ -610,7 +606,6 @@ mod tests {
                 repo_name: "saves".into(),
                 private: true,
             },
-            InputResult::PushCloud,
             InputResult::PullCloud,
             InputResult::UpdateToken { token: "t".into() },
         ] {

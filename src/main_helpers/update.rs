@@ -903,6 +903,17 @@ fn handle_time_vault_action(
         TimeVaultAction::PushCloud => {
             if !*cloud_op_in_flight {
                 if let Some(ref config) = cloud_config {
+                    let Some(repo) = history_repo else {
+                        return;
+                    };
+                    if let Err(error) = snapshot_files(character_manager, repo) {
+                        let message = vault_error(&error);
+                        *cloud_status = CloudStatus::Error(message.clone());
+                        browser.cloud_status = cloud_status.clone();
+                        browser.error = Some(message);
+                        return;
+                    }
+                    refresh_after_sync(repo, browser);
                     *cloud_status = CloudStatus::Syncing;
                     browser.cloud_status = cloud_status.clone();
                     spawn_cloud_push(cloud_op_in_flight, cloud_tx, quest_dir, &config.token);
@@ -1872,6 +1883,28 @@ mod tests {
         screen.act(TimeVaultAction::Restore { commit_id: first });
         screen.assert_playing(1);
         assert_eq!(screen.browser.error, None);
+    }
+
+    #[test]
+    fn the_start_screen_snapshots_files_before_a_manual_cloud_push() {
+        let mut screen = StartScreen::empty();
+        screen.save(1);
+        screen.repo.commit_raw("old").unwrap();
+        let old = screen.tip("main");
+        screen.save(5);
+        screen.act(TimeVaultAction::PushCloud);
+        screen.finish();
+        let remote = git2::Repository::open_bare(screen.remote.path()).unwrap();
+        assert_ne!(old, screen.tip("main"));
+        assert_eq!(
+            remote.refname_to_id("refs/heads/main").unwrap(),
+            screen.tip("main")
+        );
+        screen.save(7);
+        std::fs::write(screen.dir.path().join(".git/index.lock"), "").unwrap();
+        screen.act(TimeVaultAction::PushCloud);
+        assert!(!screen.in_flight);
+        assert!(screen.browser.error.is_some());
     }
 
     #[test]

@@ -344,12 +344,12 @@ Quest SHALL write a temporary file in the same directory before replacing each d
 
 ### Requirement: Continue after an ordinary save failure
 
-If a file cannot be written during ordinary play, Quest SHALL continue without warning and try again on the next save. Creation and rename errors are visible (see [`character-roster`](../character-roster/spec.md)). There is no lock between separate running copies of the game.
+If a file cannot be written during ordinary play, Quest SHALL warn in the ticker, keep the last successful save time and try again on the next save. Creation and rename errors are visible (see [`character-roster`](../character-roster/spec.md)). There is no lock between separate running copies of the game.
 
 #### Scenario: Disk is full
 
 - **WHEN** an autosave cannot write because the disk is full
-- **THEN** the game goes on without a message, and the next autosave tries again 30 seconds later
+- **THEN** the ticker reports a failed save and the next autosave tries again 30 seconds later
 
 #### Scenario: Two games use one save folder
 

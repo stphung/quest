@@ -26,21 +26,48 @@ pub fn save_files(
     enhancement: &enhancement::EnhancementProgress,
     deep: &deep::DeepState,
     loom_state: &loom::LoomState,
-) {
-    let _ = character_manager.save_character(state);
-    achievements::save_achievements(global_achievements).ok();
+) -> bool {
+    // Try every applicable file, even after an earlier failure. A partial
+    // write must not be advertised as a successful save or uploaded.
+    let mut saved = character_manager.save_character(state).is_ok();
+    saved &= achievements::save_achievements(global_achievements).is_ok();
     if haven.discovered {
-        haven::save_haven(haven).ok();
+        saved &= haven::save_haven(haven).is_ok();
     }
     if enhancement.discovered {
-        enhancement::save_enhancement(enhancement).ok();
+        saved &= enhancement::save_enhancement(enhancement).is_ok();
     }
     if deep.persistent.discovered {
-        deep::save_deep(deep).ok();
+        saved &= deep::save_deep(deep).is_ok();
     }
     if loom_state.persistent.discovered {
-        loom::save_loom(loom_state).ok();
+        saved &= loom::save_loom(loom_state).is_ok();
     }
+    saved
+}
+
+/// Only completed writes advance the displayed clock. Suspension detection
+/// uses a separate wall clock, even when a save is skipped.
+pub fn record_save(
+    saved: bool,
+    state: &mut GameState,
+    last_save_instant: &mut Option<Instant>,
+    last_save_time: &mut Option<crate::core::clock::UtcTime>,
+) -> bool {
+    if saved {
+        *last_save_instant = Some(Instant::now());
+        *last_save_time = Some(crate::core::clock::UtcTime::now());
+    } else {
+        *last_save_instant = None;
+        state.ticker.push(crate::core::game_state::TickerEntry {
+            icon: "⚠",
+            text: "Save failed. Check disk space and permissions.".into(),
+            color: ratatui::style::Color::Red,
+            bold: true,
+            segments: None,
+        });
+    }
+    saved
 }
 
 /// Name the snapshot that is about to be made after `event`.
@@ -133,7 +160,7 @@ pub fn snapshot_current(
     loom_state: &loom::LoomState,
     history_repo: &HistoryRepo,
 ) -> Result<(), HistoryError> {
-    save_files(
+    if !save_files(
         character_manager,
         state,
         global_achievements,
@@ -141,7 +168,9 @@ pub fn snapshot_current(
         enhancement,
         deep,
         loom_state,
-    );
+    ) {
+        return Err(HistoryError::SaveFailed);
+    }
     match commit_state(state, &SaveEvent::AutoSave, history_repo) {
         Err(HistoryError::NothingToCommit) => Ok(()),
         result => result,
@@ -188,7 +217,7 @@ pub fn save_all(
     save_event: Option<&SaveEvent>,
     history_repo: Option<&HistoryRepo>,
 ) -> bool {
-    save_files(
+    if !save_files(
         character_manager,
         state,
         global_achievements,
@@ -196,7 +225,9 @@ pub fn save_all(
         enhancement,
         deep,
         loom_state,
-    );
+    ) {
+        return false;
+    }
 
     if let (Some(event), Some(repo)) = (save_event, history_repo) {
         commit_save(state, event, repo)
@@ -218,7 +249,7 @@ pub fn spawn_background_save(
     enhancement: &enhancement::EnhancementProgress,
     deep: &deep::DeepState,
     loom_state: &loom::LoomState,
-) -> JoinHandle<()> {
+) -> JoinHandle<bool> {
     let cm = character_manager.clone();
     let st = state.clone();
     let ach = global_achievements.clone();
@@ -227,19 +258,17 @@ pub fn spawn_background_save(
     let dp = deep.clone();
     let lm = loom_state.clone();
 
-    std::thread::spawn(move || {
-        save_files(&cm, &st, &ach, &hv, &enh, &dp, &lm);
-    })
+    std::thread::spawn(move || save_files(&cm, &st, &ach, &hv, &enh, &dp, &lm))
 }
 
 /// Wait for a save started by [`spawn_background_save`].
 ///
 /// Call this before replacing the save files. A save still being written would
 /// land on top of the new ones.
-pub fn finish_background_save(handle: &mut Option<JoinHandle<()>>) {
-    if let Some(handle) = handle.take() {
-        let _ = handle.join();
-    }
+pub fn finish_background_save(handle: &mut Option<JoinHandle<bool>>) -> bool {
+    handle
+        .take()
+        .is_some_and(|save| save.join().unwrap_or(false))
 }
 
 #[cfg(test)]
@@ -484,6 +513,49 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_background_save_keeps_the_last_successful_save_time() {
+        let mut account = Account::new(true);
+        let mut instant = None;
+        let mut time = None;
+        record_save(true, &mut account.state, &mut instant, &mut time);
+        let last = time;
+        std::fs::create_dir(account.dir.path().join("hero.json")).unwrap();
+        let mut save = Some(spawn_background_save(
+            &account.manager,
+            &account.state,
+            &account.achievements,
+            &account.haven,
+            &account.enhancement,
+            &account.deep,
+            &account.loom,
+        ));
+        assert!(!record_save(
+            finish_background_save(&mut save),
+            &mut account.state,
+            &mut instant,
+            &mut time
+        ));
+        assert!(instant.is_none());
+        assert_eq!(last, time);
+        assert!(account.dir.path().join("achievements.json").exists());
+        assert!(!finish_background_save(&mut save));
+        let repo = HistoryRepo::init(account.dir.path()).unwrap();
+        assert!(matches!(
+            snapshot_current(
+                &account.manager,
+                &account.state,
+                &account.achievements,
+                &account.haven,
+                &account.enhancement,
+                &account.deep,
+                &account.loom,
+                &repo
+            ),
+            Err(HistoryError::SaveFailed)
+        ));
+    }
+
+    #[test]
     fn background_save_writes_a_snapshot_taken_at_spawn() {
         let mut account = Account::new(true);
         let handle = spawn_background_save(
@@ -497,7 +569,7 @@ mod tests {
         );
         // The game keeps mutating live state while the thread writes.
         account.state.character_level = 99;
-        handle.join().unwrap();
+        assert!(handle.join().unwrap());
         assert_eq!(account.files(), ALL_FILES);
         account.assert_everything_loads_back();
     }
