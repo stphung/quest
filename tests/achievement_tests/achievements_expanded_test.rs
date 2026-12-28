@@ -11,6 +11,7 @@ use quest::achievements::types::*;
 use quest::achievements::*;
 use quest::core::clock;
 use std::collections::HashMap;
+use std::time::Duration;
 
 // =========================================================================
 // 1. notifications.rs — pending_count, clear_pending, recently_unlocked
@@ -559,18 +560,16 @@ fn test_is_modal_ready_false_on_empty_queue() {
 fn test_is_modal_ready_false_immediately_after_unlock() {
     let mut ach = Achievements::default();
     ach.unlock(AchievementId::SlayerI, Some("Hero".to_string()));
-    assert!(!ach.is_modal_ready());
+    assert!(!ach.is_modal_ready_at(ach.accumulation_start.unwrap()));
 }
 
 #[test]
-fn test_is_modal_ready_true_after_500ms() {
+fn test_modal_becomes_ready_at_exactly_500ms() {
     let mut ach = Achievements::default();
     ach.unlock(AchievementId::SlayerI, Some("Hero".to_string()));
-
-    ach.accumulation_start =
-        Some(std::time::Instant::now() - std::time::Duration::from_millis(900));
-
-    assert!(ach.is_modal_ready());
+    let start = ach.accumulation_start.unwrap();
+    assert!(!ach.is_modal_ready_at(start + Duration::from_millis(499)));
+    assert!(ach.is_modal_ready_at(start + Duration::from_millis(500)));
 }
 
 #[test]
@@ -1386,21 +1385,21 @@ fn test_full_modal_lifecycle() {
     let mut ach = Achievements::default();
 
     ach.unlock(AchievementId::SlayerI, Some("Hero".to_string()));
-    assert!(!ach.is_modal_ready());
-
-    // Simulate 500ms elapsing
-    ach.accumulation_start =
-        Some(std::time::Instant::now() - std::time::Duration::from_millis(900));
-    assert!(ach.is_modal_ready());
+    let start = ach.accumulation_start.unwrap();
+    let ready = start + Duration::from_millis(500);
+    assert!(!ach.is_modal_ready_at(start));
+    assert!(ach.is_modal_ready_at(ready));
 
     let queue = ach.take_modal_queue();
-    assert_eq!(queue.len(), 1);
-    assert!(!ach.is_modal_ready());
+    assert_eq!(queue, [AchievementId::SlayerI]);
+    assert!(ach.accumulation_start.is_none());
+    assert!(!ach.is_modal_ready_at(ready));
 
     // New unlock after take
     ach.unlock(AchievementId::Level10, Some("Hero".to_string()));
-    assert!(!ach.is_modal_ready());
-    assert_eq!(ach.modal_queue.len(), 1);
+    let next = ach.accumulation_start.unwrap();
+    assert!(!ach.is_modal_ready_at(next));
+    assert_eq!(ach.modal_queue, [AchievementId::Level10]);
 }
 
 #[test]
