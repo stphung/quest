@@ -41,12 +41,23 @@ pub fn process_rename_input(
     character: &CharacterInfo,
 ) -> RenameResult {
     match input {
-        RenameInput::Char(c) => {
-            screen.handle_char_input(c);
-            RenameResult::Continue
-        }
-        RenameInput::Backspace => {
-            screen.handle_backspace();
+        RenameInput::Char(_) | RenameInput::Backspace => {
+            if let RenameInput::Char(c) = input {
+                screen.handle_char_input(c);
+            } else {
+                screen.handle_backspace();
+            }
+            if screen.is_valid()
+                && format!(
+                    "{}.json",
+                    super::name_validation::sanitize_name(&screen.get_name())
+                ) != character.filename
+            {
+                screen.validation_error = manager
+                    .check_file_is_free(&screen.get_name())
+                    .err()
+                    .map(|error| error.to_string());
+            }
             RenameResult::Continue
         }
         RenameInput::Submit => {
@@ -211,5 +222,23 @@ mod tests {
             other => panic!("expected RenameFailed, got {:?}", other),
         }
         assert!(screen.validation_error.is_some());
+    }
+
+    #[test]
+    fn rename_checks_collisions_while_typing_but_allows_own_file() {
+        let (manager, dir) = temp_manager();
+        let hero = create_test_character();
+        for name in ["testhero.json", "taken.json"] {
+            std::fs::write(dir.path().join(name), "{").unwrap();
+        }
+        for (name, valid) in [("TAKEN", false), ("TESTHERO", true)] {
+            let mut screen = CharacterRenameScreen::new();
+            for c in name.chars() {
+                process_rename_input(&mut screen, RenameInput::Char(c), &manager, &hero);
+            }
+            assert_eq!(screen.is_valid(), valid);
+            process_rename_input(&mut screen, RenameInput::Backspace, &manager, &hero);
+            assert!(screen.is_valid());
+        }
     }
 }

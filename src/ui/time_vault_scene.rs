@@ -1203,7 +1203,7 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
                 buffer,
                 cy + 1,
                 cx,
-                "This cannot be undone.",
+                "Local only. Cloud copies remain.",
                 Color::DarkGray,
             );
 
@@ -1222,7 +1222,20 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
             put_text(buffer, ctrl_row, cx + 23, "Cancel", Color::DarkGray);
         }
         BrowserMode::NamingFork { .. } => {
-            put_text(buffer, cy, cx, "Create new branch", Color::White);
+            put_text(
+                buffer,
+                cy,
+                cx,
+                "Create branch and load snapshot",
+                Color::White,
+            );
+            put_text(
+                buffer,
+                cy + 1,
+                cx,
+                "Old branch keeps its saves.",
+                Color::DarkGray,
+            );
 
             // Show fork source details
             if let Some(source) = &state.fork_source {
@@ -1434,7 +1447,7 @@ fn paint_confirm_dialog(buffer: &mut [Vec<SceneCell>], state: &TimeVaultState) {
                 buffer,
                 cy + 1,
                 cx,
-                "Local saves will be updated.",
+                "Conflicts need your choice.",
                 Color::DarkGray,
             );
 
@@ -1495,9 +1508,9 @@ fn cloud_status_label(state: &TimeVaultState) -> (String, Color) {
         CloudStatus::Offline => ("\u{2298} offline".to_string(), Color::DarkGray),
         CloudStatus::Linked => {
             let label = match (&state.cloud_username, &state.cloud_current_repo) {
-                (Some(user), Some(repo)) => format!("\u{2601} synced @ {user}/{repo}"),
-                (Some(user), None) => format!("\u{2601} synced @ {user}"),
-                _ => "\u{2601} synced".to_string(),
+                (Some(user), Some(repo)) => format!("\u{2601} linked @ {user}/{repo}"),
+                (Some(user), None) => format!("\u{2601} linked @ {user}"),
+                _ => "\u{2601} linked".to_string(),
             };
             (label, Color::Cyan)
         }
@@ -1540,13 +1553,18 @@ fn draw_controls(frame: &mut Frame, area: Rect, state: &TimeVaultState) {
             let dot = Span::styled("  \u{00b7}  ", Style::default().fg(Color::Rgb(40, 80, 120)));
             match state.focus {
                 PanelFocus::Left => {
-                    let mut spans = vec![
-                        Span::styled(" [Enter] ", Style::default().fg(Color::Cyan)),
-                        Span::styled("Switch", Style::default().fg(Color::DarkGray)),
-                        dot.clone(),
+                    let mut spans = Vec::new();
+                    if !state.selected_branch_is_active() {
+                        spans.extend([
+                            Span::styled(" [Enter] ", Style::default().fg(Color::Cyan)),
+                            Span::styled("Switch", Style::default().fg(Color::DarkGray)),
+                            dot.clone(),
+                        ]);
+                    }
+                    spans.extend([
                         Span::styled("[B] ", Style::default().fg(Color::Cyan)),
                         Span::styled("Branch", Style::default().fg(Color::DarkGray)),
-                    ];
+                    ]);
                     if !state.selected_branch_is_main() && !state.selected_branch_is_active() {
                         spans.push(dot.clone());
                         spans.push(Span::styled("[D] ", Style::default().fg(Color::Cyan)));
@@ -1893,6 +1911,8 @@ mod tests {
                         is_branch_tip,
                     });
                     let lines = dialog_lines(&state, width, height);
+                    assert!(lines.iter().any(|line| line.contains("load snapshot")));
+                    assert!(lines.iter().any(|line| line.contains("keeps its saves")));
                     assert!(lines.iter().any(|line| line.ends_with("':")));
                 }
 
@@ -1917,6 +1937,7 @@ mod tests {
                     branch_name: name.to_string(),
                 };
                 let lines = dialog_lines(&state, width, height);
+                assert!(lines.concat().contains("Cloud copies remain"));
                 assert!(lines.concat().contains(name), "{lines:#?}");
                 assert!(lines
                     .iter()
@@ -1949,6 +1970,20 @@ mod tests {
         let rows = rows.iter().map(|row| row.trim().trim_matches('\u{2551}'));
         let words: Vec<&str> = rows.flat_map(str::split_whitespace).collect();
         words.join(" ")
+    }
+
+    #[test]
+    fn a_link_does_not_promise_sync_or_switch_to_the_active_branch() {
+        let mut state = vault_with(&["main", "other"], 0);
+        state.focus = PanelFocus::Left;
+        state.cloud_status = crate::history::cloud::CloudStatus::Linked;
+        let text = words(&screen_rows(&state, 120, 40));
+        assert!(
+            text.contains("linked") && !text.contains("Switch"),
+            "{text}"
+        );
+        state.selected_branch = 1;
+        assert!(words(&screen_rows(&state, 120, 40)).contains("Switch"));
     }
 
     /// The path is no use if a part of it is missing.

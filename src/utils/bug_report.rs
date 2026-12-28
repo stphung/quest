@@ -223,13 +223,13 @@ pub fn open_browser(url: &str) -> Result<(), String> {
 #[cfg(not(test))]
 pub fn copy_to_clipboard(text: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
-    let mut child = std::process::Command::new("pbcopy")
+    let child = std::process::Command::new("pbcopy")
         .stdin(std::process::Stdio::piped())
         .spawn()
         .map_err(|e| e.to_string())?;
 
     #[cfg(target_os = "linux")]
-    let mut child = std::process::Command::new("xclip")
+    let child = std::process::Command::new("xclip")
         .args(["-selection", "clipboard"])
         .stdin(std::process::Stdio::piped())
         .spawn()
@@ -241,7 +241,7 @@ pub fn copy_to_clipboard(text: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
 
     #[cfg(target_os = "windows")]
-    let mut child = std::process::Command::new("clip")
+    let child = std::process::Command::new("clip")
         .stdin(std::process::Stdio::piped())
         .spawn()
         .map_err(|e| e.to_string())?;
@@ -250,15 +250,38 @@ pub fn copy_to_clipboard(text: &str) -> Result<(), String> {
     return Err("unsupported platform".to_string());
 
     #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
-    {
-        use std::io::Write;
-        if let Some(ref mut stdin) = child.stdin {
-            stdin
-                .write_all(text.as_bytes())
-                .map_err(|e| e.to_string())?;
-        }
-        child.wait().map_err(|e| e.to_string())?;
+    write_clipboard(child, text)
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+fn write_clipboard(mut child: std::process::Child, text: &str) -> Result<(), String> {
+    use std::io::Write;
+    let written = child
+        .stdin
+        .take()
+        .expect("clipboard stdin is piped")
+        .write_all(text.as_bytes());
+    let status = child.wait().map_err(|e| e.to_string())?;
+    written.map_err(|e| e.to_string())?;
+    if status.success() {
         Ok(())
+    } else {
+        Err(format!("clipboard command failed ({status})"))
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn clipboard_accepting_input_is_not_enough() {
+    use std::process::{Command, Stdio};
+    for code in [0, 1] {
+        let child = Command::new("sh")
+            .arg("-c")
+            .arg(format!("cat >/dev/null; exit {code}"))
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        assert_eq!(write_clipboard(child, "fixture").is_ok(), code == 0);
     }
 }
 

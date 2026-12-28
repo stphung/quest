@@ -276,7 +276,7 @@ After an ordinary queued milestone snapshot, or after linking in play without a 
 
 ### Requirement: Show cloud status and errors
 
-Play SHALL continue during sync and after failure. The start screen and Time Vault SHALL distinguish offline, synced, syncing, out of sync, expired token and error. A single-line status shortens unrecognized errors over 60 characters to 57 plus `...`, except upload refusals. The Vault wraps long errors below the panels, preserving at least four panel rows and cutting the end if necessary.
+Play SHALL continue during sync and after failure. The start screen and Time Vault SHALL distinguish offline, linked, syncing, out of sync, expired token and error. A single-line status shortens unrecognized errors over 60 characters to 57 plus `...`, except upload refusals. The Vault wraps long errors below the panels, preserving at least four panel rows and cutting the end if necessary.
 
 #### Scenario: Upload during play shows
 
@@ -464,7 +464,7 @@ Snapshot current progress before applying a choice. It SHALL apply to the named 
 
 - **WHEN** the player settles a conflict and another timeline still conflicts
 - **THEN** the player is asked about that timeline next
-- **AND** the status is synced only once no conflict is left
+- **AND** the status is linked only once no conflict is left
 
 #### Scenario: The rest of the pull would replace the timeline being played
 
@@ -511,7 +511,7 @@ On initial restore or later downloads, Quest SHALL adopt the cloud's `main` time
 #### Scenario: Restore on a computer without saves
 
 - **WHEN** the player links a cloud that holds saves, on a computer where nothing has been played
-- **THEN** the heroes and account-wide progress from the cloud's "main" timeline are loaded, and the status is synced
+- **THEN** the heroes and account-wide progress from the cloud's "main" timeline are loaded, and the status is linked
 - **AND** the cloud's other timelines are available in the Time Vault
 - **AND** the next snapshot continues the cloud's "main" timeline
 
@@ -589,7 +589,7 @@ Without history, Quest SHALL open creation directly on first launch. An already 
 
 ### Requirement: Fork a timeline
 
-B SHALL offer to fork from the selected snapshot or, on the timeline side, its latest snapshot. Accept an unused name of 1 to 16 lowercase ASCII letters, digits, hyphens or underscores. Reserve `main` and reject a leading hyphen. Input converts letters to lowercase and ignores invalid or excess characters. After a safety snapshot, switch to the fork and reload.
+B SHALL offer to fork from the selected snapshot or, on the timeline side, its latest snapshot. Accept an unused name of 1 to 16 lowercase ASCII letters, digits, hyphens or underscores. Reserve `main` and reject a leading hyphen. Input converts letters to lowercase and ignores invalid or excess characters. Explain that creating a branch loads the selected snapshot and keeps the previous branch. After a safety snapshot, switch to the fork and reload.
 
 #### Scenario: Fork a new timeline
 

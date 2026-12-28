@@ -226,7 +226,7 @@ A failed hero load SHALL return an error and leave the file in place. The roster
 
 ### Requirement: Distinguish heroes from shared files
 
-The roster SHALL scan `.json` files. It SHALL skip valid JSON without a string `character_name` and flag files it cannot read or parse. Sort by last save, newest first, using zero for an unreadable header.
+The roster SHALL scan `.json` files. It SHALL skip valid JSON without a string `character_name` and flag unreadable hero files. Skip unreadable files with reserved account names and `.cloud.json`. Sort by last save, newest first, using zero for an unreadable header.
 
 #### Scenario: Account files excluded from character list
 
@@ -236,7 +236,7 @@ The roster SHALL scan `.json` files. It SHALL skip valid JSON without a string `
 #### Scenario: Damaged account file
 
 - **WHEN** `haven.json` holds text that is not valid JSON
-- **THEN** it appears in the character list as a corrupted save, because the game cannot tell what the file was
+- **THEN** the character list omits it and never offers to delete it as a hero
 
 #### Scenario: Listing ordered by recency
 

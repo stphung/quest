@@ -209,6 +209,7 @@ pub fn show_startup_splash_screen(
                     NextStep::Create | NextStep::Quit => None,
                 };
                 select_screen.selected_index = hero.unwrap_or(select_screen.selected_index);
+                let playable = hero.is_some_and(|i| !characters[i].is_corrupted);
                 match next {
                     NextStep::Quit => {
                         let linked = cloud_config.is_some();
@@ -223,8 +224,8 @@ pub fn show_startup_splash_screen(
                         break StartupSplashResult::GoToCreation;
                     }
                     NextStep::Delete(_) if hero.is_some() => break StartupSplashResult::GoToDelete,
-                    NextStep::Rename(_) if hero.is_some() => break StartupSplashResult::GoToRename,
-                    NextStep::Play(filename) if hero.is_some() => {
+                    NextStep::Rename(_) if playable => break StartupSplashResult::GoToRename,
+                    NextStep::Play(filename) if playable => {
                         if let Some((state, offline_report)) = load_character_for_game(
                             character_manager,
                             &filename,
@@ -593,7 +594,10 @@ pub fn show_startup_splash_screen(
                         }
                     }
                     StartupKeyAction::Rename => {
-                        if let Some(hero) = characters.get(select_screen.selected_index) {
+                        if let Some(hero) = characters
+                            .get(select_screen.selected_index)
+                            .filter(|hero| !hero.is_corrupted)
+                        {
                             sync.choose(NextStep::Rename(hero.filename.clone()));
                         }
                     }

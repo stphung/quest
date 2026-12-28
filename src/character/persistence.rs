@@ -62,7 +62,7 @@ impl CharacterManager {
         self.save_character(state)
     }
 
-    fn check_file_is_free(&self, name: &str) -> io::Result<()> {
+    pub(super) fn check_file_is_free(&self, name: &str) -> io::Result<()> {
         let filename = format!("{}.json", sanitize_name(name));
         if self.quest_dir.join(filename).exists() {
             return Err(io::Error::new(
@@ -202,6 +202,15 @@ impl CharacterManager {
                             });
                         }
                     }
+                }
+                Err(_)
+                    if filename == ".cloud.json"
+                        || path.file_stem().and_then(|name| name.to_str()).is_some_and(
+                            |name| super::name_validation::RESERVED_NAMES.contains(&name),
+                        ) =>
+                {
+                    // Reserved account files must never be offered for hero deletion.
+                    continue;
                 }
                 Err(_) => {
                     // Malformed JSON or I/O error — we can't tell if this is a character file,

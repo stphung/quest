@@ -41,12 +41,18 @@ pub fn process_creation_input(
     manager: &CharacterManager,
 ) -> CreationResult {
     match input {
-        CreationInput::Char(c) => {
-            screen.handle_char_input(c);
-            CreationResult::Continue
-        }
-        CreationInput::Backspace => {
-            screen.handle_backspace();
+        CreationInput::Char(_) | CreationInput::Backspace => {
+            if let CreationInput::Char(c) = input {
+                screen.handle_char_input(c);
+            } else {
+                screen.handle_backspace();
+            }
+            if screen.is_valid() {
+                screen.validation_error = manager
+                    .check_file_is_free(&screen.get_name())
+                    .err()
+                    .map(|error| error.to_string());
+            }
             CreationResult::Continue
         }
         CreationInput::Submit => {
@@ -183,14 +189,13 @@ mod tests {
         let mut screen = CharacterCreationScreen::new();
         let (manager, _dir) = temp_manager();
 
-        // Put a directory where the character's save file would go, so
-        // `fs::write` inside save_character() fails with an I/O error.
-        std::fs::create_dir(manager.quest_dir.join("hero.json")).unwrap();
-
         for c in "Hero".chars() {
             process_creation_input(&mut screen, CreationInput::Char(c), &manager);
         }
 
+        // The path can become occupied after the last keystroke.
+        assert!(screen.is_valid());
+        std::fs::create_dir(manager.quest_dir.join("hero.json")).unwrap();
         let result = process_creation_input(&mut screen, CreationInput::Submit, &manager);
 
         match result {
@@ -208,9 +213,32 @@ mod tests {
             for c in name.chars() {
                 process_creation_input(&mut screen, CreationInput::Char(c), &manager);
             }
+            assert_eq!(
+                screen.validation_error.is_none(),
+                created,
+                "{name} before Enter"
+            );
             let result = process_creation_input(&mut screen, CreationInput::Submit, &manager);
             assert_eq!(result == CreationResult::Created, created, "{name}");
             assert_eq!(screen.validation_error.is_none(), created, "{name}");
         }
+    }
+
+    #[test]
+    fn malformed_account_files_are_not_deletable_heroes() {
+        let (manager, dir) = temp_manager();
+        for name in [
+            "haven.json",
+            "deep.json",
+            "achievements.json",
+            ".cloud.json",
+            "hero.json",
+        ] {
+            std::fs::write(dir.path().join(name), "{").unwrap();
+        }
+        let heroes = manager.list_characters().unwrap();
+        assert_eq!(heroes.len(), 1);
+        assert_eq!(heroes[0].filename, "hero.json");
+        assert!(heroes[0].is_corrupted);
     }
 }

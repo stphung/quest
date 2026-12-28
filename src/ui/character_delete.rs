@@ -175,7 +175,7 @@ impl CharacterDeleteScreen {
 
         // Warning (single line)
         let warning = Paragraph::new(Span::styled(
-            "PERMANENT! All progress lost.",
+            "Delete hero. Shared progress stays.",
             Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
         ))
         .alignment(Alignment::Center);
@@ -206,12 +206,10 @@ impl CharacterDeleteScreen {
     fn render_warning_box(&self, f: &mut Frame, area: Rect) {
         let warning_lines = vec![
             Line::from(Span::styled(
-                "⚠ WARNING ⚠",
+                "Delete hero. Shared progress stays.",
                 Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
             )),
-            Line::from(""),
-            Line::from("This action is PERMANENT and IRREVERSIBLE."),
-            Line::from("All progress will be lost forever."),
+            Line::from("Time Vault snapshots can restore this hero."),
         ];
         let block = Block::default().borders(Borders::ALL).border_style(
             Style::default()
