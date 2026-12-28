@@ -1,5 +1,6 @@
 //! Shared UI components for minigames.
 
+use crate::core::constants::MAX_OFFLINE_SECONDS;
 use crate::core::game_logic::OfflineReport;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -403,7 +404,14 @@ pub fn render_offline_welcome(
             format!("  Away for: {}", away_str),
             Style::default().fg(Color::White),
         )),
-        Line::from(""),
+        if report.elapsed_seconds > MAX_OFFLINE_SECONDS {
+            Line::styled(
+                format!("Offline XP capped at {} days", MAX_OFFLINE_SECONDS / 86_400),
+                Style::default().fg(Color::Yellow),
+            )
+        } else {
+            Line::default()
+        },
         Line::from(Span::styled(
             format!(
                 "  ⚔️  XP Gained:  {:>10}",

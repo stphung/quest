@@ -69,6 +69,44 @@ fn assert_frame(screen: &Buffer, x: u16, top: u16, bottom: u16) {
     }
 }
 
+#[test]
+fn offline_welcome_distinguishes_time_away_from_capped_xp() {
+    use crate::core::constants::MAX_OFFLINE_SECONDS;
+    use crate::core::offline::OfflineReport;
+
+    for (elapsed_seconds, away, capped) in [
+        (MAX_OFFLINE_SECONDS - 1, "167h 59m", false),
+        (MAX_OFFLINE_SECONDS, "168h 0m", false),
+        (MAX_OFFLINE_SECONDS + 1, "168h 0m", true),
+        (10 * 86_400, "240h 0m", true),
+    ] {
+        let report = OfflineReport {
+            elapsed_seconds,
+            xp_gained: 1234,
+            haven_bonus_percent: 20.0,
+            level_before: 1,
+            level_after: 3,
+            power_core_pr: 2,
+            ..Default::default()
+        };
+        let screen = draw(40, 16, |f, area, ctx| {
+            super::game_common::render_offline_welcome(f, area, &report, ctx);
+        });
+        assert_row(&screen, &["Away for:", away], "elapsed time");
+        assert_eq!(
+            rows(&screen)
+                .join("\n")
+                .contains("Offline XP capped at 7 days"),
+            capped
+        );
+        assert_row(&screen, &["XP Gained:", "1234"], "XP");
+        assert_row(&screen, &["Offline XP bonus: +20%"], "bonus");
+        assert_row(&screen, &["Levels:", "+2 (1 → 3)"], "levels");
+        assert_row(&screen, &["Power Cores:", "+2 PR"], "core ranks");
+        assert_row(&screen, &["Press any key to continue"], "dismissal");
+    }
+}
+
 fn haven_screen(width: u16, height: u16, haven: &Haven, selected: usize) -> Buffer {
     draw(width, height, |f, area, ctx| {
         let achievements = Achievements::default();
