@@ -62,15 +62,17 @@ pub(super) fn render_mission_results(
 
     // Mission header
     lines.push(Line::from(""));
-    lines.push(Line::from(vec![Span::styled(
-        format!(
-            "{} \u{2014} Layer {} \u{2014} {}",
-            mission.mission_type.display_name(),
-            mission.layer,
-            crate::deep::LayerTier::from_layer(mission.layer).display_name()
-        ),
-        Style::default().fg(Color::White),
-    )]));
+    let mut heading = format!(
+        "{} — Layer {}",
+        mission.mission_type.display_name(),
+        mission.layer
+    );
+    let tier = crate::deep::LayerTier::from_layer(mission.layer).display_name();
+    if heading.chars().count() + 3 + tier.len() <= inner.width as usize {
+        heading.push_str(" — ");
+        heading.push_str(tier);
+    }
+    lines.push(Line::styled(heading, Style::default().fg(Color::White)));
 
     // Outcome
     lines.push(Line::from(vec![
@@ -165,19 +167,28 @@ pub(super) fn render_mission_results(
             } else {
                 format!(" L{}", merc.level)
             };
-            lines.push(Line::from(vec![
-                Span::styled(format!("  {} ", icon), Style::default().fg(color)),
+            let status = Line::from(vec![
+                Span::styled(format!("  {icon} "), Style::default().fg(color)),
                 Span::styled(
                     format!(
-                        "{} ({}{})",
+                        "{} ({}{level_display})",
                         merc.name,
-                        merc.archetype.display_name(),
-                        level_display,
+                        merc.archetype.display_name()
                     ),
                     Style::default().fg(Color::White),
                 ),
-                Span::styled(format!(" \u{2014} {}", label), Style::default().fg(color)),
-            ]));
+                Span::styled(format!(" — {label}"), Style::default().fg(color)),
+            ]);
+            // The longest generated name still fits with a level and "injured"
+            // when we omit the class and icon in a 40-column terminal.
+            lines.push(if status.width() <= inner.width as usize {
+                status
+            } else {
+                Line::styled(
+                    format!("{}{level_display} {label}", merc.name),
+                    Style::default().fg(color),
+                )
+            });
 
             // Progress bar toward next level (skip for lost mercs and max level)
             if show_bars && !result.lost_mercs.contains(merc_id) && merc.level < 20 {
@@ -252,8 +263,8 @@ pub(super) fn render_mission_results(
     ]));
     lines.push(Line::from(Span::styled(
         format!(
-            "  Roster: {} ready  {} injured  {} lost",
-            ready_count, injured_count, lost_count
+            "{}{ready_count} ready  {injured_count} injured  {lost_count} lost",
+            if inner.width < 40 { "" } else { "  Roster: " }
         ),
         Style::default().fg(Color::DarkGray),
     )));

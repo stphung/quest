@@ -554,7 +554,9 @@ fn deep_failures_show_injuries_and_levels_without_success_text() {
 
     let mut deep = full_deep();
     let ui = deep_ui(DeepView::Active, 0);
-    deep.session.roster.get_mut(&1).unwrap().level = 2;
+    let merc = deep.session.roster.get_mut(&1).unwrap();
+    merc.name = "Calder the Unyielding".into();
+    merc.level = 20;
     let mut mission = deep.session.active_missions.pop().unwrap();
     mission.status = MissionStatus::Completed;
     mission.squad = vec![1];
@@ -575,9 +577,15 @@ fn deep_failures_show_injuries_and_levels_without_success_text() {
         mission.layer = layer;
         mission.mission_type = kind;
         deep.session.pending_results = vec![mission.clone()];
-        let screen = deep_screen(160, 45, &deep, &ui);
-        assert_row(&screen, &["FAILURE"], "mission outcome");
-        assert_row(&screen, &["Merc-01", "L2", "injured"], "injured mercenary");
-        assert!(!rows(&screen).join("\n").contains(claim));
+        for (width, height) in [(40, 16), (80, 24), (160, 45)] {
+            let screen = deep_screen(width, height, &deep, &ui);
+            assert_row(&screen, &["FAILURE"], "mission outcome");
+            assert_row(
+                &screen,
+                &["Calder the Unyielding", "L20", "injured"],
+                "injured mercenary",
+            );
+            assert!(!rows(&screen).join("\n").contains(claim));
+        }
     }
 }
