@@ -276,9 +276,7 @@ The Deep SHALL offer six mission types with the following purposes and risks.
 
 ### Requirement: Recommended squad Power
 
-Each offer SHALL recommend Power according to its Layer and mission type. The Gateway Expedition uses the Breakthrough value. From Layer 26 on, let `n = Layer − 25`. Supply Run and Construction require `265 + 25n`, Recon `395 + 35n`, Expedition `525 + 45n` and Breakthrough `700 + 60n` for a Power ratio of 1. These are recommendations and never block launch.
-
-Each offer also recommends one class. On a mission that can fail, a squad with that class in it SHALL count as having 10% more Power, rounded down.
+Each offer SHALL recommend Power by Layer and mission type without blocking launch. Gateway Expeditions use Breakthrough values. From Layer 26, let `n = Layer − 25`. For a Power ratio of 1, Supply Runs and Construction use `265 + 25n`, Recon `395 + 35n`, Expeditions `525 + 45n` and Breakthroughs `700 + 60n`. Each offer recommends one class. On missions that can fail, having that class adds 10% squad Power, rounded down.
 
 #### Scenario: Read the Power recommendation
 
@@ -325,7 +323,7 @@ Each offer also recommends one class. On a mission that can fail, a squad with t
 
 ### Requirement: Mission duration
 
-Base duration SHALL depend on the Layer’s tier. Multiply the base seconds by the familiarity, Outpost and Bridge factors, then discard fractional seconds. The squad then changes it: a Scout or Saboteur SHALL take 10% off, and on a mission that can fail at least 150% of the recommended Power SHALL take 10% off the rest. The duration SHALL be worked out at launch and stay fixed from then on. Gateway Expeditions SHALL take exactly 72 hours regardless of modifiers and squad. A free emergency Supply Run takes at least 3 hours.
+Duration SHALL be fixed at launch. Multiply base seconds for the Layer’s tier by familiarity, Outpost and Bridge factors and discard fractional seconds. A Scout or Saboteur cuts 10%. For missions that can fail, at least 150% of recommended Power cuts 10% off the rest. Gateway Expeditions always take exactly 72 hours regardless of modifiers or squad. Free emergency Supply Runs take at least 3 hours.
 
 #### Scenario: Read the base duration
 
@@ -380,7 +378,7 @@ Each Layer’s familiarity SHALL stay between 0 and 100 and never decrease. Ever
 
 ### Requirement: Offers on the frontier and the previous two Layers
 
-The offer window SHALL include the frontier and up to two preceding Layers. Each offers a Supply Run, Recon and Expedition. Cleared Layers also offer Construction for each missing piece that is not already being built. The frontier offers a Breakthrough unless the Gateway Expedition takes its place (see “The Gateway at Layer 30”). A Layer leaving the window SHALL stop offering new missions. The Layers tab SHALL name the Layer whose clearing ends the missions on a selected cleared Layer, and say so on a Layer that gets none any more. Such a Layer SHALL show no durations.
+Only the frontier and up to two preceding Layers SHALL offer new missions. Each offers a Supply Run, Recon and Expedition. Cleared Layers offer Construction for each missing building unless already under construction. The frontier offers a Breakthrough or, on Layer 30, the Gateway Expedition. For a cleared Layer, the Layers tab SHALL name the Layer whose clearing ends offers there. When offers end, say so and omit durations.
 
 #### Scenario: Offers right after discovery
 
@@ -458,7 +456,7 @@ Prices SHALL use the Layer number L. An Outpost costs `85 + 6L` Marks and shorte
 
 ### Requirement: Choose an available squad
 
-The game SHALL allow 1–5 Available mercenaries per squad. Enter on a Deploy offer opens squad selection if there is a free mission slot. Up and Down move the cursor and Space toggles a member. Left and Right do not switch tabs here. Enter with an empty squad SHALL leave the mission unstarted. Esc returns to the offers. The screen SHALL show the time, Power, chance of success and Marks for the squad picked so far, and the mission SHALL get these. The forecast SHALL allow the player to proceed below the recommended Power or without the suggested archetype.
+A squad SHALL have 1–5 Available mercenaries. With a free slot, Enter on a Deploy offer opens selection. Up and Down move, Space toggles a member and Esc returns. Left and Right do not change tabs. Enter with an empty squad leaves the mission unstarted. Show the selected squad’s time, Power, full success odds and Marks using the mission calculations. Allow launch below recommended Power or without the suggested class.
 
 #### Scenario: A weak squad can still be sent
 
@@ -587,7 +585,7 @@ Supply Runs and Construction SHALL always succeed. Other missions SHALL divide t
 
 ### Requirement: Injuries and permanent losses
 
-Only Partial Success or Failure on a risky mission SHALL trigger a harm roll for each member. Multiply the base chance by `1 − min(effective Resilience, 40) ÷ 100`. With any Medic, multiply again by 0.80 for non-Medics only. With any Vanguard, multiply again by 0.80 for everybody. A harmed member SHALL be lost with probability 5% on Partial Success or the listed chance on Failure. Otherwise the member is injured. With any Medic in the squad, a loss SHALL become an injury of 12–16 hours instead. Lost mercenaries leave the roster after all waiting results are collected.
+Roll for harm per member only on risky Partial Success or Failure. Multiply base chance by `1 − min(effective Resilience, 40) ÷ 100`, then by 0.80 with a Medic (non-Medics only) and 0.80 with a Vanguard (everyone). A harmed member SHALL be lost with 5% probability on Partial Success or the listed chance on Failure, otherwise injured. Any Medic turns loss into a 12–16 hour injury. Lost mercenaries leave after all waiting results are collected.
 
 #### Scenario: Check each squad member for harm
 
@@ -757,7 +755,7 @@ From frontier Layer 30 until the Gateway opens, the Gateway Expedition SHALL tak
 
 ### Requirement: Open the Gateway with a successful expedition
 
-Only Success on a Gateway Expedition SHALL open the Gateway permanently for the account and enable the Loom (see [`loom`](../loom/spec.md)). It SHALL also clear Layer 30 with everything that brings, once: the Origin Wound region, its Power Core and the achievements. An account with an open Gateway whose frontier is still Layer 30, from a time when that needed its own Breakthrough, SHALL get this on the next Deep update or load. Partial Success or Failure leaves a closed Gateway available for another attempt at full price.
+Only a successful Gateway Expedition SHALL permanently open the Gateway and enable the [Loom](../loom/spec.md) for the account. It clears Layer 30 once, granting the Origin Wound region, Power Core and achievements. Older accounts with the Gateway open but Layer 30 still the frontier SHALL get that clearance on the next Deep update or load. Partial Success or Failure leaves a closed Gateway available at full price.
 
 #### Scenario: Gateway opens on success
 
@@ -778,7 +776,7 @@ Only Success on a Gateway Expedition SHALL open the Gateway permanently for the 
 
 ### Requirement: Navigate the Deep
 
-After discovery D SHALL open the Deep on Layers in Act 1. Esc closes a tab outside selection and confirmation. Pending results take priority. Left and Right SHALL cycle through Layers, Active, Deploy, Roster and Recruit outside squad selection. `?` toggles the current tab’s help. Layers shows familiarity and infrastructure, durations where missions still go, and the mission that clears the frontier. Active shows running missions and recent outcomes. Deploy offers missions and squad selection. Roster and Recruit manage mercenaries.
+After discovery D SHALL open Layers in Act 1. Pending results take priority. Outside selection and confirmation Esc closes the tab. Except during squad selection Left and Right cycle through Layers, Active, Deploy, Roster and Recruit. `?` toggles tab help. Layers shows familiarity, infrastructure, durations where offers remain and what clears the frontier. Active lists missions and recent outcomes. Deploy offers missions and squad selection. Roster and Recruit manage mercenaries.
 
 #### Scenario: The Deep is not discovered
 
@@ -803,3 +801,10 @@ The D key hint SHALL mark running missions and use a different mark for waiting 
 
 - **WHEN** the guild has one mission running out of two allowed and no results waiting
 - **THEN** the D hint marks a running mission and the large panel shows 1 of 2
+
+### Requirement: Explain the mission forecast
+Quest SHALL identify the Marks range as the reward for full success and distinguish recommended Power from launch conditions.
+
+#### Scenario: Underpowered squad
+- **WHEN** the selected squad has less than 75% of recommended Power for a Breakthrough
+- **THEN** the forecast indicates no chance of full success and permits launch if the player can pay

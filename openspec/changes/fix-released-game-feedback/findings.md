@@ -1,0 +1,34 @@
+# Released game findings from #939
+
+Checked against c830e259. The numbers below are the audit IDs. All cloud checks use local repositories in disposable folders.
+
+| IDs | Disposition | Evidence |
+| --- | --- | --- |
+| 30, 31, 32 | Fixed | Shared pre-crit hit and incoming damage calculations. Fight tests cover Ascension, damage bonuses, defense, critical chance and compact numbers. Reviewed 80×30 and wider snapshots. |
+| 33, 34 | Fixed | Kill XP includes equipped attributes and account bonuses. The next-rank hint describes rank eligibility. |
+| 35, 36 | Fixed | Region and pattern notices show zone gates and price the next Ascension. Snapshots cover 40×16 and 80×40. |
+| 37 | Fixed | The prestige dialog includes the zone reset, fishing and available Vault slots. Both choices fit at 40×16. |
+| 38, 39 | Fixed | Challenge screens hide unrelated hints. In-play messages accept their advertised keys. Replays cover H, S, G, D, L, U, A and achievement sections. |
+| 40, 41 | Fixed | Zone 10 is named in the ticker. Fishing and dungeon snapshots omit the waiting overworld boss. |
+| 42 | Already addressed | #940 separated the Haven and sigil credits. |
+| 44, 45 | Fixed | The ticker calls the fish Uncommon. Input replays cover a passive rank during both prestige confirmations. |
+| 47, 48 | Fixed | Haven achievements exclude Storm Forge in the description. Soul Tithe explains the missing PR. |
+| 50 | Fixed | A discovery just before payment previously reduced the roll below three choices. The confirmation now rechecks eligibility and the pick avoids duplicate challenges. |
+| 51 | Fixed | #940 corrected the amount. Deep screens now identify full-success rewards. |
+| 52 | Already addressed | The current forecast shares resolution odds. Added tests for no full success below 75% and explicit numeric chances. |
+| 53, 54, 55, 56 | Fixed | Deep reports reflect actual outcomes, familiarity and mercenary levels. Deploy distinguishes recommendations and the guild shows the price. Reviewed Deep snapshots. |
+| 57, 58, 59, 60 | Fixed | Infrastructure descriptions and Watchtower limits match their effects. Input replays cover cancellation and squad limits. |
+| 61, 62, 63 | Fixed | Power Core countdown uses the remaining seconds. Layer views distinguish the frontier from cleared and unreached layers. |
+| 64, 65 | Fixed | Achievement descriptions specify clearing a layer or succeeding on a Breakthrough. |
+| 67, 68, 71, 72, 73 | Fixed | The build flow shows shortages, cancellation and the absolute capacity limit. Upgrade time identifies stopped production. A pattern at 99.9% lacks a completion checkmark. |
+| 75 | Fixed | Go had prior work in #940. Full-width boards and compact controls cover the remaining games. Verified 80×30 Chess in the running game and reviewed minigame snapshots. |
+| 76, 77, 78 | Fixed | Rune hints describe sorted feedback. Small boards show the forfeit confirmation. Vault Warden warns that R loses with no restarts left, preserving the rule. |
+| 79, 80, 81 | Fixed | Result tests cover the player passing in Go, Chess draws and a Rune forfeit before guessing. |
+| 83 | Fixed | Apprentice seed 5227 generated an already solved board. Redraw without reducing scramble difficulty. |
+| 84, 85, 86 | Fixed | Offline levels reach achievements immediately. The browser uses local time and accepts both angle brackets during play. |
+| 88, 89 | Fixed | Manual uploads snapshot first on both entry paths. Tests check local remote contents, index lock refusal, failed writes for all six files, and background save completion. |
+| 90, 91, 92, 94, 97, 99 | Fixed | Vault dialogs and snapshots describe linking, loading a branch, deletion scope and conflicts. The active branch omits the switch action. |
+| 95, 96, 100 | Fixed | Typing tests cover sanitized collisions and case-only renames. Reserved malformed account files stay out of the roster. A selected damaged hero remains visible and only offers deletion. |
+| 98 | Fixed | A disposable command that accepts input then exits with failure now reports a clipboard error. |
+| 43, 46, 49, 66, 69, 70, 74, 82, 87, 93 | Needs a decision | Marked opinion in #939. No changes to balance, narrative or the scope of these prompts. |
+| 101–126 | Deferred | Act II remains disabled and on hold under #734. No held god-item work under #235. |

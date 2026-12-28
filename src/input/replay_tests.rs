@@ -1304,6 +1304,29 @@ fn flag_on_v_in_the_signal_window_opens_the_vessel_screen() {
 }
 
 #[test]
+fn a_sixth_mercenary_gets_an_explanation() {
+    let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+    crate::deep::complete_discovery(&mut h.deep_state, &mut ChaCha8Rng::seed_from_u64(1));
+    let roster = &mut h.deep_state.session.roster;
+    let mut merc = roster.values().next().unwrap().clone();
+    for id in 101..104 {
+        merc.id = id;
+        roster.insert(id, merc.clone());
+    }
+    h.deep_ui.open = true;
+    h.deep_ui.view = crate::deep::DeepView::NewMission;
+    h.press(KeyCode::Enter);
+    for _ in 0..5 {
+        h.char(' ');
+        h.press(KeyCode::Down);
+    }
+    h.char(' ');
+    assert_eq!(h.deep_ui.staged_squad.len(), 5);
+    assert_eq!(h.deep_ui.flash_message.as_deref(), Some("Squad full (5/5)"));
+    assert!(render_deep(&h, 100, 30).contains("Squad full (5/5)"));
+}
+
+#[test]
 fn deep_rejects_replaced_offers_and_help_cancels_a_promotion() {
     use crate::deep::DeepView;
     let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
@@ -1374,4 +1397,33 @@ fn message_shortcuts_and_achievement_section_keys_work_in_play() {
     assert_ne!(category(&h), first);
     h.char('<');
     assert_eq!(category(&h), first);
+}
+
+#[test]
+fn the_advertised_shortcut_opens_each_discovered_screen() {
+    let mut h = ascension_ready();
+    h.overlay = GameOverlay::FractureRegionUnlock {
+        region: crate::zones::FractureRegion::RedFault,
+    };
+    h.char('u');
+    assert!(matches!(h.overlay, GameOverlay::AscensionConfirm));
+    let mut h = ascension_ready();
+    h.overlay = GameOverlay::DeepDiscovery;
+    h.char('d');
+    assert!(h.deep_ui.open);
+    let mut h = ascension_ready();
+    h.loom_state.persistent.discovered = true;
+    h.overlay = GameOverlay::LoomDiscovery;
+    h.char('l');
+    assert!(h.loom_ui.open);
+    let mut h = ascension_ready();
+    h.enhancement.discovered = true;
+    h.overlay = GameOverlay::SoulforgeDiscovery;
+    h.char('s');
+    assert!(h.soulforge_ui.open);
+    let mut h = ascension_ready();
+    h.state.stormglass_discovered = true;
+    h.overlay = GameOverlay::StormglassDiscovery;
+    h.char('g');
+    assert!(h.exchange_ui.open);
 }

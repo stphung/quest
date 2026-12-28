@@ -4,5 +4,5 @@
 - [x] 1.2 Fit challenge boards and correct challenge controls and feedback.
 - [x] 1.3 Correct remaining Deep, Loom and account upgrade feedback.
 - [x] 1.4 Correct combat, prestige, achievement and notification feedback.
-- [ ] 1.5 Correct roster, Time Vault, upload and save feedback.
-- [ ] 1.6 Verify fixtures, specs and the local CI checks.
+- [x] 1.5 Correct roster, Time Vault, upload and save feedback.
+- [x] 1.6 Verify fixtures, specs and the local CI checks.

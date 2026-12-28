@@ -151,8 +151,8 @@ impl PatternMilestone {
     /// Ticker text.
     pub fn unlock_ticker_text(&self) -> &'static str {
         match self {
-            Self::ThreadWilds => "Thread Wilds open",
-            Self::WovenFrontier => "Woven Frontier open",
+            Self::ThreadWilds => "Thread Wilds discovered",
+            Self::WovenFrontier => "Woven Frontier discovered",
             Self::TheUnraveling => "Unraveling begins",
             Self::GrandDesign => "Grand Design revealed",
             Self::FinalWeave => "Final Weave complete",

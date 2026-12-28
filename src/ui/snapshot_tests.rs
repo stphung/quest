@@ -208,6 +208,35 @@ fn snapshot_combat_active() {
     assert_frame_snapshot("combat_s_40x16", &state, 40, 16);
 }
 
+#[test]
+fn six_digit_hits_and_dps_fit_both_rows_at_eighty_columns() {
+    let mut state = fixtures::fresh("Hero", CREATED_AT);
+    state.cached_derived_stats.physical_damage = 925_926;
+    state.cached_derived_stats.magic_damage = 0;
+    state.cached_derived_stats.crit_chance_percent = 0;
+    state.cached_derived_stats.defense = 0;
+    state.combat_state.current_enemy =
+        Some(crate::combat::Enemy::new("Rat".into(), 700, 1_234_568));
+    state
+        .combat_state
+        .enemy_damage_floats
+        .push(crate::combat::DamageFlash {
+            text: "★617284★".into(),
+            remaining: 0.5,
+            color: ratatui::style::Color::Yellow,
+            bold: true,
+        });
+    for (width, height) in [(80, 30), (95, 32), (120, 40), (160, 45)] {
+        let rows = render_rows(&Scene::new(&state), width, height).join("\n");
+        assert_eq!(
+            rows.matches("DPS:617K").count(),
+            2,
+            "{width}×{height}\n{rows}"
+        );
+        assert!(rows.contains("★617K★"), "{width}×{height}\n{rows}");
+    }
+}
+
 /// All account-level systems visible at once: discovered Deep with a
 /// running expedition, two Power Cores (one ready, one filling), Haven /
 /// Soulforge / Loom discovery indicators, and enhanced gear.

@@ -50,7 +50,7 @@ Below 40 columns or 16 rows, Quest SHALL replace the main view with the required
 
 ### Requirement: Fit a minigame into its panel
 
-The minigame SHALL use the full width in small and medium layouts and half in large and extra large layouts. If the board will not fit, show the game, required panel size, available panel size and an Esc forfeit hint. The [`challenges`](../challenges/spec.md) capability defines the forfeit controls.
+The minigame SHALL use the full width in all layouts. If the board will not fit, show the game, required panel size, available panel size and an Esc forfeit hint. The [`challenges`](../challenges/spec.md) capability defines the forfeit controls.
 
 #### Scenario: Check the space for a board
 
@@ -59,15 +59,15 @@ The minigame SHALL use the full width in small and medium layouts and half in la
 
 | Minigame | Minimum columns × rows |
 |---|---|
-| Chess | 45 × 22 |
+| Chess | 46 × 23 |
 | Nine Men's Morris | 27 × 16 |
 | Gomoku | 31 × 18 |
 | Trap Detection (Minesweeper) | 22 × 13 |
 | Rune Deciphering | 26 × 10 |
 | Go | 27 × 14 |
-| Serpent's Path | 28 × 16 |
+| Serpent's Path | 30 × 19 |
 | Skyward Gauntlet | 30 × 12 |
-| Containment Breach | 34 × 18 |
+| Containment Breach | 38 × 24 |
 | Sigil Surge | 36 × 18 |
 | Sigil Matrix | 30 × 18 |
 | Shard Fusion | 56 × 19 |
@@ -77,8 +77,7 @@ The minigame SHALL use the full width in small and medium layouts and half in la
 #### Scenario: Chess on 80 columns
 
 - **WHEN** a game of Chess is open in an 80x30 terminal
-- **THEN** a message says that Chess needs 45x22 and has 40x24
-- **AND** the board appears once the terminal is at least 90 columns wide
+- **THEN** the complete board and controls appear
 
 #### Scenario: Master Runic Lights
 
@@ -153,7 +152,7 @@ The stats panel SHALL break play time into 30-day months, then 7-day weeks, days
 
 ### Requirement: Show one activity at a time
 
-Show the first active entry in this order. An open minigame SHALL take priority over the challenge menu, then fishing, a dungeon and finally combat. In small layouts all four special activities replace XP progress and the ticker, and only dungeons retain both health rows. In large and extra large layouts, a short zone summary SHALL stay above a minigame.
+Show the first active entry in this order. An open minigame SHALL take priority over the challenge menu, then fishing, a dungeon and finally combat. In small layouts all four special activities replace XP progress and the ticker, and only dungeons retain both health rows. In large and extra large layouts at least 31 rows tall, a short zone summary SHALL stay above a minigame.
 
 #### Scenario: Minigame during a dungeon run
 
@@ -285,7 +284,7 @@ The main view SHALL accept the shortcuts below in either letter case. A key with
 
 ### Requirement: Name the keys in the main view
 
-Hints SHALL omit undiscovered systems, flag a possible prestige and, when shown, include Deep mission status and the unread achievement count. A hidden shortcut still works. Use one line in the small layout and two in the others, reduced to one in medium during a minigame.
+Hints SHALL omit undiscovered systems, flag a possible prestige and, when shown, include Deep mission status and the unread achievement count. A hidden shortcut still works. Use one line in the small layout and two in the others. Hide main-view shortcuts while the challenge menu or a minigame owns the keys.
 
 #### Scenario: Where the hints appear
 
@@ -444,6 +443,11 @@ During ordinary play the upper right SHALL show the last save, last snapshot if 
 
 - **WHEN** the game saves by itself at five past two in the afternoon
 - **THEN** the corner shows for 1 second that the game is saving, and then 2:05 PM
+
+#### Scenario: A failed or skipped autosave
+
+- **WHEN** a write fails or an earlier autosave is still running at the next interval
+- **THEN** the previous save time remains until all applicable files have been written successfully
 
 ### Requirement: Draw often and use each key press once
 

@@ -154,12 +154,12 @@ impl FractureRegion {
     /// Ticker text.
     pub fn unlock_ticker_text(&self) -> &'static str {
         match self {
-            Self::RedFault => "Red Fault available",
-            Self::MirrorScar => "Mirror Scar available",
-            Self::BlackMouth => "Black Mouth available",
-            Self::HollowThrone => "Hollow Throne available",
-            Self::WailingReach => "Wailing Reach available",
-            Self::OriginWound => "Origin Wound available",
+            Self::RedFault => "Red Fault discovered",
+            Self::MirrorScar => "Mirror Scar discovered",
+            Self::BlackMouth => "Black Mouth discovered",
+            Self::HollowThrone => "Hollow Throne discovered",
+            Self::WailingReach => "Wailing Reach discovered",
+            Self::OriginWound => "Origin Wound discovered",
         }
     }
 }
@@ -377,27 +377,27 @@ mod tests {
     fn test_unlock_ticker_text_all_variants() {
         assert_eq!(
             FractureRegion::RedFault.unlock_ticker_text(),
-            "Red Fault available"
+            "Red Fault discovered"
         );
         assert_eq!(
             FractureRegion::MirrorScar.unlock_ticker_text(),
-            "Mirror Scar available"
+            "Mirror Scar discovered"
         );
         assert_eq!(
             FractureRegion::BlackMouth.unlock_ticker_text(),
-            "Black Mouth available"
+            "Black Mouth discovered"
         );
         assert_eq!(
             FractureRegion::HollowThrone.unlock_ticker_text(),
-            "Hollow Throne available"
+            "Hollow Throne discovered"
         );
         assert_eq!(
             FractureRegion::WailingReach.unlock_ticker_text(),
-            "Wailing Reach available"
+            "Wailing Reach discovered"
         );
         assert_eq!(
             FractureRegion::OriginWound.unlock_ticker_text(),
-            "Origin Wound available"
+            "Origin Wound discovered"
         );
     }
 
