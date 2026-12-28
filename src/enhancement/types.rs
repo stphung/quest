@@ -211,6 +211,8 @@ pub struct SoulforgeUiState {
     pub phase: SoulforgePhase,
     pub animation_tick: u8,
     pub last_result: Option<EnhancementResult>,
+    /// Amount credited when the last attempt settled, shown on failure.
+    pub stormglass_awarded: u64,
     pub soul_tithe: bool,
 }
 
@@ -228,6 +230,7 @@ impl SoulforgeUiState {
             phase: SoulforgePhase::Menu,
             animation_tick: 0,
             last_result: None,
+            stormglass_awarded: 0,
             soul_tithe: false,
         }
     }
@@ -238,6 +241,7 @@ impl SoulforgeUiState {
         self.phase = SoulforgePhase::Menu;
         self.animation_tick = 0;
         self.last_result = None;
+        self.stormglass_awarded = 0;
         self.soul_tithe = false;
     }
 
@@ -245,6 +249,7 @@ impl SoulforgeUiState {
         self.open = false;
         self.phase = SoulforgePhase::Menu;
         self.last_result = None;
+        self.stormglass_awarded = 0;
         self.soul_tithe = false;
     }
 }
@@ -338,6 +343,7 @@ mod tests {
         ui.selected_slot = 4;
         ui.phase = SoulforgePhase::ResultFailure;
         ui.animation_tick = 9;
+        ui.stormglass_awarded = 40;
         ui.last_result = Some(EnhancementResult {
             slot_index: 4,
             success: false,
@@ -353,10 +359,12 @@ mod tests {
         assert_eq!(ui.phase, SoulforgePhase::Menu);
         assert_eq!(ui.animation_tick, 0);
         assert!(ui.last_result.is_none());
+        assert_eq!(ui.stormglass_awarded, 0);
         assert!(!ui.soul_tithe);
 
         ui.selected_slot = 3;
         ui.phase = SoulforgePhase::Hammering;
+        ui.stormglass_awarded = 25;
         ui.last_result = Some(EnhancementResult {
             slot_index: 3,
             success: true,
@@ -371,6 +379,7 @@ mod tests {
         assert_eq!(ui.selected_slot, 3);
         assert_eq!(ui.phase, SoulforgePhase::Menu);
         assert!(ui.last_result.is_none());
+        assert_eq!(ui.stormglass_awarded, 0);
         assert!(!ui.soul_tithe);
     }
 }

@@ -34,7 +34,7 @@ Methods:
 UI state machine: `Menu` -> `Confirming` -> `Hammering` -> `ResultSuccess` / `ResultFailure` / `Cancelled(AttemptCancelled)`.
 
 ### `SoulforgeUiState` (`types.rs`)
-Overlay state with `open`, `selected_slot`, `phase`, `animation_tick`, `last_result: Option<EnhancementResult>`, and `soul_tithe: bool`.
+Overlay state with `open`, `selected_slot`, `phase`, `animation_tick`, `last_result: Option<EnhancementResult>`, `stormglass_awarded`, and `soul_tithe: bool`. The failure screen shows the amount credited at settlement.
 
 ### `EnhancementResult` (`types.rs`)
 One attempt: `slot_index`, `success`, `old_level`, `new_level`, `cost`. Rolled when the hammering starts, settled when it ends, then shown.

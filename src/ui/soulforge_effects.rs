@@ -358,6 +358,10 @@ pub(super) fn render_failure_content(
     );
 
     put_text_centered(buffer, (top + 4) as i32, w, &result_line, Color::Red);
+    if soulforge_ui.stormglass_awarded > 0 {
+        let reward = format!("+{} Stormglass", soulforge_ui.stormglass_awarded);
+        put_text_centered(buffer, (top + 5) as i32, w, &reward, Color::Cyan);
+    }
     put_text_centered(buffer, (top + 6) as i32, w, crack_line, Color::Red);
 
     put_text_centered(

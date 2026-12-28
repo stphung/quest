@@ -30,6 +30,7 @@ pub fn finish_hammering(
 ) -> Option<SaveEvent> {
     let attempt = soulforge_ui.last_result.as_ref()?;
     soulforge_ui.animation_tick = 0;
+    soulforge_ui.stormglass_awarded = 0;
 
     if let Err(reason) = settle_attempt(enhancement, &mut state.prestige_rank, attempt) {
         soulforge_ui.phase = SoulforgePhase::Cancelled(reason);
@@ -67,6 +68,7 @@ pub fn finish_hammering(
         let consolation = crate::stormglass::earning::soulforge_consolation(attempt.old_level + 1);
         if consolation > 0 {
             state.stormglass += consolation;
+            soulforge_ui.stormglass_awarded = consolation;
         }
     }
 
@@ -105,12 +107,32 @@ mod tests {
         )
     }
 
+    fn result_screen(h: &InputHarness, width: u16, height: u16) -> String {
+        use ratatui::{backend::TestBackend, Terminal};
+
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal
+            .draw(|frame| {
+                crate::ui::soulforge_scene::render_soulforge(
+                    frame,
+                    frame.area(),
+                    &h.soulforge_ui,
+                    &h.enhancement,
+                    h.state.prestige_rank,
+                    &crate::ui::responsive::LayoutContext::from_size(width, height),
+                );
+            })
+            .unwrap();
+        terminal.backend().to_string()
+    }
+
     /// The bug in #839: a cloud pull leaves the hero 1 rank while a 4-rank
     /// attempt is hammering. The rank used to wrap to 4,294,967,293.
     #[test]
     fn an_attempt_the_hero_can_no_longer_pay_for_is_cancelled() {
         let mut h = hammering(7);
         h.state.prestige_rank = 1;
+        h.state.stormglass_discovered = true;
 
         assert_eq!(finish(&mut h), None, "nothing to save");
 
@@ -120,6 +142,8 @@ mod tests {
         assert!(h.achievements.unlocked.is_empty());
         let reason = AttemptCancelled::CannotAfford { cost: 4, have: 1 };
         assert_eq!(h.soulforge_ui.phase, SoulforgePhase::Cancelled(reason));
+        assert_eq!(h.state.stormglass, 0);
+        assert!(!result_screen(&h, 60, 24).contains("Stormglass"));
         h.replay("Enter");
         assert_eq!(h.soulforge_ui.phase, SoulforgePhase::Menu);
     }
@@ -139,6 +163,7 @@ mod tests {
     #[test]
     fn a_success_is_charged_applied_and_recorded() {
         let mut h = hammering(3); // +4 always succeeds
+        h.state.stormglass_discovered = true;
         let event = finish(&mut h);
 
         assert_eq!(
@@ -149,6 +174,10 @@ mod tests {
         assert_eq!(h.enhancement.level(0), 4);
         assert_eq!(h.enhancement.total_successes, 1);
         assert_eq!(h.soulforge_ui.phase, SoulforgePhase::ResultSuccess);
+        assert_eq!(h.state.stormglass, 0);
+        let screen = result_screen(&h, 40, 16);
+        assert!(screen.contains("SUCCESS!"));
+        assert!(!screen.contains("Stormglass"));
         assert_eq!(h.soulforge_ui.animation_tick, 0);
         assert!(!h.achievements.unlocked.is_empty());
     }
@@ -158,6 +187,8 @@ mod tests {
         for (discovered, stormglass) in [(false, 0), (true, 25)] {
             let mut h = hammering(7);
             h.state.stormglass_discovered = discovered;
+            h.state.stormglass = 100;
+            h.soulforge_ui.stormglass_awarded = 5; // Previous attempt.
             h.soulforge_ui.last_result = Some(EnhancementResult {
                 slot_index: 0,
                 success: false,
@@ -172,8 +203,15 @@ mod tests {
             assert_eq!(h.state.prestige_rank, 16);
             assert_eq!(h.enhancement.level(0), 6);
             assert_eq!(h.enhancement.total_failures, 1);
-            assert_eq!(h.state.stormglass, stormglass);
+            assert_eq!(h.state.stormglass, 100 + stormglass);
             assert_eq!(h.soulforge_ui.phase, SoulforgePhase::ResultFailure);
+            for (width, height) in [(40, 16), (80, 30)] {
+                let screen = result_screen(&h, width, height);
+                assert!(screen.contains("Enhancement failed! +7 → +6"));
+                assert_eq!(screen.contains("Stormglass"), discovered, "{screen}");
+                assert_eq!(screen.contains("+25 Stormglass"), discovered, "{screen}");
+                assert!(screen.contains("Press any key to continue"));
+            }
         }
     }
 }
