@@ -39,7 +39,14 @@ pub fn render_sudoku(
     }
 
     if area.width < MIN_WIDTH || area.height < MIN_HEIGHT {
-        render_minigame_too_small(frame, area, "Sigil Matrix", MIN_WIDTH, MIN_HEIGHT);
+        render_minigame_too_small(
+            frame,
+            area,
+            "Sigil Matrix",
+            MIN_WIDTH,
+            MIN_HEIGHT,
+            game.forfeit_pending,
+        );
         return;
     }
 

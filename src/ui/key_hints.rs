@@ -337,6 +337,9 @@ pub(super) fn draw(
     ctx: &HintContext,
     with_status: bool,
 ) {
+    if game_state.challenge_menu.is_open {
+        return;
+    }
     let mut hints = key_hints(game_state, ctx);
     if with_status {
         hints.push(Hint {
@@ -372,6 +375,9 @@ pub(super) fn draw_minimal(
     game_state: &GameState,
     ctx: &HintContext,
 ) {
+    if game_state.challenge_menu.is_open {
+        return;
+    }
     let prestige = if can_prestige(game_state) {
         Span::styled(
             "P:Prestige!",

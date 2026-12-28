@@ -723,7 +723,7 @@ Space SHALL switch the rune at the cursor and those directly above, below, left 
 
 The game SHALL flip distinct random runes on a dark square board, leaving at least one lit. Reversing those flips solves the puzzle within the displayed par. Beating par SHALL NOT change the reward.
 
-Known gap: On an Apprentice board, eight setup flips can cancel out and leave the board dark. The game only checks for a win after a move. Flipping the same rune twice wins.
+If the setup flips cancel out, the game SHALL redraw the cells at the same depth until at least one rune is lit.
 
 #### Scenario: Set the par and move limit
 

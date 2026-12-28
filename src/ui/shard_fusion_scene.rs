@@ -170,7 +170,14 @@ pub fn render_shard_fusion_scene(
     let min_height = BOARD_TERM_H + 4;
     let min_width = BOARD_TERM_W + 26;
     if area.width < min_width || area.height < min_height {
-        render_minigame_too_small(frame, area, "Shard Fusion", min_width, min_height);
+        render_minigame_too_small(
+            frame,
+            area,
+            "Shard Fusion",
+            min_width,
+            min_height,
+            game.forfeit_pending,
+        );
         return;
     }
 

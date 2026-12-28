@@ -77,7 +77,14 @@ pub fn render_flappy_scene(
     const MIN_WIDTH: u16 = 30;
     const MIN_HEIGHT: u16 = 12;
     if area.width < MIN_WIDTH || area.height < MIN_HEIGHT {
-        render_minigame_too_small(frame, area, "Skyward Gauntlet", MIN_WIDTH, MIN_HEIGHT);
+        render_minigame_too_small(
+            frame,
+            area,
+            "Skyward Gauntlet",
+            MIN_WIDTH,
+            MIN_HEIGHT,
+            game.forfeit_pending,
+        );
         return;
     }
 

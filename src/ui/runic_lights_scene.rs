@@ -33,7 +33,14 @@ pub fn render_runic_lights(
     let min_width = (game.size as u16 * 4) + 6;
     let min_height = (game.size as u16 * 2) + 6;
     if area.width < min_width || area.height < min_height {
-        render_minigame_too_small(frame, area, "Runic Lights", min_width, min_height);
+        render_minigame_too_small(
+            frame,
+            area,
+            "Runic Lights",
+            min_width,
+            min_height,
+            game.forfeit_pending,
+        );
         return;
     }
 

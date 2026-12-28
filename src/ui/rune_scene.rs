@@ -32,7 +32,14 @@ pub fn render_rune(
     const MIN_WIDTH: u16 = 26;
     const MIN_HEIGHT: u16 = 10;
     if area.width < MIN_WIDTH || area.height < MIN_HEIGHT {
-        render_minigame_too_small(frame, area, "Rune Deciphering", MIN_WIDTH, MIN_HEIGHT);
+        render_minigame_too_small(
+            frame,
+            area,
+            "Rune Deciphering",
+            MIN_WIDTH,
+            MIN_HEIGHT,
+            game.forfeit_pending,
+        );
         return;
     }
 
@@ -176,7 +183,7 @@ fn render_status_bar_content(frame: &mut Frame, area: Rect, game: &RuneGame) {
     let (status_text, status_color) = if game.guesses.is_empty() {
         ("Begin deciphering", Color::Yellow)
     } else {
-        ("Deciphering...", Color::Green)
+        ("Marks grouped by result", Color::Green)
     };
 
     render_status_bar(frame, area, status_text, status_color, RUNE_CONTROLS);
@@ -229,7 +236,7 @@ fn render_info_panel(frame: &mut Frame, area: Rect, game: &RuneGame) {
 
     // Feedback legend
     lines.push(Line::from(Span::styled(
-        "Feedback:",
+        "Grouped marks",
         Style::default()
             .fg(Color::White)
             .add_modifier(Modifier::BOLD),
@@ -244,7 +251,7 @@ fn render_info_panel(frame: &mut Frame, area: Rect, game: &RuneGame) {
     ]));
     lines.push(Line::from(vec![
         Span::styled(" \u{00B7} ", Style::default().fg(Color::DarkGray)),
-        Span::styled("Not in code", Style::default().fg(Color::DarkGray)),
+        Span::styled("No match", Style::default().fg(Color::DarkGray)),
     ]));
 
     let text = Paragraph::new(lines);
@@ -280,7 +287,11 @@ fn render_rune_game_over(
             (
                 GameResultType::Loss,
                 "RUNES REMAIN HIDDEN",
-                format!("The code was: {}", code),
+                if code.is_empty() {
+                    "No code was drawn.".to_string()
+                } else {
+                    format!("The code was: {}", code)
+                },
                 "No penalty incurred.".to_string(),
             )
         }

@@ -33,7 +33,14 @@ pub fn render_minesweeper(
     const MIN_WIDTH: u16 = 22;
     const MIN_HEIGHT: u16 = 13;
     if area.width < MIN_WIDTH || area.height < MIN_HEIGHT {
-        render_minigame_too_small(frame, area, "Trap Detection", MIN_WIDTH, MIN_HEIGHT);
+        render_minigame_too_small(
+            frame,
+            area,
+            "Trap Detection",
+            MIN_WIDTH,
+            MIN_HEIGHT,
+            game.forfeit_pending,
+        );
         return;
     }
 

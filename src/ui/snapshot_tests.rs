@@ -410,10 +410,10 @@ fn containment_breach_shows_the_whole_field_before_the_start() {
             .iter()
             .any(|row| row.contains("[ Press Space to Start ]"));
         assert_eq!(prompt, waiting, "{}", rows.join("\n"));
-        // The rows between the borders of the field, beside the hero's panel.
+        // The rows between the borders of the field.
         rows.iter()
-            .map(|row| row.chars().skip(78).take(50).collect::<String>())
             .filter(|row| row.contains("│·"))
+            .cloned()
             .collect::<Vec<_>>()
     };
     assert_eq!(field(false).len(), 22);
@@ -508,4 +508,46 @@ fn snapshot_rendering_is_deterministic() {
         render_main(&state, 160, 45)
     };
     assert_eq!(a, b);
+}
+
+#[test]
+fn challenges_get_the_whole_board_at_eighty_columns() {
+    let mut state = fixtures::midgame("Hero", CREATED_AT, &mut gear_rng());
+    for (name, game) in fixtures::all_challenges(&mut gear_rng()) {
+        state.active_minigame = Some(game);
+        for height in [30, 40] {
+            let screen = render_rows(&Scene::new(&state), 80, height).join("\n");
+            assert!(!screen.contains("Terminal too small"), "{name}\n{screen}");
+            assert!(!screen.contains("[P] Prestige"), "{name}\n{screen}");
+        }
+    }
+}
+
+#[test]
+fn containment_keeps_all_rows_and_forfeit_confirmation_in_short_windows() {
+    let mut state = fixtures::midgame("Hero", CREATED_AT, &mut gear_rng());
+    let (_, mut game) = fixtures::all_challenges(&mut gear_rng())
+        .into_iter()
+        .find(|(name, _)| *name == "jezzball")
+        .unwrap();
+    let crate::challenges::ActiveMinigame::Jezzball(g) = &mut game else {
+        unreachable!()
+    };
+    g.forfeit_pending = true;
+    state.active_minigame = Some(game);
+    for height in [20, 24, 30] {
+        let rows = render_rows(&Scene::new(&state), 80, height);
+        let screen = rows.join("\n");
+        assert!(
+            screen.contains("Forfeit game?") && screen.contains("Confirm"),
+            "{screen}"
+        );
+        if height >= 24 {
+            assert_eq!(
+                rows.iter().filter(|row| row.contains("│·")).count(),
+                22,
+                "{screen}"
+            );
+        }
+    }
 }

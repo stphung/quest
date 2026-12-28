@@ -36,18 +36,20 @@ pub fn generate_puzzle<R: Rng>(game: &mut RunicLightsGame, rng: &mut R) {
     let size = game.size;
     let total = size * size;
 
-    // Collect all cell indices, shuffle, take first `depth`
+    // Different sets of presses can cancel out on the 4x4 board.
+    // Keep the sampled depth and redraw only the cells in that case.
     let mut indices: Vec<usize> = (0..total).collect();
-    // Fisher-Yates shuffle
-    for i in (1..indices.len()).rev() {
-        let j = rng.random_range(0..=i);
-        indices.swap(i, j);
-    }
-
-    for &idx in indices.iter().take(depth) {
-        let row = idx / size;
-        let col = idx % size;
-        toggle_cell(&mut game.board, row, col);
+    loop {
+        for i in (1..indices.len()).rev() {
+            let j = rng.random_range(0..=i);
+            indices.swap(i, j);
+        }
+        for &idx in indices.iter().take(depth) {
+            toggle_cell(&mut game.board, idx / size, idx % size);
+        }
+        if !is_solved(game) {
+            break;
+        }
     }
 }
 
@@ -327,5 +329,15 @@ mod tests {
         use crate::challenges::menu::DifficultyInfo;
         let info = RunicLightsDifficulty::Novice.extra_info();
         assert_eq!(info, Some("3×3 grid, par 5".to_string()));
+    }
+
+    #[test]
+    fn apprentice_puzzles_always_start_with_a_lit_rune() {
+        let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(1);
+        for n in 0..10000 {
+            let mut game = RunicLightsGame::new(RunicLightsDifficulty::Apprentice);
+            generate_puzzle(&mut game, &mut rng);
+            assert!(!is_solved(&game), "board {n}");
+        }
     }
 }

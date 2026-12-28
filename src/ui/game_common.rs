@@ -520,6 +520,7 @@ pub fn render_minigame_too_small(
     game_name: &str,
     min_width: u16,
     min_height: u16,
+    forfeit_pending: bool,
 ) {
     frame.render_widget(Clear, area);
     let lines = vec![
@@ -549,7 +550,11 @@ pub fn render_minigame_too_small(
         )),
         Line::from(""),
         Line::from(Span::styled(
-            "[Esc] Forfeit",
+            if forfeit_pending {
+                "Forfeit game? [Esc] Confirm  [Any] Cancel"
+            } else {
+                "[Esc] Forfeit"
+            },
             Style::default().fg(Color::DarkGray),
         )),
     ];

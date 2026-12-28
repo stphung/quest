@@ -459,6 +459,32 @@ pub fn draw_ui_with_update(
         return;
     }
 
+    // Boards own the keys and need the terminal width. Keep a zone header
+    // only where it leaves room for the tallest board and its controls.
+    if game_state.active_minigame.is_some() {
+        let mut board = frame.area();
+        if ctx.tier >= SizeTier::L && board.height >= 31 {
+            stats_panel::draw_zone_info(
+                frame,
+                Rect { height: 3, ..board },
+                game_state,
+                achievements,
+                &ctx,
+            );
+            board.y += 3;
+            board.height -= 3;
+        }
+        draw_right_content(
+            frame,
+            board,
+            game_state,
+            achievements,
+            &ctx,
+            max_fishing_rank,
+        );
+        return;
+    }
+
     let hints = key_hints::HintContext {
         haven_discovered,
         soulforge_discovered,
@@ -628,13 +654,7 @@ fn draw_m_layout(
     constraints.push(Constraint::Min(5)); // Activity area (full width)
     constraints.push(Constraint::Length(1)); // Event ticker
 
-    // A minigame needs the rows, and takes the keys away from the hints anyway
-    let hint_rows = if game_state.active_minigame.is_some() {
-        1
-    } else {
-        HINT_ROWS
-    };
-    constraints.push(Constraint::Length(hint_rows)); // Key hints
+    constraints.push(Constraint::Length(HINT_ROWS)); // Key hints
 
     let chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -695,8 +715,7 @@ fn draw_s_layout(
     let area = frame.area();
 
     // Check if a minigame or special view is active — if so, give it all the space
-    let has_special_activity = game_state.active_minigame.is_some()
-        || game_state.challenge_menu.is_open
+    let has_special_activity = game_state.challenge_menu.is_open
         || game_state.active_fishing.is_some()
         || game_state.active_dungeon.is_some();
 
@@ -917,24 +936,6 @@ fn draw_right_panel(
     ctx: &LayoutContext,
     max_fishing_rank: u32,
 ) {
-    // Skip border wrapping for minigames — they have their own frames
-    if game_state.active_minigame.is_some() {
-        let chunks = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Length(3), Constraint::Min(10)])
-            .split(area);
-        stats_panel::draw_zone_info(frame, chunks[0], game_state, achievements, ctx);
-        draw_right_content(
-            frame,
-            chunks[1],
-            game_state,
-            achievements,
-            ctx,
-            max_fishing_rank,
-        );
-        return;
-    }
-
     // Get zone name and color for the border
     let prog = &game_state.zone_progression;
     let zone = crate::zones::get_zone(prog.current_zone_id);

@@ -115,7 +115,7 @@ Terminal size is classified into 5 tiers, computed once per frame in a `LayoutCo
 
 Layout dispatch in `draw_ui_with_update()`:
 - **XL/L**: `draw_xl_l_layout()`, full 2-column with zone info, activity, status strip, ticker, two lines of key hints
-- **M**: `draw_m_layout()`, compact stats bar + attributes line (from 26 rows) + XP bar + full-width activity + ticker + two lines of key hints (one while a minigame is open)
+- **M**: `draw_m_layout()`, compact stats bar + attributes line (from 26 rows) + XP bar + full-width activity + ticker + two lines of key hints
 - **S**: `draw_s_layout()`, minimal text: status line + XP + player HP + enemy HP + combat status + ticker + one line of key hints. Special activities (minigames, the challenge menu, fishing, dungeons) get every row between the status line and the hints.
 
 ## Main Layout (XL/L tiers)
@@ -134,7 +134,7 @@ Layout dispatch in `draw_ui_with_update()`:
 └──────────────────────────────────────────────┘
 ```
 
-When a minigame is active, it fills the right panel below 3 rows of zone info.
+An active minigame takes the full width. At 31 rows or more on L and XL it keeps 3 rows of zone info.
 
 ## Combat HUD in Dungeons
 
@@ -195,7 +195,7 @@ pub fn render_newgame_scene(
 
     // 2. Say so when the board does not fit
     if area.width < MIN_WIDTH || area.height < MIN_HEIGHT {
-        render_minigame_too_small(frame, area, "New Game", MIN_WIDTH, MIN_HEIGHT);
+        render_minigame_too_small(frame, area, "New Game", MIN_WIDTH, MIN_HEIGHT, game.forfeit_pending);
         return;
     }
 

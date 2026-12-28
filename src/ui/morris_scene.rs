@@ -34,7 +34,14 @@ pub fn render_morris_scene(
     const MIN_WIDTH: u16 = 27;
     const MIN_HEIGHT: u16 = 16;
     if area.width < MIN_WIDTH || area.height < MIN_HEIGHT {
-        render_minigame_too_small(frame, area, "Nine Men's Morris", MIN_WIDTH, MIN_HEIGHT);
+        render_minigame_too_small(
+            frame,
+            area,
+            "Nine Men's Morris",
+            MIN_WIDTH,
+            MIN_HEIGHT,
+            game.forfeit_pending,
+        );
         return;
     }
 
