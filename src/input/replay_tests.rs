@@ -1057,6 +1057,19 @@ fn challenge_menu_navigates_opens_detail_and_declines() {
 }
 
 #[test]
+fn sigil_matrix_menu_shows_no_penalty_for_mistakes() {
+    let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+    h.state
+        .challenge_menu
+        .add_challenge(create_challenge(&ChallengeType::Sudoku));
+    h.replay("Tab Enter");
+
+    // At 80×30 the challenge description has room for only one line.
+    let frame = h.render(80, 30);
+    assert!(frame.contains("Correct mistakes without penalty"));
+}
+
+#[test]
 fn challenge_menu_accepting_a_challenge_starts_the_minigame() {
     let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
     h.state

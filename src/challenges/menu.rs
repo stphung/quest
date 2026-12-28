@@ -856,7 +856,9 @@ pub fn create_challenge(ct: &ChallengeType) -> PendingChallenge {
             challenge_type: ChallengeType::Sudoku,
             title: "Sigil Matrix: Arcane Grid".to_string(),
             icon: ct.icon(),
-            description: "A grid of ancient sigils pulses with arcane energy. Each row, column, and section demands a unique symbol \u{2014} one wrong placement and the matrix destabilizes.".to_string(),
+            description: "Correct mistakes without penalty. Fill each row, column, and 3×3 box \
+                of the ancient grid with the digits 1 to 9."
+                .to_string(),
         },
         ChallengeType::ShardFusion => PendingChallenge {
             challenge_type: ChallengeType::ShardFusion,
