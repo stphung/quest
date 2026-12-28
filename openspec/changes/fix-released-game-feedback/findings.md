@@ -33,7 +33,8 @@ Checked against c830e259. The numbers below are the audit IDs. All cloud checks 
 | 66, 70 | Fixed separately | #957 removed the one-hour claim. #956 explains the starting extractor and how to unlock missing sources. |
 | 43, 74, 82 | Fixed separately | #960 explains the seven-day offline XP cap. #958 corrects four Loom stories. #959 clarifies that Sigil Matrix mistakes carry no penalty. |
 | 93 | Fixed | Snapshot labels identify one hero when recorded. Restore warns that it replaces all heroes and shared progress, including at 40×16 and for unnamed snapshots. A two-hero restore test checks both levels and shared progress through another save. |
-| 46, 49, 69, 87 | Tracked separately | Other #939 work covers the Haven bonus list, Soulforge payout, Loom text and Boss Hunter description. |
+| 46, 49, 87 | Fixed separately | #965 distinguishes Haven rooms from bonus highlights. #961 shows the Stormglass payout on a failed enhancement. #962 includes dungeon Elites in the Boss Hunter description. |
+| 69 | Tracked separately | The Loom mentions the Vessel at 125,000 PR and says it is ready at 250,000 PR. While launch is disabled, the wording depends on whether the story should foreshadow it. Leave that choice to the narrative owner. |
 | 101–126 | Deferred | Act II remains disabled and on hold under #734. No held god-item work under #235. |
 
 ## Mission selection follow-up
@@ -42,4 +43,4 @@ If the offer changes while the player picks a squad, Deploy asks them to choose 
 
 ## Save reliability follow-up
 
-On leaving a hero, the game still returns to the roster and snapshots partial progress when a file cannot be written. With a directory blocking `achievements.json` in a disposable save folder, the new snapshot contained the hero alone. The quit path already ignored this failure before #939. Handle it separately from the save indicator and manual upload fixes above.
+A blocked `achievements.json` used to send the player to the roster with a snapshot containing only the hero. A failed exit save now reports the error, keeps the hero and pending challenges in play and holds any queued milestone until a complete save succeeds. Tests block each of the six files in turn. In disposable games at 40×16 and 120×40, retrying after removing the obstruction recorded both the hero and achievements, including progress made after the failure.

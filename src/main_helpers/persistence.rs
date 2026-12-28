@@ -124,9 +124,11 @@ pub fn commit_save(state: &GameState, save_event: &SaveEvent, history_repo: &His
 /// Whether a commit that follows a save may start.
 ///
 /// The save spinner shows for half a second first, or it would be set and
-/// cleared between two frames. The Voyage shows no spinner, so nothing waits.
+/// cleared between two frames. A failed write clears the spinner, so a queued
+/// milestone must wait for another successful save before it can be uploaded.
+/// The Voyage shows no spinner, so nothing waits there.
 pub fn commit_is_due(last_save: Option<Instant>, on_voyage: bool) -> bool {
-    on_voyage || last_save.is_none_or(|t| t.elapsed() >= Duration::from_millis(500))
+    on_voyage || last_save.is_some_and(|t| t.elapsed() >= Duration::from_millis(500))
 }
 
 fn commit_state(
@@ -203,8 +205,8 @@ pub fn snapshot_files(
 
 /// Save all game state files and optionally create a git commit.
 ///
-/// Convenience wrapper that calls [`save_files`] then [`commit_save`].
-/// Returns `true` if a git commit was successfully created, `false` otherwise.
+/// Returns whether all requested work succeeded. Without both an event and
+/// a repository only the file writes are requested, as when leaving a hero.
 #[allow(clippy::too_many_arguments)]
 pub fn save_all(
     character_manager: &CharacterManager,
@@ -232,7 +234,7 @@ pub fn save_all(
     if let (Some(event), Some(repo)) = (save_event, history_repo) {
         commit_save(state, event, repo)
     } else {
-        false
+        true
     }
 }
 
@@ -393,7 +395,14 @@ mod tests {
         let just_saved = Some(Instant::now());
         assert!(!commit_is_due(just_saved, false));
         assert!(commit_is_due(just_saved, true), "the launch, at once");
-        assert!(commit_is_due(None, false));
+        assert!(
+            !commit_is_due(None, false),
+            "a failed write cleared the spinner"
+        );
+        assert!(commit_is_due(
+            Some(Instant::now() - Duration::from_secs(1)),
+            false
+        ));
     }
 
     /// Launching unlocks "The Burn". The next tick can report that before the
@@ -625,8 +634,8 @@ mod tests {
     fn save_all_without_both_an_event_and_a_repo_saves_but_does_not_commit() {
         let account = Account::new(true);
         let repo = HistoryRepo::init(account.dir.path()).unwrap();
-        assert!(!account.save_all(None, Some(&repo)));
-        assert!(!account.save_all(Some(&SaveEvent::ManualSave), None));
+        assert!(account.save_all(None, Some(&repo)));
+        assert!(account.save_all(Some(&SaveEvent::ManualSave), None));
         assert_eq!(account.files(), ALL_FILES);
         assert_eq!(repo.list_commits("main").unwrap().len(), 1);
     }

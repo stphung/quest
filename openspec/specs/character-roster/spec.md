@@ -208,12 +208,18 @@ A corrupted entry SHALL show its file name and the corruption warning. Enter SHA
 
 ### Requirement: Return to the list from a running game
 
-Esc in the main view SHALL return to the start screen, saving hero and account progress outside debug mode. Waiting challenges will be lost, so if any are waiting the game SHALL first ask for confirmation. Enter leaves. Any other key returns to play.
+Esc in the main view SHALL return to the start screen, saving hero and account progress outside debug mode. Waiting challenges will be lost, so if any are waiting the game SHALL first ask for confirmation. Enter attempts to leave. Any other key returns to play. If saving fails, Quest SHALL report the failure in the ticker and keep the hero and waiting challenges in play.
 
 #### Scenario: Nothing waiting
 
 - **WHEN** the player presses Esc in the main view with no challenge waiting
 - **THEN** the hero is saved and the start screen opens
+
+#### Scenario: Retry after a failed save
+
+- **WHEN** the player tries to leave and a hero or shared file cannot be written
+- **THEN** the game reports the failure, keeps the previous save time and returns to play
+- **AND** once the file can be written, leaving again saves the latest progress and opens the roster
 
 #### Scenario: Challenges waiting
 
