@@ -354,8 +354,6 @@ Below rank 40 the fishing screen SHALL show rank and progress toward the next ra
 
 At rank 40 the hunt SHALL replace both rank and progress in the header. It shows encounters out of 10 and, with an active lure, the bonus or the full catch chance after encounter 10. Once any hero lands the Leviathan, every rank 40 hero SHALL see their rank above a completed trophy. The trophy does not change anyone's hunt rolls.
 
-Known gap: At 80×30 the fishing panel cuts off the end of the lure percentage and trophy line.
-
 #### Scenario: Hunt in progress
 
 - **WHEN** a rank 40 hero with 4 encounters and a Storm Lure worth 6.5 points is fishing, and no hero has caught the Leviathan

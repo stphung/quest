@@ -121,11 +121,11 @@ fn draw_header(
                     .add_modifier(Modifier::BOLD),
             )]);
             frame.render_widget(Paragraph::new(hunt_line), inner_chunks[0]);
-            let tracker_line = build_leviathan_tracker_line(fishing);
+            let tracker_line = build_leviathan_tracker_line(fishing, area.width);
             frame.render_widget(Paragraph::new(tracker_line), inner_chunks[1]);
         } else if show_leviathan_trophy {
             frame.render_widget(Paragraph::new(rank_line), inner_chunks[0]);
-            let trophy_line = build_leviathan_trophy_line();
+            let trophy_line = build_leviathan_trophy_line(area.width);
             frame.render_widget(Paragraph::new(trophy_line), inner_chunks[1]);
         } else {
             frame.render_widget(Paragraph::new(rank_line), inner_chunks[0]);
