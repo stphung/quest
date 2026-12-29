@@ -22,7 +22,7 @@ Every pull request to `main` SHALL pass all six checks. A single progression see
 | Tests | a test fails in the full suite or the additional `QUEST_ACT2=1` run of `flag_on` tests |
 | Balance | the progression check or the voyage simulator fails |
 | Security | a library that the game uses has a known vulnerability or was withdrawn by its publisher |
-| Coverage | line coverage falls below 90% for game logic or 73% for input, saving and tick events |
+| Coverage | line coverage falls below 90% for game logic or 88% for input, saving and tick events |
 
 #### Scenario: One seed misses a limit
 
