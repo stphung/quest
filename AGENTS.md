@@ -30,6 +30,20 @@ Requirements carry exact balance numbers. Keep them in sync with "Key Constants"
 - Design that spans systems or acts lives in `docs/dossiers/`. Decisions go in `docs/decisions.md`, and open questions in `docs/open-questions.md`.
 - Keep documents only for work in progress and for what has shipped. When work goes on hold, note where it stands on its GitHub issue, delete its design docs, and add a row to "On hold" in `docs/README.md`.
 
+## Shared Gameplay
+
+Before coding, trace the fact or rule from its spec to the Rust function that decides it. Check what the client can reuse at its reviewed Quest revision (its pin). Identify which layer owns any gap.
+
+- **Rust Quest** owns progression, eligibility, timing, costs, spending, rewards, balance and saves. If a rule or a reusable answer is missing, implement and test it here. Build on existing queries and expose the smallest typed, read-only query needed. Keep it independent of terminal rendering. Never mutate state to answer a question, parse UI strings or copy balance constants into a client.
+- **Client bridge** passes existing facts into the frame the UI reads. Reuse the current pin when it already has the answer. If only a display field is missing, add it to the bridge.
+- **Client UI** owns layout, labels and navigation.
+
+When Rust needs to change, test and merge it here first. Review the client's pin update separately, then wire the new data into the frame and UI.
+
+**Journey guide example.** At P1 in Zone 1, the next objective is to beat the current subzone boss. [`ZoneProgression::next_closed_gate()`](src/zones/gates.rs) reports a later requirement, P5 for Zone 3. An available challenge is an optional detour.
+
+**PR review.** Name the source function, check for duplicated rules and verify that tests compare the query with gameplay at the boundary (e.g. Zone 3 stays closed at P4 and opens at P5).
+
 ## Development Workflow
 
 **Use git worktrees for feature work.** Create isolated worktrees for branches instead of switching branches in the main workspace.
