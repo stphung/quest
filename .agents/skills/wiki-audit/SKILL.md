@@ -26,12 +26,14 @@ Run from the repo root:
 # Clone the wiki if it isn't here yet
 [ -e quest.wiki/.git ] || git clone https://github.com/stphung/quest.wiki.git quest.wiki
 
-# Start from its latest published version
-git -C quest.wiki status -s    # Must be clean
-git -C quest.wiki fetch origin master
-git -C quest.wiki switch master
-git -C quest.wiki merge --ff-only origin/master
+# Start from its latest published version. Each step runs only if the one before worked
+(cd quest.wiki && [ "$(git rev-parse --show-toplevel)" = "$(pwd -P)" ] &&
+  [ -z "$(git status --porcelain)" ] &&
+  git fetch origin master && git switch master && git merge --ff-only origin/master &&
+  [ -z "$(git log origin/master..HEAD --oneline)" ]) && echo "Wiki ready"
 ```
+
+Continue only if it prints `Wiki ready`. If it doesn't, the folder is not a working clone, or it holds edits or commits that were never published. Look at them before you change anything, because the push below would publish them.
 
 ## Phase 1: Parallel Audit (4 Agents, Read-Only)
 
@@ -108,10 +110,12 @@ Spawn fix agents based on audit findings.
 ### Push Wiki Changes
 
 ```bash
-git -C quest.wiki add -A
-git -C quest.wiki commit -m "docs: audit updates"
-git -C quest.wiki push origin master
+git -C quest.wiki add -A &&
+  git -C quest.wiki commit -m "docs: audit updates" &&
+  git -C quest.wiki push origin master
 ```
+
+Skip this if no page changed. If the push is rejected, someone edited the wiki meanwhile: fetch, rebase on `origin/master`, check the pages again and push. Never force it.
 
 The push publishes the pages. The main repo has nothing to update, so the fixes need no PR.
 

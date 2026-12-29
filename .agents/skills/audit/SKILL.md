@@ -63,7 +63,7 @@ Each agent should receive a prompt like:
 
 ## Output
 
-After all 5 agents complete, remove the worktree of each audit whose PR merged (`git worktree remove .worktrees/<name>`). For `wiki-audit`, first check that `git -C .worktrees/wiki-audit/quest.wiki status -sb` shows no uncommitted or unpushed work, because removing the worktree deletes its wiki clone. Then compile and report a summary table:
+After all 5 agents complete, remove the worktree of each audit whose PR merged (`git worktree remove .worktrees/<name>`). For `wiki-audit`, first check that `status --porcelain`, `log --branches --not --remotes --oneline` and `stash list` all print nothing when run with `git -C .worktrees/wiki-audit/quest.wiki`, because removing the worktree deletes its wiki clone. Then compile and report a summary table:
 
 | Audit | Findings | Fixes | PR | Status |
 |-------|----------|-------|----|--------|
