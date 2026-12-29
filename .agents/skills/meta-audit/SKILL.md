@@ -40,7 +40,7 @@ actually was **as of that finding's `commit_sha`**, reading source read-only via
 `git show <commit_sha>:<path>` only. Never run `git checkout`, `git switch`, `git reset`,
 `git stash`, or edit any file — nothing in this phase may change what's in the working tree.
 
-`location` identifies where the wrong claim was written, not necessarily where the truth lives. For wiki-audit findings, `location` is a page inside the `quest.wiki` submodule — a separate git history not reachable via `git show <commit_sha>:<path>` against the main repo (confirmed: this always fails with "path does not exist"). In that case, and generally whenever `location` isn't a path that resolves in the main repo, derive the correct value from whatever main-repo source file the `claim` or `correct_value` text names or implies — search for it if it isn't named explicitly.
+`location` identifies where the wrong claim was written, not necessarily where the truth lives. For wiki-audit findings, `location` is a page of the GitHub wiki — a separate repository, not reachable via `git show <commit_sha>:<path>` against the main repo (confirmed: this always fails with "path does not exist"). In that case, and generally whenever `location` isn't a path that resolves in the main repo, derive the correct value from whatever main-repo source file the `claim` or `correct_value` text names or implies — search for it if it isn't named explicitly.
 
 The agent reports its own independently-derived value plus the source location it based that on.
 
@@ -55,7 +55,7 @@ their `SKILL.md` (currently: wiki-audit, doc-audit, test-audit, perf-audit —
 dependency-audit has none, and this phase is a no-op for it).
 
 1. Read the scope-universe comment and enumerate what it currently matches in the repo
-   (e.g. `ls quest.wiki/*.md`, `ls src/*/`, `find tests -maxdepth 1 -type d -name '*_tests'`).
+   (e.g. `ls quest.wiki/*.md` after "Get the Wiki" in the wiki-audit skill, `ls src/*/`, `find tests -maxdepth 1 -type d -name '*_tests'`).
 2. Read the target skill's `## Phase 1` section and collect every `Scope:` line across
    all its agents into one set.
 3. Diff the two sets:

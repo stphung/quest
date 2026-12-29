@@ -17,7 +17,7 @@ Multi-agent audit of developer documentation. Finds stale content, missing files
 - New modules exist without AGENTS.md files
 - When asked to audit or update docs
 
-**For the player-facing wiki (`quest.wiki/`):** Use the `wiki-audit` skill instead. The repo `README.md` is covered *here* (Agent 6), not by wiki-audit.
+**For the player-facing wiki (a separate repository):** Use the `wiki-audit` skill instead. The repo `README.md` is covered *here* (Agent 6), not by wiki-audit.
 
 ## Phase 1: Parallel Audit (6 Agents, Read-Only)
 

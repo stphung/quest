@@ -2,6 +2,9 @@
 .worktrees/
 .claude/worktrees/
 
+# GitHub wiki, a separate repository (cloned here by the wiki-audit skill)
+/quest.wiki/
+
 # Rust
 /target/
 Cargo.lock
