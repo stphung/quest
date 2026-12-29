@@ -12,7 +12,18 @@ use super::name_validation::{sanitize_name, validate_name};
 use crate::core::constants::SAVE_FILE_VERSION;
 use crate::core::game_state_serde::FlatGameState;
 
+#[cfg(test)]
+thread_local! {
+    pub(super) static SAVE_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl CharacterManager {
+    fn read_save(&self, filename: &str) -> io::Result<String> {
+        #[cfg(test)]
+        SAVE_READS.with(|reads| reads.set(reads.get() + 1));
+        fs::read_to_string(self.quest_dir.join(filename))
+    }
+
     /// Save a hero that was played until now. Time away counts from here.
     pub fn save_character(&self, state: &crate::core::game_state::GameState) -> io::Result<()> {
         self.write_character(state, clock::now_secs())
@@ -75,14 +86,11 @@ impl CharacterManager {
 
     pub fn load_character(&self, filename: &str) -> io::Result<crate::core::game_state::GameState> {
         let _guard = crate::core::save_file::complete_save(&self.quest_dir)?;
-        self.read_character(filename)
+        Self::parse_character(&self.read_save(filename)?)
     }
 
-    fn read_character(&self, filename: &str) -> io::Result<crate::core::game_state::GameState> {
-        let filepath = self.quest_dir.join(filename);
-        let json_content = fs::read_to_string(filepath)?;
-
-        let save_data: CharacterSaveData = serde_json::from_str(&json_content)
+    fn parse_character(json_content: &str) -> io::Result<crate::core::game_state::GameState> {
+        let save_data: CharacterSaveData = serde_json::from_str(json_content)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
 
         // Upgrades old items, and sets every field that a save doesn't keep.
@@ -117,7 +125,7 @@ impl CharacterManager {
     /// Probes a JSON file to determine if it is a character save.
     ///
     /// Three possible outcomes:
-    /// - `Ok(Some(header))` — confirmed character file; header fields were parsed successfully.
+    /// - `Ok(Some((header, json)))` — validate the hero from the same bytes as its header.
     /// - `Ok(None)` — confirmed non-character file; valid JSON but no `character_name` field,
     ///   so this is an account-level save (haven.json, deep.json, etc.).  Skip it silently.
     /// - `Err(_)` — could not determine (malformed JSON or I/O error); caller should treat the
@@ -125,9 +133,8 @@ impl CharacterManager {
     pub(super) fn load_character_header(
         &self,
         filename: &str,
-    ) -> io::Result<Option<CharacterHeader>> {
-        let filepath = self.quest_dir.join(filename);
-        let json_content = fs::read_to_string(filepath)?;
+    ) -> io::Result<Option<(CharacterHeader, String)>> {
+        let json_content = self.read_save(filename)?;
 
         // Parse to a generic value so we can inspect structure without full deserialization.
         let value: serde_json::Value = serde_json::from_str(&json_content)
@@ -143,7 +150,7 @@ impl CharacterManager {
         // treats it as a corrupted character (rather than silently skipping it).
         let header = serde_json::from_value::<CharacterHeader>(value)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-        Ok(Some(header))
+        Ok(Some((header, json_content)))
     }
 
     pub fn list_characters(&self) -> io::Result<Vec<CharacterInfo>> {
@@ -170,15 +177,15 @@ impl CharacterManager {
 
             // Probe the file to determine how to handle it:
             //   Ok(None)    → account-level file (no character_name), skip silently
-            //   Ok(Some(_)) → character file; proceed to full load
+            //   Ok(Some(_)) → validate the hero using the same JSON
             //   Err(_)      → malformed JSON or I/O error; include as corrupted character
             match self.load_character_header(&filename) {
                 Ok(None) => {
                     // Confirmed account-level file — skip without adding to list.
                 }
-                Ok(Some(header)) => {
+                Ok(Some((header, json))) => {
                     // Valid character header; do full load for equipment/sigils.
-                    match self.read_character(&filename) {
+                    match Self::parse_character(&json) {
                         Ok(state) => {
                             characters.push(CharacterInfo {
                                 character_id: state.character_id,
@@ -245,7 +252,7 @@ impl CharacterManager {
     /// Delete a hero, with the crossing and the colony it has in Act 2.
     pub fn delete_character(&self, filename: &str) -> io::Result<()> {
         let id = match self.load_character_header(filename) {
-            Ok(Some(header)) => Some(header.character_id),
+            Ok(Some((header, _))) => Some(header.character_id),
             // Nobody can tell whose crossing goes with a file this damaged.
             Ok(None) | Err(_) => None,
         };
