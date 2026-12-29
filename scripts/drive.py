@@ -272,6 +272,7 @@ class Game:
         self.timeout, self.key_delay = timeout, key_delay
         self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self.status = None
+        self.eof = False
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
             os.environ.update(QUEST_DIR=saves, TERM="xterm-256color", COLORTERM="truecolor",
@@ -288,6 +289,12 @@ class Game:
         """Read output for `seconds`, or until `until()` is true."""
         deadline = time.monotonic() + seconds
         while True:
+            # EOF stays readable even if the child is still running. Check
+            # once more after the last sleep before declaring a timeout.
+            if self.eof and self.status is None:
+                pid, status = os.waitpid(self.pid, os.WNOHANG)
+                if pid:
+                    self.status = status
             if until and until():
                 return True
             left = deadline - time.monotonic()
@@ -296,13 +303,16 @@ class Game:
             if self.status is not None:
                 time.sleep(min(left, 0.05))
                 return bool(until and until())
+            if self.eof:
+                time.sleep(min(left, 0.05))
+                continue
             if select.select([self.fd], [], [], min(left, 0.1))[0]:
                 try:
                     data = os.read(self.fd, 65536)
                 except OSError:  # Linux reports the closed terminal this way
                     data = b""
                 if not data:
-                    self.status = os.waitpid(self.pid, 0)[1]
+                    self.eof = True
                     continue
                 self.screen.feed(self.decoder.decode(data))
                 while self.screen.replies:
@@ -311,6 +321,8 @@ class Game:
     def send(self, text):
         if self.status is not None:
             raise StepFailed("the game has already exited")
+        if self.eof:
+            raise StepFailed("the game closed its terminal")
         os.write(self.fd, text.encode())
         self.pump(self.key_delay)
 
@@ -441,6 +453,24 @@ def self_test():
         except StepFailed:
             continue
         raise AssertionError(f"{step} should have failed for {script!r}")
+
+    # Wait for EOF before starting the step, so startup cannot cause a false pass.
+    # A finite sleep also bounds the test if pump regresses to a blocking wait.
+    child = "import os, time; os.closerange(0, 3); time.sleep(5)"
+    with tempfile.TemporaryDirectory() as saves:
+        game = Game([sys.executable, "-c", child], saves, 40, 5, 0.1, 0.1)
+        try:
+            assert select.select([game.fd], [], [], 5)[0], "child did not close its terminal"
+            try:
+                game.run("exit:")
+            except StepFailed as error:
+                assert "still running" in str(error), error
+            else:
+                raise AssertionError("exit succeeded after the deadline")
+            assert game.status is None
+        finally:
+            game.stop()
+        assert os.WIFSIGNALED(game.status), game.status
     print("drive self-test passed")
 
 
