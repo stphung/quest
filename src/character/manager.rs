@@ -84,8 +84,7 @@ impl CharacterManager {
 
 /// Minimal character data needed for the character select screen.
 ///
-/// Parsed by [`CharacterManager::load_character_header()`] to avoid deserializing
-/// the full save (combat state, equipment, dungeon, etc.) during listing.
+/// Identifies a hero and supplies the roster entry if full validation fails.
 /// Files without a `character_name` field (account-level saves like haven.json)
 /// are silently skipped because this struct requires the field.
 #[derive(Debug, Clone, Deserialize)]
@@ -215,6 +214,66 @@ mod tests {
 
         let loaded = manager.load_character("ancient.json").unwrap();
         assert_eq!(loaded.prestige_rank, 5_000_000_000);
+    }
+
+    #[test]
+    fn roster_reads_each_candidate_once_per_refresh() {
+        use super::super::persistence::SAVE_READS;
+
+        let (manager, dir) = temp_manager();
+        for name in ["Ada", "Bo", "Cy"] {
+            manager.create_character(&make_test_state(name)).unwrap();
+        }
+        fs::write(dir.path().join("haven.json"), "{}").unwrap();
+        SAVE_READS.set(0);
+        for _ in 0..10 {
+            let heroes = manager.list_characters().unwrap();
+            assert_eq!(heroes.len(), 3);
+            assert!(heroes.iter().all(|hero| !hero.is_corrupted));
+        }
+        assert_eq!(SAVE_READS.get(), 40);
+    }
+
+    #[test]
+    fn roster_refresh_follows_files_and_revalidates_same_size_replacements() {
+        let (manager, dir) = temp_manager();
+        let mut select = crate::ui::character_select::CharacterSelectScreen::new();
+        let mut refresh = |expected: &[&str], selected| {
+            let heroes = manager.list_characters().unwrap();
+            let files: Vec<_> = heroes.iter().map(|hero| hero.filename.as_str()).collect();
+            assert_eq!(files, expected);
+            select.follow_hero(&heroes);
+            assert_eq!(select.selected_index, selected);
+            heroes
+        };
+
+        manager.create_character(&make_test_state("Ada")).unwrap();
+        let path = dir.path().join("ada.json");
+        let mut save: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        save["last_save_time"] = 1.into();
+        fs::write(&path, serde_json::to_vec(&save).unwrap()).unwrap();
+        refresh(&["ada.json"], 0);
+        manager.create_character(&make_test_state("Bo")).unwrap();
+        refresh(&["bo.json", "ada.json"], 1);
+
+        // An external edit can break full validation without changing the header or size.
+        let original = fs::read_to_string(&path).unwrap();
+        let damaged = original.replace("equipment", "equipmenX");
+        assert_eq!(original.len(), damaged.len());
+        fs::write(&path, damaged).unwrap();
+        let heroes = refresh(&["bo.json", "ada.json"], 1);
+        assert!(heroes[1].is_corrupted);
+        assert_eq!(heroes[1].character_name, "Ada");
+        assert!(manager.load_character("ada.json").is_err());
+        assert!(manager.rename_character("ada.json", "Cy".into()).is_err());
+
+        fs::write(&path, original).unwrap();
+        assert!(!refresh(&["bo.json", "ada.json"], 1)[1].is_corrupted);
+        manager.rename_character("ada.json", "Cy".into()).unwrap();
+        refresh(&["bo.json", "cy.json"], 1);
+        manager.delete_character("bo.json").unwrap();
+        refresh(&["cy.json"], 0);
     }
 
     #[test]
@@ -355,6 +414,8 @@ mod tests {
         // Write a valid account-level JSON file (no character_name field).
         let haven_json = r#"{"buildings": [], "version": 1}"#;
         fs::write(manager.quest_dir.join("haven.json"), haven_json).unwrap();
+        fs::write(manager.quest_dir.join("deep.json"), "{").unwrap();
+        fs::write(manager.quest_dir.join(".cloud.json"), "{").unwrap();
 
         // Also write a valid character so the list is not empty.
         let state = make_test_state("RealCharacter");
@@ -1809,6 +1870,8 @@ mod tests {
         assert_eq!(entry.play_time_seconds, 500);
         assert_eq!(entry.last_save_time, 12345);
         assert_eq!(entry.ascension_level, 0);
+        manager.delete_character(&entry.filename).unwrap();
+        assert!(manager.list_characters().unwrap().is_empty());
     }
 
     #[test]
