@@ -112,7 +112,7 @@ They are written for any coding agent. Where one asks for read-only subagents, u
 | `perf-audit` | Finds slow spots, fixes the safe ones, adds benchmarks |
 | `test-audit` | Finds flaky and slow tests by area, fixes the safe ones, checks with 10 runs |
 | `doc-audit` | Finds stale facts in the `AGENTS.md` files, `README.md` and `docs/` |
-| `wiki-audit` | Finds stale numbers, missing systems and broken links in `quest.wiki/` |
+| `wiki-audit` | Finds stale numbers, missing systems and broken links in the [GitHub wiki](https://github.com/stphung/quest/wiki), a separate repository it clones into the ignored `quest.wiki/` |
 | `dependency-audit` | Outdated versions, unused dependencies, security advisories, features |
 | `meta-audit` | Re-checks what the audit skills found and improves them. Starts by itself after 5 runs of one |
 | `add-challenge` | Checklist for a new challenge minigame, all 17 integration points |

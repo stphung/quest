@@ -7,7 +7,7 @@ description: Multi-agent wiki audit — finds stale numbers, missing systems, an
 
 # Audit Player-Facing Wiki
 
-Multi-agent audit of the GitHub wiki (`quest.wiki/` submodule). Finds stale content, missing systems, and broken links, then auto-fixes safe patterns.
+Multi-agent audit of the [GitHub wiki](https://github.com/stphung/quest/wiki). The wiki is its own Git repository. This skill clones it into `quest.wiki/`, which this repo ignores. Finds stale content, missing systems, and broken links, then auto-fixes safe patterns.
 
 ## When to Use
 
@@ -18,14 +18,19 @@ Multi-agent audit of the GitHub wiki (`quest.wiki/` submodule). Finds stale cont
 
 **For developer docs:** Use the `doc-audit` skill instead.
 
-## Initialize Wiki Submodule
+## Get the Wiki
+
+Run from the repo root:
 
 ```bash
-# Check status (- prefix = not initialized)
-git submodule status quest.wiki
+# Clone the wiki if it isn't here yet
+[ -e quest.wiki/.git ] || git clone https://github.com/stphung/quest.wiki.git quest.wiki
 
-# Initialize if needed
-git submodule update --init quest.wiki
+# Start from its latest published version
+git -C quest.wiki status -s    # Must be clean
+git -C quest.wiki fetch origin master
+git -C quest.wiki switch master
+git -C quest.wiki merge --ff-only origin/master
 ```
 
 ## Phase 1: Parallel Audit (4 Agents, Read-Only)
@@ -103,22 +108,21 @@ Spawn fix agents based on audit findings.
 ### Push Wiki Changes
 
 ```bash
-# Push wiki changes
-cd quest.wiki && git add -A && git commit -m "docs: audit updates" && git push origin master && cd ..
-
-# Update submodule pointer in main repo
-git add quest.wiki
-git commit -m "docs: update quest.wiki submodule pointer"
+git -C quest.wiki add -A
+git -C quest.wiki commit -m "docs: audit updates"
+git -C quest.wiki push origin master
 ```
+
+The push publishes the pages. The main repo has nothing to update, so the fixes need no PR.
 
 ## Output
 
-Report the PR URL and final status when done (use the `ship` skill).
+Report the hash of the wiki commit you pushed and the final status. The run log below still lands through a PR.
 
 ## Log This Run
 
-`commit_sha` and the PR URL must be captured correctly, or `meta-audit`'s later
-re-verification will check the wrong code state or lose track of provenance:
+`commit_sha` must be captured correctly, or `meta-audit`'s later re-verification will
+check the wrong code state:
 
 - **`commit_sha`**: `git merge-base HEAD origin/main` — the commit `main` was at when
   this audit's agents did their read-only cross-referencing, i.e. the exact state every
@@ -127,9 +131,9 @@ re-verification will check the wrong code state or lose track of provenance:
   (for skills that modify the audited code itself — e.g. perf-audit, test-audit — the
   merge commit contains the *fix*, not the pre-fix state a finding describes). Capture
   this before the branch is deleted.
-- **PR URL**: from the `ship` skill's own reported result, once it completes.
+- **PR URL**: `null`, because wiki fixes are pushed to the wiki and have no PR.
 
-1. Build a JSON summary: date (YYYY-MM-DD), the `commit_sha` above, the PR URL, agent
+1. Build a JSON summary: date (YYYY-MM-DD), the `commit_sha` above, a null `pr_url`, agent
    count, the scope actually covered, and every finding (location, claim, correct value,
    severity, category, whether auto-fixed). Example:
    ```json
@@ -137,7 +141,7 @@ re-verification will check the wrong code state or lose track of provenance:
      "type": "run",
      "date": "2026-07-10",
      "commit_sha": "abc1234...",
-     "pr_url": "https://github.com/stphung/quest/pull/999",
+     "pr_url": null,
      "agent_count": 4,
      "scope": ["Combat.md", "Equipment.md"],
      "findings": [
@@ -164,5 +168,5 @@ re-verification will check the wrong code state or lose track of provenance:
    If it prints `TRIGGER`, invoke the `meta-audit` skill for `wiki-audit` next. If it
    prints `SKIP: n/5`, nothing further to do.
 4. Commit the updated history log on a small new branch and land it on `main` via the
-   same branch, PR and `ship` skill convention used for the audit fix itself — this file lives in
-   the main repo and needs its own merge to become visible to future runs.
+   `ship` skill — this file lives in the main repo and needs a merge to become visible to
+   future runs.
