@@ -19,8 +19,6 @@ curl -sSf https://raw.githubusercontent.com/stphung/quest/main/install.sh | sh
 
 The installer downloads the latest release for your platform, installs to `~/.local/bin/quest`, and tells you how to add it to your `PATH` if needed. Then run `quest` to start your adventure. Your saves are kept in `~/.quest/`.
 
-Quest now saves locally. If you used Time Vault, make sure the latest files you want are on this computer before upgrading. Quest leaves existing Git history and GitHub repositories alone. It no longer syncs them. Revoke any GitHub token you used only for Quest and keep old `.cloud.json` files and backups private.
-
 ### Updating
 
 ```bash
