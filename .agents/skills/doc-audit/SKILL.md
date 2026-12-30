@@ -50,7 +50,7 @@ Scope: `src/ui/AGENTS.md`, `src/input/AGENTS.md`, `src/utils/AGENTS.md`, `src/ma
 
 Scope: `README.md`
 
-Check every player-facing claim against source, not against other docs: the intro (zone count, system roster), the "Playing the Game" section (offline rate and limit, and any key it names, verified against the handlers in `src/input/`), install/update/platform claims (`install.sh`, `src/utils/updater.rs`, the build job in `release.yml`), the `make` commands, and the project-structure tree. The README leaves the details of each system to the wiki, so a system it doesn't describe is not a gap. Two README-specific rules: (1) do NOT advertise dark-shipped / kill-switched features (e.g. anything gated behind `vessel::ACT2_ENABLED`) — players can't see them yet; (2) prefer removing a precise-but-wrong number over inventing a new unverified one.
+Check every player-facing claim against source, not against other docs: the intro (zone count, system roster), the "Playing the Game" section (offline rate and limit, and any key it names, verified against the handlers in `src/input/`), install/update/platform claims (`install.sh`, `src/utils/updater.rs`, the build job in `release.yml`), the `make` commands, and the project-structure tree. The README leaves the details of each system to the wiki, so a system it doesn't describe is not a gap. Two README-specific rules: (1) do NOT advertise dark-shipped / kill-switched features (anything behind a switch that is off in released builds) — players can't see them yet; (2) prefer removing a precise-but-wrong number over inventing a new unverified one.
 
 ### What counts as a finding
 

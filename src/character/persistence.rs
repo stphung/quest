@@ -55,10 +55,7 @@ impl CharacterManager {
             storm_sigils: state.storm_sigils.clone(),
             ascension_level: state.ascension_level,
             vessel_signal_discovered: state.vessel_signal_discovered,
-            vessel_launched: state.vessel_launched,
-            vessel_arrived: state.vessel_arrived,
-            last_crossing_complete: state.last_crossing_complete,
-            vessel_transition_played: state.vessel_transition_played,
+            vessel_departure_seen: state.vessel_departure_seen,
         };
 
         let filename = format!("{}.json", sanitize_name(&state.character_name));
@@ -114,10 +111,7 @@ impl CharacterManager {
             storm_sigils: save_data.storm_sigils,
             ascension_level: save_data.ascension_level,
             vessel_signal_discovered: save_data.vessel_signal_discovered,
-            vessel_launched: save_data.vessel_launched,
-            vessel_arrived: save_data.vessel_arrived,
-            last_crossing_complete: save_data.last_crossing_complete,
-            vessel_transition_played: save_data.vessel_transition_played,
+            vessel_departure_seen: save_data.vessel_departure_seen,
         }
         .into_game_state())
     }
@@ -255,23 +249,9 @@ impl CharacterManager {
         Ok(characters)
     }
 
-    /// Delete a hero, with the crossing and the colony it has in Act 2.
+    /// Delete a hero's save file.
     pub fn delete_character(&self, filename: &str) -> io::Result<()> {
-        let id = match self.load_character_header(filename) {
-            Ok(Some((header, _))) => Some(header.character_id),
-            // Nobody can tell whose crossing goes with a file this damaged.
-            Ok(None) | Err(_) => None,
-        };
-        fs::remove_file(self.quest_dir.join(filename))?;
-
-        // A copy of the file, or a rename that was cut short, is the same hero.
-        if let Some(id) = id {
-            let heroes = self.list_characters().ok();
-            if heroes.is_some_and(|heroes| heroes.iter().all(|h| h.character_id != id)) {
-                crate::vessel::persistence::delete_hero_files(&self.quest_dir, &id);
-            }
-        }
-        Ok(())
+        fs::remove_file(self.quest_dir.join(filename))
     }
 
     pub fn rename_character(&self, old_filename: &str, new_name: String) -> io::Result<()> {

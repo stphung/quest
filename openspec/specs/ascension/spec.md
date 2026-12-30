@@ -215,7 +215,7 @@ From the next tick the new multiplier SHALL apply. The XP multiplier, flat prest
 
 ### Requirement: What else Ascension unlocks
 
-Ascension VII, VIII, IX and X SHALL each gate a group of Loom zones (see [`zones`](../zones/spec.md)). The game SHALL unlock every eligible Loom zone immediately after purchase, using the rank left after payment. Ascension X SHALL also be required to launch the Vessel (see [`vessel-act2`](../vessel-act2/spec.md)). At every tier Shuttles SHALL stay at level 1 and Loom production rates SHALL stay the same (see [`loom`](../loom/spec.md)).
+Ascension VII, VIII, IX and X SHALL each gate a group of Loom zones (see [`zones`](../zones/spec.md)). The game SHALL unlock every eligible Loom zone immediately after purchase, using the rank left after payment. Ascension X SHALL also be required for the Vessel to be ready (see [`vessel`](../vessel/spec.md)). At every tier Shuttles SHALL stay at level 1 and Loom production rates SHALL stay the same (see [`loom`](../loom/spec.md)).
 
 #### Scenario: A new tier opens Loom zones
 

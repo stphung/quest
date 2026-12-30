@@ -27,7 +27,7 @@ Pressing `!` in the main view SHALL copy the save data to the clipboard and show
 
 ### Requirement: Content of a bug report
 
-The issue form SHALL contain a summary. The clipboard SHALL hold four separate JSON blocks for the hero, Haven, Soulforge and achievements, each folded when pasted into the issue. These include the hero's Vessel flags and account achievement counters. The report SHALL omit the Deep, Loom, voyage and colony files and any credentials.
+The issue form SHALL contain a summary. The clipboard SHALL hold four separate JSON blocks for the hero, Haven, Soulforge and achievements, each folded when pasted into the issue. These include the hero's Vessel flags and account achievement counters. The report SHALL omit the Deep and Loom files and any credentials.
 
 #### Scenario: Data in the summary
 
@@ -66,7 +66,7 @@ With `QUEST_PERF_LOG` set to a writable path, Quest SHALL replace the file when 
 
 - **WHEN** a player opens the start screen and plays a hero
 - **THEN** the log records these phases on the corresponding screens
-- **AND** creation, rename, deletion and Act 2 voyage screens have no timing phases of their own
+- **AND** creation, rename and deletion screens have no timing phases of their own
 
 | Screen | Parts |
 |---|---|

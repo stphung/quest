@@ -28,7 +28,7 @@ tables over prose, same as before.
 
 **No inline code references in prose.** Function names, struct/field
 names, and file paths (`compute_power_rating()`, `src/zones/progression.rs`,
-`colony.rs`'s module doc) belong in exactly two places: the header
+`missions.rs`'s module doc) belong in exactly two places: the header
 `Sources` line and the closing `## Sources` section — both are reference
 lists, so a citation there doesn't interrupt the read. Everywhere else —
 Player's Experience, Design Intent, Mechanics & Constants, Interrelations,
@@ -161,7 +161,7 @@ them is not.
 Build the release simulator (`cargo build --release --bin simulator`) and
 run `--check-progression` plus a few targeted strategy/seed sweeps for the
 scenarios the dossier's Player's Experience section describes. For a
-non-Act-1 system with its own simulator/test harness (Deep, Loom, Voyage),
+system with its own simulator/test harness (Deep, Loom),
 use that instead. A dossier's Balance Evidence section must report numbers
 *you* produced this session, not numbers copied from a design doc's intent.
 
@@ -251,7 +251,7 @@ generic and doesn't enumerate files by name.
   prose" above. This is the single most common way a dossier drifts from
   "player-eye synthesis" into a duplicate balance reference.
 - **Code references sprinkled through prose.** `(src/zones/progression.rs)`
-  after every claim, `compute_power_rating()` mid-sentence, "`colony.rs`'s
+  after every claim, `compute_power_rating()` mid-sentence, "`missions.rs`'s
   own module doc says" — these read like a code review, not a design
   document, and they're redundant with the Sources lists that already
   point a verifier at the right file. Say what's true; save the citations

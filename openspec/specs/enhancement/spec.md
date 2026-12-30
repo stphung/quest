@@ -8,7 +8,7 @@ The Soulforge lets a hero spend Prestige Ranks (PR) to improve the account’s e
 
 ### Requirement: Discover the Soulforge
 
-The Soulforge SHALL stay hidden until discovery. Only heroes at Prestige Rank 15 or above can discover it. Each eligible tick SHALL compare a uniform roll in [0, 1) with `0.000014 + (rank − 15) × 0.000007`. A roll below that threshold discovers it. No roll occurs during a dungeon, fishing session or challenge minigame. Discovery SHALL permanently let every Act 1 hero on the account use the Soulforge at any rank.
+The Soulforge SHALL stay hidden until discovery. Only heroes at Prestige Rank 15 or above can discover it. Each eligible tick SHALL compare a uniform roll in [0, 1) with `0.000014 + (rank − 15) × 0.000007`. A roll below that threshold discovers it. No roll occurs during a dungeon, fishing session or challenge minigame. Discovery SHALL permanently let every hero on the account use the Soulforge at any rank.
 
 #### Scenario: No discovery below the prestige threshold
 

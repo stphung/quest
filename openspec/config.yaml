@@ -5,8 +5,8 @@ skillsScope: project
 context: |
   Quest is an idle RPG for the terminal, written in Rust. The hero fights through 50 zones
   without input, gains XP and levels, explores dungeons, fishes, and prestiges into later
-  systems: the Haven, the Soulforge, the Deep, the Loom and Ascension. Act 2 (the Vessel) is
-  built but switched off.
+  systems: the Haven, the Soulforge, the Deep, the Loom and Ascension. Act I ends when the
+  player watches the Vessel leave. Nothing follows it yet.
 
   How it is put together:
     - src/main.rs runs a tick every 100 ms. The tick (src/core/tick.rs) knows nothing about

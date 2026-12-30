@@ -111,7 +111,7 @@ src/
 ├── stormglass/        # Currency and Storm Sigils
 ├── power_cores/       # Passive PR generation
 ├── god_items/         # Norse mythology endgame items
-├── vessel/            # Feature-flagged module (disabled by default)
+├── vessel/            # The signal, the Vessel screen and the departure that ends Act I
 ├── challenges/        # Challenge minigames
 ├── haven/             # Account-level base building
 ├── achievements/      # Achievement tracking system

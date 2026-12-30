@@ -1,6 +1,6 @@
 # Quest
 
-Quest is a Rust idle RPG. The library owns gameplay. The terminal app draws frames, handles input and writes saves. Act 2 is disabled by default. Keep it out of player-facing guidance.
+Quest is a Rust idle RPG. The library owns gameplay. The terminal app draws frames, handles input and writes saves. Act I ends when the player watches the Vessel leave. Nothing follows it yet.
 
 ## Start here
 

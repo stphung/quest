@@ -25,12 +25,12 @@ Once the account discovers the Deep and opens the Layer 30 Gateway, the next Loo
 
 #### Scenario: Switch heroes after discovery
 
-- **WHEN** one hero has upgraded the Ember Spindle to level 3 and another Act 1 hero opens the Loom
+- **WHEN** one hero has upgraded the Ember Spindle to level 3 and another hero opens the Loom
 - **THEN** the Ember Spindle is still level 3 with the account’s progress intact
 
 ### Requirement: Navigate the Loom graph
 
-L SHALL open the discovered Loom during Act 1 play. Up and Down SHALL wrap within the current column. Left and Right SHALL follow the vertically closest connection upstream or downstream. Without such a connection, selection moves to the closest row in the next occupied column in that direction. Esc closes the graph.
+L SHALL open the discovered Loom during play. Up and Down SHALL wrap within the current column. Left and Right SHALL follow the vertically closest connection upstream or downstream. Without such a connection, selection moves to the closest row in the next occupied column in that direction. Esc closes the graph.
 
 #### Scenario: Follow a connected source
 
@@ -412,7 +412,7 @@ Only the active pattern SHALL advance. Its unfinished timers SHALL run together 
 
 ### Requirement: The Eternal Weave never completes
 
-The 29th pattern’s timer SHALL advance while its rate is met, but neither the pattern nor its requirement SHALL ever complete or count toward the 28. Its panel SHALL display the Weave Rate conversion and text that changes with the current hero’s Prestige Rank. The Vessel text follows [`vessel-act2`](../vessel-act2/spec.md), even while Act 2 is off.
+The 29th pattern’s timer SHALL advance while its rate is met, but neither the pattern nor its requirement SHALL ever complete or count toward the 28. Its panel SHALL display the Weave Rate conversion and text that changes with the current hero’s Prestige Rank. From 125,000 ranks the text names the Vessel, and from 250,000 it says the Vessel is ready (see [`vessel`](../vessel/spec.md)).
 
 #### Scenario: Eternal pattern excluded from counts
 
@@ -464,7 +464,7 @@ During ordinary play each milestone SHALL add a ticker entry and a pop-up showin
 
 ### Requirement: When a milestone is announced
 
-The game SHALL queue milestones earned while fishing or away. It SHALL announce them after fishing ends or after the next Act 1 hero loads, once normal announcements can resume (see [`terminal-interface`](../terminal-interface/spec.md)).
+The game SHALL queue milestones earned while fishing or away. It SHALL announce them after fishing ends or after the next hero loads, once normal announcements can resume (see [`terminal-interface`](../terminal-interface/spec.md)).
 
 #### Scenario: A milestone during fishing
 
@@ -474,7 +474,7 @@ The game SHALL queue milestones earned while fishing or away. It SHALL announce 
 #### Scenario: A milestone reached offline
 
 - **WHEN** the account reaches 16 patterns while the game is closed
-- **THEN** the announcement waits for the next Act 1 hero
+- **THEN** the announcement waits for the next hero
 
 ### Requirement: Convert the Weave Rate into Prestige Ranks
 
@@ -498,7 +498,7 @@ Only after 28 completions SHALL the Loom convert its measured Woven Reality per 
 
 ### Requirement: Start the conversion clock and pay whole ranks
 
-The first ordinary Act 1 tick with all 28 patterns complete SHALL start the conversion clock if it has no start time or lies in the future. At a positive rate the hero in play SHALL receive 1 PR for each full `3600 ÷ PR/hr` seconds since the last grant, rounding the interval down to a minimum of 1 second. The remaining seconds count toward the next grant.
+The first ordinary tick with all 28 patterns complete SHALL start the conversion clock if it has no start time or lies in the future. At a positive rate the hero in play SHALL receive 1 PR for each full `3600 ÷ PR/hr` seconds since the last grant, rounding the interval down to a minimum of 1 second. The remaining seconds count toward the next grant.
 
 #### Scenario: Ranks arrive one at a time
 
@@ -518,16 +518,16 @@ The first ordinary Act 1 tick with all 28 patterns complete SHALL start the conv
 
 ### Requirement: Pay elapsed time at the current rate
 
-The game SHALL pay for all elapsed time since the last grant at the rate measured on the paying Act 1 tick, whether the game was open, closed or without production. It SHALL wait until the measured rate is steady, about 20 seconds after production changes. At most 7 days count, and any excess is lost for good. While production is paused, the Loom SHALL say that the time is paid when weaving resumes.
+The game SHALL pay for all elapsed time since the last grant at the rate measured on the paying tick, whether the game was open, closed or without production. It SHALL wait until the measured rate is steady, about 20 seconds after production changes. At most 7 days count, and any excess is lost for good. While production is paused, the Loom SHALL say that the time is paid when weaving resumes.
 
 #### Scenario: Time with the game closed is paid
 
-- **WHEN** the conversion is active, the game is closed for 8 hours, and the Weave Rate is 50 units/hr on the first normal tick after loading an Act 1 hero
+- **WHEN** the conversion is active, the game is closed for 8 hours, and the Weave Rate is 50 units/hr on the first normal tick after loading a hero
 - **THEN** that hero gains 600 Prestige Ranks for those 8 hours
 
 #### Scenario: Ten days away
 
-- **WHEN** the conversion is active, the game is closed for 10 days, and the Weave Rate is 50 units/hr on the first normal tick after loading an Act 1 hero
+- **WHEN** the conversion is active, the game is closed for 10 days, and the Weave Rate is 50 units/hr on the first normal tick after loading a hero
 - **THEN** that hero gains 12,600 Prestige Ranks for 7 days, and the other 3 days are never paid
 
 #### Scenario: Resume after a pause in production
@@ -542,7 +542,7 @@ The game SHALL pay for all elapsed time since the last grant at the rate measure
 
 ### Requirement: Share one real-time clock across the account
 
-The Loom SHALL record its last credited time in `loom.json`. Each ordinary Act 1 tick SHALL credit elapsed real time once, up to 7 days, and move the clock to the present. This applies during fishing, dungeons and minigames. The clock governs production, construction, upgrades, neighboring unlocks and pattern progress. Conversion counts from its last grant. A hero on the Voyage leaves this time for the next Act 1 hero (see [`vessel-act2`](../vessel-act2/spec.md)).
+The Loom SHALL record its last credited time in `loom.json`. Each ordinary tick SHALL credit elapsed real time once, up to 7 days, and move the clock to the present. This applies during fishing, dungeons and minigames. The clock governs production, construction, upgrades, neighboring unlocks and pattern progress. Conversion counts from its last grant.
 
 #### Scenario: Timers measured in real time
 
@@ -553,11 +553,6 @@ The Loom SHALL record its last credited time in `loom.json`. Each ordinary Act 1
 
 - **WHEN** the hero fishes for 10 minutes
 - **THEN** production, construction, upgrades, and pattern progress all advance by those 10 minutes
-
-#### Scenario: The Voyage leaves the Loom for the next hero
-
-- **WHEN** a hero spends an hour on the Voyage and then the player switches to an Act 1 hero
-- **THEN** the Loom receives that hour once, on the Act 1 hero’s load
 
 ### Requirement: Chrono Surge skips Loom timers
 
@@ -595,12 +590,12 @@ If the system clock goes backward the Loom SHALL credit nothing and continue fro
 
 ### Requirement: Loom progress while the game is closed
 
-Loading an Act 1 hero SHALL credit the time since the Loom’s own clock, capped at 7 days, regardless of the hero’s absence. Time on the start screen and any computer sleep count too. Steps of up to 10 seconds SHALL advance construction, upgrades, Extractor and Shuttle production, unlocks and pattern timers at their actual rates. Several patterns can finish in succession.
+Loading a hero SHALL credit the time since the Loom’s own clock, capped at 7 days, regardless of the hero’s absence. Time on the start screen and any computer sleep count too. Steps of up to 10 seconds SHALL advance construction, upgrades, Extractor and Shuttle production, unlocks and pattern timers at their actual rates. Several patterns can finish in succession.
 
 #### Scenario: A pattern completes while away
 
 - **WHEN** First Thread needs 1 more hour, the Ember Spindle and the Silence Well each produce 25 units/hr, and the game is closed for 2 hours
-- **THEN** First Thread is complete when an Act 1 hero is loaded, and Still Waters has 1 of its 2 hours
+- **THEN** First Thread is complete when a hero is loaded, and Still Waters has 1 of its 2 hours
 
 #### Scenario: Long absence
 
@@ -610,14 +605,14 @@ Loading an Act 1 hero SHALL credit the time since the Loom’s own clock, capped
 #### Scenario: An upgrade finishes overnight
 
 - **WHEN** an Extractor's upgrade from level 1 needs 2 more hours, and the game is closed for 8 hours
-- **THEN** the Extractor is at level 2 when an Act 1 hero is loaded, and has produced 37.5 units/hr for 6 hours
+- **THEN** the Extractor is at level 2 when a hero is loaded, and has produced 37.5 units/hr for 6 hours
 
 #### Scenario: A second hero does not bring more time
 
-- **WHEN** one Act 1 hero was played until a minute ago, and the player opens a second Act 1 hero who was last saved a week ago
+- **WHEN** one hero was played until a minute ago, and the player opens a second hero who was last saved a week ago
 - **THEN** the Loom advances by 1 minute
 
 #### Scenario: Laptop closed overnight
 
-- **WHEN** the computer sleeps for 8 hours with an Act 1 hero in play
+- **WHEN** the computer sleeps for 8 hours with a hero in play
 - **THEN** the Loom advances by 8 hours

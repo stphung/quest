@@ -32,7 +32,7 @@ Run matching rows from the repository root, then `make check`. The progression c
 | Gear or drops | `cargo test --test item_tests` and `cargo test snapshot` |
 | GameState, serialization or saves | `cargo test --test save_compat_tests --test character_tests`. Fix old saves with defaults, aliases or migration. Account files that fail to load can silently reset. |
 | Minigames | Affected unit tests and `cargo test snapshot_all_minigames`. Follow `add-challenge` for a new game. |
-| Vessel or Voyage | Run the [Vessel checks](#vessel-checks) below. |
+| Vessel | `cargo test --test vessel_launch_gate_test`, `cargo test overlay_snapshot` and `cargo test input::replay_tests`. Drive the Vessel screen and the departure with `drive-game`. |
 | Keyboard input | Extend [replay tests](../src/input/replay_tests.rs) and run `cargo test input::replay_tests`. Assert the returned result for consequential actions. |
 | Haven, fishing, Stormglass, enhancement or achievements | `cargo test --test <name>_tests` with `haven`, `fishing`, `stormglass`, `enhancement` or `achievement` |
 | Dungeons, Ascension, Power Cores or god items | `cargo test --test misc_tests` |
@@ -43,17 +43,6 @@ Run matching rows from the repository root, then `make check`. The progression c
 Read every snapshot diff before accepting it. Never accept nondeterministic output. For isolated play use `QUEST_DIR` and [drive-game](../.agents/skills/drive-game/SKILL.md). The fixture generator and snapshots share [scenario builders](../src/fixtures.rs).
 
 For balance work, check [simulator assumptions](../openspec/specs/balance-verification/spec.md) and [scenarios](../src/bin/simulator/scenarios.rs). A strategy can grant unlocks that real players must earn. Use the actual game to confirm player behavior.
-
-### Vessel checks
-
-```bash
-cargo test --test vessel_launch_gate_test --test voyage_tests --test underway_tests \
-  --test souls_tests --test letters_tests --test price_tests --test arrival_tests \
-  --test ferryman_tests --test ferry_pages_tests --test act2_flag_on_tests
-QUEST_ACT2=1 cargo test flag_on
-cargo test overlay_snapshot
-cargo run --bin voyage_simulator
-```
 
 ## Agent tools
 
@@ -75,7 +64,7 @@ Use `ship` for other work only on explicit request. Ordinary edits, generic veri
 
 ## CI and releases
 
-Update [local checks](ci-checks.sh) and [CI](../.github/workflows/ci.yml) together. PRs require format, Clippy, tests including Act 2, progression and voyage simulation, dependency audit and coverage through `ci-pass`. Keep coverage thresholds in [one script](coverage-check.sh). Raise binary coverage requirements as coverage improves. List missing tools and skips instead of silently installing tools on the host.
+Update [local checks](ci-checks.sh) and [CI](../.github/workflows/ci.yml) together. PRs require format, Clippy, tests, the progression check, dependency audit and coverage through `ci-pass`. Keep coverage thresholds in [one script](coverage-check.sh). Raise binary coverage requirements as coverage improves. List missing tools and skips instead of silently installing tools on the host.
 
 Pin Actions to full commit hashes with versions in comments. Only release and Dependabot auto-merge jobs write to the repo. The monthly grouped Dependabot PR merges when green and waits for the next ordinary merge to release.
 

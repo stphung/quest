@@ -9,7 +9,6 @@ mod prestige_input;
 mod soulforge_input;
 mod stormglass_input;
 pub mod types;
-pub mod voyage_input;
 
 // Headless input-replay harness and its tests — the programmable counterpart
 // to the manual `drive-game` skill. Compiled only for `cargo test`.
@@ -121,7 +120,6 @@ pub fn handle_game_input(key: KeyEvent, ctx: &mut GameContext<'_>) -> InputResul
             }
             KeyCode::Left | KeyCode::Char('<') => browser.prev_category(),
             KeyCode::Right | KeyCode::Char('>') => browser.next_category(),
-            KeyCode::Tab => browser.toggle_act(),
             KeyCode::Up => browser.move_up(),
             KeyCode::Down => {
                 let count = if browser.selected_category == AchievementCategory::Stats {
@@ -250,9 +248,12 @@ pub fn handle_game_input(key: KeyEvent, ctx: &mut GameContext<'_>) -> InputResul
         return loom_input::handle_loom(key, loom_state, loom_ui);
     }
 
-    // 2.95. The Vessel overlay
-    if matches!(overlay, GameOverlay::Vessel { .. }) {
-        return handle_vessel_overlay(key, state, loom_state, achievements, overlay);
+    // 2.95. The Vessel screen, and the departure watched from it
+    if matches!(overlay, GameOverlay::Vessel) {
+        return handle_vessel_overlay(key, state, loom_state, overlay);
+    }
+    if matches!(overlay, GameOverlay::VesselDeparture(_)) {
+        return handle_vessel_departure(key, state, overlay);
     }
 
     // 3. Vault item selection
@@ -346,55 +347,61 @@ fn handle_dismiss_overlay(key: KeyEvent, overlay: &mut GameOverlay) -> InputResu
     InputResult::Continue
 }
 
-/// Open the Vessel screen, if this hero has found the signal and Act 2 is on.
+/// Open the Vessel screen, if this hero has found the signal.
 fn open_vessel(state: &GameState, overlay: &mut GameOverlay) {
-    if state.vessel_signal_discovered && crate::vessel::act2_enabled() {
-        *overlay = GameOverlay::Vessel {
-            confirm_pending: false,
-        };
+    if state.vessel_signal_discovered {
+        *overlay = GameOverlay::Vessel;
     }
 }
 
-/// The Vessel construction overlay: Enter opens/answers the all-or-nothing
-/// launch confirmation; Esc backs out (of the confirm first, then the overlay).
+/// The Vessel screen: Enter starts the departure once the Vessel is ready,
+/// and Esc closes the screen. Nothing here spends anything.
 fn handle_vessel_overlay(
     key: KeyEvent,
-    state: &mut GameState,
+    state: &GameState,
     loom_state: &crate::loom::LoomState,
-    achievements: &mut crate::achievements::Achievements,
     overlay: &mut GameOverlay,
 ) -> InputResult {
-    let GameOverlay::Vessel { confirm_pending } = overlay else {
+    match key.code {
+        KeyCode::Esc => *overlay = GameOverlay::None,
+        KeyCode::Enter => {
+            let completed_patterns = loom_state.persistent.completed_pattern_count();
+            if crate::vessel::departure_available(state, completed_patterns) {
+                *overlay = GameOverlay::VesselDeparture(
+                    crate::vessel::departure::Departure::starting_at(crate::ui::clock::now_millis()),
+                );
+            }
+        }
+        _ => {}
+    }
+    InputResult::Continue
+}
+
+/// The departure: Enter moves to the next scene, and past the last one back
+/// to the Vessel screen. Esc leaves early. Only a departure watched to its
+/// end counts as seen, and the first one is saved at once.
+fn handle_vessel_departure(
+    key: KeyEvent,
+    state: &mut GameState,
+    overlay: &mut GameOverlay,
+) -> InputResult {
+    let GameOverlay::VesselDeparture(departure) = overlay else {
         return InputResult::Continue;
     };
     match key.code {
-        KeyCode::Esc => {
-            if *confirm_pending {
-                *confirm_pending = false;
-            } else {
-                *overlay = GameOverlay::None;
-            }
-            InputResult::Continue
-        }
         KeyCode::Enter => {
-            if state.vessel_launched {
-                *overlay = GameOverlay::None;
-                return InputResult::Continue;
-            }
-            let completed_patterns = loom_state.persistent.completed_pattern_count();
-            if *confirm_pending {
-                *confirm_pending = false;
-                if crate::vessel::perform_launch(state, completed_patterns) {
-                    achievements.on_vessel_launched(Some(&state.character_name));
+            if departure.advance(crate::ui::clock::now_millis()) {
+                *overlay = GameOverlay::Vessel;
+                if !state.vessel_departure_seen {
+                    state.vessel_departure_seen = true;
                     return InputResult::NeedsSave;
                 }
-            } else if crate::vessel::can_launch(state, completed_patterns) {
-                *confirm_pending = true;
             }
-            InputResult::Continue
         }
-        _ => InputResult::Continue,
+        KeyCode::Esc => *overlay = GameOverlay::Vessel,
+        _ => {}
     }
+    InputResult::Continue
 }
 
 fn handle_ascension_confirm(

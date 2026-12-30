@@ -42,8 +42,8 @@ Flags: `--name --level --prestige --ascension --attrs --zone --subzone
 --gear <rarity> --ilvl --stormglass --fishing-rank --leviathan-encounters
 --leviathan-caught --storm-lure --stormbreaker --boss-ready`
 `--loom-patterns <n>` and `--loom-finished <level>` also write a `loom.json`, and
-the `--vessel-*`, `--voyage*` and `--colony` flags set up Act 2 (run
-`mkstate --help` for details).
+`--vessel-signal`, `--vessel-ready` and `--vessel-seen` set up
+the Vessel (run `mkstate --help` for details).
 
 The other account-level systems (Haven, Deep, enhancement) start
 undiscovered — so `--zone` beyond 11 is not honored without Deep state. Use the debug menu to trigger account systems, or extend

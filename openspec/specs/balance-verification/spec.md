@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The progression and voyage simulators play Quest without a screen. These checks set lower bounds for progress and upper bounds for some setbacks. This capability defines what each check measures, which decisions the simulator makes and which outcomes it grants. The other capabilities define the game rules themselves.
+The progression simulator plays Quest without a screen. These checks set lower bounds for progress and upper bounds for some setbacks. This capability defines what each check measures, which decisions the simulator makes and which outcomes it grants. The other capabilities define the game rules themselves.
 
 ## Requirements
 
@@ -19,8 +19,8 @@ Every pull request to `main` SHALL pass all six checks. A single progression see
 |---|---|
 | Format | the code is not in the standard format |
 | Lint | the Rust linter gives a warning |
-| Tests | a test fails in the full suite or the additional `QUEST_ACT2=1` run of `flag_on` tests |
-| Balance | the progression check or the voyage simulator fails |
+| Tests | a test fails in the full suite |
+| Balance | the progression check fails |
 | Security | a library that the game uses has a known vulnerability or was withdrawn by its publisher |
 | Coverage | line coverage falls below 90% for game logic or 88% for input, saving and tick events |
 
@@ -120,48 +120,6 @@ The progression check SHALL play 30 hours (1,080,000 ticks) with seeds 1 and 9, 
 - **WHEN** a change makes Layer 30 no longer open Zones 27 to 30
 - **THEN** the check fails, although the hero clears the Layer as before
 
-### Requirement: Every first voyage arrives
-
-The voyage check SHALL play the first crossing with five crews, using seeds 1 through 40 for each. Every crossing MUST have a selectable road at each junction and reach the Tree in 20 to 200 full sea-days inclusive. The simulated clock advances at each check-in. A ship is adrift when it runs out of provisions. See “Ferry era balance” in [`vessel-act2`](../vessel-act2/spec.md) for the separate checks on later crossings.
-
-#### Scenario: A crew is stranded
-
-- **WHEN** a change closes every road whose price is higher than the provisions on board, and a crew comes to a junction where it cannot pay for any road
-- **THEN** the crew finds no road that it can take, and the check fails
-
-#### Scenario: Routes and check-ins
-
-- **WHEN** the voyage simulator runs with its defaults
-- **THEN** it plays each crew as shown below, comparing roads by their cost in provisions
-- **AND** each hasty crossing must end with at least 2 hull wear
-
-| Crew and strategy | Pace | Road at a junction | Check-in interval | Usual limit on drifts | Extra condition |
-|---|---|---|---|---|---|
-| Thrifty (`cheapest`) | Steady | Cheapest | 6 hours | 1 | Usually sees fewer than 10 provisions at a check-in |
-| Hasty (`priciest`) | Grueling | Most expensive | 6 hours | None | Finishes with at least 2 hull wear |
-| Random (`random`) | Steady | Random | 6 hours | 1 | — |
-| Careful (`mourn`) | Restful | Cheapest | 6 hours | 0 | — |
-| Neglectful (`neglect`) | Steady | Cheapest | 48 hours | None | Leaves all stations empty |
-
-### Requirement: Allow for bad luck on a crossing
-
-A crew with a drift limit SHALL never exceed it by more than one. The simulator counts a crossing once if the crew drifts more often than usual or a thrifty crew never sees fewer than 10 provisions at a check-in. The number of such crossings SHALL be at most 5% of that crew's runs, rounded down with a minimum allowance of one. This allows two of the default 40.
-
-#### Scenario: Thrift becomes too easy
-
-- **WHEN** a change lets the thrifty crew keep 30 provisions or more on every crossing
-- **THEN** the check fails
-
-#### Scenario: One unlucky crossing
-
-- **WHEN** the random crew drifts twice on just one of 40 crossings and meets all other targets
-- **THEN** the check passes for that crew
-
-#### Scenario: Too many unlucky crossings
-
-- **WHEN** the random crew drifts twice on three of 40 crossings
-- **THEN** the check fails because only two crossings may exceed the usual limit
-
 ### Requirement: A simulated hero follows the rules of the game
 
 The progression check SHALL use the game's own ticks for fights, XP, items, zones, fishing, dungeons, discoveries and achievements. It SHALL use the game's prestige requirements, prices for Haven rooms and Ascension, and zone gates. A run covers continuous play without saves or time away. The Loom, Weave Rate payouts, Deep missions and Power Cores follow real time, so hours of simulated play give these systems only seconds to progress.
@@ -224,12 +182,12 @@ On each tick a plan SHALL buy the first eligible room or upgrade it can afford i
 
 ### Requirement: What can be repeated
 
-For a given game build the progression and voyage checks SHALL reproduce their results with the same seeds. The voyage check uses a simulated clock. A test fixture made twice with the same seed and creation time SHALL be identical except for the hero identifier. The command-line fixture generator rolls items anew each time.
+For a given game build the progression check SHALL reproduce its results with the same seeds. A test fixture made twice with the same seed and creation time SHALL be identical except for the hero identifier. The command-line fixture generator rolls items anew each time.
 
-#### Scenario: Look into a failed voyage
+#### Scenario: Look into a failed seed
 
-- **WHEN** the voyage check fails for the hasty crew with seed 3, and a developer runs it again with the same seed
-- **THEN** the crossing goes the same way, day by day, and fails at the same limit
+- **WHEN** the progression check fails for seed 9, and a developer runs it again with the same seed
+- **THEN** the hero's run goes the same way and fails at the same limit
 
 #### Scenario: Make the same test hero twice
 
@@ -257,7 +215,7 @@ The Deep simulator SHALL run a company on a simulated clock for a chosen number 
 
 ### Requirement: Simulations leave the player's saves alone
 
-Simulators SHALL keep their heroes in memory without reading or writing player saves. The fixture generator (`mkstate`) writes to the normal save directory unless `QUEST_DIR` overrides it (see [`persistence`](../persistence/spec.md)). It SHALL replace a hero with the same save name without asking, including removal of that hero's crossing and colony under the usual deletion rules. It can also write the Loom, voyage and colony fixtures on request.
+Simulators SHALL keep their heroes in memory without reading or writing player saves. The fixture generator (`mkstate`) writes to the normal save directory unless `QUEST_DIR` overrides it (see [`persistence`](../persistence/spec.md)). It SHALL replace a hero with the same save name without asking. It can also write a Loom fixture on request, and make a hero whose Vessel is ready or whose departure was watched.
 
 #### Scenario: Check next to a real save
 

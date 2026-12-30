@@ -30,7 +30,7 @@ use quest::fixtures;
 use quest::items::Rarity;
 use quest::zones::get_zone;
 
-use quest::core::clock::{self, UtcTime};
+use quest::core::clock;
 
 struct Scenario {
     name: &'static str,
@@ -85,14 +85,10 @@ struct Overrides {
     stormbreaker: bool,
     boss_ready: bool,
     vessel_signal: bool,
-    vessel_launched: bool,
     loom_patterns: Option<usize>,
     loom_finished: Option<u32>,
-    voyage: Option<u16>,
-    voyage_day: Option<u64>,
-    voyage_provisions: Option<f64>,
-    voyage_arrived: bool,
-    colony: bool,
+    vessel_ready: bool,
+    vessel_seen: bool,
 }
 
 fn usage() -> ! {
@@ -120,17 +116,12 @@ fn usage() -> ! {
          \x20 --stormbreaker       Grant Stormbreaker (Zone 10 boss gate)\n\
          \x20 --boss-ready         Subzone boss spawns on the first tick\n\
          \x20 --vessel-signal      Vessel signal discovered (Z50 boss fallen)\n\
-         \x20 --vessel-launched    Vessel already launched (250k PR burned)\n\
+         \x20 --vessel-ready       Vessel ready: signal, Ascension X, 250,000 ranks and\n\
+         \x20                      a finished Loom (28 patterns) in loom.json\n\
+         \x20 --vessel-seen        Departure already watched (implies --vessel-ready)\n\
          \x20 --loom-patterns <n>  Write loom.json with n completed patterns\n\
          \x20 --loom-finished <n>  Write loom.json with all patterns, the Shuttles that\n\
          \x20                      make Woven Reality, and Extractors at level n (1-20)\n\
-         \x20 --voyage <waypoint>  Write a voyage file holding at waypoint 0-37\n\
-         \x20                      (implies --vessel-launched; needs QUEST_ACT2=1 to see)\n\
-         \x20 --voyage-day <n>     Days since launch (default 2x path length)\n\
-         \x20 --voyage-provisions <n>  Provisions in the hold (default 80)\n\
-         \x20 --voyage-arrived     Write a voyage file moored at the Tree (spec 7\n\
-         \x20                      harbor: manifest, keepsake chart, record)\n\
-         \x20 --colony             Write a colony file mid-era (spec 9 Reckoning [L])\n\
          \nSet QUEST_DIR to write into an isolated directory."
     );
     std::process::exit(1);
@@ -174,16 +165,10 @@ fn parse_overrides(args: &[String]) -> Overrides {
             "--stormbreaker" => o.stormbreaker = true,
             "--boss-ready" => o.boss_ready = true,
             "--vessel-signal" => o.vessel_signal = true,
-            "--vessel-launched" => o.vessel_launched = true,
             "--loom-patterns" => o.loom_patterns = Some(num(args, &mut i, "--loom-patterns")),
             "--loom-finished" => o.loom_finished = Some(num(args, &mut i, "--loom-finished")),
-            "--voyage" => o.voyage = Some(num(args, &mut i, "--voyage")),
-            "--voyage-arrived" => o.voyage_arrived = true,
-            "--colony" => o.colony = true,
-            "--voyage-day" => o.voyage_day = Some(num(args, &mut i, "--voyage-day")),
-            "--voyage-provisions" => {
-                o.voyage_provisions = Some(num(args, &mut i, "--voyage-provisions"))
-            }
+            "--vessel-ready" => o.vessel_ready = true,
+            "--vessel-seen" => o.vessel_seen = true,
             "--gear" => {
                 o.gear = Some(match value(args, &mut i, "--gear") {
                     "common" => Rarity::Common,
@@ -272,43 +257,21 @@ fn apply_overrides(state: &mut GameState, o: &Overrides) {
     if o.vessel_signal {
         state.vessel_signal_discovered = true;
     }
-    if o.vessel_launched || o.voyage.is_some() || o.voyage_arrived || o.colony {
+    if o.vessel_ready || o.vessel_seen {
         state.vessel_signal_discovered = true;
-        state.vessel_launched = true;
+        state.ascension_level = state
+            .ascension_level
+            .max(quest::vessel::LAUNCH_REQUIRED_ASCENSION);
+        state.prestige_rank = state.prestige_rank.max(quest::vessel::LAUNCH_PR_COST);
+        state.total_prestige_count = state.total_prestige_count.max(state.prestige_rank);
     }
-}
-
-/// Writes the hero's voyage file, holding station at the given waypoint.
-fn write_voyage_state(state: &GameState, o: &Overrides) {
-    let waypoint = o.voyage.expect("checked by caller");
-    if waypoint as usize >= quest::vessel::route::WAYPOINTS.len() {
-        eprintln!(
-            "error: waypoint {waypoint} does not exist (0-{})",
-            quest::vessel::route::WAYPOINTS.len() - 1
-        );
-        std::process::exit(1);
+    if o.vessel_seen {
+        state.vessel_departure_seen = true;
     }
-    let waypoint = quest::vessel::route::WaypointId(waypoint);
-    // A loose default: roughly two days per waypoint passed.
-    let day = o.voyage_day.unwrap_or(2 * waypoint.0 as u64 + 2);
-    let voyage = fixtures::voyage_holding_at(
-        state.character_id.clone(),
-        waypoint,
-        day,
-        o.voyage_provisions.unwrap_or(80.0),
-        UtcTime::now(),
-    );
-    quest::vessel::persistence::save_voyage(&voyage).expect("failed to write the voyage file");
-    println!(
-        "Wrote the voyage file (holding at {}, day {}, {} provisions)",
-        quest::vessel::route::waypoint(waypoint).name,
-        day,
-        voyage.provisions_display()
-    );
 }
 
 /// Writes loom.json with the Loom discovered and `completed` patterns marked
-/// complete (0-28). Needed for Vessel launch-gate states.
+/// complete (0-28). Needed for Vessel readiness states.
 fn write_loom_state(completed: usize) {
     use quest::loom;
     let mut loom_state = loom::LoomState::new();
@@ -348,7 +311,7 @@ fn main() {
     apply_overrides(&mut state, &overrides);
 
     let manager = CharacterManager::new().expect("failed to open quest dir");
-    // A hero from an earlier run goes, along with its crossing and colony.
+    // A hero from an earlier run goes first.
     let _ = manager.delete_character(&format!("{}.json", sanitize_name(&char_name)));
     manager
         .save_character(&state)
@@ -363,21 +326,10 @@ fn main() {
         println!("Wrote loom.json (all patterns complete, Extractors at level {level})");
     }
 
-    if overrides.colony {
-        let mut colony = fixtures::colony_midera();
-        colony.character_id = state.character_id.clone();
-        quest::vessel::persistence::save_colony(&colony).expect("failed to write the colony file");
-        println!(
-            "Wrote the colony file ({} souls delivered)",
-            colony.souls_delivered
-        );
-    }
-    if overrides.voyage_arrived {
-        let voyage = fixtures::voyage_arrived(state.character_id.clone(), UtcTime::now());
-        quest::vessel::persistence::save_voyage(&voyage).expect("failed to write the voyage file");
-        println!("Wrote the voyage file (arrived at the Tree, finale read)");
-    } else if overrides.voyage.is_some() {
-        write_voyage_state(&state, &overrides);
+    let wants_ready = overrides.vessel_ready || overrides.vessel_seen;
+    if wants_ready && overrides.loom_finished.is_none() && overrides.loom_patterns.is_none() {
+        quest::loom::save_loom(&fixtures::loom_finished(1)).expect("failed to write loom.json");
+        println!("Wrote loom.json (all patterns complete, so the Vessel is ready)");
     }
 
     let dir = quest::core::paths::get_quest_dir().expect("failed to resolve quest dir");

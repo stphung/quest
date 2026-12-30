@@ -4,7 +4,7 @@
 
 Describe where Quest keeps each hero and the progress shared by the account, when it saves, and how it handles older or damaged files.
 
-[File map](#requirement-files-in-the-save-folder) · [Timestamps](#requirement-preserve-saved-times-across-time-zones) · [Compatibility](#requirement-keep-old-saves-readable) · [Damaged files](#requirement-fall-back-to-fresh-account-progress) · [When saves happen](#requirement-write-a-regular-save) · [Debug mode](#requirement-debug-mode-does-not-save-during-play) · [Act 2 saves](#requirement-keep-voyages-and-colonies-with-their-heroes)
+[File map](#requirement-files-in-the-save-folder) · [Timestamps](#requirement-preserve-saved-times-across-time-zones) · [Compatibility](#requirement-keep-old-saves-readable) · [Damaged files](#requirement-fall-back-to-fresh-account-progress) · [When saves happen](#requirement-write-a-regular-save) · [Debug mode](#requirement-debug-mode-does-not-save-during-play)
 
 ## Requirements
 
@@ -49,10 +49,6 @@ Quest SHALL store hero and account saves as readable JSON in the save folder. An
 | `enhancement.json` | the Soulforge | all heroes | once the Soulforge is discovered |
 | `deep.json` | the Deep and the Power Cores | all heroes | once the Deep is discovered |
 | `loom.json` | the Loom | all heroes | once the Loom is discovered |
-| `voyage-<hero ID>.json` | the current Act 2 crossing | only the hero that is on it | during a voyage |
-| `colony-<hero ID>.json` | the Act 2 colony | only the hero that founded it | from the first arrival on |
-| `voyage.json`, `colony.json` | the crossing and the colony of one hero, from an older version | only the hero whose ID is in them | read for migration only |
-| `voyage-<hero ID>.json.damaged`, `colony-<hero ID>.json.damaged` | a damaged crossing or colony, kept for the player | only that hero | on recovery, with `-2`, `-3` and so on for later copies |
 | `backups/` | copies of the save files, made before an update is installed | the whole folder | see [`self-update`](../self-update/spec.md) |
 
 #### Scenario: A new player's folder
@@ -109,7 +105,7 @@ Quest SHALL restore the enemy and both sides' HP but reset temporary session dat
 
 ### Requirement: Preserve saved times across time zones
 
-The hero's last save SHALL use whole seconds since midnight UTC on January 1, 1970. Time stamps written as text, including Deep mission times and the start of a voyage, SHALL use UTC with a trailing `Z`. Whole seconds have no fraction. Otherwise the game writes the shortest of 3, 6 or 9 fractional digits that preserves the time. Reading a time with an explicit offset SHALL preserve the same instant.
+The hero's last save SHALL use whole seconds since midnight UTC on January 1, 1970. Time stamps written as text, including Deep mission times, SHALL use UTC with a trailing `Z`. Whole seconds have no fraction. Otherwise the game writes the shortest of 3, 6 or 9 fractional digits that preserves the time. Reading a time with an explicit offset SHALL preserve the same instant.
 
 #### Scenario: Mission saved in another time zone
 
@@ -118,8 +114,8 @@ The hero's last save SHALL use whole seconds since midnight UTC on January 1, 19
 
 #### Scenario: Fractional seconds survive a round trip
 
-- **WHEN** a crossing begins 123,450 microseconds after `2024-03-10T08:00:00Z`
-- **THEN** its start time is saved as `2024-03-10T08:00:00.123450Z` and loads with the same precision
+- **WHEN** a mission event fires 123,450 microseconds after `2024-03-10T08:00:00Z`
+- **THEN** its time is saved as `2024-03-10T08:00:00.123450Z` and loads with the same precision
 
 ### Requirement: Share account progress
 
@@ -156,7 +152,7 @@ Quest SHALL read older saves using defaults, aliases or migrations. A hero needs
 
 ### Requirement: Test compatibility with frozen saves
 
-The compatibility tests SHALL load every committed generation of saves. Keep the files frozen, fix failures in the loader and add a new generation for an intentional format migration. Coverage SHALL include five heroes, every shared system, a pre-version-2 Loom, both old Act 2 files and two launched heroes with separate voyages and colonies.
+The compatibility tests SHALL load every committed generation of saves. Keep the files frozen, fix failures in the loader and add a new generation for an intentional format migration. Coverage SHALL include five heroes, every shared system and a pre-version-2 Loom.
 
 #### Scenario: Committed corpus stays frozen
 
@@ -166,7 +162,7 @@ The compatibility tests SHALL load every committed generation of saves. Keep the
 #### Scenario: Real load paths gate the corpus
 
 - **WHEN** the save-compatibility test suite runs
-- **THEN** the committed heroes, the Loom, and the Act 2 files are loaded in the same way as in the running game, so a break is caught before shipping
+- **THEN** the committed heroes and the Loom are loaded in the same way as in the running game, so a break is caught before shipping
 - **AND** the Haven, Soulforge, achievements, and Deep files are read into the same data as in the running game, but a failure counts as an error, because the running game would hide it by starting over
 
 #### Scenario: Representative hero saves
@@ -300,7 +296,7 @@ Outside debug mode, Quest SHALL save on prestige, Ascension, building or upgradi
 
 ### Requirement: Save milestones during play
 
-Quest SHALL save immediately on achievement unlocks, discovery of a shared system, a zone victory that advances the hero, dungeon completion, catching the Storm Leviathan, a voyage arrival and offline XP credited after computer sleep. Deep and Loom milestones also trigger saves.
+Quest SHALL save immediately on achievement unlocks, discovery of a shared system, a zone victory that advances the hero, dungeon completion, catching the Storm Leviathan, the first full watch of the Vessel's departure and offline XP credited after computer sleep. Deep and Loom milestones also trigger saves.
 
 #### Scenario: Automatic progress
 
@@ -314,12 +310,12 @@ Quest SHALL save immediately on achievement unlocks, discovery of a shared syste
 
 ### Requirement: Write only the files an action changes
 
-Creating or renaming a hero SHALL write only that hero. Choosing a title on the start screen SHALL write only achievements. During a voyage a decision SHALL save the crossing, a yard purchase the colony, and a jump both. An arrival SHALL save both files and the regular game.
+Creating or renaming a hero SHALL write only that hero. Choosing a title on the start screen SHALL write only achievements. Deleting a hero SHALL remove only that hero's file.
 
-#### Scenario: Jump from the dock
+#### Scenario: Delete a hero
 
-- **WHEN** a hero commits to another crossing
-- **THEN** the colony records departure and the voyage file holds the new crossing
+- **WHEN** the player deletes Astrid while `haven.json` and `bjorn.json` are in the folder
+- **THEN** only `astrid.json` is removed
 
 #### Scenario: Start-screen title
 
@@ -389,74 +385,6 @@ When the game is started with `--debug`, the system SHALL NOT write any save fil
 
 - **WHEN** a player starts the game with `--debug`, gains five levels with a hero, leaves the game, and starts it again without `--debug`
 - **THEN** the hero has the level it had before
-
-### Requirement: Keep voyages and colonies with their heroes
-
-Quest SHALL name each Act 2 file with the hero's stable ID. Lowercase ASCII letters, digits and hyphens keep their spelling. Each other byte becomes `%` plus two lowercase hexadecimal digits. A file SHALL load only for the ID stored inside it. A rename preserves the ID and saving one hero leaves other heroes' files alone.
-
-#### Scenario: Two heroes on the Voyage
-
-- **WHEN** Astrid is on a crossing and has a colony, and Bjorn launches the Vessel and arrives at the Tree
-- **THEN** Astrid still has the same crossing and colony, and Bjorn has a separate crossing and colony
-
-#### Scenario: ID with an unsafe character
-
-- **WHEN** a hero with ID `a/B` saves a voyage
-- **THEN** the file is `voyage-a%2f%42.json`
-
-### Requirement: Migrate old Act 2 files
-
-For each crossing or colony, a readable matching file named for the hero SHALL take priority. Otherwise Quest SHALL look for a matching `voyage.json` or `colony.json`. Reading alone changes nothing. After writing the hero's own file, Quest SHALL remove a readable matching old file and leave foreign or unidentified files alone.
-
-#### Scenario: Foreign voyage is not inherited
-
-- **WHEN** a hero without a crossing is loaded, and `voyage.json` holds the ID of another hero
-- **THEN** the load returns nothing, and the file stays as it is for the hero it belongs to
-
-#### Scenario: Files of an older version
-
-- **WHEN** `voyage.json` and `colony.json` hold Astrid's ID, and Astrid goes on with the crossing and arrives at the Tree
-- **THEN** the crossing goes on where it was, and the arrival adds to the same colony
-- **AND** both are now in files with Astrid's ID in the name, and the two old files are gone
-
-#### Scenario: Recover from the older copy
-
-- **WHEN** the hero's own voyage is damaged but `voyage.json` holds a readable crossing for that hero
-- **THEN** Quest can resume the older crossing while preserving the damaged copy
-
-### Requirement: Keep damaged Act 2 files for recovery
-
-On opening a hero outside debug mode, Quest SHALL move a damaged or mismatched file aside, also checking before replacing a hero's file. A damaged shared file counts only if it still identifies the hero. Copies use the hero's own file name with `.damaged`, then `.damaged-2` and so on. Loads and the roster ignore them. See [`vessel-act2`](../vessel-act2/spec.md) for messages and recovery.
-
-#### Scenario: A new hero has no voyage file
-
-- **WHEN** a hero has just launched, and there is no voyage file with its ID
-- **THEN** the maiden voyage begins, and nothing is said about files
-
-#### Scenario: A damaged voyage file is kept
-
-- **WHEN** the voyage file of a hero holds invalid JSON, and `voyage-<hero ID>.json.damaged` is there from an earlier time
-- **THEN** opening the hero moves the file to `voyage-<hero ID>.json.damaged-2`, and the earlier one keeps its content
-- **AND** the hero's new crossing is saved in `voyage-<hero ID>.json`
-
-#### Scenario: The damaged file cannot be moved
-
-- **WHEN** a save would overwrite an unreadable crossing that cannot be set aside
-- **THEN** the save fails and leaves the damaged crossing in place
-
-### Requirement: Delete only the last copy's Act 2 progress
-
-Deleting a hero SHALL also remove its crossing, colony, damaged copies and matching readable old files, even with Act 2 switched off. Quest SHALL do this only if it can read the deleted hero's ID and confirm from a fresh roster that no remaining file uses that ID.
-
-#### Scenario: Rename cut short
-
-- **WHEN** a rename left two hero files with one ID and the player deletes one of them
-- **THEN** the surviving hero keeps the same voyage and colony
-
-#### Scenario: Unknown owner
-
-- **WHEN** the player deletes a damaged hero with an unreadable header
-- **THEN** all voyage and colony files remain in place
 
 ### Requirement: Local saves without version control
 

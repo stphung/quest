@@ -41,6 +41,6 @@ versions are in commit [`4f2134f`](https://github.com/stphung/quest/tree/4f2134f
 
 | Work | Where it stands | Documents in that commit |
 |---|---|---|
-| Act 2, the Vessel and the Voyage | Built and tested, but switched off. What it does is in [`vessel-act2`](../openspec/specs/vessel-act2/spec.md) | [Dossier](https://github.com/stphung/quest/blob/4f2134f/docs/dossiers/act2-pilgrimage.md), [storyboard](https://github.com/stphung/quest/blob/4f2134f/docs/storyboards/act2-the-crossing.html), [ideas for more depth](https://github.com/stphung/quest/blob/4f2134f/docs/explorations/2026-07-05-act2-systems-braiding.md) |
+| Act 2 | Not designed. [#997](https://github.com/stphung/quest/issues/997) holds one design, The Crossing | [Dossier](https://github.com/stphung/quest/blob/4f2134f/docs/dossiers/act2-pilgrimage.md), [storyboard](https://github.com/stphung/quest/blob/4f2134f/docs/storyboards/act2-the-crossing.html), [ideas for more depth](https://github.com/stphung/quest/blob/4f2134f/docs/explorations/2026-07-05-act2-systems-braiding.md) |
 | Acts 3 and 4 | An early concept, nothing built | [Story concept](https://github.com/stphung/quest/blob/4f2134f/docs/explorations/2026-07-05-act-3-4-story-arc.md) |
 | Forging god items ([#235](https://github.com/stphung/quest/issues/235)) | Designed, not merged | [Change folder](https://github.com/stphung/quest/tree/4f2134f/openspec/changes/god-item-forging) |

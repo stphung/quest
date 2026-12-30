@@ -464,24 +464,15 @@ files, since two copies of the game rarely run at once.
 A save is written to a temporary file first, which then replaces the old one, so that a crash can't
 destroy the last good save (#884). A checksum was also planned and never built.
 
-### Each hero has its own crossing and colony (2026-12-25)
+### An account file may name achievements the game does not have (2026-12-29)
 
-Act 2 keeps them in `voyage-<hero ID>.json` and `colony-<hero ID>.json` (#888). Before, one
-`voyage.json` and one `colony.json` served all heroes, so a second launch replaced the first
-crossing.
+The game skips an achievement, a counter or a title it does not know and loads the rest. The next
+save leaves them out.
 
-An old file belongs to the hero whose ID is written in it. No guess is needed: every version of
-Act 2 wrote that ID. The game reads the file for that hero only, and removes it once the hero's own
-file is saved. If no hero has the ID, or the file is damaged, it stays where it is.
+**Why**: one unknown name would make the whole file fail to load, and an account that fails to load
+starts over. A player can go back to an older version, and the list of achievements can change.
 
-**Why**: the ID never changes, so a rename moves nothing, and heroes with similar names can't meet
-in one file (#838). Loading changes nothing on disk, so debug mode and a game with Act 2 switched
-off leave old files alone. Update backups include both files.
-
-**Turned down**: hero names in the file names, which must follow every rename. One file with all
-crossings, where one damaged spot loses them all. The crossing inside the hero's file, which would
-put a hero at risk whenever the format of the Voyage changes. Giving an old file without a known
-owner to the hero that is played next, which could hand it to the wrong one.
+**Turned down**: a list of old names in the code, which only grows.
 
 ### Keep progress in local files
 
@@ -505,23 +496,24 @@ Debug mode doesn't save the hero, but it keeps the "last saved" time current.
 **Why**: the game compares that time with the clock to notice that the computer was asleep. When
 debug mode skipped it, every minute of play looked like time away.
 
-## Act 2: the Vessel
+## The Vessel
 
-Switched off for now. Spec: [`vessel-act2`](../openspec/specs/vessel-act2/spec.md)
+Spec: [`vessel`](../openspec/specs/vessel/spec.md)
 
-### Launching burns 250,000 Prestige Ranks at once
+### Act I ends at a departure that spends nothing (2026-12-29)
 
-The player saves up and burns them in a single action. Nothing is set aside along the way.
+After Zone 50 a signal arrives. Once the hero has all 28 Woven Patterns, Ascension X and 250,000
+Prestige Ranks, the player can watch the Vessel leave. Nothing is spent. The hero stays, keeps
+playing, and can watch it again.
 
-**Why**: it makes one dramatic moment instead of many small ones, and the hero keeps full strength
-until then. It is also the simplest version: there is nothing extra to save.
+**Why**: nothing follows Act I yet, so the ranks have nothing to pay for. Spending them would trade
+250,000 ranks for five scenes and leave the hero with little to do.
 
-**Turned down**: a fuel tank to fill, and holding back Prestige Ranks during the wait.
+**Turned down**: spending the ranks anyway, and ending the game after the departure.
 
-The act stays behind a switch, but the game already records who has seen the signal at Zone 50, so
-those players can start as soon as it is turned on.
+What follows is open. [#997](https://github.com/stphung/quest/issues/997) holds one design for it.
 
-### The wait for the launch is about a month, by arithmetic
+### The wait for the Vessel is about a month, by arithmetic
 
 At its peak the Loom pays one Prestige Rank every 11 seconds, so 250,000 take about 764 hours, or 32
 days. They keep coming while the game is closed, for up to seven days at a time, so the wait needs
@@ -531,128 +523,13 @@ about five visits.
 balance simulator can't answer it, because it doesn't let real time pass. A passing simulator run
 says nothing about this wait.
 
-### Nothing harms a soul while you are away
+### The departure plays as five scenes
 
-Souls are lost only in written scenes, after the player has seen the danger and chosen the road. A
-test checks that time away never changes who is aboard. A lost soul is remembered on the hull.
+Farewell, Unweaving, Construction, Launch and Void, one Enter apart. Esc leaves at any point. Only
+a watch through to the end is recorded, and it can be repeated.
 
-**Why**: Act 2 promises that stepping away is safe, so a test holds it to that. A loss should be a
-choice with a price, not bad luck.
-
-**Turned down**: dice, and removing someone without a word.
-
-### Eight souls, seven places
-
-Three souls board at launch and five are met on the way. Every route meets all five. Each soul is
-good at one station, or at none, and their stories move forward only on days they rest.
-
-**Why**: a player who says yes to everyone has to say one goodbye. One skill per soul is easy to
-follow, and rest makes story and coverage compete. No route should mean fewer people.
-
-**Turned down**: levels, equipment, upkeep, and invented souls.
-
-### A third shipyard replaced Hope
-
-The ferry era had a Hope gauge. In simulated play it sat at its maximum in 24 of 25 runs, so it
-never mattered. It was removed, and a third yard, Ward, now slows how many the dark takes each day
-(#654).
-
-**Why**: with a daily toll, all three yards help. Drive shortens the days, Shipwright cuts the
-number of crossings, and Ward lowers the toll.
-
-**Turned down**: tuning or redesigning a gauge nobody read.
-
-### Saving more souls takes longer, and that is fine
-
-Spending evenly saves about 87% of the world in about three months. Leaning on Ward saves about 93%
-in about five (decided 2026-07-04, measured again 2026-12-25).
-
-**Why**: "go slower, save more" is a clear choice, and a test holds both results in place. If real
-players find five months too long, change what Ward costs (`WARD_COST_GROWTH`).
-
-### The ferry era should last about three months
-
-A landfall pays one Salvage for every 60 people, half as much as before (2026-12-25).
-
-**Why**: the simulated player behind the old numbers stopped buying halfway through the era. One who
-keeps buying was done in 2.4 months, below the limit of 2.5. Most Salvage comes from the full holds
-near the end, so paying less for people slows down just that part. With 60, the result stays inside
-every limit for 30 different first voyages and for either choice of refits.
-
-**Turned down**: a smaller hold, because then seven Shipwright levels no longer carry the 2,500
-people that an achievement asks for. Also a lower limit in the test.
-
-### After a jump it is still the same ship
-
-Refits, the names carved in the hull, and the ports named on the chart stay for good. Shipyards make
-their offers on the maiden voyage only (2026-12-25).
-
-**Why**: a refit is a door that closes another one for good, so losing both after one crossing made
-the choice mean little. Ferry runs sail by themselves, and an offer that nobody is there to answer
-would stop them.
-
-**Turned down**: offering the refits again on every ferry run, and letting the ship choose.
-
-### The districts keep their promises
-
-The Hearth heals all strain at a rest stop, the Shipyard mends the scars of an early jump, and the
-Beacon raises the Drive by one level at each landfall (2026-12-25).
-
-**Why**: the game already promised all three. The smallest effect that makes a promise true was
-chosen, so the length of the era hardly changes. The Beacon helps those who bought little Drive: with
-even spending, the Drive is at its limit before the Beacon stands.
-
-**Turned down**: scars that stay on the ship until the Shipyard is built, which would punish early
-crossings, and a Beacon that goes beyond the Drive's limit, which would shorten the era.
-
-### More than half a road at the Grueling pace leaves a scar
-
-It is measured by distance, not time (2026-12-25).
-
-**Why**: looking only at the pace on arrival, or asking for the whole road, lets a player avoid the
-scar by slowing down just before the port.
-
-### The Lantern Mast shows names, nothing more
-
-It names the ports one road beyond those the chart already names (2026-12-25).
-
-**Why**: that is what its text says. It helps to choose a road, and changes no price.
-
-### Bad luck may cost one more drift
-
-The voyage check sails 40 crossings per crew instead of 5. Up to 5% of them may be adrift once more
-than usual (2026-12-25).
-
-**Why**: the old check allowed no exception, but looked at only five seeds, and it failed on others.
-In 2,000 crossings the crew that picks roads by chance was adrift twice in 1.5% of them, almost
-always behind the Thorn Run, whose card warns that it costs the hold. That is a fair price for a
-risky road. More seeds find a real change for the worse more often than five without exceptions.
-
-**Turned down**: more provisions near the end, which would take the squeeze out of the last chapter.
-
-### The old world's decline marks the ferry era
-
-Five moments mark how much of the dying world is gone, next to the new colony's districts.
-
-**Why**: later crossings show little that is new. That was first accepted as a quiet victory lap,
-then changed the same day in favor of building something. The moments follow the souls left behind,
-so they fall on different crossings depending on how the player spends.
-
-### The launch plays as five scenes
-
-Farewell, Unweaving, Construction, Launch and Void, one Enter apart. If the game closes halfway, they
-start again.
-
-**Why**: it is the biggest moment of the act and happens once. A single screen was kept at first, and
-replaced the same day.
-
-### Act 2's achievements show while it is off (2026-07-13)
-
-They sit in the list, locked, and can't be earned yet.
-
-**Why**: the switch keeps players out of Act 2. It doesn't have to hide that something is coming.
-Hiding them was built and then undone, and a test keeps them visible. If players read them as a
-broken promise, hiding them is one commit back in history.
+**Why**: it is the biggest moment of the act. A single screen was kept at first, and replaced the
+same day.
 
 ## How it is built
 

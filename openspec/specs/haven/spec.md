@@ -8,7 +8,7 @@ The Haven is an account-wide base. Heroes spend Prestige Ranks (PR) to build and
 
 ### Requirement: Share the Haven across the account
 
-The game SHALL save the Haven separately from individual characters. Discovery and room tiers SHALL survive prestige and changes of hero. After any hero discovers the Haven, all Act 1 heroes SHALL be able to use it and receive its bonuses at any Prestige Rank. A hero on the Voyage has no access to Act 1 screens (see [`vessel-act2`](../vessel-act2/spec.md)).
+The game SHALL save the Haven separately from individual characters. Discovery and room tiers SHALL survive prestige and changes of hero. After any hero discovers the Haven, all heroes SHALL be able to use it and receive its bonuses at any Prestige Rank.
 
 #### Scenario: Haven survives prestige
 
@@ -27,7 +27,7 @@ The game SHALL save the Haven separately from individual characters. Discovery a
 
 ### Requirement: Open the Haven during play
 
-After discovery, H SHALL open the Haven during Act 1 play (see [`terminal-interface`](../terminal-interface/spec.md)). The start screen shows the number of rooms built and cannot open the Haven (see [`character-roster`](../character-roster/spec.md)). Combat, XP and drops SHALL continue behind the open Haven. Up and Down select a room. Esc or H closes the room list.
+After discovery, H SHALL open the Haven during play (see [`terminal-interface`](../terminal-interface/spec.md)). The start screen shows the number of rooms built and cannot open the Haven (see [`character-roster`](../character-roster/spec.md)). Combat, XP and drops SHALL continue behind the open Haven. Up and Down select a room. Esc or H closes the room list.
 
 #### Scenario: Haven not discovered yet
 

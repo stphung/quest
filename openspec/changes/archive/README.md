@@ -7,13 +7,13 @@ There are two kinds of folder here:
 
 - **Dated folders** (`2026-*`) are changes made with OpenSpec. Each has a `proposal.md`, a
   `design.md`, the spec changes it made and its build plan.
-- **The other 82** were put together from the 187 design and plan documents that existed
+- **The other 81** were put together from 171 design and plan documents that existed
   before OpenSpec. `design.md` holds the original text, and `proposal.md` says which
   capability it belongs to. Each big system is one folder with many documents in its
-  `design.md`, such as `the-deep/`, `the-vessel-act2/` and `loom/`.
+  `design.md`, such as `the-deep/` and `loom/`.
 
 **Never delete a `design.md` or `proposal.md` here.** Build plans (`tasks.md`) can go once
-their change has shipped. The plans of the 82 older folders were removed on 2026-12-24, and
+their change has shipped. The plans of the older folders were removed on 2026-12-24, and
 their last versions are in commit
 [`4f2134f`](https://github.com/stphung/quest/tree/4f2134f/openspec/changes/archive).
 
@@ -30,8 +30,7 @@ main decisions are collected in [`docs/decisions.md`](../../../docs/decisions.md
 
 ### `achievements`
 
-- [`2026-07-14-achievement-browser-acts/`](2026-07-14-achievement-browser-acts/)
-- [`2026-07-14-act2-collection-achievements/`](2026-07-14-act2-collection-achievements/)
+- [`2026-12-29-vessel-departure/`](2026-12-29-vessel-departure/) skips achievement names the game does not know when an account loads.
 - [`achievement-new-badges/`](achievement-new-badges/)
 - [`character-titles/`](character-titles/)
 - [`extended-combat-milestones/`](extended-combat-milestones/)
@@ -127,14 +126,9 @@ main decisions are collected in [`docs/decisions.md`](../../../docs/decisions.md
 - [`time-vault-ux/`](time-vault-ux/)
 - [`vault-remember-picks/`](vault-remember-picks/)
 
-### `vessel-act2`
+### `vessel`
 
-- [`2026-07-05-act2-dock-wormhole-crossing/`](2026-07-05-act2-dock-wormhole-crossing/)
-- [`2026-07-12-act2-era-pacing-3mo/`](2026-07-12-act2-era-pacing-3mo/)
-- [`2026-07-12-act2-release-hardening/`](2026-07-12-act2-release-hardening/)
-- [`2026-07-13-act2-era-epilogue/`](2026-07-13-act2-era-epilogue/)
-- [`2026-07-13-act2-release-polish/`](2026-07-13-act2-release-polish/)
-- [`the-vessel-act2/`](the-vessel-act2/)
+- [`2026-12-29-vessel-departure/`](2026-12-29-vessel-departure/) ends Act I at a departure that spends nothing, and adds this capability.
 
 ### `zones`
 

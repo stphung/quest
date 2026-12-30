@@ -351,7 +351,7 @@ The account's completed Woven Patterns SHALL set the Loom cap at the last zone o
 #### Scenario: The last zone
 
 - **WHEN** the hero defeats Zone 50's final boss for the first time
-- **THEN** the hero returns to Zone 50, Subzone 1 and records the Vessel signal even with Act 2 switched off (see [`vessel-act2`](../vessel-act2/spec.md))
+- **THEN** the hero returns to Zone 50, Subzone 1 and records the Vessel signal (see [`vessel`](../vessel/spec.md))
 
 ### Requirement: Zone progress on prestige
 

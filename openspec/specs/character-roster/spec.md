@@ -107,7 +107,7 @@ The creation screen SHALL validate each edit. Enter with a valid name SHALL save
 
 ### Requirement: Name rules
 
-For creation and rename, trim surrounding whitespace first. Quest SHALL accept 1 to 16 Unicode characters consisting of letters, numbers, ordinary spaces, hyphens or underscores. The reserved names `achievements`, `colony`, `deep`, `enhancement`, `haven`, `loom` and `voyage` SHALL be rejected regardless of case.
+For creation and rename, trim surrounding whitespace first. Quest SHALL accept 1 to 16 Unicode characters consisting of letters, numbers, ordinary spaces, hyphens or underscores. The reserved names `achievements`, `deep`, `enhancement`, `haven` and `loom` SHALL be rejected regardless of case.
 
 #### Scenario: Name in another alphabet
 
@@ -169,7 +169,7 @@ The rename screen SHALL apply the creation rules. Esc cancels. On Enter, write t
 
 ### Requirement: Delete a hero
 
-The delete screen SHALL show the hero's name, level and prestige tier, plus play time from the medium layout up. Enter SHALL delete only on an exact, case-sensitive name match. Esc cancels. On return highlight the first row. Deletion SHALL preserve shared progress. See [`persistence`](../persistence/spec.md) for the rules on removing the hero's Act 2 files.
+The delete screen SHALL show the hero's name, level and prestige tier, plus play time from the medium layout up. Enter SHALL delete only on an exact, case-sensitive name match. Esc cancels. On return highlight the first row. Deletion SHALL preserve shared progress. See [`persistence`](../persistence/spec.md) for the file that is removed.
 
 #### Scenario: Name typed exactly
 

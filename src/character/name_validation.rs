@@ -3,15 +3,7 @@
 use crate::core::constants::CHARACTER_NAME_MAX_LENGTH;
 
 /// Names a character cannot have: `{name}.json` would be an account file.
-pub const RESERVED_NAMES: &[&str] = &[
-    "achievements",
-    "colony",
-    "deep",
-    "enhancement",
-    "haven",
-    "loom",
-    "voyage",
-];
+pub const RESERVED_NAMES: &[&str] = &["achievements", "deep", "enhancement", "haven", "loom"];
 
 pub fn validate_name(name: &str) -> Result<(), String> {
     let trimmed = name.trim();
@@ -78,8 +70,7 @@ mod tests {
                 }
             }
         }
-        // The files that all heroes shared in older versions are still read.
-        let mut found = vec!["voyage".to_string(), "colony".to_string()];
+        let mut found = Vec::new();
         scan(
             &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
             &mut found,
@@ -87,7 +78,7 @@ mod tests {
         found.sort();
         assert_eq!(found, RESERVED_NAMES);
 
-        for name in ["Loom", " VOYAGE ", "colony"] {
+        for name in ["Loom", " HAVEN ", "deep"] {
             assert!(validate_name(name).is_err(), "{name}");
         }
     }

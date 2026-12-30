@@ -421,29 +421,23 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
                 deep_discovered = true;
             }
             TickEvent::VesselSignalDiscovered => {
-                // Act 2 kill-switch: the flag still persists on GameState
-                // (set in tick_stages), but nothing is shown while disabled.
-                if crate::vessel::act2_enabled() {
-                    vessel_signal_discovered = true;
-                    game_state.ticker.push(TickerEntry {
-                        icon: "\u{2726}",
-                        text: "A signal from beyond".to_string(),
-                        color: Color::Rgb(150, 120, 200),
-                        bold: true,
-                        segments: None,
-                    });
-                }
+                vessel_signal_discovered = true;
+                game_state.ticker.push(TickerEntry {
+                    icon: "\u{2726}",
+                    text: "A signal from beyond".to_string(),
+                    color: Color::Rgb(150, 120, 200),
+                    bold: true,
+                    segments: None,
+                });
             }
             TickEvent::VesselWhisper { message } => {
-                if crate::vessel::act2_enabled() {
-                    game_state.ticker.push(TickerEntry {
-                        icon: "\u{2726}",
-                        text: (*message).to_string(),
-                        color: Color::Rgb(120, 90, 160),
-                        bold: false,
-                        segments: None,
-                    });
-                }
+                game_state.ticker.push(TickerEntry {
+                    icon: "\u{2726}",
+                    text: (*message).to_string(),
+                    color: Color::Rgb(120, 90, 160),
+                    bold: false,
+                    segments: None,
+                });
             }
             TickEvent::DeepMissionComplete { message } => {
                 game_state.ticker.push(TickerEntry {
@@ -927,34 +921,8 @@ mod tests {
         }
     }
 
-    /// While Act 2 is dark-shipped, the vessel events must map to NOTHING —
-    /// no ticker entry, no discovery flag. (The persistent
-    /// `vessel_signal_discovered` GameState flag is set elsewhere, in
-    /// tick_stages, deliberately unconditionally.)
     #[test]
-    fn vessel_events_map_to_nothing_while_dark_shipped() {
-        assert!(
-            !crate::vessel::act2_enabled(),
-            "this test assumes Act 2 is dark-shipped in this run"
-        );
-        let mut state = GameState::new("Hero".to_string(), 0);
-        let ticker_before = state.ticker.len();
-
-        let flags = apply_tick_events(&mut state, &vessel_events());
-
-        assert!(!flags.vessel_signal_discovered, "no discovery modal queued");
-        assert_eq!(state.ticker.len(), ticker_before, "no ticker entries");
-    }
-
-    /// Self-skipping flag-ON smoke test: a green no-op in ordinary (dark)
-    /// runs; actually exercised by the dedicated `QUEST_ACT2=1 cargo test
-    /// flag_on` step in CI / scripts/ci-checks.sh, which reruns the built
-    /// test binaries in a fresh process where the OnceLock caches the flag ON.
-    #[test]
-    fn flag_on_vessel_events_map_to_ticker_and_discovery_flag() {
-        if !crate::vessel::act2_enabled() {
-            return;
-        }
+    fn vessel_events_map_to_ticker_and_discovery_flag() {
         let mut state = GameState::new("Hero".to_string(), 0);
         let ticker_before = state.ticker.len();
 

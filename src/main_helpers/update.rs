@@ -283,7 +283,6 @@ pub fn show_startup_splash_screen(
                             KeyCode::Right | KeyCode::Char('.') | KeyCode::Char('>') => {
                                 achievement_browser.next_category()
                             }
-                            KeyCode::Tab => achievement_browser.toggle_act(),
                             KeyCode::Esc | KeyCode::Char('a') | KeyCode::Char('A') => {
                                 global_achievements.clear_recently_unlocked();
                                 achievement_browser.close();
@@ -438,13 +437,6 @@ fn load_character_for_game(
 
             clear_synced_achievements(global_achievements);
 
-            // Act 1 stands still for a hero on the Voyage: no time away. The
-            // Loom goes by the report, so it gets none either.
-            if crate::vessel::on_voyage(&state) {
-                state.last_save_time = clock::now_secs();
-                return Some((Box::new(state), None));
-            }
-
             // Process offline progression
             let current_time = clock::now_secs();
             let elapsed_seconds = current_time - state.last_save_time;
@@ -531,11 +523,10 @@ mod tests {
     /// Open a hero that was away for a day, with the Power Cores running and
     /// the Deep open. Returns whether the hero gained experience, whether it
     /// gained Prestige Ranks, and whether the Deep moved on.
-    fn a_day_away(launched: bool) -> (bool, bool, bool) {
+    fn a_day_away() -> (bool, bool, bool) {
         let dir = crate::core::paths::test_support::QuestDirGuard::new();
         let manager = CharacterManager::with_dir(dir.path().to_path_buf()).unwrap();
-        let mut hero = crate::fixtures::fresh("Hero", 0);
-        hero.vessel_launched = launched;
+        let hero = crate::fixtures::fresh("Hero", 0);
         manager.save_character(&hero).unwrap();
         let now = clock::now_secs();
         let day_ago = now - 24 * 3600;
@@ -575,15 +566,7 @@ mod tests {
 
     #[test]
     fn a_hero_opened_after_a_day_is_paid_for_the_time_away() {
-        assert_eq!(a_day_away(false), (true, true, true));
-    }
-
-    /// While Act 2 is off, a launched hero plays Act 1 as usual. While it is on
-    /// (the `QUEST_ACT2=1 cargo test flag_on` step), Act 1 stands still.
-    #[test]
-    fn flag_on_a_hero_on_the_voyage_gets_no_time_away() {
-        let act1 = !crate::vessel::act2_enabled();
-        assert_eq!(a_day_away(true), (act1, act1, act1));
+        assert_eq!(a_day_away(), (true, true, true));
     }
     #[test]
     fn first_launch_offers_creation_once() {

@@ -2,9 +2,9 @@
 
 ## Purpose
 
-Track what the account earns across all its heroes, which milestones affect play, and how the player sees progress, scores, titles and unlocks in both acts.
+Track what the account earns across all its heroes, which milestones affect play, and how the player sees progress, scores, titles and unlocks.
 
-[Counters](#requirement-count-kills-catches-dungeons-and-wins) · [On load](#requirement-catch-up-on-a-heros-milestones-at-load) · [Scoring](#requirement-score-achievements-across-both-acts) · [Gameplay effects](#requirement-achievements-that-change-the-game) · [Titles](#requirement-earn-and-select-a-title) · [Act II](#requirement-vessel-act-milestones)
+[Counters](#requirement-count-kills-catches-dungeons-and-wins) · [On load](#requirement-catch-up-on-a-heros-milestones-at-load) · [Scoring](#requirement-score-every-achievement-once) · [Gameplay effects](#requirement-achievements-that-change-the-game) · [Titles](#requirement-earn-and-select-a-title) · [Unknown names](#requirement-skip-achievements-the-game-does-not-know)
 
 ## Requirements
 
@@ -221,30 +221,27 @@ On load the game SHALL check the discoveries and milestones of the Haven, Soulfo
 - **WHEN** a hero has beaten every subzone boss of Zone 10 but has no achievement record
 - **THEN** the Zone 10 achievement unlocks and Storm's End still needs the boss to fall in play
 
-### Requirement: Score achievements across both acts
+### Requirement: Score every achievement once
 
-The score SHALL start at zero and add each unlocked achievement's points once. The game SHALL report counts overall and by category, and the percentage unlocked. Its 254 achievements span twelve categories in Act I · The Ascent and Act II · The Crossing. With Act 2 off (see [`vessel-act2`](../vessel-act2/spec.md)), its 14 achievements stay in the totals. A fresh account can then earn at most 240 of 254 and 31,860 of 32,960 points.
+The score SHALL start at zero and add each unlocked achievement's points once. The game SHALL report counts overall and by category, and the percentage unlocked. Its 240 achievements span eight categories, and a ninth, Stats, holds the account's totals. Together they are worth 31,860 points.
 
 #### Scenario: Count every achievement once
 
-- **WHEN** the browser totals each act's categories
+- **WHEN** the browser totals the categories
 - **THEN** each category contributes the following number of achievements and available points
 
-| Act | Category | What it holds | Achievements | Points |
-|---|---|---|---|---|
-| I | Combat | Kills and bosses | 30 | 4,760 |
-| I | Level | Levels | 18 | 4,080 |
-| I | Prestige | Prestige Ranks and Ascension | 29 | 6,765 |
-| I | Progression | Zones, the Stormbreaker, and the Soulforge | 43 | 4,600 |
-| I | Challenges | Minigames | 57 | 3,010 |
-| I | Exploration | Fishing, dungeons, and the Haven | 31 | 3,935 |
-| I | The Deep | The Deep and the Power Cores | 25 | 3,765 |
-| I | Loom | The Loom | 7 | 945 |
-| I | Stats | Totals of the account, no achievements | 0 | 0 |
-| II | The Voyage | Travels of the Vessel | 6 | 325 |
-| II | The Ferry | Souls delivered | 5 | 250 |
-| II | The Era | End of the ferry era, and speed | 3 | 525 |
-| | Total | | 254 | 32,960 |
+| Category | What it holds | Achievements | Points |
+|---|---|---|---|
+| Combat | Kills and bosses | 30 | 4,760 |
+| Level | Levels | 18 | 4,080 |
+| Prestige | Prestige Ranks and Ascension | 29 | 6,765 |
+| Progression | Zones, the Stormbreaker, and the Soulforge | 43 | 4,600 |
+| Challenges | Minigames | 57 | 3,010 |
+| Exploration | Fishing, dungeons, and the Haven | 31 | 3,935 |
+| The Deep | The Deep and the Power Cores | 25 | 3,765 |
+| Loom | The Loom | 7 | 945 |
+| Stats | Totals of the account, no achievements | 0 | 0 |
+| Total | | 240 | 31,860 |
 
 #### Scenario: Score is the sum of unlocked points
 
@@ -258,11 +255,11 @@ The score SHALL start at zero and add each unlocked achievement's points once. T
 
 ### Requirement: Points of each achievement
 
-Each achievement SHALL award the points in its series, in milestone order. The scale is 5, 10, 25, 50, 100, 250 and 500, with one exception of 15 for Vault Warden at Journeyman. Act II awards are listed under “Vessel act milestones”.
+Each achievement SHALL award the points in its series, in milestone order. The scale is 5, 10, 25, 50, 100, 250 and 500, with one exception of 15 for Vault Warden at Journeyman.
 
-#### Scenario: Credit an Act I achievement
+#### Scenario: Credit an achievement
 
-- **WHEN** the account earns an Act I achievement for the first time
+- **WHEN** the account earns an achievement for the first time
 - **THEN** its score rises by the corresponding amount in the table
 
 | Achievements | Points |
@@ -315,18 +312,18 @@ Points and titles SHALL have no effect on play. Eight achievements SHALL directl
 - **WHEN** another hero on the account prestiges to P25 after Storm's End unlocks
 - **THEN** Zone 11 appears among the hero's unlocked zones and the hero still starts in Zone 1
 
-### Requirement: Navigate acts and categories
+### Requirement: Navigate the categories
 
-A SHALL open the browser on the start screen or in the main view. A or Esc closes it. Tab switches acts. Left and Right cycle through categories within an act. `<` and `>` also change categories. The start screen accepts comma and period too. Up and Down move through the list. The act selector above the tabs SHALL show unlocked and total counts and points per act. When Act 2 is off and Act I is selected, the Act II label dims.
+A SHALL open the browser on the start screen or in the main view. A or Esc closes it. Left and Right cycle through the nine categories. `<` and `>` also change categories. The start screen accepts comma and period too. Up and Down move through the list. One row of category tabs SHALL sit under the title.
 
-#### Scenario: Acts partition the categories
+#### Scenario: Cycling wraps around
 
-- **WHEN** the browser's act selector is toggled
-- **THEN** only the selected act's category tabs are shown, every category belongs to exactly one act, and cycling wraps within the act
+- **WHEN** the player presses Right on Stats, the last category
+- **THEN** Combat, the first category, is selected, and Left from Combat returns to Stats
 
 ### Requirement: Browse every achievement
 
-The browser SHALL show the score, maximum score and percentage of points earned. Every achievement SHALL be listed, with marks for unlocked and new entries, titles and Power Cores. The selected entry shows points and description. An unlocked entry shows the local time and the hero who earned it. A locked entry shows recorded progress if available. Woven Patterns, Soulforge attempts and Ferryman have no progress bars.
+The browser SHALL show the score, maximum score and percentage of points earned. Every achievement SHALL be listed, with marks for unlocked and new entries, titles and Power Cores. The selected entry shows points and description. An unlocked entry shows the local time and the hero who earned it. A locked entry shows recorded progress if available. Woven Patterns and Soulforge attempts have no progress bars.
 
 #### Scenario: Locked achievements are listed
 
@@ -344,7 +341,7 @@ Stats SHALL show account totals and records in place of achievements. Up and Dow
 
 #### Scenario: Read records across all heroes
 
-- **WHEN** the player opens Stats in Act I
+- **WHEN** the player opens Stats
 - **THEN** the page shows these records and totals
 
 | Section | Account records |
@@ -357,7 +354,7 @@ Stats SHALL show account totals and records in place of achievements. Up and Dow
 | The Deep | Completed missions, deepest layer cleared, highest guild rank |
 | Zones Cleared | Clears of Zones 1–10 |
 | Challenges Mastered | Winning difficulties for each minigame and total wins |
-| Achievements | Score and maximum, unlock count and percentage, unlocked and total counts for each Act I category with achievements |
+| Achievements | Score and maximum, unlock count and percentage, unlocked and total counts for each category with achievements |
 
 #### Scenario: Two heroes, one total
 
@@ -389,7 +386,6 @@ Each of 65 achievements SHALL grant a title. In the browser, T opens the earned 
 | 100,000; 500,000; and 1,000,000 dungeons | Labyrinth Lord, Abyss Walker, Undying Delver |
 | All Haven rooms except the Storm Forge at Tier 3 | Architect |
 | Guild rank 5, Deep Layer 26, 100 Deep missions, Gateway | Overlord, Voidtouched, Oathsworn, Unbinder |
-| Every Star a Harbor (Act II) | Wayfarer |
 
 #### Scenario: Unlocked achievement grants a selectable title
 
@@ -410,7 +406,7 @@ The game SHALL show the highest earned badge in each series. The medium combat p
 - **WHEN** a hero selects Godslayer and the player switches heroes
 - **THEN** the next hero's stats header shows the title with the Boss Hunter XV icon
 
-### Requirement: Batch unlock notifications during Act I
+### Requirement: Batch unlock notifications
 
 The first unlock SHALL start a 500 ms window. One pop-up groups the unlocks and waits for the window and any fishing session to finish (see [`game-loop`](../game-loop/spec.md)). A single unlock shows its name, description and points. Each unlock during ordinary play also gets a ticker entry. See [`terminal-interface`](../terminal-interface/spec.md) for queuing, joining and dismissal, and [`stormglass`](../stormglass/spec.md) for exceptions during Chrono Surge.
 
@@ -426,90 +422,24 @@ The first unlock SHALL start a 500 ms window. One pop-up groups the unlocks and 
 
 ### Requirement: Mark unseen achievements
 
-The badge SHALL count unseen unlocks, including those earned during Chrono Surge. Opening the browser SHALL clear the badge and mark those achievements as new until the browser closes. The badge, new marks and Act I notification queues SHALL NOT persist to disk.
+The badge SHALL count unseen unlocks, including those earned during Chrono Surge. Opening the browser SHALL clear the badge and mark those achievements as new until the browser closes. The badge, new marks and notification queues SHALL NOT persist to disk.
 
 #### Scenario: Opening the browser clears the pending badge
 
 - **WHEN** the player opens the achievement browser with unviewed unlocks pending
 - **THEN** the pending-notification count is cleared
 
-### Requirement: Announce achievements at sea
+### Requirement: Skip achievements the game does not know
 
-At sea the game SHALL queue one Voyage message per unlock, including achievements still waiting when the Vessel launched. Each message gives the achievement's name and description. The game SHALL save these messages with the Voyage and avoid duplicates on reload (see [`vessel-act2`](../vessel-act2/spec.md)). Landfall queues its messages immediately.
+The game SHALL load an account file that names an achievement, a counter or a title this version does not have. It SHALL skip each unknown unlock, progress entry and counter, treat an unknown title as no title and keep everything else in the file. The next save leaves out what was skipped.
 
-#### Scenario: An achievement waits at launch
+#### Scenario: An account from another version
 
-- **WHEN** an Act I achievement is still waiting to be announced when the hero launches
-- **THEN** the player receives it as a message of the Voyage
+- **WHEN** an account file holds Slayer I, one unlock this version does not have and that unlock as the chosen title
+- **THEN** the file loads with Slayer I unlocked, one achievement counted and no title
+- **AND** the next save holds Slayer I and not the unknown achievement
 
-### Requirement: Vessel act milestones
+#### Scenario: A counter the game does not have
 
-All fourteen Vessel achievements SHALL be visible while Act 2 is off, and only gameplay with Act 2 on can earn them. The Voyage, The Ferry and The Era each contribute to the account. Collection sizes SHALL follow the charted waypoints, pilgrim ships, rumors, refit doors and crew berths in the game.
-
-#### Scenario: Record an Act II achievement
-
-- **WHEN** the hero first meets one of the conditions in the table
-- **THEN** the account earns the corresponding achievement and points
-
-| Category | Achievement | Condition | Points |
-|---|---|---|---|
-| The Voyage | The Burn | Launch the Vessel | 50 |
-| The Voyage | The Roots of Light | First arrival at the Tree | 50 |
-| The Voyage | Every Star a Harbor | Dock at all 38 waypoints across crossings, earning Wayfarer | 100 |
-| The Voyage | Company on the Road | Hail all 5 pilgrim ships across crossings | 50 |
-| The Voyage | Ear to the Water | Know all 8 rumors at once in a crossing | 50 |
-| The Voyage | Three Doors Opened | Take a refit at all three shipyard doors in one crossing, spending none on hull mending | 25 |
-| The Ferry | Ferryman I, II, III | Deliver 1,000 / 10,000 / 50,000 souls to a single colony over its lifetime | 25 / 50 / 100 |
-| The Ferry | The Full Table | Make landfall with all seven berths filled | 50 |
-| The Ferry | Heavy Lading | Deliver at least 2,500 souls in one crossing | 25 |
-| The Era | The Last Crossing | Finish the ferry era | 250 |
-| The Era | The Covenant Kept | Finish the era with no recorded crew loss on the account | 250 |
-| The Era | The Swift Passage | Finish a crossing in 8 sea-days or fewer | 25 |
-
-#### Scenario: The launch unlocks The Burn
-
-- **WHEN** the player performs the all-or-nothing launch burn
-- **THEN** The Burn unlocks once, account-wide
-
-#### Scenario: Visible but unearnable while dark
-
-- **WHEN** a fresh account's achievement browser lists Act II's subsections with the Act 2 kill-switch off
-- **THEN** the Vessel achievements appear (locked), and no gameplay path can unlock them
-
-### Requirement: Keep the ferry records across heroes
-
-At each landfall the account SHALL keep the highest lifetime delivery total of any one colony for Ferryman. It SHALL add crew souls lost on that crossing to a separate lifetime total across all heroes. Only authored loss scenes can add losses. The Last Crossing SHALL include its own losses before checking The Covenant Kept.
-
-#### Scenario: Souls tiers follow the lifetime counter
-
-- **WHEN** a crossing's delivery raises a colony's lifetime deliveries across 1,000, 10,000, or 50,000
-- **THEN** the corresponding Ferryman tier unlocks
-
-#### Scenario: The covenant is judged at era end
-
-- **WHEN** the Last Crossing completes
-- **THEN** The Last Crossing unlocks, and The Covenant Kept unlocks only if no crew soul was ever lost on the account across all completed crossings
-
-#### Scenario: Two separate colonies
-
-- **WHEN** two heroes have each delivered 600 souls to their own colony and no other hero has sailed
-- **THEN** the account's record is 600 and Ferryman I stays locked
-
-### Requirement: Distinguish lifetime collections from crossing records
-
-The account SHALL retain every waypoint docked at and pilgrim ship hailed across crossings. Rumors and refit doors SHALL count only within one crossing. At landfall the game SHALL check that crossing's delivery, duration and occupied berths. Heavy Lading and The Swift Passage SHALL use named thresholds whose reachability the ferry-era tests verify. The fastest Drive route takes exactly 8 sea-days.
-
-#### Scenario: Waypoint and pilgrim unions accumulate across crossings
-
-- **WHEN** the vessel docks at waypoints or hails pilgrim ships across several crossings whose per-crossing logs reset at each departure
-- **THEN** the persisted unions retain every waypoint docked and ship hailed, and Every Star a Harbor / Company on the Road unlock when their unions cover all 38 waypoints / all 5 ships
-
-#### Scenario: Single-crossing collections judge the live crossing
-
-- **WHEN** a single crossing holds all 8 rumors at once, or has taken a refit at all three shipyard doors
-- **THEN** Ear to the Water / Three Doors Opened unlock at that moment, and a later crossing's reset state does not revoke them
-
-#### Scenario: Landfall records judge the delivery
-
-- **WHEN** a crossing makes landfall carrying 2,500 or more souls, in 8 sea-days or fewer, or with all seven berths filled
-- **THEN** Heavy Lading / The Swift Passage / The Full Table unlock respectively, each once
+- **WHEN** an account file holds 7 kills and a counter this version does not have
+- **THEN** the file loads with 7 kills and the next save leaves the unknown counter out
