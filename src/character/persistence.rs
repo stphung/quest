@@ -174,6 +174,10 @@ impl CharacterManager {
                 .and_then(|s| s.to_str())
                 .unwrap_or("")
                 .to_string();
+            // Older versions stored credentials here. Never parse them as a hero.
+            if filename == ".cloud.json" {
+                continue;
+            }
 
             // Probe the file to determine how to handle it:
             //   Ok(None)    → account-level file (no character_name), skip silently
@@ -217,10 +221,12 @@ impl CharacterManager {
                     }
                 }
                 Err(_)
-                    if filename == ".cloud.json"
-                        || path.file_stem().and_then(|name| name.to_str()).is_some_and(
-                            |name| super::name_validation::RESERVED_NAMES.contains(&name),
-                        ) =>
+                    if path
+                        .file_stem()
+                        .and_then(|name| name.to_str())
+                        .is_some_and(|name| {
+                            super::name_validation::RESERVED_NAMES.contains(&name)
+                        }) =>
                 {
                     // Reserved account files must never be offered for hero deletion.
                     continue;

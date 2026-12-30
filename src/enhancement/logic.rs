@@ -38,9 +38,8 @@ pub fn apply_enhancement_result(
 /// Settle an attempt when its hammering ends: charge the cost and apply the
 /// rolled outcome.
 ///
-/// The cost was checked and the outcome rolled when the hammering started, but a
-/// cloud pull can replace the hero and the account in between. So check again,
-/// and drop a stale attempt whole: nothing is charged, changed or counted. The
+/// Recheck the cost and slot before applying a roll. A stale attempt
+/// must leave the hero and account unchanged. The
 /// cost, the odds and the outcome all belong to the level the slot had, so a
 /// changed level makes the roll meaningless even if the hero can pay.
 pub fn settle_attempt(

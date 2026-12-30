@@ -38,14 +38,6 @@ pub struct GameContext<'a> {
 pub struct OverlayExtras<'a> {
     pub last_save_instant: Option<Instant>,
     pub last_save_time: Option<UtcTime>,
-    pub last_commit_instant: Option<Instant>,
-    pub last_commit_time: Option<UtcTime>,
-    pub last_push_instant: Option<Instant>,
-    pub last_push_time: Option<UtcTime>,
-    pub has_history_repo: bool,
-    pub has_cloud_config: bool,
-    /// Whether to send the player to the Time Vault, which says why.
-    pub vault_needs_attention: bool,
     pub chrono_surge: Option<&'a ChronoSurgeState>,
     pub chrono_summary: Option<&'a ChronoSurgeSummary>,
     pub layout_ctx: &'a LayoutContext,

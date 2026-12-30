@@ -11,7 +11,7 @@ pub mod types;
 
 // The allows are for names that only the simulators and the integration tests import.
 #[allow(unused_imports)]
-pub use clock::{advance_to, catch_up, restart_at};
+pub use clock::{advance_to, catch_up};
 #[allow(unused_imports)]
 pub use discovery::complete_discovery;
 #[allow(unused_imports)]

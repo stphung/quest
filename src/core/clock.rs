@@ -268,55 +268,43 @@ mod tests {
     fn shown_like_chrono_showed_it() {
         // New York's rules, spelled out so no time zone files are needed.
         let new_york = TimeZone::posix("EST5EDT,M3.2.0,M11.1.0").unwrap();
-        for (secs, utc, vault, saved, update_backup, cloud_backup) in [
+        for (secs, utc, saved, update_backup) in [
             (
                 1_710_053_999, // the last second before the clocks go forward
                 "2024-03-10 06:59",
-                "Mar 10, 2024   1:59 AM",
                 "1:59 AM",
                 "2024-03-10_015959",
-                "20240310-0159",
             ),
             (
                 1_710_054_000,
                 "2024-03-10 07:00",
-                "Mar 10, 2024   3:00 AM",
                 "3:00 AM",
                 "2024-03-10_030000",
-                "20240310-0300",
             ),
             (
                 1_730_613_599, // the last second before the clocks go back
                 "2024-11-03 05:59",
-                "Nov 03, 2024   1:59 AM",
                 "1:59 AM",
                 "2024-11-03_015959",
-                "20241103-0159",
             ),
             (
                 1_730_613_600,
                 "2024-11-03 06:00",
-                "Nov 03, 2024   1:00 AM",
                 "1:00 AM",
                 "2024-11-03_010000",
-                "20241103-0100",
             ),
             (
                 1_751_000_000,
                 "2025-06-27 04:53",
-                "Jun 27, 2025  12:53 AM",
                 "12:53 AM",
                 "2025-06-27_005320",
-                "20250627-0053",
             ),
         ] {
             let moment = at(secs, 0);
             let local = |format| moment.format_in(new_york.clone(), format);
             assert_eq!(moment.format_utc("%Y-%m-%d %H:%M"), utc);
-            assert_eq!(local("%b %d, %Y  %l:%M %p"), vault);
             assert_eq!(local("%-I:%M %p"), saved);
             assert_eq!(local("%Y-%m-%d_%H%M%S"), update_backup);
-            assert_eq!(local("%Y%m%d-%H%M"), cloud_backup);
         }
     }
 

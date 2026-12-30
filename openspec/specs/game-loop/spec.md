@@ -162,7 +162,7 @@ Quest SHALL start a background release check at startup and another on opening a
 
 ### Requirement: Recognize time away
 
-On opening an Act 1 hero, Quest SHALL credit offline XP only after more than 60 seconds since the last save, including time on the roster or with another hero. Cap credited time at 7 days (604,800 seconds). Reset the hero's in-memory time to now. Replacing files during play gives no offline credit (see [`time-vault`](../time-vault/spec.md)).
+On opening an Act 1 hero, Quest SHALL credit offline XP only after more than 60 seconds since the last save, including time on the roster or with another hero. Cap credited time at 7 days (604,800 seconds). Reset the hero's in-memory time to now.
 
 #### Scenario: Reopening immediately grants nothing
 
@@ -224,16 +224,16 @@ On opening an Act 1 hero, Quest SHALL also process real elapsed time for Power C
 
 ### Requirement: Time the computer spends asleep
 
-In Act 1, a gap of more than 60 seconds since the last autosave time check SHALL count in full as time away. Accumulate such gaps while the welcome or Time Vault is open. On credit, award offline XP, reset tick and autosave timers and save immediately outside debug mode. Queue the welcome during a real-time minigame. Power Cores and Deep missions catch up on the next eligible tick. The Loom and Voyage use their own clocks.
+In Act 1, a gap of more than 60 seconds since the last autosave time check SHALL count in full as time away. Accumulate such gaps while the welcome is open. On credit, award offline XP, reset tick and autosave timers and save immediately outside debug mode. Queue the welcome during a real-time minigame. Power Cores and Deep missions catch up on the next eligible tick. The Loom and Voyage use their own clocks.
 
 #### Scenario: Laptop closed for two hours
 
 - **WHEN** the player closes a laptop with a hero in play and opens it again after 2 hours
 - **THEN** 2 hours of offline experience are credited and the welcome-back message appears
 
-#### Scenario: Asleep with the Time Vault open
+#### Scenario: Asleep with the welcome-back message open
 
-- **WHEN** the computer sleeps for 2 hours while the Time Vault is open, and the player closes the Time Vault 5 minutes after waking it
+- **WHEN** the computer sleeps for 2 hours while the welcome-back message is open, and the player closes the welcome-back message 5 minutes after waking it
 - **THEN** 2 hours of offline experience are credited and the welcome-back message appears
 
 #### Scenario: Short nap

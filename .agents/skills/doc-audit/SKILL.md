@@ -52,7 +52,7 @@ Scope: `src/haven/AGENTS.md`, `src/enhancement/AGENTS.md`, `src/ascension/AGENTS
 
 **Agent 5 — Infrastructure**
 
-Scope: `src/ui/AGENTS.md`, `src/input/AGENTS.md`, `src/utils/AGENTS.md`, `src/main_helpers/AGENTS.md`, `src/achievements/AGENTS.md`, `src/history/AGENTS.md`
+Scope: `src/ui/AGENTS.md`, `src/input/AGENTS.md`, `src/utils/AGENTS.md`, `src/main_helpers/AGENTS.md`, `src/achievements/AGENTS.md`
 
 **Agent 6 — README (player-facing)**
 

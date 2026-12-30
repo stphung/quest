@@ -267,7 +267,9 @@ pub fn backup_saves() -> Result<Option<PathBuf>, Box<dyn Error>> {
     // Find all JSON files (character saves)
     let saves: Vec<_> = fs::read_dir(&quest_dir)?
         .filter_map(|e| e.ok())
-        .filter(|e| e.path().extension().map(|x| x == "json").unwrap_or(false))
+        // A legacy credential file can share the save directory.
+        .filter(|e| e.file_name() != ".cloud.json")
+        .filter(|e| e.path().extension().is_some_and(|ext| ext == "json"))
         .collect();
 
     if saves.is_empty() {
@@ -770,7 +772,11 @@ mod tests {
             .unwrap();
             save_colony(&ColonyState::found(id.into())).unwrap();
         }
+        let legacy = dir.path().join(".cloud.json");
+        fs::write(&legacy, "legacy").unwrap();
         let backup = backup_saves().unwrap().expect("a backup");
+        assert!(!backup.join(".cloud.json").exists());
+        assert_eq!(fs::read_to_string(legacy).unwrap(), "legacy");
         assert!(backup.starts_with(dir.path()));
         for id in ["a", "b"] {
             assert!(load_voyage_in(&backup, id).is_some(), "{id}");

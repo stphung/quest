@@ -2,13 +2,13 @@
 
 ## Purpose
 
-The start screen lets a player choose, create, rename or delete a hero. See [`persistence`](../persistence/spec.md) for file contents and recovery, and [`time-vault`](../time-vault/spec.md) for cloud sync, snapshots and the first launch on a new computer.
+The start screen lets a player choose, create, rename or delete a hero. See [`persistence`](../persistence/spec.md) for file contents and recovery.
 
 ## Requirements
 
 ### Requirement: Start screen lists the heroes
 
-The start screen SHALL show up to three heroes in save order, newest first. Initially highlight the first one. Refresh the list as files arrive from the cloud. Follow the highlighted file as it moves, including on returning from play. A rename keeps the row selected.
+The start screen SHALL show up to three heroes in save order, newest first. Initially highlight the first one. Follow the highlighted file as it moves, including on returning from play. A rename keeps the row selected.
 
 #### Scenario: Last played hero comes first
 
@@ -20,14 +20,14 @@ The start screen SHALL show up to three heroes in save order, newest first. Init
 - **WHEN** the player plays the second hero in the list and leaves the game for the start screen
 - **THEN** that hero is listed first and highlighted
 
-#### Scenario: A cloud download changes the order
+#### Scenario: First launch with no heroes
 
-- **WHEN** a newly downloaded save moves the highlighted hero to the second row
-- **THEN** that hero stays highlighted
+- **WHEN** the player starts Quest with no local heroes
+- **THEN** creation opens immediately and cancelling it returns to the roster
 
 ### Requirement: Show personal and shared progress
 
-Each hero SHALL show its name, chosen account title and level, plus any positive Ascension level in Roman numerals and positive Prestige Rank. Above the list, show the cloud status, a nonzero achievement score and discovered systems' progress (all Soulforge slot levels, Haven rooms built out of the total, deepest Layer cleared). In a short window the greeting SHALL go first, then the large game title.
+Each hero SHALL show its name, chosen account title and level, plus any positive Ascension level in Roman numerals and positive Prestige Rank. Above the list, show a nonzero achievement score and discovered systems' progress (all Soulforge slot levels, Haven rooms built out of the total, deepest Layer cleared). In a short window the greeting SHALL go first, then the large game title.
 
 #### Scenario: Start screen in a low window
 
@@ -41,7 +41,7 @@ Each hero SHALL show its name, chosen account title and level, plus any positive
 
 ### Requirement: Use the start screen
 
-The roster SHALL accept the keys below. With a cloud link, playing, creating, renaming and deleting can wait for a download, and quitting can wait for an upload (see [`time-vault`](../time-vault/spec.md)). If the browser cannot open a link, the page address SHALL stay visible until Esc.
+The roster SHALL accept the keys below. If the browser cannot open a link, the page address SHALL stay visible until Esc.
 
 #### Scenario: Roster shortcuts
 
@@ -56,10 +56,9 @@ The roster SHALL accept the keys below. With a cloud link, playing, creating, re
 | R | Rename the highlighted hero |
 | D | Delete the highlighted hero |
 | A | Open the achievements |
-| T | Open the Time Vault |
 | W | Open the wiki in the web browser |
 | ! | Open the bug page (see the [`diagnostics`](../diagnostics/spec.md) capability) |
-| Esc | Quit, subject to the cloud wait |
+| Esc | Quit |
 
 #### Scenario: Play a hero
 
@@ -146,7 +145,7 @@ Quest SHALL lowercase the trimmed name, turn each space into an underscore, keep
 
 ### Requirement: Rename a hero
 
-The rename screen SHALL apply the creation rules. Esc cancels. On Enter, write the new name before removing the old file. If both names map to the same file, update it in place. Keep the ID, progress and last play time. A validation or write failure SHALL show the reason and keep the original file. A rename alone creates no snapshot. The next snapshot contains the new name and earlier ones keep the old name.
+The rename screen SHALL apply the creation rules. Esc cancels. On Enter, write the new name before removing the old file. If both names map to the same file, update it in place. Keep the ID, progress and last play time. A validation or write failure SHALL show the reason and keep the original file.
 
 #### Scenario: Rename keeps the time away
 
@@ -170,7 +169,7 @@ The rename screen SHALL apply the creation rules. Esc cancels. On Enter, write t
 
 ### Requirement: Delete a hero
 
-The delete screen SHALL show the hero's name, level and prestige tier, plus play time from the medium layout up. Enter SHALL delete only on an exact, case-sensitive name match. Esc cancels. On return highlight the first row. Deletion SHALL preserve shared progress and earlier snapshots. See [`persistence`](../persistence/spec.md) for the rules on removing the hero's Act 2 files.
+The delete screen SHALL show the hero's name, level and prestige tier, plus play time from the medium layout up. Enter SHALL delete only on an exact, case-sensitive name match. Esc cancels. On return highlight the first row. Deletion SHALL preserve shared progress. See [`persistence`](../persistence/spec.md) for the rules on removing the hero's Act 2 files.
 
 #### Scenario: Name typed exactly
 

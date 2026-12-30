@@ -12,9 +12,6 @@ use std::time::Duration;
 
 const TEMP_PREFIX: &str = ".quest-save-";
 
-/// Git ignore rule for the temporary files. The save history must not hold one.
-pub const TEMP_IGNORE_RULE: &str = ".quest-save-*";
-
 /// Replace the file at `path` with `content`, all of it or not at all.
 ///
 /// Every save file must be written with this. The content goes to a temporary

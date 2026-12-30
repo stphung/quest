@@ -150,7 +150,7 @@ On confirmation the game SHALL determine the outcome and hammer for 50 game tick
 
 ### Requirement: Cancel a stale attempt
 
-Before charging, the game SHALL cancel an attempt if the hero can no longer pay, the slot’s level changed since the roll, or the Soulforge is no longer discovered. The game SHALL explain the cancellation and leave the rank, enhancement and statistics unchanged. A cancellation earns no achievement, Stormglass or Time Vault snapshot. An attempt SHALL never carry over to another hero.
+Before charging, the game SHALL cancel an attempt if the hero can no longer pay, the slot’s level changed since the roll, or the Soulforge is no longer discovered. The game SHALL explain the cancellation and leave the rank, enhancement and statistics unchanged. A cancellation earns no achievement or Stormglass. An attempt SHALL never carry over to another hero.
 
 #### Scenario: Hero can no longer pay
 
@@ -169,9 +169,9 @@ Before charging, the game SHALL cancel an attempt if the hero can no longer pay,
 
 #### Scenario: The Soulforge is no longer discovered
 
-- **WHEN** a replacement save lacks the Soulforge when hammering ends
+- **WHEN** the account lacks the Soulforge when hammering ends
 - **THEN** the overlay explains why the attempt was cancelled
-- **AND** the attempt costs nothing and earns no rewards or snapshot
+- **AND** the attempt costs nothing and earns no rewards
 
 #### Scenario: Another hero is opened
 
@@ -232,12 +232,12 @@ A success SHALL raise the slot level by one. A failed standard attempt SHALL sub
 
 ### Requirement: Record the result of an attempt
 
-On success or failure, Quest SHALL apply the resulting multiplier at once, save the game and add a Time Vault snapshot (see [`time-vault`](../time-vault/spec.md)). The result SHALL stay on screen until the player presses a key. The attempt SHALL count toward the enhancement achievements (see [`achievements`](../achievements/spec.md)). A failed attempt grants Stormglass if the hero has discovered it (see [`stormglass`](../stormglass/spec.md)).
+On success or failure, Quest SHALL apply the resulting multiplier at once and save the game. The result SHALL stay on screen until the player presses a key. The attempt SHALL count toward the enhancement achievements (see [`achievements`](../achievements/spec.md)). A failed attempt grants Stormglass if the hero has discovered it (see [`stormglass`](../stormglass/spec.md)).
 
 #### Scenario: Failed attempt is saved
 
 - **WHEN** a standard attempt to reach +8 fails for a hero who has discovered Stormglass
-- **THEN** the slot drops to +6, the hero gets the Stormglass for a failed +8 attempt, and the game is saved with a Time Vault snapshot
+- **THEN** the slot drops to +6, the hero gets the Stormglass for a failed +8 attempt, and the game is saved
 - **AND** the result shows the amount of Stormglass earned below the level change
 
 #### Scenario: Failure before Stormglass discovery

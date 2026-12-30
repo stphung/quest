@@ -52,13 +52,9 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 /// Duration to ignore input after game-over screen appears.
 pub(super) const GAME_OVER_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// Convert a minigame win into a save-with-event result, or Continue for losses.
 fn result_for_challenge(win_info: &Option<MinigameWinInfo>) -> InputResult {
     match win_info {
-        Some(info) => InputResult::NeedsSaveWithEvent(crate::history::SaveEvent::ChallengeWon(
-            format!("{:?}", info.game_type),
-            format!("{:?}", info.difficulty),
-        )),
+        Some(_) => InputResult::NeedsSave,
         None => InputResult::Continue,
     }
 }
@@ -329,7 +325,6 @@ mod tests {
     use super::*;
     use crate::challenges::*;
     use crate::fixtures;
-    use crate::history::SaveEvent;
     use crate::input::harness::InputHarness;
     use rand::SeedableRng;
     use rand_chacha::ChaCha8Rng;
@@ -392,44 +387,16 @@ mod tests {
         assert!(h.state.game_over_shown_at.is_some());
     }
 
-    fn event_name(game: &str) -> &'static str {
-        match game {
-            "chess" => "Chess",
-            "flappy" => "FlappyBird",
-            "morris" => "Morris",
-            "gomoku" => "Gomoku",
-            "minesweeper" => "Minesweeper",
-            "rune" => "Rune",
-            "runic_lights" => "RunicLights",
-            "runic_shift" => "RunicShift",
-            "shard_fusion" => "ShardFusion",
-            "go" => "Go",
-            "jezzball" => "Jezzball",
-            "snake" => "Snake",
-            // The Sudoku challenge kept its original achievement name.
-            "sudoku" => "SigilMatrix",
-            "vault_warden" => "VaultWarden",
-            other => panic!("add {other} to event_name"),
-        }
-    }
-
     // ── Game over ───────────────────────────────────────────────────
 
     #[test]
-    fn every_win_is_paid_out_and_signals_a_named_save() {
+    fn every_win_is_paid_out_and_signals_a_save() {
         let games = all_games();
         assert_eq!(games.len(), 14);
         for (name, mut h) in games {
             finish(&mut h, true);
             expire_cooldown(&mut h);
-            assert_eq!(
-                h.replay("Enter"),
-                InputResult::NeedsSaveWithEvent(SaveEvent::ChallengeWon(
-                    event_name(name).into(),
-                    "Journeyman".into()
-                )),
-                "{name}"
-            );
+            assert_eq!(h.replay("Enter"), InputResult::NeedsSave, "{name}");
             assert!(h.state.active_minigame.is_none(), "{name}");
             assert!(h.state.last_minigame_win.is_some(), "{name}");
             assert!(h.state.game_over_shown_at.is_none(), "{name}");

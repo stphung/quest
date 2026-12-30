@@ -121,6 +121,7 @@ main decisions are collected in [`docs/decisions.md`](../../../docs/decisions.md
 
 ### `time-vault`
 
+- [`2026-12-29-remove-time-vault/`](2026-12-29-remove-time-vault/) retires timelines and GitHub sync while preserving local saves.
 - [`cloud-sync/`](cloud-sync/)
 - [`git-history-persistence/`](git-history-persistence/)
 - [`time-vault-ux/`](time-vault-ux/)

@@ -28,7 +28,7 @@ fn finish_prestige(
         state.ascension_level,
     );
     *overlay = GameOverlay::None;
-    InputResult::NeedsSaveWithEvent(crate::history::SaveEvent::PrestigeRank(state.prestige_rank))
+    InputResult::NeedsSave
 }
 
 pub(super) fn handle_vault_selection(

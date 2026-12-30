@@ -184,13 +184,13 @@ U SHALL open the Ascension dialog only if the account has discovered the Deep an
 
 ### Requirement: Confirm or cancel an ascension
 
-Y SHALL attempt the purchase. On success the dialog SHALL close, the ticker SHALL announce the new tier, and the game SHALL save immediately and record a Time Vault snapshot (see [`time-vault`](../time-vault/spec.md)). N or Esc SHALL close the dialog without a purchase.
+Y SHALL attempt the purchase. On success the dialog SHALL close, the ticker SHALL announce the new tier, and the game SHALL save immediately. N or Esc SHALL close the dialog without a purchase.
 
 #### Scenario: Confirm the first tier
 
 - **WHEN** a hero eligible for Ascension I presses Y
 - **THEN** the dialog closes and the ticker announces Ascension I
-- **AND** the game saves the purchase and records a snapshot
+- **AND** the game saves the purchase
 
 #### Scenario: Cancel an affordable purchase
 

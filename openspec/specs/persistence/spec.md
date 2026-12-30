@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Describe where Quest keeps each hero and the progress shared by the account, when it saves, and how it handles older or damaged files. The [`time-vault`](../time-vault/spec.md) capability covers save history and cloud copies.
+Describe where Quest keeps each hero and the progress shared by the account, when it saves, and how it handles older or damaged files.
 
 [File map](#requirement-files-in-the-save-folder) · [Timestamps](#requirement-preserve-saved-times-across-time-zones) · [Compatibility](#requirement-keep-old-saves-readable) · [Damaged files](#requirement-fall-back-to-fresh-account-progress) · [When saves happen](#requirement-write-a-regular-save) · [Debug mode](#requirement-debug-mode-does-not-save-during-play) · [Act 2 saves](#requirement-keep-voyages-and-colonies-with-their-heroes)
 
@@ -34,7 +34,7 @@ Quest SHALL use one save folder for all systems and create it on launch if neces
 
 ### Requirement: Files in the save folder
 
-Quest SHALL store hero and account saves as readable JSON in the save folder. An equipped God Item travels with the hero's equipment. Save history, cloud settings and update backups also live in this folder.
+Quest SHALL store hero and account saves as readable JSON in the save folder. An equipped God Item travels with the hero's equipment. Update backups also live in this folder.
 
 #### Scenario: Contents of the save folder
 
@@ -53,14 +53,12 @@ Quest SHALL store hero and account saves as readable JSON in the save folder. An
 | `colony-<hero ID>.json` | the Act 2 colony | only the hero that founded it | from the first arrival on |
 | `voyage.json`, `colony.json` | the crossing and the colony of one hero, from an older version | only the hero whose ID is in them | read for migration only |
 | `voyage-<hero ID>.json.damaged`, `colony-<hero ID>.json.damaged` | a damaged crossing or colony, kept for the player | only that hero | on recovery, with `-2`, `-3` and so on for later copies |
-| `.git`, `.gitignore` | the save history | the whole folder | see [`time-vault`](../time-vault/spec.md) |
-| `.cloud.json` | the link to the cloud repository, with its access token | this computer | see [`time-vault`](../time-vault/spec.md) |
 | `backups/` | copies of the save files, made before an update is installed | the whole folder | see [`self-update`](../self-update/spec.md) |
 
 #### Scenario: A new player's folder
 
 - **WHEN** a player creates a first hero named "Sigrid", plays for a minute, and has discovered none of the shared systems
-- **THEN** the save directory holds `sigrid.json`, `achievements.json`, and the save history, but none of the other files that the shared systems write
+- **THEN** the save directory holds `sigrid.json` and `achievements.json`, but none of the other files that the shared systems write
 
 ### Requirement: Save each hero separately
 
@@ -192,7 +190,7 @@ A Deep injury measured in missed missions SHALL become 6 hours per mission remai
 
 ### Requirement: Fall back to fresh account progress
 
-If a shared file is absent, unreadable or incompatible, Quest SHALL start that system from its defaults without a warning. An unreadable file stays on disk until the next write for that system. This can silently erase progress, so the compatibility tests must catch load failures. An earlier snapshot can still be restored through [`time-vault`](../time-vault/spec.md).
+If a shared file is absent, unreadable or incompatible, Quest SHALL start that system from its defaults without a warning. An unreadable file stays on disk until the next write for that system. This can silently erase progress, so the compatibility tests must catch load failures.
 
 #### Scenario: Corrupt account file resets silently
 
@@ -226,7 +224,7 @@ A failed hero load SHALL return an error and leave the file in place. The roster
 
 ### Requirement: Distinguish heroes from shared files
 
-The roster SHALL scan `.json` files. It SHALL skip valid JSON without a string `character_name` and flag unreadable hero files. Skip unreadable files with reserved account names and `.cloud.json`. Sort by last save, newest first, using zero for an unreadable header.
+The roster SHALL scan `.json` files. It SHALL skip valid JSON without a string `character_name` and flag unreadable hero files. Skip unreadable files with reserved account names. Always skip `.cloud.json`. Sort by last save, newest first, using zero for an unreadable header.
 
 #### Scenario: Account files excluded from character list
 
@@ -274,7 +272,7 @@ A Loom save older than version 2 SHALL yield a fresh, undiscovered Loom. On load
 
 ### Requirement: Write a regular save
 
-A regular save SHALL write the hero, achievements, Haven, Soulforge, Deep and Loom in that order, skipping undiscovered systems. Timed autosaves use a copy of the state in the background (see [`game-loop`](../game-loop/spec.md)). Some saves also create a snapshot (see [`time-vault`](../time-vault/spec.md)). XP, levels, ordinary loot, clearing a subzone and losing a challenge do not by themselves trigger an immediate write.
+A regular save SHALL write the hero, achievements, Haven, Soulforge, Deep and Loom in that order, skipping undiscovered systems. Timed autosaves use a copy of the state in the background (see [`game-loop`](../game-loop/spec.md)). XP, levels, ordinary loot, clearing a subzone and losing a challenge do not by themselves trigger an immediate write.
 
 #### Scenario: An item waits for the next save
 
@@ -288,7 +286,7 @@ A regular save SHALL write the hero, achievements, Haven, Soulforge, Deep and Lo
 
 ### Requirement: Save consequential actions immediately
 
-Outside debug mode, Quest SHALL save on prestige, Ascension, building or upgrading a Haven room, forging Stormbreaker, a Soulforge result, launch, a challenge win, spending at the Stormglass Exchange, changing the Deep or Loom, or leaving a hero. Chrono Surge SHALL save on completion. See [`time-vault`](../time-vault/spec.md) for saves before replacing progress.
+Outside debug mode, Quest SHALL save on prestige, Ascension, building or upgrading a Haven room, forging Stormbreaker, a Soulforge result, launch, a challenge win, spending at the Stormglass Exchange, changing the Deep or Loom, or leaving a hero. Chrono Surge SHALL save on completion. Zone advances, Storm’s End, dungeon boss victories, catching the Storm Leviathan and new achievements SHALL trigger immediate saves.
 
 #### Scenario: Save on consequential action
 
@@ -330,7 +328,7 @@ Creating or renaming a hero SHALL write only that hero. Choosing a title on the 
 
 ### Requirement: Protect each file during a save
 
-Quest SHALL write a temporary file in the same directory before replacing each destination. Temporary files SHALL stay out of the roster and history and be cleaned up on a later launch.
+Quest SHALL write a temporary file in the same directory before replacing each destination. Temporary files SHALL stay out of the roster and be cleaned up on a later launch.
 
 #### Scenario: Killed during a save
 
@@ -340,7 +338,7 @@ Quest SHALL write a temporary file in the same directory before replacing each d
 #### Scenario: Leftover temporary file
 
 - **WHEN** a process stops before replacing the previous save
-- **THEN** the incomplete copy never appears as a hero or in the Time Vault
+- **THEN** the incomplete copy never appears as a hero
 
 ### Requirement: Continue after an ordinary save failure
 
@@ -358,7 +356,7 @@ If a file cannot be written during ordinary play, Quest SHALL warn in the ticker
 
 ### Requirement: Recover the last complete regular save
 
-Quest SHALL keep the previous regular save recoverable until the hero, achievements and all discovered shared systems have been saved together. Before loading any progress after interruption it SHALL restore the last complete save, even if newer than the latest snapshot. Recovery data SHALL stay out of the roster, snapshots and uploads.
+Quest SHALL keep the previous regular save recoverable until the hero, achievements and all discovered shared systems have been saved together. Before loading any progress after interruption it SHALL restore the last complete save. Recovery data SHALL stay out of the roster.
 
 #### Scenario: Restart before retry
 
@@ -376,11 +374,11 @@ Quest SHALL keep the previous regular save recoverable until the hero, achieveme
 
 - **WHEN** restoring a file fails or the game stops during recovery
 - **THEN** the recovery data remains available for another attempt
-- **AND** Quest reports any error and does not load, snapshot or replace incomplete progress
+- **AND** Quest reports any error and does not load or replace incomplete progress
 
 ### Requirement: Debug mode does not save during play
 
-When the game is started with `--debug`, the system SHALL NOT write any save file while a hero is in play, and SHALL NOT add to the save history. What happens to the hero is lost when the player leaves it, and what happens in the shared systems is lost when the program ends. The start screen works as usual: creating, renaming, or deleting a hero and choosing a title change the files. Cloud saves are off (see [`time-vault`](../time-vault/spec.md)).
+When the game is started with `--debug`, the system SHALL NOT write any save file while a hero is in play. What happens to the hero is lost when the player leaves it, and what happens in the shared systems is lost when the program ends. The start screen works as usual: creating, renaming, or deleting a hero and choosing a title change the files.
 
 #### Scenario: Title chosen after a debug run
 
@@ -428,7 +426,7 @@ For each crossing or colony, a readable matching file named for the hero SHALL t
 
 ### Requirement: Keep damaged Act 2 files for recovery
 
-On opening a hero outside debug mode, Quest SHALL move a damaged or mismatched file aside, also checking before replacing a hero's file. A damaged shared file counts only if it still identifies the hero. Copies use the hero's own file name with `.damaged`, then `.damaged-2` and so on. History includes them, but loads and the roster ignore them. See [`vessel-act2`](../vessel-act2/spec.md) for messages and recovery.
+On opening a hero outside debug mode, Quest SHALL move a damaged or mismatched file aside, also checking before replacing a hero's file. A damaged shared file counts only if it still identifies the hero. Copies use the hero's own file name with `.damaged`, then `.damaged-2` and so on. Loads and the roster ignore them. See [`vessel-act2`](../vessel-act2/spec.md) for messages and recovery.
 
 #### Scenario: A new hero has no voyage file
 
@@ -459,3 +457,12 @@ Deleting a hero SHALL also remove its crossing, colony, damaged copies and match
 
 - **WHEN** the player deletes a damaged hero with an unreadable header
 - **THEN** all voyage and colony files remain in place
+
+### Requirement: Local saves without version control
+
+Quest SHALL use the current save files without initializing a repository, making snapshots or synchronizing progress. It SHALL leave any old repository and credentials untouched.
+
+#### Scenario: Return after an upgrade
+
+- **WHEN** the save directory contains a hero, a Git repository and a legacy cloud token
+- **THEN** the hero is playable and saving updates the local files without using the repository or token

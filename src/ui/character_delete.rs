@@ -209,7 +209,7 @@ impl CharacterDeleteScreen {
                 "Delete hero. Shared progress stays.",
                 Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
             )),
-            Line::from("Time Vault snapshots can restore this hero."),
+            Line::from("This cannot be undone."),
         ];
         let block = Block::default().borders(Borders::ALL).border_style(
             Style::default()

@@ -150,7 +150,7 @@ With Act 2 on and the signal found, `[V]` SHALL open the Vessel screen. It shows
 
 ### Requirement: Spending ranks to launch
 
-A successful launch SHALL spend exactly 250,000 Prestige Ranks at once, recalculate prestige bonuses, mark derived stats for refresh and permanently record the launch. Any failed attempt, including a second launch, SHALL change nothing. Only restoring a save from before launch in the Time Vault can undo it (see [`time-vault`](../time-vault/spec.md)).
+A successful launch SHALL spend exactly 250,000 Prestige Ranks at once, recalculate prestige bonuses, mark derived stats for refresh and permanently record the launch. Any failed attempt, including a second launch, SHALL change nothing.
 
 #### Scenario: Exact burn on success
 
@@ -184,7 +184,7 @@ Between the burn and the Voyage, the game SHALL play the same five scenes once, 
 
 ### Requirement: Act 1 stands still during the Voyage
 
-With Act 2 on, a launched hero SHALL stay on the Voyage. It takes all input and pauses Act 1, including XP, equipment and rank gains (see [`game-loop`](../game-loop/spec.md)). There is no access to the Haven, Loom, Deep, achievements, Time Vault or other Act 1 screens. `[Q]` on the chart saves and returns to the start screen. Other heroes can play as usual.
+With Act 2 on, a launched hero SHALL stay on the Voyage. It takes all input and pauses Act 1, including XP, equipment and rank gains (see [`game-loop`](../game-loop/spec.md)). There is no access to the Haven, Loom, Deep, achievements or other Act 1 screens. `[Q]` on the chart saves and returns to the start screen. Other heroes can play as usual.
 
 #### Scenario: An hour at sea
 
@@ -1167,20 +1167,6 @@ Five pilgrim ships SHALL follow fixed repeating routes from day 0 of each crossi
 - **WHEN** the player makes any in-voyage choice (routes, pace, stations, refits)
 - **THEN** no pilgrim ship's fate changes
 
-### Requirement: Milestones in the Time Vault
-
-The Time Vault SHALL record the launch burn, the first arrival at the Tree and the Last Crossing as named save events, each once (see [`time-vault`](../time-vault/spec.md)).
-
-#### Scenario: The burn is a vault moment
-
-- **WHEN** the player confirms the launch and the burn succeeds
-- **THEN** the Time Vault records a snapshot named for the launch
-
-#### Scenario: Arrival and era end are vault moments
-
-- **WHEN** the ship reaches the Tree for the first time, or the Last Crossing ends the era
-- **THEN** the Time Vault records a snapshot named for that milestone, exactly once each
-
 ### Requirement: Chapter gateways
 
 Every route SHALL pass the same four gateways, the Shallows Gate, Drift's End, Deepgate and the Tree. The first three end their full port scenes with the closing lines of their chapters. The last chapter closes within the maiden voyage finale.
@@ -1237,7 +1223,7 @@ Known gap: If only the crossing file is lost after exactly one landfall, the har
 
 - **WHEN** the game recovers a crossing or colony
 - **THEN** it saves one message with the crossing immediately and puts it ahead of other waiting messages
-- **AND** the message explains what was damaged or missing, what survived, what was lost, where any damaged files were kept and how to look for an earlier save in the Time Vault on the start screen
+- **AND** the message explains what was damaged or missing, what survived, what was lost and where any damaged files were kept. It suggests checking backups for an earlier save.
 
 #### Scenario: A damaged crossing in the ferry era
 
@@ -1259,25 +1245,6 @@ Known gap: If only the crossing file is lost after exactly one landfall, the har
 
 - **WHEN** the era is over and only the colony file is damaged
 - **THEN** no new colony is founded, and no jump is offered
-
-### Requirement: Restoring a Voyage in the Time Vault
-
-Time Vault snapshots SHALL include every hero's crossing and colony (see [`persistence`](../persistence/spec.md)). Restoring a timeline rewinds all heroes and their colonies together. A restored crossing catches up with elapsed real time since its save. Open the Time Vault from the start screen or from a hero playing Act 1. The Voyage has no Time Vault screen.
-
-#### Scenario: Restoring an older shared save
-
-- **WHEN** the player restores a snapshot from a version with one voyage file shared by all heroes
-- **THEN** only the hero who owns the crossing resumes it
-
-#### Scenario: A pre-launch restore rewinds the era
-
-- **WHEN** the timeline is restored to a commit that predates the launch
-- **THEN** the hero's crossing and colony from the later timeline are no longer present, and a subsequent launch begins a fresh crossing
-
-#### Scenario: Restoring forward returns the crossing
-
-- **WHEN** the timeline is restored to a post-launch commit (recoverable via its commit id)
-- **THEN** the crossing and colony files return intact and open normally
 
 ### Requirement: Tracking achievements at sea
 

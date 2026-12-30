@@ -181,7 +181,7 @@ fn deep_corpus_loads() {
 }
 
 /// `DeepState::session` was once named `prestige`, and that is still its JSON
-/// key: older builds and Time Vault snapshots read the same file, and
+/// key: older builds read the same file, and
 /// `load_deep` silently falls back to defaults when parsing fails.
 #[test]
 fn deep_session_keeps_prestige_json_key() {

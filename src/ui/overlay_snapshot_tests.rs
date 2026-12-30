@@ -10,13 +10,9 @@
 //! `throbber_frame`/`particle_phases` during render, so a shared-state
 //! double render would diverge; fresh state per render must not).
 
-use super::character_select::{draw_sync_wait, CharacterSelectScreen};
 use super::responsive::LayoutContext;
 use super::scene_fx::display_width;
-use super::time_vault_scene::TimeVaultState;
-use super::{
-    clock, deep_scene, haven_scene, loom_scene, soulforge_scene, stormglass_scene, time_vault_scene,
-};
+use super::{clock, deep_scene, haven_scene, loom_scene, soulforge_scene, stormglass_scene};
 use crate::achievements::Achievements;
 use crate::challenges::menu::ChallengeType;
 use crate::core::clock::UtcTime;
@@ -25,8 +21,6 @@ use crate::enhancement::{
     AttemptCancelled, EnhancementProgress, EnhancementResult, SoulforgePhase, SoulforgeUiState,
 };
 use crate::fixtures;
-use crate::history::cloud::{BranchDivergence, HeroSummary};
-use crate::history::types::{CommitInfo, TimelineInfo};
 use crate::loom::types::LoomUiState;
 use crate::stormglass::sigils::{Sigil, SigilEffectType, SigilGrade, StormSigils, MAX_SIGIL_SLOTS};
 use crate::stormglass::types::{
@@ -93,14 +87,6 @@ fn assert_overlay_snapshot(name: &str, mut make_frame: impl FnMut() -> String) {
     );
     let mut settings = insta::Settings::clone_current();
     settings.set_prepend_module_to_snapshot(false);
-    // Commit timestamps in the Time Vault are formatted in the host's local
-    // timezone ("%b %d, %Y  %l:%M %p" — fixed width). Mask them so the same
-    // snapshot passes in any timezone. The mask matches itself, so
-    // re-filtering is idempotent.
-    settings.add_filter(
-        r"[A-Z][a-z]{2} \d{2}, \d{4}  [ \d]\d:\d{2} [AP]M",
-        "Jan 01, 1970  12:00 AM",
-    );
     settings.bind(|| insta::assert_snapshot!(name, frame));
 }
 
@@ -567,7 +553,7 @@ fn snapshot_soulforge_overlay_success() {
     });
 }
 
-/// A cloud pull left the hero too few Prestige Ranks for the attempt.
+/// The hero has too few Prestige Ranks for the attempt.
 #[test]
 fn snapshot_soulforge_overlay_cancelled() {
     assert_overlay_snapshot("overlay_soulforge_cancelled_xl_160x45", || {
@@ -935,275 +921,6 @@ fn snapshot_stormglass_overlay_lure_after_encounters() {
             stormglass_scene::render_stormglass_exchange(f, area, &ui, &state, &ctx);
         })
     });
-}
-
-#[test]
-fn snapshot_time_vault_overlay() {
-    fn commit(id: &str, message: &str, age_secs: i64, level: u32, prestige: u64) -> CommitInfo {
-        CommitInfo {
-            id: id.to_string(),
-            message: message.to_string(),
-            timestamp: CREATED_AT + age_secs,
-            level,
-            prestige,
-            zone: 8,
-            playtime: 60 * 60 * 30,
-        }
-    }
-
-    assert_overlay_snapshot("overlay_time_vault_xl_160x45", || {
-        let commits = vec![
-            commit("a1b2c3d", "Reached Zone 8 boss", 500_000, 45, 5),
-            commit("e4f5a6b", "Prestige 4 -> 5", 300_000, 1, 5),
-            commit("c7d8e9f", "Epic weapon drop", 100_000, 38, 4),
-        ];
-        let branches = vec![
-            TimelineInfo {
-                name: "main".to_string(),
-                is_active: true,
-                head_commit: Some(commits[0].clone()),
-            },
-            TimelineInfo {
-                name: "pre-prestige".to_string(),
-                is_active: false,
-                head_commit: Some(commits[2].clone()),
-            },
-        ];
-        let vault = TimeVaultState::new(branches, commits);
-        render_overlay(|f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            time_vault_scene::draw_time_vault(f, area, &vault, &ctx);
-        })
-    });
-}
-
-/// The dialog names the timeline that conflicts (#856) and every hero in it.
-/// Shown at the smallest supported size, with the longest names a player can
-/// give, and with as many heroes as fit in one account.
-#[test]
-fn snapshot_time_vault_conflict_dialog() {
-    let hero = |name: &str, level, prestige, hours: u64| HeroSummary {
-        character_name: name.to_string(),
-        character_level: level,
-        prestige_rank: prestige,
-        play_time_seconds: hours * 60 * 60,
-    };
-    let full = |level| {
-        vec![
-            hero("Ada", level, 5, 31),
-            hero("Longest Name 16c", 1234, 98_765, 10_000),
-            hero("Zoe", 1, 0, 0),
-        ]
-    };
-    let (small, large) = ((40, 16), (80, 24));
-    let (ours, theirs) = (vec![hero("Hero", 45, 5, 30)], vec![hero("Hero", 60, 5, 31)]);
-    for (name, (width, height), busy, local, cloud) in [
-        (
-            "overlay_time_vault_conflict_80x24",
-            large,
-            false,
-            ours.clone(),
-            theirs.clone(),
-        ),
-        (
-            "overlay_time_vault_conflict_busy_80x24",
-            large,
-            true,
-            ours.clone(),
-            theirs.clone(),
-        ),
-        (
-            "overlay_time_vault_conflict_full_80x24",
-            large,
-            false,
-            full(45),
-            full(60),
-        ),
-        (
-            "overlay_time_vault_conflict_empty_80x24",
-            large,
-            false,
-            vec![],
-            theirs.clone(),
-        ),
-        (
-            "overlay_time_vault_conflict_full_60x20",
-            (60, 20),
-            false,
-            full(45),
-            full(60),
-        ),
-        (
-            "overlay_time_vault_conflict_40x16",
-            small,
-            false,
-            ours,
-            theirs,
-        ),
-        (
-            "overlay_time_vault_conflict_full_40x16",
-            small,
-            true,
-            full(45),
-            full(60),
-        ),
-    ] {
-        assert_overlay_snapshot(name, || {
-            let mut vault = TimeVaultState::new(vec![], vec![]);
-            vault.ask_about(BranchDivergence {
-                branch_name: "before-ascension".to_string(),
-                local: local.clone(),
-                cloud: cloud.clone(),
-            });
-            vault.cloud_busy = busy;
-            render_overlay_sized(width, height, |f| {
-                let area = f.area();
-                let ctx = LayoutContext::from_frame(f);
-                time_vault_scene::draw_time_vault(f, area, &vault, &ctx);
-            })
-        });
-    }
-}
-
-/// The start screen's note while it waits for the cloud (#861, #867).
-#[test]
-fn snapshot_sync_wait_note() {
-    for (name, quitting) in [
-        ("overlay_sync_wait_play_80x24", false),
-        ("overlay_sync_wait_quit_80x24", true),
-    ] {
-        assert_overlay_snapshot(name, || {
-            render_overlay_sized(80, 24, |f| {
-                let area = f.area();
-                draw_sync_wait(f, area, quitting);
-            })
-        });
-    }
-}
-
-/// A vault with backups made by "Keep both" (#865), linked to the cloud.
-/// The first backup is selected.
-fn vault_with_backups() -> TimeVaultState {
-    let commit = |id: &str, message: &str, age_secs: i64| CommitInfo {
-        id: id.to_string(),
-        message: message.to_string(),
-        timestamp: CREATED_AT + age_secs,
-        level: 45,
-        prestige: 5,
-        zone: 8,
-        playtime: 60 * 60 * 30,
-    };
-    let commits = vec![
-        commit("a1b2c3d", "Before conflict resolution", 500_000),
-        commit("e4f5a6b", "Prestige 4 -> 5", 300_000),
-    ];
-    let branch = |name: &str| TimelineInfo {
-        name: name.to_string(),
-        is_active: name == "main",
-        head_commit: Some(commits[0].clone()),
-    };
-    let branches = vec![
-        branch("main"),
-        branch("backup-before-ascension-20261224-1430"),
-        branch("backup-main-20261224-1430"),
-        branch("backup-main-20261225-0900"),
-        branch("before-ascension"),
-    ];
-    let mut vault = TimeVaultState::new(branches, commits);
-    vault.selected_branch = 1;
-    vault.cloud_status = crate::history::cloud::CloudStatus::Linked;
-    vault.cloud_username = Some("player".to_string());
-    vault.cloud_current_repo = Some("quest-saves".to_string());
-    vault
-}
-
-/// Long names stay in the timeline list, next to the snapshots (#865).
-#[test]
-fn snapshot_time_vault_long_names() {
-    for (name, width, height) in [
-        ("overlay_time_vault_long_names_80x24", 80, 24),
-        ("overlay_time_vault_long_names_xl_160x45", 160, 45),
-    ] {
-        assert_overlay_snapshot(name, || {
-            let vault = vault_with_backups();
-            render_overlay_sized(width, height, |f| {
-                let area = f.area();
-                let ctx = LayoutContext::from_frame(f);
-                time_vault_scene::draw_time_vault(f, area, &vault, &ctx);
-            })
-        });
-    }
-}
-
-/// A message that doesn't fit next to the title is below the panels (#879).
-#[test]
-fn snapshot_time_vault_cloud_error() {
-    for (name, width, height) in [
-        ("overlay_time_vault_cloud_error_120x40", 120, 40),
-        ("overlay_time_vault_cloud_error_80x24", 80, 24),
-    ] {
-        assert_overlay_snapshot(name, || {
-            let mut vault = vault_with_backups();
-            vault.selected_branch = 0;
-            let outage = "GitHub API error: status code 503: ".to_string();
-            vault.cloud_status = crate::history::cloud::CloudStatus::Error(outage);
-            render_overlay_sized(width, height, |f| {
-                let area = f.area();
-                let ctx = LayoutContext::from_frame(f);
-                time_vault_scene::draw_time_vault(f, area, &vault, &ctx);
-            })
-        });
-    }
-}
-
-/// The dialog grows so that the player can read the name to type (#865).
-#[test]
-fn snapshot_time_vault_delete_long_name() {
-    assert_overlay_snapshot("overlay_time_vault_delete_long_name_80x24", || {
-        let mut vault = vault_with_backups();
-        vault.mode = time_vault_scene::BrowserMode::ConfirmDelete {
-            branch_name: vault.branches[1].name.clone(),
-        };
-        vault.delete_confirm_input = "backup-before-".to_string();
-        render_overlay_sized(80, 24, |f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            time_vault_scene::draw_time_vault(f, area, &vault, &ctx);
-        })
-    });
-}
-
-/// Most players who see this are new, so how to skip it must be easy to find,
-/// also when an error needs more than one row.
-#[test]
-fn snapshot_cloud_restore_prompt() {
-    // What a computer without a network reports.
-    let no_network = "GitHub API error: io: failed to lookup address information: \
-                      nodename nor servname provided, or not known";
-    let bad_token = "GitHub API error: status code 401: Bad credentials";
-    for (name, (width, height), error) in [
-        ("cloud_restore_prompt_80x24", (80, 24), None),
-        (
-            "cloud_restore_prompt_error_80x24",
-            (80, 24),
-            Some(no_network),
-        ),
-        (
-            "cloud_restore_prompt_error_40x16",
-            (40, 16),
-            Some(bad_token),
-        ),
-    ] {
-        assert_overlay_snapshot(name, || {
-            let mut select = CharacterSelectScreen::new();
-            select.cloud_restore_error = error.map(str::to_string);
-            render_overlay_sized(width, height, |f| {
-                let area = f.area();
-                select.draw_cloud_restore_prompt(f, area);
-            })
-        });
-    }
 }
 
 /// Renders one overlay frame at an arbitrary size under a frozen clock
@@ -2178,7 +1895,8 @@ fn every_message_about_a_lost_file_fits_the_smallest_terminal() {
                 super::voyage_scene::render_voyage(f, area, &open.voyage, &ui, &ctx, None);
             });
             assert!(
-                frame.contains("earlier save.")
+                frame.contains("save.")
+                    && frame.contains("backups")
                     && frame.contains("[Esc] Close")
                     && !frame.contains('\u{25bc}'),
                 "{name}: {frame}"

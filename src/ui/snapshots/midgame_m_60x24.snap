@@ -28,7 +28,7 @@ Buffer {
         "└──────────────────────────────────────────────────────────┘",
         "💎750 SG │ Awaiting adventure...                            ", // hidden by multi-width symbols: [(1, " ")]
         "[Esc] Quit           [P] Prestige  [G] Stormglass           ",
-        "            [A] Achievements  [T] Vault  [W] Wiki  [!] Bug  ",
+        "                  [A] Achievements  [W] Wiki  [!] Bug       ",
     ],
     styles: [
         x: 0, y: 0, fg: White, bg: Reset, underline: Reset, modifier: BOLD,
@@ -292,13 +292,11 @@ Buffer {
         x: 33, y: 22, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 35, y: 22, fg: Rgb(100, 180, 255), bg: Reset, underline: Reset, modifier: NONE,
         x: 49, y: 22, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
-        x: 12, y: 23, fg: Magenta, bg: Reset, underline: Reset, modifier: NONE,
-        x: 28, y: 23, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
-        x: 30, y: 23, fg: Cyan, bg: Reset, underline: Reset, modifier: NONE,
-        x: 39, y: 23, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
-        x: 41, y: 23, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 49, y: 23, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
-        x: 51, y: 23, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 58, y: 23, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 18, y: 23, fg: Magenta, bg: Reset, underline: Reset, modifier: NONE,
+        x: 34, y: 23, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 36, y: 23, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
+        x: 44, y: 23, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 46, y: 23, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
+        x: 53, y: 23, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
     ]
 }

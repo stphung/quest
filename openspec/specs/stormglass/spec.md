@@ -127,21 +127,10 @@ The game SHALL save each payment and its immediate effects before showing a roll
 
 ### Requirement: Keep rolls with the paying hero
 
-Loading a hero or replacing the active save files during play SHALL close the Exchange and discard its rolls and choices. If a cloud pull leaves the active save untouched, all Exchange state SHALL stay as it was.
+Loading a hero SHALL close the Exchange and discard its rolls and choices.
+#### Scenario: Playing a different hero
 
-#### Scenario: A cloud pull lands during a roll
-
-- **WHEN** the player has paid for a sigil roll or an Invoke Challenge and not picked yet, and a cloud pull replaces the save files
-- **THEN** the Exchange closes, the choices are gone, and the character has the Stormglass and sigils from the pulled save
-
-#### Scenario: A cloud pull finds nothing new during a roll
-
-- **WHEN** a cloud pull completes without changing the active timeline while a paid roll or its choices are on screen
-- **THEN** the Exchange stays open and the player can still pick
-
-#### Scenario: Hero is not in the pulled save
-
-- **WHEN** a cloud pull removes the hero while a paid roll or its choices are on screen, and the player then loads another character
+- **WHEN** the game closes during a paid roll and the player starts again with another hero
 - **THEN** the Exchange is closed and the other character cannot pick from the roll
 
 ### Requirement: Offer three distinct challenges
@@ -229,25 +218,6 @@ Chrono Surge SHALL run 10 ticks per simulated second. Each surge rolls once for 
 - **WHEN** a Chrono Surge starts and the overcharge roll succeeds
 - **THEN** the surge runs 1.5 times its base tick count and is flagged as overcharged
 
-### Requirement: Keep the surge with the paying hero
-
-Replacing the active save files during play SHALL stop a running surge before any more ticks are applied and close any open summary. A cloud pull that leaves the active timeline unchanged SHALL allow the surge to finish.
-
-#### Scenario: A cloud pull lands during a surge
-
-- **WHEN** a cloud pull replaces the save files while a Chrono Surge is running
-- **THEN** the surge stops without a summary, and the character has exactly the Stormglass, level, and progress from the pulled save
-
-#### Scenario: A cloud pull lands while a surge summary is open
-
-- **WHEN** a cloud pull replaces the save files while the summary of a finished surge is on screen
-- **THEN** the summary closes, because the pulled character does not have the progress it lists
-
-#### Scenario: A cloud pull finds nothing new during a surge
-
-- **WHEN** a cloud pull completes without changing the active timeline while a Chrono Surge is running
-- **THEN** the surge runs to its end and shows its summary
-
 ### Requirement: What a Chrono Surge advances
 
 The paying hero SHALL receive ordinary ticks for combat, XP, drops, dungeons, fishing, play time and chance discoveries, subject to the exceptions below. The game SHALL apply each exception whether the player watches the surge or skips its animation.
@@ -279,7 +249,7 @@ The paying hero SHALL receive ordinary ticks for combat, XP, drops, dungeons, fi
 
 ### Requirement: Finish a surge and report its results
 
-The animation SHALL take about 7 seconds for any tier. Esc SHALL run all remaining ticks without the animation. Other keys have no effect until it ends. The summary SHALL show kills, levels gained and items equipped, plus any Deep missions brought due by acceleration. The game SHALL save the result with a Time Vault snapshot (see [`time-vault`](../time-vault/spec.md)).
+The animation SHALL take about 7 seconds for any tier. Esc SHALL run all remaining ticks without the animation. Other keys have no effect until it ends. The summary SHALL show kills, levels gained and items equipped, plus any Deep missions brought due by acceleration. The game SHALL save the result.
 
 #### Scenario: Skipping the show
 
@@ -331,13 +301,12 @@ Etching an empty unlocked slot or rerolling an etched one SHALL cost 25,000 Stor
 
 ### Requirement: Apply and save the chosen sigil
 
-Choosing a sigil SHALL place it in the target slot and apply its bonus from the next game tick. The game SHALL save it and record a Time Vault snapshot labeled with its short name and grade (see [`time-vault`](../time-vault/spec.md)). Enter or Esc at the result returns to the slot list.
+Choosing a sigil SHALL place it in the target slot and apply its bonus from the next game tick. The game SHALL save it. Enter or Esc at the result returns to the slot list.
 
 #### Scenario: Record the chosen grade
 
 - **WHEN** the player chooses an A-grade Sigil of Fury and dismisses the result
 - **THEN** the slot contains that Sigil of Fury
-- **AND** the snapshot identifies the choice as `Fury (A)`
 
 ### Requirement: Sigil ranges and stacking
 

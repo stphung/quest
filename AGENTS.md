@@ -70,17 +70,16 @@ This runs the PR quality checks:
 | You changed… | Verify with |
 |--------------|-------------|
 | `src/ui/` rendering | `cargo test snapshot` — review the diff; re-bless intentional changes with `INSTA_UPDATE=always cargo test snapshot` and commit the `.snap` diffs. For visual changes, also screenshot the real game with the `drive-game` skill |
-| A full-screen overlay (Haven/Deep/Loom/Soulforge/Stormglass/Time Vault/Voyage) | `cargo test overlay_snapshot` — same re-bless workflow; scenes render via their entry points in `src/ui/overlay_snapshot_tests.rs` |
+| A full-screen overlay (Haven/Deep/Loom/Soulforge/Stormglass/Voyage) | `cargo test overlay_snapshot` — same re-bless workflow; scenes render via their entry points in `src/ui/overlay_snapshot_tests.rs` |
 | Combat, zones, XP, or balance constants (`core/constants.rs`, `ZONE_ENEMY_STATS`, multipliers) | `cargo test` + `cargo run --release --bin simulator -- --check-progression`. For balance questions beyond the CI gate ("can players still reach Z50?"), run the `balance-sim` skill |
 | Core tick loop (`src/core/tick*.rs`) | `cargo test --test game_tick_tests` + progression check. Keep the loop seeded-RNG clean — `game_tick_with_context()` takes `rng: &mut R` for a reason |
 | The Deep (`src/deep/`) | `cargo test --test deep_tests` + `cargo run --bin deep_simulator -- --hours 24 --seed 1 --strategy balanced` |
 | Loom (`src/loom/`) | `cargo test --test loom_tests` + `cargo test overlay_snapshot` (graph renderer) + progression check (Loom unlocks are asserted in the endgame scenario) |
 | Items, drops, generation (`src/items/`) | `cargo test --test item_tests` + `cargo test snapshot` (equipment panel renders names/tiers/colors). Keep `generate_item_with_rng` the single RNG entry point — fixtures depend on seeded generation |
-| `GameState` fields / serde / persistence | `cargo test --test save_compat_tests` — loads the committed save corpus (`tests/fixtures/saves/`) through the real load paths; a failure means existing player saves break (account loaders silently wipe progress on parse failure, so this is the only red flag you get). Fix with `serde(default)`/`alias`/migration, never by editing the corpus. Also `cargo test --test character_tests --test history_tests` |
-| Time Vault or cloud sync (`src/history/`) | `cargo test --test history_tests --test cloud_timeout_tests --test cloud_refusal_tests` + `cargo test --bin quest cloud` + `cargo test --bin quest start_screen` |
+| `GameState` fields / serde / persistence | `cargo test --test save_compat_tests` — loads the committed save corpus (`tests/fixtures/saves/`) through the real load paths; a failure means existing player saves break (account loaders silently wipe progress on parse failure, so this is the only red flag you get). Fix with `serde(default)`/`alias`/migration, never by editing the corpus. Also `cargo test --test character_tests` |
 | A challenge minigame (`src/challenges/`) | That game's unit tests + `cargo test snapshot_all_minigames`. New minigame? Use the `add-challenge` skill — it covers all 17 integration points |
-| The Vessel / Voyage (`src/vessel/`) | `cargo test --test vessel_launch_gate_test --test voyage_tests --test underway_tests --test souls_tests --test letters_tests --test price_tests --test arrival_tests --test ferryman_tests --test ferry_pages_tests --test act2_flag_on_tests --test act2_time_vault_interplay_test` + `QUEST_ACT2=1 cargo test flag_on` + `cargo test overlay_snapshot` (voyage scenes) + `cargo run --bin voyage_simulator`. Act 2 is dark by default (`vessel::ACT2_ENABLED = false`) — set `QUEST_ACT2=1` to see it in a real game |
-| Keyboard input (`src/input/`) | `cargo test input::replay_tests` — the headless input-replay harness (`src/input/harness.rs`) drives `handle_game_input` and asserts on resulting state/frames; extend `replay_tests.rs` for the key path you changed. For a consequential action, assert the returned `InputResult` too (e.g. `NeedsSaveWithEvent(SaveEvent::PrestigeRank(..))`) — a wrong variant silently skips the save. For visual/e2e confirmation, also drive the real game with the `drive-game` skill |
+| The Vessel / Voyage (`src/vessel/`) | `cargo test --test vessel_launch_gate_test --test voyage_tests --test underway_tests --test souls_tests --test letters_tests --test price_tests --test arrival_tests --test ferryman_tests --test ferry_pages_tests --test act2_flag_on_tests` + `QUEST_ACT2=1 cargo test flag_on` + `cargo test overlay_snapshot` (voyage scenes) + `cargo run --bin voyage_simulator`. Act 2 is dark by default (`vessel::ACT2_ENABLED = false`) — set `QUEST_ACT2=1` to see it in a real game |
+| Keyboard input (`src/input/`) | `cargo test input::replay_tests` — the headless input-replay harness (`src/input/harness.rs`) drives `handle_game_input` and asserts on resulting state/frames; extend `replay_tests.rs` for the key path you changed. For a consequential action, assert the returned `InputResult` too (e.g. `NeedsSave`) — a wrong variant silently skips the save. For visual/e2e confirmation, also drive the real game with the `drive-game` skill |
 | Another game module | `cargo test --test <name>_tests` for haven, fishing, stormglass, enhancement or achievement. Dungeons, Ascension, Power Cores and god items are in `misc_tests` |
 | Fixtures or the UI clock (`src/fixtures.rs`, `src/ui/clock.rs`) | Full `cargo test` — nearly every snapshot depends on them. If `snapshot_rendering_is_deterministic` fails, you introduced a wall-clock/RNG/ordering leak; fix that, never re-bless around it |
 | Dependencies (`Cargo.toml`) | `cargo audit --deny yanked` (CI runs it even where local sandboxes can't) + the `dependency-audit` skill for a deeper pass |
@@ -94,7 +93,7 @@ Two habits that make verification meaningful:
 
 **On every PR** (`.github/workflows/ci.yml`): six independent jobs — `fmt`, `clippy`, `test`, `balance` (progression check), `audit`, `coverage` — each running its check inline (not by invoking `scripts/ci-checks.sh`). A `ci-pass` gate job requires all six to succeed before merge.
 
-**On push to main:** Builds release binaries for 3 platforms (Linux, macOS x86/ARM), signs macOS binaries with an ad-hoc signature (prevents Gatekeeper blocking), and creates a GitHub release with downloadable binaries. `clippy`, `test`, `balance` and `coverage` run too, but the release doesn't wait for them. They check what several merges add up to, and they save the build caches that every PR starts from. If one fails on main, fix it in a new PR.
+**On push to main:** Let the existing release workflow run without asking for separate release approval, including when a change will be pinned in Unreal. It builds release binaries for 3 platforms (Linux, macOS x86/ARM), signs macOS binaries with an ad-hoc signature (prevents Gatekeeper blocking), and creates a GitHub release with downloadable binaries. `clippy`, `test`, `balance` and `coverage` run too, but the release doesn't wait for them. They check what several merges add up to, and they save the build caches that every PR starts from. If one fails on main, fix it in a new PR.
 
 **Actions are pinned to a commit** with the version in a comment, and the repository refuses any other. Dependabot updates them once a month in one PR, which merges by itself when CI passes (`.github/workflows/dependabot-auto-merge.yml`). That merge makes no release; the next ordinary one does. Only the `release` job and the auto-merge job can write to the repository.
 
@@ -157,7 +156,6 @@ The project works with both Claude Code and Codex. Shared material goes where bo
 | Haven | `src/haven/` | Account-level base building |
 | Achievements | `src/achievements/` | Achievement tracking, titles, scores |
 | Challenges | `src/challenges/` | 14 challenge minigames |
-| History | `src/history/` | Git-based save versioning (Time Vault) |
 | Input | `src/input/` | Keyboard input routing |
 | UI | `src/ui/` | Terminal UI components (Ratatui) |
 | Utils | `src/utils/` | Build info, updater, debug menu, bug reports |
@@ -248,4 +246,4 @@ Haven bonuses are passed as explicit parameters rather than accessed globally. T
 
 ## Dependencies
 
-Versions are in `Cargo.toml`. What it doesn't say: Jiff (dates and time zones) is used only in `src/core/clock.rs`, rand_chacha gives the simulators and tests their seeded RNG, petgraph holds the Loom's graph, and git2 runs the Time Vault with its own OpenSSL.
+Versions are in `Cargo.toml`. What it doesn't say: Jiff (dates and time zones) is used only in `src/core/clock.rs`, rand_chacha gives the simulators and tests their seeded RNG, petgraph holds the Loom's graph, and sha1 preserves the checksum format for interrupted saves.

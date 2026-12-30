@@ -282,3 +282,63 @@ pub struct TickResult {
     /// Empty if no modal is ready or another overlay is already active.
     pub achievement_modal_ready: Vec<AchievementId>,
 }
+
+impl TickResult {
+    /// Whether this tick warrants saving before the next timed autosave.
+    pub fn needs_save(&self) -> bool {
+        self.achievements_changed
+            || self.haven_changed
+            || self.enhancement_changed
+            || self.god_items_changed
+            || self.deep_changed
+            || self.loom_changed
+            || self.events.iter().any(|event| {
+                matches!(
+                    event,
+                    TickEvent::SubzoneBossDefeated {
+                        result: BossDefeatResult::ZoneComplete { .. } | BossDefeatResult::StormsEnd,
+                        ..
+                    } | TickEvent::DungeonBossDefeated { .. }
+                        | TickEvent::StormLeviathanCaught
+                        | TickEvent::AchievementUnlocked { .. }
+                )
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn milestones_save_even_without_an_account_change() {
+        let boss = |result| TickEvent::SubzoneBossDefeated {
+            xp_gained: 10,
+            result,
+        };
+        let mut tick = TickResult::default();
+        assert!(!tick.needs_save());
+        tick.events.push(boss(BossDefeatResult::SubzoneComplete {
+            new_subzone_id: 2,
+        }));
+        assert!(!tick.needs_save());
+        for event in [
+            boss(BossDefeatResult::ZoneComplete {
+                old_zone: "Meadow",
+                old_zone_id: 1,
+                new_zone_id: 2,
+            }),
+            boss(BossDefeatResult::StormsEnd),
+            TickEvent::StormLeviathanCaught,
+            TickEvent::AchievementUnlocked {
+                name: "The Burn".into(),
+            },
+        ] {
+            tick.events.push(event);
+            assert!(tick.needs_save());
+            tick.events.pop();
+        }
+        tick.deep_changed = true;
+        assert!(tick.needs_save());
+    }
+}

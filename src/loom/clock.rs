@@ -103,16 +103,6 @@ pub fn catch_up(
     progress.changed
 }
 
-/// Let the Loom go on from `now` (Unix time in seconds) without crediting the
-/// time before it. For save files that are replaced while a hero is in play.
-pub fn restart_at(loom: &mut LoomState, now: i64) {
-    let persistent = &mut loom.persistent;
-    persistent.advanced_to_ms = now * 1000;
-    if persistent.wr_pr_last_granted_at != 0 {
-        persistent.wr_pr_last_granted_at = now;
-    }
-}
-
 /// Everything the Loom does in `seconds` of its time.
 fn step(loom: &mut LoomState, seconds: f64, progress: &mut LoomProgress) {
     let finished_shuttles = super::tick_shuttle_construction(loom, seconds);
@@ -279,12 +269,10 @@ mod tests {
         assert_lived(&loom, 0.0, "first tick");
     }
 
-    /// A Time Vault restore can start the clock of a Loom that is only
-    /// discovered later.
     #[test]
     fn a_discovery_does_not_bring_the_time_before_it() {
         let mut loom = LoomState::new();
-        restart_at(&mut loom, START / 1000);
+        loom.persistent.advanced_to_ms = START;
         crate::loom::complete_discovery(&mut loom);
         assert!(!advance_to(&mut loom, START + 5 * HOUR).advanced);
         assert_eq!(loom.persistent.nodes[0].buffer, 0.0);
@@ -350,18 +338,13 @@ mod tests {
                         save_loom_to_path(&loom, &snapshot).unwrap();
                         snapshot_at = (now, lived);
                     }
-                    // Restore a snapshot, during play or on the start screen.
+                    // The player copied an older local backup into place before startup.
                     _ => {
                         std::fs::copy(&snapshot, &path).unwrap();
                         (saved_at, saved_lived) = snapshot_at;
                         loom = load_loom_from_path(&path);
                         lived = saved_lived;
-                        if rng.random() {
-                            restart_at(&mut loom, now / 1000);
-                            loom.persistent.advanced_to_ms = now; // whole seconds only
-                        } else {
-                            lived += (now - saved_at) as f64 / 1000.0;
-                        }
+                        lived += (now - saved_at) as f64 / 1000.0;
                         advance_to(&mut loom, now);
                         save_loom_to_path(&loom, &path).unwrap();
                         (saved_at, saved_lived) = (now, lived);

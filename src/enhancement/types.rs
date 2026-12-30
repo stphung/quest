@@ -172,8 +172,7 @@ pub enum SoulforgePhase {
     Cancelled(AttemptCancelled),
 }
 
-/// Why an attempt was dropped when the hammering ended. A cloud pull can replace
-/// the hero and the account after the attempt was checked and rolled.
+/// Why an attempt was dropped when the hammering ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AttemptCancelled {
     CannotAfford { cost: u64, have: u64 },

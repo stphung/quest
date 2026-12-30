@@ -44,7 +44,7 @@ Why an attempt was dropped instead of settled: `CannotAfford`, `LevelChanged`, `
 
 ## Settling an Attempt
 
-`input/soulforge_input.rs` checks the cost and rolls the outcome when the player confirms. Nothing is charged until the hammering ends, 5 seconds later. A cloud pull can replace the hero and the account in that time, so `settle_attempt()` checks everything again and cancels a stale attempt whole. Don't clamp the cost, reroll, or apply `new_level` to a slot that moved: the cost, odds and outcome all belong to `old_level`.
+`input/soulforge_input.rs` checks the cost and rolls the outcome when the player confirms. Nothing is charged until the hammering ends, 5 seconds later. At that point `settle_attempt()` checks everything again and cancels a stale attempt whole. Don't clamp the cost, reroll, or apply `new_level` to a slot that moved: the cost, odds and outcome all belong to `old_level`.
 
 ## Enhancement Mechanics
 
@@ -132,7 +132,7 @@ Blocked when dungeon, fishing, or minigame is active. Once discovered, `enhancem
 - **core/tick_stages.rs**: Stage 3 passes `enhancement.levels` to `calculate_derived_stats()` when the derived stats are flagged as stale. Stage 11 rolls for Soulforge discovery (`try_discover_soulforge()`), emits `TickEvent::SoulforgeDiscovered`, and sets `enhancement_changed` flag
 - **core/tick.rs**: `game_tick_with_context()` gets the progress as `TickContext::enhancement`
 - **main.rs**: Loads/saves enhancement state. Runs the animation timer, and closes the overlay when a character is loaded so an attempt never carries over to another hero
-- **main_helpers/soulforge.rs**: `finish_hammering()` settles the attempt, then updates achievements, derived stats and Stormglass consolation. Returns the `SaveEvent` for `main.rs` to save
+- **main_helpers/soulforge.rs**: `finish_hammering()` settles the attempt, then updates achievements, derived stats and Stormglass consolation. Returns whether the result needs saving
 - **achievements/handlers.rs**: `on_soulforge_discovered()` and `on_enhancement_upgraded()` track Soulforge-related milestones
 - **ui/soulforge_scene.rs**, **ui/soulforge_slots.rs**, **ui/soulforge_effects.rs**: Soulforge overlay rendering (slot list, enhancement animation, result and cancelled display)
 

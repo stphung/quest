@@ -5,7 +5,6 @@ use crate::character::manager::CharacterInfo;
 use crate::core::clock::UtcTime;
 use crate::enhancement;
 use crate::haven;
-use crate::history::cloud::{CloudConfig, CloudStatus};
 use crate::ui;
 use crate::ui::stats_prestige::to_roman;
 use crate::ui::throbber::block_spinner_char;
@@ -69,12 +68,9 @@ pub(super) fn build_startup_splash_text(
     characters: &[CharacterInfo],
     selected_index: usize,
     achievements: &achievements::Achievements,
-    cloud_status: &CloudStatus,
-    cloud_config: Option<&CloudConfig>,
     haven: &haven::Haven,
     enhancement: &enhancement::EnhancementProgress,
     deep_state: &crate::deep::DeepState,
-    vault_needs_attention: bool,
     rows: usize,
 ) -> Vec<Line<'static>> {
     use crate::utils::build_info::{BUILD_COMMIT, BUILD_DATE};
@@ -210,62 +206,9 @@ pub(super) fn build_startup_splash_text(
             Style::default().fg(Color::Gray),
         ));
     }
-    // Cloud sync badge with dot throbber
-    {
-        let cloud_badge_color = Color::Cyan;
-        if !badges.is_empty() {
-            badges.push(Span::styled("   ", Style::default()));
-        }
-        let spinner = crate::ui::throbber::spinner_char();
-        let spinner_str = String::from(spinner);
-        // Extract "user/repo" from cloud config repo_url
-        let repo_label: Option<String> = cloud_config.map(|c| {
-            let url = c.repo_url.trim_end_matches(".git");
-            url.rsplit('/')
-                .take(2)
-                .collect::<Vec<_>>()
-                .into_iter()
-                .rev()
-                .collect::<Vec<_>>()
-                .join("/")
-        });
-        let (icon, label) = match cloud_status {
-            CloudStatus::Linked => (
-                "\u{2601}",
-                match &repo_label {
-                    Some(r) => format!("linked @ {}", r),
-                    None => "linked".to_string(),
-                },
-            ),
-            CloudStatus::Syncing => (
-                spinner_str.as_str(),
-                match &repo_label {
-                    Some(r) => format!("syncing @ {}", r),
-                    None => "syncing...".to_string(),
-                },
-            ),
-            CloudStatus::OutOfSync => ("\u{26a0}", "out of sync".to_string()),
-            CloudStatus::TokenExpired => ("\u{26a0}", "token expired".to_string()),
-            CloudStatus::Error(msg) => {
-                ("\u{26a0}", crate::history::cloud::sanitize_cloud_error(msg))
-            }
-            CloudStatus::Offline => ("\u{00b7}", "offline".to_string()),
-        };
-        badges.push(Span::styled(
-            format!("{} ", icon),
-            Style::default().fg(cloud_badge_color),
-        ));
-        badges.push(Span::styled(label, Style::default().fg(Color::Gray)));
-    }
     if !badges.is_empty() {
         badges.insert(0, Span::styled("  ", Style::default()));
         text.push(Line::from(badges));
-        if vault_needs_attention {
-            text.push(Line::from(Span::styled(
-                "  \u{26a0} Something happened to your snapshots. Press T to read about it.",
-                Style::default().fg(Color::Red),
-            )));
-        }
         text.push(Line::from(""));
     }
 
@@ -626,13 +569,6 @@ pub(super) fn build_startup_splash_text(
         ),
         Span::styled(" Achv    ", Style::default().fg(Color::Gray)),
         Span::styled(
-            "[T]",
-            Style::default()
-                .fg(Color::Cyan)
-                .add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(" Time Vault    ", Style::default().fg(Color::Gray)),
-        Span::styled(
             "[W]",
             Style::default()
                 .fg(Color::Yellow)
@@ -682,12 +618,9 @@ mod tests {
             &[],
             0,
             &Default::default(),
-            &CloudStatus::Offline,
-            None,
             &haven::Haven::new(),
             &enhancement::EnhancementProgress::new(),
             &crate::deep::DeepState::new(),
-            false,
             60,
         );
         let rows: Vec<String> = text.iter().map(|line| line.to_string()).collect();
@@ -724,12 +657,9 @@ mod tests {
                 &[],
                 0,
                 &achievements::Achievements::default(),
-                &CloudStatus::Syncing,
-                None,
                 &haven::Haven::new(),
                 &enhancement::EnhancementProgress::default(),
                 &crate::deep::DeepState::new(),
-                false,
                 60,
             );
             text.iter()
@@ -772,12 +702,12 @@ mod tests {
                 &heroes[..saved],
                 selected,
                 &achievements::Achievements::default(),
-                &CloudStatus::Offline,
-                None,
-                &haven::Haven::new(),
+                &haven::Haven {
+                    discovered: true,
+                    ..Default::default()
+                },
                 &enhancement::EnhancementProgress::default(),
                 &crate::deep::DeepState::new(),
-                true,
                 rows,
             );
             let rows: Vec<String> = text.iter().take(rows).map(Line::to_string).collect();

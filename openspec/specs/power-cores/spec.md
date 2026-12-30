@@ -141,7 +141,7 @@ Each payment SHALL raise the hero’s Prestige Rank by the total earned, stoppin
 
 ### Requirement: Core clocks belong to the account
 
-Each unlock and clock SHALL persist across prestige and character switches in the account’s `deep.json`. Prestige SHALL leave ongoing cycles untouched. The game SHALL pay a cycle only once, to the Act 1 hero in play or being loaded. A hero on the Voyage leaves it for the next Act 1 hero (see [`vessel-act2`](../vessel-act2/spec.md)). See [`time-vault`](../time-vault/spec.md) for replaced saves.
+Each unlock and clock SHALL persist across prestige and character switches in the account’s `deep.json`. Prestige SHALL leave ongoing cycles untouched. The game SHALL pay a cycle only once, to the Act 1 hero in play or being loaded. A hero on the Voyage leaves it for the next Act 1 hero (see [`vessel-act2`](../vessel-act2/spec.md)).
 
 #### Scenario: Two heroes on one account
 

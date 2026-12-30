@@ -3,38 +3,59 @@
 use crate::achievements::Achievements;
 use crate::core::game_state::GameState;
 use crate::enhancement::{settle_attempt, EnhancementProgress, SoulforgePhase, SoulforgeUiState};
-use crate::history::SaveEvent;
-use crate::items::types::EquipmentSlot;
 
-/// Slot order of `EnhancementProgress::levels`.
-const SLOTS: [EquipmentSlot; 7] = [
-    EquipmentSlot::Weapon,
-    EquipmentSlot::Armor,
-    EquipmentSlot::Helmet,
-    EquipmentSlot::Gloves,
-    EquipmentSlot::Boots,
-    EquipmentSlot::Amulet,
-    EquipmentSlot::Ring,
-];
+pub const HAMMER_TICKS: u8 = 50;
+pub const SUCCESS_TICKS: u8 = 20;
+pub const FAILURE_TICKS: u8 = 15;
+
+/// Advance the animation one tick. Only a settled attempt needs saving.
+pub fn advance(
+    ui: &mut SoulforgeUiState,
+    state: &mut GameState,
+    enhancement: &mut EnhancementProgress,
+    achievements: &mut Achievements,
+) -> bool {
+    if !ui.open {
+        return false;
+    }
+    match ui.phase {
+        SoulforgePhase::Hammering => {
+            ui.animation_tick = ui.animation_tick.saturating_add(1);
+            if ui.animation_tick >= HAMMER_TICKS {
+                return finish_hammering(ui, state, enhancement, achievements);
+            }
+        }
+        SoulforgePhase::ResultSuccess if ui.animation_tick < SUCCESS_TICKS => {
+            ui.animation_tick += 1
+        }
+        SoulforgePhase::ResultFailure if ui.animation_tick < FAILURE_TICKS => {
+            ui.animation_tick += 1
+        }
+        _ => {}
+    }
+    false
+}
 
 /// Charge and apply the attempt that was being hammered, and show its result.
 ///
-/// Returns the event to save and commit, or `None` if nothing changed. An
+/// Returns whether the changes need saving. An
 /// attempt that no longer fits the hero or the account is cancelled, and the
 /// overlay says why (see [`settle_attempt`]).
-pub fn finish_hammering(
+fn finish_hammering(
     soulforge_ui: &mut SoulforgeUiState,
     state: &mut GameState,
     enhancement: &mut EnhancementProgress,
     achievements: &mut Achievements,
-) -> Option<SaveEvent> {
-    let attempt = soulforge_ui.last_result.as_ref()?;
+) -> bool {
+    let Some(attempt) = soulforge_ui.last_result.as_ref() else {
+        return false;
+    };
     soulforge_ui.animation_tick = 0;
     soulforge_ui.stormglass_awarded = 0;
 
     if let Err(reason) = settle_attempt(enhancement, &mut state.prestige_rank, attempt) {
         soulforge_ui.phase = SoulforgePhase::Cancelled(reason);
-        return None;
+        return false;
     }
 
     achievements.on_enhancement_upgraded(
@@ -48,17 +69,9 @@ pub fn finish_hammering(
     state.recalculate_derived_stats(&enhancement.levels);
     state.recalculate_prestige_bonuses();
 
-    let slot_name = SLOTS
-        .get(attempt.slot_index)
-        .map(|s| s.name())
-        .unwrap_or("Unknown");
-
     if attempt.success {
         soulforge_ui.phase = SoulforgePhase::ResultSuccess;
-        return Some(SaveEvent::SoulforgeEnhanced(
-            slot_name.to_string(),
-            attempt.new_level,
-        ));
+        return true;
     }
 
     soulforge_ui.phase = SoulforgePhase::ResultFailure;
@@ -72,10 +85,7 @@ pub fn finish_hammering(
         }
     }
 
-    Some(SaveEvent::SoulforgeFailed(
-        slot_name.to_string(),
-        attempt.new_level,
-    ))
+    true
 }
 
 #[cfg(test)]
@@ -98,13 +108,30 @@ mod tests {
         h
     }
 
-    fn finish(h: &mut InputHarness) -> Option<SaveEvent> {
+    fn finish(h: &mut InputHarness) -> bool {
         finish_hammering(
             &mut h.soulforge_ui,
             &mut h.state,
             &mut h.enhancement,
             &mut h.achievements,
         )
+    }
+
+    #[test]
+    fn only_the_last_hammer_tick_requests_a_save() {
+        let mut h = hammering(3);
+        h.soulforge_ui.animation_tick = 0;
+        for tick in 1..=75 {
+            let save = advance(
+                &mut h.soulforge_ui,
+                &mut h.state,
+                &mut h.enhancement,
+                &mut h.achievements,
+            );
+            assert_eq!(save, tick == 50);
+            assert_eq!(h.state.prestige_rank, if tick < 50 { 20 } else { 19 });
+        }
+        assert_eq!(h.soulforge_ui.animation_tick, 20);
     }
 
     fn result_screen(h: &InputHarness, width: u16, height: u16) -> String {
@@ -126,7 +153,7 @@ mod tests {
         terminal.backend().to_string()
     }
 
-    /// The bug in #839: a cloud pull leaves the hero 1 rank while a 4-rank
+    /// Regression for #839. The hero has only 1 rank left while a 4-rank
     /// attempt is hammering. The rank used to wrap to 4,294,967,293.
     #[test]
     fn an_attempt_the_hero_can_no_longer_pay_for_is_cancelled() {
@@ -134,7 +161,7 @@ mod tests {
         h.state.prestige_rank = 1;
         h.state.stormglass_discovered = true;
 
-        assert_eq!(finish(&mut h), None, "nothing to save");
+        assert!(!finish(&mut h), "nothing to save");
 
         assert_eq!(h.state.prestige_rank, 1);
         assert_eq!(h.enhancement.level(0), 7);
@@ -148,13 +175,13 @@ mod tests {
         assert_eq!(h.soulforge_ui.phase, SoulforgePhase::Menu);
     }
 
-    /// The pulled save is further along, and the attempt would knock it back.
+    /// A stale attempt must never overwrite an upgraded slot.
     #[test]
     fn an_attempt_on_a_slot_that_changed_level_is_cancelled() {
         let mut h = hammering(3);
         h.enhancement.set_level(0, 9);
 
-        assert_eq!(finish(&mut h), None);
+        assert!(!finish(&mut h));
 
         assert_eq!(h.state.prestige_rank, 20);
         assert_eq!(h.enhancement.level(0), 9);
@@ -164,12 +191,7 @@ mod tests {
     fn a_success_is_charged_applied_and_recorded() {
         let mut h = hammering(3); // +4 always succeeds
         h.state.stormglass_discovered = true;
-        let event = finish(&mut h);
-
-        assert_eq!(
-            event,
-            Some(SaveEvent::SoulforgeEnhanced("Weapon".into(), 4))
-        );
+        assert!(finish(&mut h));
         assert_eq!(h.state.prestige_rank, 19);
         assert_eq!(h.enhancement.level(0), 4);
         assert_eq!(h.enhancement.total_successes, 1);
@@ -197,9 +219,7 @@ mod tests {
                 cost: 4,
             });
 
-            let event = finish(&mut h);
-
-            assert_eq!(event, Some(SaveEvent::SoulforgeFailed("Weapon".into(), 6)));
+            assert!(finish(&mut h));
             assert_eq!(h.state.prestige_rank, 16);
             assert_eq!(h.enhancement.level(0), 6);
             assert_eq!(h.enhancement.total_failures, 1);

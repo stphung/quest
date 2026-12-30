@@ -143,7 +143,7 @@ Only `quest update` SHALL offer to install a release. It shows both versions, up
 
 ### Requirement: Back up the saves first
 
-On acceptance Quest SHALL show the backup directory, download URL and destination, extraction directory and program to replace. Before downloading it SHALL copy all top-level `.json` files, including cloud settings and any Act 2 saves, into `backups/YYYY-MM-DD_HHMMSS` in the save directory, using local time. It skips subfolders and skips the backup if there are no files to copy. A copy error SHALL stop the update.
+On acceptance Quest SHALL show the backup directory, download URL and destination, extraction directory and program to replace. Before downloading it SHALL copy all top-level `.json` files, including Act 2 saves but excluding the legacy credential file `.cloud.json`, into `backups/YYYY-MM-DD_HHMMSS` in the save directory, using local time. It skips subfolders and skips the backup if there are no files to copy. A copy error SHALL stop the update.
 
 #### Scenario: An isolated save folder
 
@@ -162,12 +162,12 @@ On acceptance Quest SHALL show the backup directory, download URL and destinatio
 
 ### Requirement: Keep backups for manual recovery
 
-The updater SHALL leave backups in place for the player to copy back manually. Quest SHALL neither load them automatically nor remove them when restoring other saves. See [`time-vault`](../time-vault/spec.md) for how snapshots handle new backups and copies of the cloud settings, which contain the GitHub token.
+The updater SHALL leave backups in place for the player to copy back manually. Quest SHALL never load them automatically.
 
-#### Scenario: Older snapshot restored
+#### Scenario: A later game starts
 
-- **WHEN** the player restores a snapshot that is older than a backup
-- **THEN** the backup is still in the save folder
+- **WHEN** the game starts with a backup in the save folder
+- **THEN** the game uses the active saves and leaves the backup untouched
 
 ### Requirement: Download the file for the platform
 

@@ -62,7 +62,7 @@ The game SHALL choose a quota of 3–8 fish uniformly. Each reel follows three p
 
 ### Requirement: Sessions run without player input
 
-Fishing SHALL run automatically. In normal play the player cannot start, skip or cancel a session. Prestige ends it. Sessions are never saved, so loading a hero after a restart or a Time Vault restore also ends the session. Every fish SHALL pay out when caught. An early end costs only the fish still to come.
+Fishing SHALL run automatically. In normal play the player cannot start, skip or cancel a session. Prestige ends it. Sessions are never saved, so loading a hero after a restart also ends the session. Every fish SHALL pay out when caught. An early end costs only the fish still to come.
 
 #### Scenario: Game closed in the middle of a session
 

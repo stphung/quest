@@ -576,7 +576,7 @@ A Chrono Surge SHALL still check whether the Gateway permits Loom discovery. It 
 
 ### Requirement: Recover or reset the account clock
 
-If the system clock goes backward the Loom SHALL credit nothing and continue from the earlier time. Replacing active saves SHALL restart the Loom and any active conversion clock at the present (see [`time-vault`](../time-vault/spec.md)). For older `loom.json` files without a clock, the game SHALL use the latest save of a hero with recorded play time, capped at the Loom file’s own timestamp. With no played hero the clock starts now.
+If the system clock goes backward the Loom SHALL credit nothing and continue from the earlier time. For older `loom.json` files without a clock, the game SHALL use the latest save of a hero with recorded play time, capped at the Loom file’s own timestamp. With no played hero the clock starts now.
 
 #### Scenario: The computer's clock is set backwards
 

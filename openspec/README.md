@@ -51,7 +51,6 @@ shows which progress belongs to one hero and which is shared.
 | **Around the game** | |
 | [`terminal-interface`](specs/terminal-interface/spec.md) | Terminal sizes, panels, combat displays, keys, windows and notifications |
 | [`persistence`](specs/persistence/spec.md) | Save files, timestamps, compatibility and recovery from damaged files |
-| [`time-vault`](specs/time-vault/spec.md) | Snapshots, restores, timelines, cloud sync and conflict resolution |
 | [`self-update`](specs/self-update/spec.md) | Finding and installing a newer version |
 | [`diagnostics`](specs/diagnostics/spec.md) | Debug mode, bug reports and performance logs |
 | [`balance-verification`](specs/balance-verification/spec.md) | The simulators and the progression check |
