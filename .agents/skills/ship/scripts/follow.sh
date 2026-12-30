@@ -52,15 +52,15 @@ follow_pr() {
     done
 }
 
-# Follows the newest CI run on main. A newer merge cancels older waiting runs,
+# Follows the newest Release run on main. A newer merge cancels older waiting runs,
 # and its release contains their commits too.
 follow_release() {
     local id sha status conclusion bad unassigned reruns=0
     while true; do
-        if ! read -r id sha status conclusion < <(gh run list --branch main --workflow CI --event push \
+        if ! read -r id sha status conclusion < <(gh run list --branch main --workflow release.yml --event push \
             --limit 1 --json databaseId,headSha,status,conclusion \
             --jq '.[] | "\(.databaseId) \(.headSha) \(.status) \(.conclusion)"' 2>/dev/null); then
-            say "could not read main's CI runs, retrying"; wait_or_stop; continue
+            say "could not read main's Release runs, retrying"; wait_or_stop; continue
         fi
         if [ "$status" = completed ]; then
             if [ "$conclusion" = success ]; then

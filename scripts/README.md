@@ -61,7 +61,7 @@ Ask for a skill in plain language or use `$name` in Codex and `/name` in Claude 
 
 - **Gameplay** — `add-challenge`, `balance-sim`, `drive-game`.
 - **Design and maintenance** — `write-dossier`, `audit`, `perf-audit`, `test-audit`, `doc-audit`, `wiki-audit`, `dependency-audit` and `meta-audit`. The wiki is a separate repository.
-- **Workspace and delivery** — `clean-workspace` can delete uncommitted work. The `ship` skill follows a PR through merge and release.
+- **Workspace and delivery** — `clean-workspace` can delete uncommitted work. The `ship` skill follows a PR through merge and reports release status separately.
 
 Keep instructions in `AGENTS.md`. Avoid root `CLAUDE.md` and `CLAUDE.local.md` so both clients read the same guidance. For each shared skill, link `.claude/skills/<name>` to `../../.agents/skills/<name>`. Keep hooks in this directory and wire both `.claude/settings.json` and `.codex/config.toml`. Regenerate OpenSpec skills with the pinned CLI. Never hand-edit them.
 
@@ -79,4 +79,4 @@ Update [local checks](ci-checks.sh) and [CI](../.github/workflows/ci.yml) togeth
 
 Pin Actions to full commit hashes with versions in comments. Only release and Dependabot auto-merge jobs write to the repo. The monthly grouped Dependabot PR merges when green and waits for the next ordinary merge to release.
 
-Allow the existing main workflow to release Linux and macOS binaries without separate approval. Main checks run independently of release. Fix failures in a new PR.
+Ordinary pushes to main start [CI](../.github/workflows/ci.yml) and [Release](../.github/workflows/release.yml) independently. Allow automatic publication without separate approval. Always attempt Linux and both macOS architectures. Publish them together only when every build succeeds. A delayed or failed Mac build holds the release while checks finish independently. Fix main check failures in a new PR.

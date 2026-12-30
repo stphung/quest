@@ -56,7 +56,7 @@ Push the current branch, create a squash-merge PR, enable automerge, and watch C
 
    | Exit code | Meaning | What to do |
    |---|---|---|
-   | 0 | Merged | Go to step 7 |
+   | 0 | Merged | Report release status in step 7 |
    | 2 | Closed without merging | Find out why, and tell the user |
    | 3 | Conflicts with main | `git fetch origin && git merge origin/main`, resolve, rerun the affected checks, push |
    | 4 | A check failed | Read `gh run view <run-id> --log-failed`, fix the cause, commit, push. Rerun without a fix only if the job never started |
@@ -65,13 +65,17 @@ Push the current branch, create a squash-merge PR, enable automerge, and watch C
 
    Before you resolve a conflict, check whether the work already landed through another PR. If main has all of it, close the PR with a comment that says where it landed, and close its issue.
 
-7. **Follow the release**
+7. **Report publication separately**
 
-   A merge reaches players only when main's build publishes a release:
+   Verify the merge on main. Check the separate Release run for that merge once and report its status and URL. A queued or failed Mac build holds publication for all platforms. It does not block CI or completion of the merge task.
+
    ```bash
-   .agents/skills/ship/scripts/follow.sh release
+   MERGE_SHA=$(gh pr view --json mergeCommit --jq '.mergeCommit.oid')
+   git fetch origin main && git merge-base --is-ancestor "$MERGE_SHA" origin/main
+   gh run list --workflow release.yml --event push --commit "$MERGE_SHA" --limit 1 --json status,conclusion,url
    ```
-   It retries jobs that GitHub never found a runner for, up to five times. Any other failure exits 4 and needs a fix.
+
+   Only when asked to follow publication, run `.agents/skills/ship/scripts/follow.sh release`. It follows the newest release and retries jobs that never got a runner up to five times.
 
 ## Stacked PRs
 
@@ -79,4 +83,4 @@ If one PR contains another's commits, enable auto-merge only on the first. Which
 
 ## Output
 
-Report the PR URL, whether it merged, and whether the release was published.
+Report the PR URL, merge commit and release status. Include the run URL when available.
