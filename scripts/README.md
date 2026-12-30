@@ -79,4 +79,4 @@ Update [local checks](ci-checks.sh) and [CI](../.github/workflows/ci.yml) togeth
 
 Pin Actions to full commit hashes with versions in comments. Only release and Dependabot auto-merge jobs write to the repo. The monthly grouped Dependabot PR merges when green and waits for the next ordinary merge to release.
 
-Ordinary pushes to main start [CI](../.github/workflows/ci.yml) and [Release](../.github/workflows/release.yml) independently. Allow automatic publication without separate approval. Always attempt Linux and both macOS architectures. Publish them together only when every build succeeds. A delayed or failed Mac build holds the release while checks finish independently. Fix main check failures in a new PR.
+Ordinary pushes to main run [CI](../.github/workflows/ci.yml). Only successful push checks for the current main commit start [Release](../.github/workflows/release.yml) builds. Package that checked commit for Linux and both macOS architectures and publish all three together automatically. A delayed or failed Mac build holds publication without blocking CI. Fix main check failures in a new PR.

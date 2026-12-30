@@ -67,12 +67,14 @@ Push the current branch, create a squash-merge PR, enable automerge, and watch C
 
 7. **Report publication separately**
 
-   Verify the merge on main. Check the separate Release run for that merge once and report its status and URL. A queued or failed Mac build holds publication for all platforms. It does not block CI or completion of the merge task.
+   Verify the merge on main. Check main CI and Release once for that merge. Report pending CI as awaiting checks. Only a successful push run for the current main commit permits packaging. A queued or failed Mac build holds publication for all platforms. It does not block CI or completion of the merge task.
 
    ```bash
    MERGE_SHA=$(gh pr view --json mergeCommit --jq '.mergeCommit.oid')
    git fetch origin main && git merge-base --is-ancestor "$MERGE_SHA" origin/main
-   gh run list --workflow release.yml --event push --commit "$MERGE_SHA" --limit 1 --json status,conclusion,url
+   gh run list --workflow ci.yml --event push --commit "$MERGE_SHA" --limit 1 --json status,conclusion,url
+   gh run list --workflow release.yml --event workflow_run --commit "$MERGE_SHA" --json displayTitle,headSha,status,conclusion,url \
+     --jq 'map(select(.displayTitle == ("Release " + .headSha))) | .[:1]'
    ```
 
    Only when asked to follow publication, run `.agents/skills/ship/scripts/follow.sh release`. It follows the newest release and retries jobs that never got a runner up to five times.
