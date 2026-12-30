@@ -19,6 +19,6 @@ pub use milestones::{MinigameDifficulty, MinigameType};
 pub use persistence::{load_achievements, save_achievements, save_selected_title};
 pub use titles::get_title_text;
 pub use types::{
-    AchievementCategory, AchievementId, Achievements, Act, UiBorderStyle, UnlockedAchievement,
+    AchievementCategory, AchievementId, Achievements, UiBorderStyle, UnlockedAchievement,
     SELECTABLE_UI_BORDER_STYLES,
 };

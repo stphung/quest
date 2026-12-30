@@ -106,11 +106,11 @@ pub enum GameOverlay {
     LoomDiscovery,
     /// Vessel signal discovery celebration modal (Zone 50 final boss)
     VesselDiscovery,
-    /// The Vessel construction overlay ([V]); `confirm_pending` is the
-    /// all-or-nothing launch confirmation modal
-    Vessel {
-        confirm_pending: bool,
-    },
+    /// The Vessel screen ([V]): what the Vessel still needs, and the way
+    /// into the departure once it is ready
+    Vessel,
+    /// The departure being watched, full screen, from the Vessel screen
+    VesselDeparture(crate::vessel::departure::Departure),
     /// Pattern milestone unlock celebration modal
     PatternMilestoneUnlock {
         milestone: crate::loom::PatternMilestone,

@@ -83,23 +83,9 @@ pub struct GameState {
     /// True after the Zone 50 final boss first falls — enables Vessel ticker
     /// whispers and the [V] overlay (persistent, survives prestige)
     pub vessel_signal_discovered: bool,
-    /// True after the player confirms the Vessel launch and burns
-    /// `vessel::LAUNCH_PR_COST` (250,000) PR
-    pub vessel_launched: bool,
-    /// True once the Vessel reaches the Tree — the crossing is over and
-    /// Act 3, whenever it exists, keys off this the way Act 2 keyed off
-    /// `vessel_launched` (persistent, survives everything)
-    pub vessel_arrived: bool,
-    /// True once the ferryman era ends — the last souls carried out of
-    /// the dark (spec 9). Act 3's real gate; `vessel_arrived` remains the
-    /// record of the first arrival (persistent, survives everything)
-    pub last_crossing_complete: bool,
-    /// True once the 5-beat launch transition has played through to its end.
-    /// While `vessel_launched && !vessel_transition_played`, the game loop
-    /// shows the transition instead of the Voyage (persistent, so an
-    /// interrupted transition resumes from its first beat next launch
-    /// rather than replaying every session or getting skipped forever)
-    pub vessel_transition_played: bool,
+    /// True once the departure has been watched to its end. Watching spends
+    /// nothing, and it can be watched again (persistent)
+    pub vessel_departure_seen: bool,
     /// Play-time seconds when the last Vessel whisper was pushed (transient)
     pub vessel_last_whisper_at: u64,
     /// Active challenge minigame (transient, not saved)
@@ -182,10 +168,7 @@ impl GameState {
             storm_sigils: StormSigils::new(),
             ascension_level: 0,
             vessel_signal_discovered: false,
-            vessel_launched: false,
-            vessel_arrived: false,
-            last_crossing_complete: false,
-            vessel_transition_played: false,
+            vessel_departure_seen: false,
             vessel_last_whisper_at: 0,
             active_minigame: None,
             session_kills: 0,

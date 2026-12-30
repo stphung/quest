@@ -120,7 +120,7 @@ fn waiting_update(ctx: &HintContext) -> Option<Hint> {
 /// All hints in the order they are shown, without Esc and the update.
 fn key_hints(game_state: &GameState, ctx: &HintContext) -> Vec<Hint> {
     let plain = |color| Style::default().fg(color);
-    let mut hints = Vec::with_capacity(11);
+    let mut hints = Vec::with_capacity(12);
 
     hints.push(if can_prestige(game_state) {
         Hint::new(
@@ -193,6 +193,12 @@ fn key_hints(game_state: &GameState, ctx: &HintContext) -> Vec<Hint> {
     if ctx.loom_discovered {
         let style = plain(Color::Rgb(180, 120, 220));
         hints.push(Hint::new('L', "Loom", "Loom", "[L]Loom", style, system));
+    }
+    if game_state.vessel_signal_discovered {
+        let style = plain(super::vessel_scene::VESSEL_VIOLET);
+        hints.push(Hint::new(
+            'V', "Vessel", "Vessel", "[V]essel", style, system,
+        ));
     }
     if ctx.show_ascend {
         let style = plain(Color::Rgb(255, 215, 0));
@@ -466,6 +472,42 @@ mod tests {
         assert_eq!(keys(&fitted(70, 1)), "PHSGDLU");
         // The Deep has news, so its key outlasts the others
         assert_eq!(keys(&fitted(8, 1)), "D");
+    }
+
+    /// The Vessel has a key from the signal on, between the Loom and Ascension.
+    #[test]
+    fn the_vessel_gets_a_key_once_its_signal_is_found() {
+        let ctx = HintContext {
+            haven_discovered: false,
+            soulforge_discovered: false,
+            stormglass_discovered: false,
+            deep: DeepIndicatorStatus::Hidden,
+            loom_discovered: true,
+            show_ascend: true,
+            pending_achievements: 0,
+            update_info: None,
+            update_check_completed: true,
+            update_check_failed: false,
+        };
+        let shown = |state: &GameState, width| {
+            let lines = fit(key_hints(state, &ctx), width, 1);
+            lines
+                .iter()
+                .map(|line| line.to_string())
+                .collect::<Vec<_>>()
+        };
+        let mut state = GameState::new("Hero".into(), 0);
+        assert_eq!(keys(&shown(&state, 120)), "PLUAW!");
+
+        state.vessel_signal_discovered = true;
+        assert_eq!(keys(&shown(&state, 120)), "PLVUAW!");
+        assert!(shown(&state, 120)[0].contains("[V] Vessel"));
+        // The smallest terminal still names the key.
+        assert!(
+            shown(&state, 40)[0].contains("[V]essel"),
+            "{:?}",
+            shown(&state, 40)
+        );
     }
 
     #[test]

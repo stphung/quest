@@ -2441,9 +2441,9 @@ fn test_vessel_whispers_require_signal_and_stop_after_launch() {
     tick_stages::tick_vessel_whispers(&mut state, &mut result);
     assert!(result.events.is_empty());
 
-    // Launched: silent.
+    // Departure watched: silent.
     state.vessel_signal_discovered = true;
-    state.vessel_launched = true;
+    state.vessel_departure_seen = true;
     let mut result2 = TickResult::default();
     tick_stages::tick_vessel_whispers(&mut state, &mut result2);
     assert!(result2.events.is_empty());

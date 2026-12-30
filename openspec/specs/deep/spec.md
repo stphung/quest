@@ -30,7 +30,7 @@ The Deep SHALL stay hidden until a hero at Prestige Rank 15 or higher defeats th
 
 ### Requirement: Share the guild and its progress
 
-The account SHALL keep the entire guild in `deep.json` across prestige and character switches. This includes mercenaries, running missions, uncollected results, offers, recruits, Warband Marks, guild rank, cleared Layers, familiarity and infrastructure. After discovery any Act 1 hero SHALL have access, regardless of Prestige Rank.
+The account SHALL keep the entire guild in `deep.json` across prestige and character switches. This includes mercenaries, running missions, uncollected results, offers, recruits, Warband Marks, guild rank, cleared Layers, familiarity and infrastructure. After discovery any hero SHALL have access, regardless of Prestige Rank.
 
 #### Scenario: Prestige preserves operational state
 
@@ -157,7 +157,7 @@ An injured mercenary SHALL be unavailable for missions. Recovery SHALL take a ra
 
 #### Scenario: A mission ends overnight
 
-- **WHEN** an Act 1 hero returns 10 hours after a mission ended in which a member was injured
+- **WHEN** a hero returns 10 hours after a mission ended in which a member was injured
 - **THEN** at most 2 hours of an ordinary recovery are left, and a member who needed less than 10 hours is already available
 
 ### Requirement: Mercenary quality and starting stats
@@ -497,11 +497,11 @@ Normal launch prices in Marks SHALL use the Layer number L. Supply Run costs `5 
 
 ### Requirement: Resolve missions on the real clock
 
-Each mission SHALL use a UTC end time and run without mid-mission decisions. The game SHALL resolve a mission when a Deep update finds its end time has passed. Overdue missions SHALL resolve in the order they ended, as of their end times. Loading an Act 1 hero SHALL resolve all of them by the same rules and refresh offers and recruits. Results wait in a queue for review. The warband log retains at most the ten most recent outcomes.
+Each mission SHALL use a UTC end time and run without mid-mission decisions. The game SHALL resolve a mission when a Deep update finds its end time has passed. Overdue missions SHALL resolve in the order they ended, as of their end times. Loading a hero SHALL resolve all of them by the same rules and refresh offers and recruits. Results wait in a queue for review. The warband log retains at most the ten most recent outcomes.
 
 #### Scenario: Mission completes while game is closed
 
-- **WHEN** a mission's end time passed while the game was not running and an Act 1 hero is loaded
+- **WHEN** a mission's end time passed while the game was not running and a hero is loaded
 - **THEN** the game applies the outcome and rewards and queues the result for review
 
 #### Scenario: Tick detects a completed mission
@@ -511,17 +511,12 @@ Each mission SHALL use a UTC end time and run without mid-mission decisions. The
 
 ### Requirement: When Deep updates wait
 
-The Deep SHALL process missions only for Act 1 heroes. While a hero fishes or a Storm Leviathan window is open, checks wait and mission end times stay unchanged. All overdue missions SHALL resolve when processing resumes. A hero on the Voyage leaves them for the account’s next Act 1 hero (see [`vessel-act2`](../vessel-act2/spec.md)).
+The Deep SHALL process missions for the hero in play. While a hero fishes or a Storm Leviathan window is open, checks wait and mission end times stay unchanged. All overdue missions SHALL resolve when processing resumes.
 
 #### Scenario: Mission ends while the hero is fishing
 
 - **WHEN** a mission's end time passes during a fishing session
 - **THEN** the mission is resolved as soon as the session is over
-
-#### Scenario: A hero on the Voyage leaves missions waiting
-
-- **WHEN** a mission ends before a player loads a hero on the Voyage
-- **THEN** its result waits for an Act 1 hero to load
 
 ### Requirement: Advance running missions during a Chrono Surge
 
@@ -782,7 +777,7 @@ Only a successful Gateway Expedition SHALL permanently open the Gateway and enab
 
 ### Requirement: Navigate the Deep
 
-After discovery D SHALL open Layers in Act 1. Pending results take priority. Outside selection and confirmation Esc closes the tab. Except during squad selection Left and Right cycle through Layers, Active, Deploy, Roster and Recruit. `?` toggles tab help. Layers shows familiarity, infrastructure, durations where offers remain and what clears the frontier. Active lists missions and recent outcomes. Deploy offers missions and squad selection. Roster and Recruit manage mercenaries.
+After discovery D SHALL open Layers. Pending results take priority. Outside selection and confirmation Esc closes the tab. Except during squad selection Left and Right cycle through Layers, Active, Deploy, Roster and Recruit. `?` toggles tab help. Layers shows familiarity, infrastructure, durations where offers remain and what clears the frontier. Active lists missions and recent outcomes. Deploy offers missions and squad selection. Roster and Recruit manage mercenaries.
 
 #### Scenario: The Deep is not discovered
 
@@ -800,7 +795,7 @@ The D key hint SHALL mark running missions and use a different mark for waiting 
 
 #### Scenario: Results came in while the game was closed
 
-- **WHEN** an Act 1 hero is loaded and a mission finished while the game was closed
+- **WHEN** a hero is loaded and a mission finished while the game was closed
 - **THEN** the D entry in the key list shows that a result is waiting
 
 #### Scenario: A mission is running

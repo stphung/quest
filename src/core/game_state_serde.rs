@@ -39,13 +39,7 @@ pub(crate) struct FlatGameState {
     #[serde(default)]
     pub vessel_signal_discovered: bool,
     #[serde(default)]
-    pub vessel_launched: bool,
-    #[serde(default)]
-    pub vessel_arrived: bool,
-    #[serde(default)]
-    pub last_crossing_complete: bool,
-    #[serde(default)]
-    pub vessel_transition_played: bool,
+    pub vessel_departure_seen: bool,
 }
 
 impl From<&crate::core::game_state::GameState> for FlatGameState {
@@ -70,10 +64,7 @@ impl From<&crate::core::game_state::GameState> for FlatGameState {
             storm_sigils: state.storm_sigils.clone(),
             ascension_level: state.ascension_level,
             vessel_signal_discovered: state.vessel_signal_discovered,
-            vessel_launched: state.vessel_launched,
-            vessel_arrived: state.vessel_arrived,
-            last_crossing_complete: state.last_crossing_complete,
-            vessel_transition_played: state.vessel_transition_played,
+            vessel_departure_seen: state.vessel_departure_seen,
         }
     }
 }
@@ -111,10 +102,7 @@ impl FlatGameState {
             storm_sigils: self.storm_sigils,
             ascension_level: self.ascension_level,
             vessel_signal_discovered: self.vessel_signal_discovered,
-            vessel_launched: self.vessel_launched,
-            vessel_arrived: self.vessel_arrived,
-            last_crossing_complete: self.last_crossing_complete,
-            vessel_transition_played: self.vessel_transition_played,
+            vessel_departure_seen: self.vessel_departure_seen,
             // Transient fields — defaults
             vessel_last_whisper_at: 0,
             active_fishing: None,

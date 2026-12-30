@@ -15,56 +15,11 @@ pub enum AchievementCategory {
     Deep,
     Loom,
     Stats,
-    // Act II · The Crossing subsections
-    Voyage,
-    Ferry,
-    Era,
-}
-
-/// The game's acts, as the achievement browser sections them: each act
-/// owns an ordered slice of categories.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Act {
-    ActI,
-    ActII,
-}
-
-impl Act {
-    pub fn name(&self) -> &'static str {
-        match self {
-            Act::ActI => "ACT I \u{00b7} The Ascent",
-            Act::ActII => "ACT II \u{00b7} The Crossing",
-        }
-    }
-
-    /// The act's categories, in display order. Every category belongs to
-    /// exactly one act (asserted by `acts_partition_the_categories`).
-    pub fn categories(&self) -> &'static [AchievementCategory] {
-        match self {
-            Act::ActI => &[
-                AchievementCategory::Combat,
-                AchievementCategory::Level,
-                AchievementCategory::Prestige,
-                AchievementCategory::Progression,
-                AchievementCategory::Challenges,
-                AchievementCategory::Exploration,
-                AchievementCategory::Deep,
-                AchievementCategory::Loom,
-                AchievementCategory::Stats,
-            ],
-            Act::ActII => &[
-                AchievementCategory::Voyage,
-                AchievementCategory::Ferry,
-                AchievementCategory::Era,
-            ],
-        }
-    }
 }
 
 impl AchievementCategory {
-    /// All categories in display order (Act I's, then Act II's).
-    #[allow(dead_code)] // Only tests use it: the browser goes by `Act::categories()`
-    pub const ALL: [AchievementCategory; 12] = [
+    /// All categories in display order.
+    pub const ALL: [AchievementCategory; 9] = [
         AchievementCategory::Combat,
         AchievementCategory::Level,
         AchievementCategory::Prestige,
@@ -74,9 +29,6 @@ impl AchievementCategory {
         AchievementCategory::Deep,
         AchievementCategory::Loom,
         AchievementCategory::Stats,
-        AchievementCategory::Voyage,
-        AchievementCategory::Ferry,
-        AchievementCategory::Era,
     ];
 
     /// Display name for the category.
@@ -91,20 +43,6 @@ impl AchievementCategory {
             AchievementCategory::Deep => "The Deep",
             AchievementCategory::Loom => "Loom",
             AchievementCategory::Stats => "Stats",
-            AchievementCategory::Voyage => "The Voyage",
-            AchievementCategory::Ferry => "The Ferry",
-            AchievementCategory::Era => "The Era",
-        }
-    }
-
-    /// The act this category belongs to.
-    #[allow(dead_code)] // Only tests use it
-    pub fn act(&self) -> Act {
-        match self {
-            AchievementCategory::Voyage | AchievementCategory::Ferry | AchievementCategory::Era => {
-                Act::ActII
-            }
-            _ => Act::ActI,
         }
     }
 }
@@ -385,24 +323,6 @@ pub enum AchievementId {
     LoomPattern16,  // Complete 16 Woven Patterns (unlocks Z39-42)
     LoomPattern22,  // Complete 22 Woven Patterns (unlocks Z43-46)
     LoomPattern28,  // Complete all 28 Woven Patterns (unlocks Z47-50)
-    // The Vessel (Act 2)
-    TheBurn,         // Launch the Vessel (the 250,000 PR burn)
-    TheRootsOfLight, // First arrival at the Tree
-    FerrymanI,       // 1,000 souls delivered (lifetime)
-    FerrymanII,      // 10,000 souls delivered (lifetime)
-    FerrymanIII,     // 50,000 souls delivered (lifetime)
-    TheLastCrossing, // Complete the ferry era (the old world empties)
-    TheCovenantKept, // Complete the era with no crew soul ever lost
-    // The Vessel (Act 2) — collection achievements. "All six refits" and "all
-    // eight souls" are missing on purpose: refits are 3 one-of-two doors, the
-    // crew seats 7 of the 8 souls, and both start again with each crossing.
-    EveryStarAHarbor, // Dock at all 38 waypoints (lifetime union across crossings)
-    CompanyOnTheRoad, // Hail all 5 pilgrim ships (lifetime union across crossings)
-    EarToTheWater,    // Know all 8 rumors at once within a single crossing
-    ThreeDoorsOpened, // Take a refit at all three shipyard doors in one crossing
-    TheFullTable,     // Make landfall with all seven crew berths filled
-    HeavyLading,      // Deliver 2,500+ souls in a single crossing
-    TheSwiftPassage,  // Complete a crossing in 8 sea-days or fewer
     // Power Cores — unlocked at fracture zone unlock layers
     PowerCoreI,   // Deep Layer 3 — Red Fault core
     PowerCoreII,  // Deep Layer 7 — Mirror Scar core
@@ -423,7 +343,7 @@ impl AchievementId {
     /// constant can be replaced with a `const_assert!` that computes the count
     /// automatically.
     #[allow(dead_code)] // Only tests use it
-    pub const VARIANT_COUNT: usize = 254;
+    pub const VARIANT_COUNT: usize = 240;
 }
 
 /// Static definition of an achievement.
@@ -601,12 +521,46 @@ impl UiBorderStyle {
     }
 }
 
+/// The achievement with this saved name, if this version of the game has one.
+fn known_achievement(name: &str) -> Option<AchievementId> {
+    use serde::de::value::{Error, StrDeserializer};
+    AchievementId::deserialize(StrDeserializer::<Error>::new(name)).ok()
+}
+
+/// Reads a map kept by achievement and leaves out every achievement this
+/// version does not have, such as one from a newer version. A name the game
+/// does not know would otherwise fail the whole account file, and an account
+/// that fails to load starts over.
+fn known_achievements<'de, D, V>(deserializer: D) -> Result<HashMap<AchievementId, V>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    V: Deserialize<'de>,
+{
+    let saved: HashMap<String, V> = HashMap::deserialize(deserializer)?;
+    Ok(saved
+        .into_iter()
+        .filter_map(|(name, value)| known_achievement(&name).map(|id| (id, value)))
+        .collect())
+}
+
+/// Reads the chosen title, which is none if this version does not have its
+/// achievement. See `known_achievements`.
+fn known_title<'de, D>(deserializer: D) -> Result<Option<AchievementId>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let saved: Option<String> = Option::deserialize(deserializer)?;
+    Ok(saved.as_deref().and_then(known_achievement))
+}
+
 /// Global achievement state (saved to disk).
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Achievements {
     /// Map of unlocked achievements.
+    #[serde(deserialize_with = "known_achievements")]
     pub unlocked: HashMap<AchievementId, UnlockedAchievement>,
     /// Progress tracking for multi-stage achievements.
+    #[serde(deserialize_with = "known_achievements")]
     pub progress: HashMap<AchievementId, AchievementProgress>,
 
     // Aggregate tracking across all characters
@@ -626,31 +580,12 @@ pub struct Achievements {
     pub highest_deep_layer: u32,
     #[serde(default)]
     pub highest_guild_rank: u32,
-    /// Lifetime souls carried across on the Vessel (Act 2) — drives the
-    /// Ferryman tiers.
-    #[serde(default)]
-    pub total_souls_delivered: u64,
-    /// Crew souls lost across all crossings (authored scenes are the only
-    /// source) — zero at era end earns The Covenant Kept.
-    #[serde(default)]
-    pub souls_lost_lifetime: u32,
-    /// Union of every waypoint the Vessel has docked at, one bit per
-    /// `WaypointId` (38 authored waypoints; a mask-width guard test pins
-    /// `<= 64`). Per-crossing `visited` resets at each departure — this is
-    /// the persistent union that drives Every Star a Harbor.
-    #[serde(default)]
-    pub waypoints_docked_mask: u64,
-    /// Union of every pilgrim ship hailed, one bit per ship index (5
-    /// authored ships). Per-crossing `hailed` resets — this union drives
-    /// Company on the Road.
-    #[serde(default)]
-    pub pilgrims_hailed_mask: u8,
     /// Global border style applied to panel UI.
     #[serde(default)]
     pub ui_border_style: UiBorderStyle,
 
     /// Currently selected title (account-wide).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_title")]
     pub selected_title: Option<AchievementId>,
 
     /// Achievements unlocked but not yet viewed (not persisted) - for UI indicator
@@ -728,9 +663,6 @@ mod tests {
                 AchievementCategory::Deep,
                 AchievementCategory::Loom,
                 AchievementCategory::Stats,
-                AchievementCategory::Voyage,
-                AchievementCategory::Ferry,
-                AchievementCategory::Era,
             ]
         );
     }
@@ -1775,26 +1707,48 @@ mod tests {
 }
 
 #[cfg(test)]
-mod act_partition_tests {
-    use super::{AchievementCategory, Act};
+mod unknown_achievement_tests {
+    use super::{AchievementId, Achievements};
 
+    /// An account file that names achievements this version does not have
+    /// still loads. Everything else in it is kept, and the next save leaves
+    /// the unknown ones out.
     #[test]
-    fn acts_partition_the_categories() {
-        let mut seen: Vec<AchievementCategory> = Vec::new();
-        for act in [Act::ActI, Act::ActII] {
-            for c in act.categories() {
-                assert_eq!(c.act(), act, "{c:?} claims a different act");
-                assert!(!seen.contains(c), "{c:?} appears in two acts");
-                seen.push(*c);
-            }
-        }
-        assert_eq!(
-            seen.len(),
-            AchievementCategory::ALL.len(),
-            "every category belongs to exactly one act"
-        );
-        for c in AchievementCategory::ALL {
-            assert!(seen.contains(&c));
-        }
+    fn an_account_with_unknown_achievements_still_loads() {
+        let old = r#"{"unlocked":{
+                "SlayerI":{"unlocked_at":1700000000,"character_name":"Ada"},
+                "FromAnotherVersion":{"unlocked_at":1700000001,"character_name":"Ada"}},
+            "progress":{"FromAnotherVersion":{"current":3,"target":5}},
+            "total_kills":7,"total_bosses_defeated":0,"total_fish_caught":0,
+            "total_dungeons_completed":0,"total_minigame_wins":0,
+            "highest_prestige_rank":0,"highest_level":0,"highest_fishing_rank":0,
+            "zones_fully_cleared":0,"expanse_cycles_completed":0,
+            "a_total_from_another_version":51000,"selected_title":"FromAnotherVersion"}"#;
+        let loaded: Achievements = serde_json::from_str(old).expect("the account loads");
+        assert_eq!(loaded.total_kills, 7);
+        assert!(loaded.is_unlocked(AchievementId::SlayerI));
+        assert_eq!(loaded.unlocked_count(), 1);
+        assert!(loaded.progress.is_empty());
+        assert_eq!(loaded.selected_title, None);
+
+        let saved = serde_json::to_string(&loaded).unwrap();
+        assert!(!saved.contains("FromAnotherVersion"), "{saved}");
+        assert!(!saved.contains("a_total_from_another_version"), "{saved}");
+    }
+
+    /// A known title and a file without one both load as before.
+    #[test]
+    fn a_known_title_is_kept() {
+        let mut account = Achievements::default();
+        account.unlock(AchievementId::SlayerI, None);
+        account.selected_title = Some(AchievementId::SlayerI);
+        let saved = serde_json::to_string(&account).unwrap();
+        let loaded: Achievements = serde_json::from_str(&saved).unwrap();
+        assert_eq!(loaded.selected_title, Some(AchievementId::SlayerI));
+
+        let without = saved.replace(r#""selected_title":"SlayerI""#, r#""selected_title":null"#);
+        assert_ne!(without, saved);
+        let loaded: Achievements = serde_json::from_str(&without).unwrap();
+        assert_eq!(loaded.selected_title, None);
     }
 }

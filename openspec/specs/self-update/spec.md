@@ -143,7 +143,7 @@ Only `quest update` SHALL offer to install a release. It shows both versions, up
 
 ### Requirement: Back up the saves first
 
-On acceptance Quest SHALL show the backup directory, download URL and destination, extraction directory and program to replace. Before downloading it SHALL copy all top-level `.json` files, including Act 2 saves but excluding the legacy credential file `.cloud.json`, into `backups/YYYY-MM-DD_HHMMSS` in the save directory, using local time. It skips subfolders and skips the backup if there are no files to copy. A copy error SHALL stop the update.
+On acceptance Quest SHALL show the backup directory, download URL and destination, extraction directory and program to replace. Before downloading it SHALL copy all top-level `.json` files except the legacy credential file `.cloud.json` into `backups/YYYY-MM-DD_HHMMSS` in the save directory, using local time. It skips subfolders and skips the backup if there are no files to copy. A copy error SHALL stop the update.
 
 #### Scenario: An isolated save folder
 

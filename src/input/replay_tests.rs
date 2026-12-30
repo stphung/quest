@@ -1122,8 +1122,7 @@ fn wiki_hotkey_shows_the_link_when_no_browser_opens() {
 }
 
 #[test]
-fn achievement_browser_tab_toggles_act_and_cycling_stays_in_act() {
-    use crate::achievements::Act;
+fn achievement_browser_cycling_wraps_around_every_category() {
     fn browser(h: &InputHarness) -> &AchievementBrowserState {
         match &h.overlay {
             GameOverlay::Achievements { browser, .. } => browser,
@@ -1133,170 +1132,233 @@ fn achievement_browser_tab_toggles_act_and_cycling_stays_in_act() {
 
     let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
     h.char('a');
-    assert_eq!(browser(&h).selected_act, Act::ActI);
     assert_eq!(browser(&h).selected_category, AchievementCategory::Combat);
 
-    // Cycling left from Combat wraps WITHIN Act I (to Stats), never into
-    // Act II's subsections.
     h.press(KeyCode::Left);
     assert_eq!(browser(&h).selected_category, AchievementCategory::Stats);
-    assert_eq!(browser(&h).selected_act, Act::ActI);
-
-    // Tab crosses to Act II, landing on its first subsection.
-    h.press(KeyCode::Tab);
-    assert_eq!(browser(&h).selected_act, Act::ActII);
-    assert_eq!(browser(&h).selected_category, AchievementCategory::Voyage);
-    assert_eq!(browser(&h).selected_index, 0, "list selection resets");
-
-    // Act II cycling wraps within its three subsections.
     h.press(KeyCode::Right);
-    assert_eq!(browser(&h).selected_category, AchievementCategory::Ferry);
-    h.press(KeyCode::Right);
-    assert_eq!(browser(&h).selected_category, AchievementCategory::Era);
-    h.press(KeyCode::Right);
-    assert_eq!(browser(&h).selected_category, AchievementCategory::Voyage);
-
-    // Tab returns to Act I.
-    h.press(KeyCode::Tab);
-    assert_eq!(browser(&h).selected_act, Act::ActI);
     assert_eq!(browser(&h).selected_category, AchievementCategory::Combat);
-}
 
-#[test]
-fn vessel_hotkey_stays_inert_while_act2_is_dark_shipped() {
-    // Act 2 ships dark (`vessel::ACT2_ENABLED == false`); even a qualified
-    // signal must not surface the `[V]` overlay unless a session opts in via
-    // `QUEST_ACT2=1`. This test asserts the kill-switch itself, so it only
-    // makes sense in the default (Act 2 disabled) configuration.
-    assert!(
-        !crate::vessel::act2_enabled(),
-        "this test assumes Act 2 is dark-shipped in this run"
-    );
-
-    let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
-    h.state.vessel_signal_discovered = true;
-    h.char('v');
-    assert!(
-        h.overlay_is_none(),
-        "[V] must stay inert while Act 2 is dark-shipped"
+    // Tab once switched acts. There is one list now, and Tab does nothing.
+    h.press(KeyCode::Down);
+    let before = (browser(&h).selected_category, browser(&h).selected_index);
+    assert_eq!(h.press(KeyCode::Tab), InputResult::Continue);
+    assert_eq!(
+        (browser(&h).selected_category, browser(&h).selected_index),
+        before
     );
 }
 
-/// Fully qualify a harness state for the launch burn: signal, Ascension X,
-/// the PR, and all 28 Woven Patterns.
+// -- The Vessel screen and the departure ----------------------------------
+
+/// Signal, Ascension X, the ranks (and `spare` more), and all 28 Woven
+/// Patterns.
 #[cfg(test)]
-fn qualify_for_launch(h: &mut InputHarness, pr_headroom: u64) {
+fn make_the_vessel_ready(h: &mut InputHarness, spare: u64) {
     h.state.vessel_signal_discovered = true;
-    h.state.ascension_level = 10;
-    h.state.prestige_rank = crate::vessel::LAUNCH_PR_COST + pr_headroom;
+    h.state.ascension_level = crate::vessel::LAUNCH_REQUIRED_ASCENSION;
+    h.state.prestige_rank = crate::vessel::LAUNCH_PR_COST + spare;
     crate::loom::initialize_loom(&mut h.loom_state);
     crate::loom::complete_discovery(&mut h.loom_state);
-    for p in h.loom_state.persistent.patterns.iter_mut().take(28) {
+    let patterns = &mut h.loom_state.persistent.patterns;
+    for p in patterns
+        .iter_mut()
+        .take(crate::vessel::LAUNCH_REQUIRED_PATTERNS)
+    {
         p.completed = true;
     }
 }
 
-#[test]
-fn flag_on_vessel_hotkey_opens_overlay_and_enter_burns_the_launch() {
-    // Self-skipping flag-ON smoke test: a green no-op in ordinary (dark)
-    // runs; actually exercised by the dedicated `QUEST_ACT2=1 cargo test
-    // flag_on` step in CI / scripts/ci-checks.sh, which reruns the built
-    // test binaries in a fresh process where the OnceLock caches the flag ON.
-    if !crate::vessel::act2_enabled() {
-        return;
+/// The text of the Vessel screen or the departure, whichever is open.
+/// `InputHarness::render` doesn't draw them.
+#[cfg(test)]
+fn render_vessel(h: &InputHarness) -> String {
+    use ratatui::{backend::TestBackend, Terminal};
+
+    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    terminal
+        .draw(|frame| {
+            let area = frame.area();
+            let ctx = crate::ui::responsive::LayoutContext::from_frame(frame);
+            match &h.overlay {
+                GameOverlay::Vessel => crate::ui::vessel_scene::render_vessel_overlay(
+                    frame,
+                    area,
+                    &h.state,
+                    &h.loom_state,
+                    &ctx,
+                ),
+                GameOverlay::VesselDeparture(departure) => {
+                    crate::ui::vessel_scene::render_departure(frame, area, departure)
+                }
+                _ => panic!("neither the Vessel screen nor the departure is open"),
+            }
+        })
+        .unwrap();
+    terminal.backend().to_string()
+}
+
+/// The beat of the departure on screen, if it is playing.
+#[cfg(test)]
+fn departure_beat(h: &InputHarness) -> Option<u8> {
+    match &h.overlay {
+        GameOverlay::VesselDeparture(departure) => Some(departure.beat),
+        _ => None,
     }
+}
 
+/// The hero panel names the key once there is a Vessel to look at.
+#[test]
+fn the_hero_panel_points_to_the_vessel_once_the_signal_is_found() {
     let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
-    h.state.vessel_signal_discovered = true;
-    h.char('v');
-    assert!(
-        matches!(
-            h.overlay,
-            GameOverlay::Vessel {
-                confirm_pending: false
-            }
-        ),
-        "[V] opens the Vessel overlay once the signal is discovered"
-    );
+    for (width, height) in [(160, 45), (120, 40), (80, 30)] {
+        h.state.vessel_signal_discovered = false;
+        h.state.vessel_departure_seen = false;
+        assert!(!h.render(width, height).contains("[V] Vessel"));
 
-    // Unqualified Enter must not arm the confirm; Esc closes.
-    h.press(KeyCode::Enter);
-    assert!(
-        matches!(
-            h.overlay,
-            GameOverlay::Vessel {
-                confirm_pending: false
-            }
-        ),
-        "Enter without the prerequisites must not arm the confirm"
-    );
+        h.state.vessel_signal_discovered = true;
+        let waiting = h.render(width, height);
+        assert!(
+            waiting.contains("The branch withers... [V] Vessel"),
+            "{waiting}"
+        );
+
+        h.state.vessel_departure_seen = true;
+        let seen = h.render(width, height);
+        assert!(seen.contains("The Vessel awaits [V] Vessel"), "{seen}");
+    }
+}
+
+#[test]
+fn the_vessel_screen_opens_once_the_signal_is_found() {
+    let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+    h.char('v');
+    assert!(h.overlay_is_none(), "no signal, no Vessel");
+
+    h.state.vessel_signal_discovered = true;
+    for v in ['v', 'V'] {
+        h.char(v);
+        assert!(matches!(h.overlay, GameOverlay::Vessel), "[{v}]");
+        assert!(render_vessel(&h).contains("The Origin Thread has spoken"));
+        h.press(KeyCode::Esc);
+        assert!(h.overlay_is_none());
+    }
+}
+
+#[test]
+fn enter_does_nothing_before_the_vessel_is_ready() {
+    let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+    make_the_vessel_ready(&mut h, 0);
+    h.state.prestige_rank -= 1;
+    h.char('v');
+    assert!(!render_vessel(&h).contains("[Enter]"));
+    assert_eq!(h.press(KeyCode::Enter), InputResult::Continue);
+    assert!(matches!(h.overlay, GameOverlay::Vessel));
+    assert!(!h.state.vessel_departure_seen);
+}
+
+/// The whole of Act I's ending: five scenes, nothing spent, saved once, and
+/// the hero still at home afterwards.
+#[test]
+fn watching_the_departure_spends_nothing_and_is_saved_once() {
+    use crate::vessel::departure::BEAT_COUNT;
+    let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+    make_the_vessel_ready(&mut h, 5);
+    let ranks = h.state.prestige_rank;
+    let patterns = h.loom_state.persistent.completed_pattern_count();
+
+    h.char('v');
+    let screen = render_vessel(&h);
+    assert!(screen.contains("[Enter] Watch the departure"), "{screen}");
+    assert!(screen.contains("Nothing is spent"), "{screen}");
+    assert_eq!(h.press(KeyCode::Enter), InputResult::Continue);
+    for beat in 1..BEAT_COUNT {
+        assert_eq!(departure_beat(&h), Some(beat));
+        let heading = crate::vessel::departure::beat(beat).heading;
+        assert!(render_vessel(&h).contains(heading), "{heading}");
+        assert!(!h.state.vessel_departure_seen, "not over at beat {beat}");
+        assert_eq!(h.press(KeyCode::Enter), InputResult::Continue);
+    }
+    assert_eq!(departure_beat(&h), Some(BEAT_COUNT));
+
+    // Past the last scene: back on the Vessel screen, and saved at once.
+    assert_eq!(h.press(KeyCode::Enter), InputResult::NeedsSave);
+    assert!(matches!(h.overlay, GameOverlay::Vessel));
+    assert!(h.state.vessel_departure_seen);
+    assert_eq!(h.state.prestige_rank, ranks);
+    assert_eq!(h.state.ascension_level, 10);
+    assert_eq!(h.loom_state.persistent.completed_pattern_count(), patterns);
+    assert!(render_vessel(&h).contains("[Enter] Watch the departure again"));
+
+    // Watching it again changes nothing, so nothing is saved.
+    for _ in 0..=BEAT_COUNT {
+        assert_eq!(h.press(KeyCode::Enter), InputResult::Continue);
+    }
+    assert!(matches!(h.overlay, GameOverlay::Vessel));
+
+    // The hero plays on: the screen closes onto the game.
     h.press(KeyCode::Esc);
     assert!(h.overlay_is_none());
-
-    // Fully qualified: the two-step confirm reaches perform_launch, and the
-    // consequential press reports NeedsSave (a wrong variant would silently
-    // skip the save).
-    qualify_for_launch(&mut h, 5);
-    h.char('v');
-    h.press(KeyCode::Enter);
-    assert!(
-        matches!(
-            h.overlay,
-            GameOverlay::Vessel {
-                confirm_pending: true
-            }
-        ),
-        "a qualified Enter arms the confirm"
-    );
-    let result = h.press(KeyCode::Enter);
-    assert!(
-        h.state.vessel_launched,
-        "the confirmed Enter burns the launch"
-    );
-    assert_eq!(
-        h.state.prestige_rank, 5,
-        "exactly LAUNCH_PR_COST is subtracted"
-    );
-    assert_eq!(
-        result,
-        InputResult::NeedsSave,
-        "the launch must be saved immediately"
-    );
+    assert!(h.render(120, 40).contains("Hero"));
 }
 
 #[test]
-fn flag_on_esc_disarms_the_launch_confirm_without_closing() {
-    // Self-skipping flag-ON smoke test — see the note on the test above.
-    if !crate::vessel::act2_enabled() {
-        return;
-    }
-
+fn leaving_the_departure_early_does_not_count_as_watched() {
     let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
-    qualify_for_launch(&mut h, 0);
+    make_the_vessel_ready(&mut h, 0);
     h.char('v');
     h.press(KeyCode::Enter);
-    h.press(KeyCode::Esc);
-    assert!(
-        matches!(
-            h.overlay,
-            GameOverlay::Vessel {
-                confirm_pending: false
-            }
-        ),
-        "Esc disarms the confirm but keeps the overlay open"
-    );
-    assert!(!h.state.vessel_launched);
-    h.press(KeyCode::Esc);
-    assert!(h.overlay_is_none(), "a second Esc closes the overlay");
+    h.press(KeyCode::Enter);
+    assert_eq!(departure_beat(&h), Some(2));
+
+    assert_eq!(h.press(KeyCode::Esc), InputResult::Continue);
+    assert!(matches!(h.overlay, GameOverlay::Vessel));
+    assert!(!h.state.vessel_departure_seen);
+
+    // It starts over at the first scene.
+    h.press(KeyCode::Enter);
+    assert_eq!(departure_beat(&h), Some(1));
+}
+
+/// Nothing else happens while the departure plays: no key reaches the game.
+#[test]
+fn the_departure_takes_every_key() {
+    let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+    make_the_vessel_ready(&mut h, 0);
+    h.haven.discovered = true;
+    h.char('v');
+    h.press(KeyCode::Enter);
+    for key in ['h', 'p', 'a', 'v', 'q', ' '] {
+        assert_eq!(h.char(key), InputResult::Continue, "[{key}]");
+        assert_eq!(departure_beat(&h), Some(1), "[{key}]");
+    }
+    assert!(!h.haven_ui.showing);
+}
+
+/// Once watched, the departure stays open to a hero who has spent the ranks
+/// since, and a second watch asks for no save.
+#[test]
+fn a_watched_departure_can_be_watched_again_after_spending_the_ranks() {
+    use crate::vessel::departure::BEAT_COUNT;
+    let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+    h.state.vessel_signal_discovered = true;
+    h.state.vessel_departure_seen = true;
+    h.state.prestige_rank = 12;
+
+    h.char('v');
+    assert!(render_vessel(&h).contains("[Enter] Watch the departure again"));
+    h.press(KeyCode::Enter);
+    assert_eq!(departure_beat(&h), Some(1));
+    for _ in 1..BEAT_COUNT {
+        assert_eq!(h.press(KeyCode::Enter), InputResult::Continue);
+    }
+    assert_eq!(h.press(KeyCode::Enter), InputResult::Continue);
+    assert!(matches!(h.overlay, GameOverlay::Vessel));
+    assert_eq!(h.state.prestige_rank, 12);
 }
 
 #[test]
-fn flag_on_v_in_the_signal_window_opens_the_vessel_screen() {
-    // Self-skipping flag-ON smoke test — see the note on the test above.
-    if !crate::vessel::act2_enabled() {
-        return;
-    }
-
+fn v_in_the_signal_window_opens_the_vessel_screen() {
     for v in ['v', 'V'] {
         let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
         h.state.vessel_signal_discovered = true;
@@ -1321,12 +1383,7 @@ fn flag_on_v_in_the_signal_window_opens_the_vessel_screen() {
         h.char(v);
         next(&mut h, &mut waiting);
         assert!(
-            matches!(
-                h.overlay,
-                GameOverlay::Vessel {
-                    confirm_pending: false
-                }
-            ),
+            matches!(h.overlay, GameOverlay::Vessel),
             "[{v}] opens the Vessel screen, and the next message waits for it"
         );
         h.press(KeyCode::Esc);

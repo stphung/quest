@@ -79,7 +79,7 @@ A core SHALL grant exactly one whole PR per cycle of `86400 ÷ PR/day` seconds. 
 
 ### Requirement: Start the first cycle on activation
 
-A core with a missing or zero grant timestamp SHALL start its first cycle when the game first processes it. The game SHALL record the current time and award nothing until a full cycle elapses. A Breakthrough that finished while the game was closed activates its core when the next Act 1 hero plays.
+A core with a missing or zero grant timestamp SHALL start its first cycle when the game first processes it. The game SHALL record the current time and award nothing until a full cycle elapses. A Breakthrough that finished while the game was closed activates its core when the next hero plays.
 
 #### Scenario: First processing after unlock
 
@@ -91,7 +91,7 @@ A core with a missing or zero grant timestamp SHALL start its first cycle when t
 #### Scenario: Core unlocked while the game was closed
 
 - **WHEN** the Layer 3 Breakthrough ended 10 hours before the player opens the game again
-- **THEN** the Red Fault core gives its first Prestige Rank 12 hours after the next Act 1 hero is loaded
+- **THEN** the Red Fault core gives its first Prestige Rank 12 hours after the next hero is loaded
 
 ### Requirement: Pay whole cycles and keep the remaining time
 
@@ -109,13 +109,13 @@ The game SHALL pay all full cycles since a core’s last grant together. It SHAL
 - **THEN** it awards 3 PR for 36 hours
 - **AND** the next PR is due in 10 hours
 
-### Requirement: Collect ranks on loading an Act 1 hero
+### Requirement: Collect ranks on loading a hero
 
-When an Act 1 hero loads, the game SHALL pay all completed cycles at the same rate as during play, with no minimum time away or seven-day cap. Offline XP uses the previous rank. The welcome-back message SHALL include the PR total whenever it appears (see [`game-loop`](../game-loop/spec.md)). Otherwise the payment is silent. Offline grants SHALL add no ticker entries.
+When a hero loads, the game SHALL pay all completed cycles at the same rate as during play, with no minimum time away or seven-day cap. Offline XP uses the previous rank. The welcome-back message SHALL include the PR total whenever it appears (see [`game-loop`](../game-loop/spec.md)). Otherwise the payment is silent. Offline grants SHALL add no ticker entries.
 
 #### Scenario: Grants applied on load after downtime
 
-- **WHEN** an Act 1 hero with an active core returns after two full cycles and sees the welcome-back message
+- **WHEN** a hero with an active core returns after two full cycles and sees the welcome-back message
 - **THEN** 2 Prestige Rank is added on load
 - **AND** the welcome-back message shows the total of 2, with no ticker entry for each cycle
 
@@ -141,11 +141,11 @@ Each payment SHALL raise the hero’s Prestige Rank by the total earned, stoppin
 
 ### Requirement: Core clocks belong to the account
 
-Each unlock and clock SHALL persist across prestige and character switches in the account’s `deep.json`. Prestige SHALL leave ongoing cycles untouched. The game SHALL pay a cycle only once, to the Act 1 hero in play or being loaded. A hero on the Voyage leaves it for the next Act 1 hero (see [`vessel-act2`](../vessel-act2/spec.md)).
+Each unlock and clock SHALL persist across prestige and character switches in the account’s `deep.json`. Prestige SHALL leave ongoing cycles untouched. The game SHALL pay a cycle only once, to the hero in play or being loaded.
 
 #### Scenario: Two heroes on one account
 
-- **WHEN** all six cores paid out 24 hours ago, and the player loads Act 1 hero A and immediately switches to Act 1 hero B
+- **WHEN** all six cores paid out 24 hours ago, and the player loads hero A and immediately switches to hero B
 - **THEN** hero A gains 48 Prestige Rank
 - **AND** hero B gains nothing for those 24 hours
 
@@ -153,11 +153,6 @@ Each unlock and clock SHALL persist across prestige and character switches in th
 
 - **WHEN** the Red Fault core is 6 hours into its 12-hour cycle and the hero prestiges
 - **THEN** the core still pays 1 Prestige Rank 6 hours later
-
-#### Scenario: A hero on the Voyage cannot collect
-
-- **WHEN** a core has a completed cycle when the player opens a hero on the Voyage and then an Act 1 hero
-- **THEN** only the Act 1 hero receives the payment
 
 ### Requirement: Cores follow real time only
 

@@ -37,17 +37,12 @@ pub(super) struct CharacterSaveData {
     #[serde(default)]
     pub(super) vessel_signal_discovered: bool,
     #[serde(default)]
-    pub(super) vessel_launched: bool,
-    #[serde(default)]
-    pub(super) vessel_arrived: bool,
-    #[serde(default)]
-    pub(super) last_crossing_complete: bool,
-    #[serde(default)]
-    pub(super) vessel_transition_played: bool,
+    pub(super) vessel_departure_seen: bool,
 }
 
 #[derive(Debug, Clone)]
 pub struct CharacterInfo {
+    #[allow(dead_code)] // The terminal goes by the file name; library clients read it
     pub character_id: String,
     pub character_name: String,
     pub filename: String,
@@ -156,10 +151,7 @@ mod tests {
             storm_sigils: crate::stormglass::sigils::StormSigils::new(),
             ascension_level: 0,
             vessel_signal_discovered: false,
-            vessel_launched: false,
-            vessel_arrived: false,
-            last_crossing_complete: false,
-            vessel_transition_played: false,
+            vessel_departure_seen: false,
             vessel_last_whisper_at: 0,
             chrono_surge_active: false,
             debug_force_overcharge: false,
@@ -994,7 +986,7 @@ mod tests {
         let (manager, _dir) = temp_manager();
         let mut state = make_test_state("VesselRt");
         state.vessel_signal_discovered = true;
-        state.vessel_launched = true;
+        state.vessel_departure_seen = true;
 
         manager.save_character(&state).expect("save failed");
         let loaded = manager
@@ -1006,8 +998,8 @@ mod tests {
             "vessel_signal_discovered should persist through save→load"
         );
         assert!(
-            loaded.vessel_launched,
-            "vessel_launched should persist through save→load"
+            loaded.vessel_departure_seen,
+            "vessel_departure_seen should persist through save→load"
         );
         assert_eq!(
             loaded.vessel_last_whisper_at, 0,
@@ -1024,7 +1016,29 @@ mod tests {
             .load_character("vesseldefault.json")
             .expect("load failed");
         assert!(!loaded.vessel_signal_discovered);
-        assert!(!loaded.vessel_launched);
+        assert!(!loaded.vessel_departure_seen);
+    }
+
+    /// A hero file can hold fields this version does not have, written by
+    /// another version of the game. It loads, and the next save leaves them out.
+    #[test]
+    fn a_hero_file_with_fields_this_version_does_not_know_still_loads() {
+        let (manager, _dir) = temp_manager();
+        manager.save_character(&make_test_state("Extra")).unwrap();
+        let path = manager.quest_dir.join("extra.json");
+        let mut json: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        json["a_field_from_another_version"] = serde_json::json!({"kept": [1, 2, 3]});
+        fs::write(&path, json.to_string()).unwrap();
+
+        let heroes = manager.list_characters().unwrap();
+        assert_eq!(heroes.len(), 1);
+        assert!(!heroes[0].is_corrupted);
+        let loaded = manager.load_character("extra.json").unwrap();
+        assert_eq!(loaded.character_name, "Extra");
+        manager.save_character(&loaded).unwrap();
+        let saved = fs::read_to_string(&path).unwrap();
+        assert!(!saved.contains("a_field_from_another_version"), "{saved}");
     }
 
     #[test]
@@ -1973,60 +1987,6 @@ mod tests {
         assert_eq!(before, after, "the first hero is untouched");
         let other = manager.load_character("other.json").unwrap();
         assert_eq!(other.character_name, "Other");
-    }
-
-    /// #888: the crossing goes by the hero's ID, so a name never decides.
-    #[test]
-    fn a_crossing_stays_with_its_hero_through_rename_and_delete() {
-        use crate::vessel::colony::ColonyState;
-        use crate::vessel::persistence::*;
-        use crate::vessel::voyage::VoyageState;
-        let (manager, _dir) = temp_manager();
-        let now = crate::core::clock::UtcTime::now();
-        let dir = manager.quest_dir.clone();
-        let launch = |name: &str, seed: u64| {
-            let mut state = make_test_state(name);
-            state.character_id = uuid::Uuid::new_v4().to_string();
-            manager.create_character(&state).unwrap();
-            let id = state.character_id;
-            save_voyage_in(&dir, &VoyageState::begin(id.clone(), seed, now)).unwrap();
-            save_colony_in(&dir, &ColonyState::found(id.clone())).unwrap();
-            id
-        };
-        let seed = |id: &str| load_voyage_in(&dir, id).map(|voyage| voyage.voyage_seed);
-        let first = launch("My Hero", 1);
-        let second = launch("My-Hero", 2);
-
-        // The second hero takes the name that the first one gives up.
-        manager
-            .rename_character("my_hero.json", "Other".to_string())
-            .unwrap();
-        manager
-            .rename_character("my-hero.json", "my_hero".to_string())
-            .unwrap();
-        assert_eq!((seed(&first), seed(&second)), (Some(1), Some(2)));
-
-        // A rename that was cut short leaves the same hero under two names.
-        fs::copy(dir.join("other.json"), dir.join("my-hero.json")).unwrap();
-        manager.delete_character("other.json").unwrap();
-        assert_eq!(seed(&first), Some(1));
-
-        manager.delete_character("my-hero.json").unwrap();
-        assert_eq!((seed(&first), seed(&second)), (None, Some(2)));
-        assert!(load_colony_in(&dir, &first).is_none());
-        assert!(load_colony_in(&dir, &second).is_some());
-
-        // A file from an older version belongs to the hero in it, too.
-        fs::remove_file(dir.join(format!("voyage-{second}.json"))).unwrap();
-        let shared = dir.join("voyage.json");
-        let voyage = VoyageState::begin(second.clone(), 3, now);
-        save_voyage_to_path(&voyage, &shared).unwrap();
-        let third = launch("Third", 4);
-        manager.delete_character("third.json").unwrap();
-        assert_eq!((seed(&second), seed(&third)), (Some(3), None));
-        manager.delete_character("my_hero.json").unwrap();
-        assert!(!shared.exists());
-        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
     }
 
     /// A rename used to count as a save, so the time away earned nothing.

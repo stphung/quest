@@ -74,7 +74,7 @@ After discovery a failed Soulforge attempt SHALL pay 5, 10, 15, 25, 40 or 75 Sto
 
 ### Requirement: Open the Exchange and confirm a purchase
 
-G SHALL open the Exchange only during Act 1 play for a hero who has discovered Stormglass (see [`terminal-interface`](../terminal-interface/spec.md)). It SHALL offer exactly Invoke Challenge, Chrono Surge, Storm Sigils and Storm Lure. Up and Down move the selection. Enter opens it and Esc goes back. The hero SHALL pay only for affordable purchases. Y confirms and N or Esc declines for free. Choosing an affordable surge duration starts it immediately.
+G SHALL open the Exchange only during play for a hero who has discovered Stormglass (see [`terminal-interface`](../terminal-interface/spec.md)). It SHALL offer exactly Invoke Challenge, Chrono Surge, Storm Sigils and Storm Lure. Up and Down move the selection. Enter opens it and Esc goes back. The hero SHALL pay only for affordable purchases. Y confirms and N or Esc declines for free. Choosing an affordable surge duration starts it immediately.
 
 #### Scenario: Four exchange options
 

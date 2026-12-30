@@ -47,7 +47,7 @@ shows which progress belongs to one hero and which is shared.
 | [`power-cores`](specs/power-cores/spec.md) | Prestige Ranks earned over time |
 | [`ascension`](specs/ascension/spec.md) | Permanent power, its costs and what each level needs |
 | [`loom`](specs/loom/spec.md) | Extractors, Shuttles, Woven Patterns and what they give back |
-| [`vessel-act2`](specs/vessel-act2/spec.md) | Vessel launch, the Voyage, the colony and the ferry era (Act 2 is off by default) |
+| [`vessel`](specs/vessel/spec.md) | The signal after Zone 50, the Vessel screen and the departure that ends Act I |
 | **Around the game** | |
 | [`terminal-interface`](specs/terminal-interface/spec.md) | Terminal sizes, panels, combat displays, keys, windows and notifications |
 | [`persistence`](specs/persistence/spec.md) | Save files, timestamps, compatibility and recovery from damaged files |

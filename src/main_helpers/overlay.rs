@@ -166,15 +166,11 @@ pub fn draw_game_overlays(
                 layout_ctx,
             );
         }
-        GameOverlay::Vessel { confirm_pending } => {
-            ui::vessel_scene::render_vessel_overlay(
-                frame,
-                area,
-                state,
-                ctx.loom_state,
-                *confirm_pending,
-                layout_ctx,
-            );
+        GameOverlay::Vessel => {
+            ui::vessel_scene::render_vessel_overlay(frame, area, state, ctx.loom_state, layout_ctx);
+        }
+        GameOverlay::VesselDeparture(departure) => {
+            ui::vessel_scene::render_departure(frame, area, departure);
         }
         _ => {} // Small modals render after all overlays below.
     }
@@ -428,5 +424,44 @@ mod tests {
         assert!(!corner(999).contains(time), "{}", corner(999));
         assert_eq!(corner(1000).matches(time).count(), 1, "{}", corner(1000));
         assert_eq!(corner(400), corner(400));
+    }
+
+    /// The save status is drawn over every screen, the departure included.
+    /// Both must stay readable on its top row, at the smallest size too.
+    #[test]
+    fn the_departure_leaves_the_save_status_its_corner() {
+        use crate::vessel::departure::{beat, Departure, BEAT_COUNT};
+        const SAVED_AT: u64 = 1_750_000_000_000;
+        let _clock = clock::freeze_at_millis(SAVED_AT + 5_000);
+        let saved_time = clock::now_utc();
+        let time = saved_time.format_local("%l:%M %p");
+        for (width, height) in [(40, 16), (120, 40)] {
+            for n in 1..=BEAT_COUNT {
+                let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
+                h.overlay = GameOverlay::VesselDeparture(Departure {
+                    beat: n,
+                    beat_started_ms: u128::from(SAVED_AT),
+                });
+                let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+                terminal
+                    .draw(|frame| {
+                        let layout_ctx = LayoutContext::from_frame(frame);
+                        let extras = OverlayExtras {
+                            last_save_instant: None,
+                            last_save_time: Some(saved_time),
+                            chrono_surge: None,
+                            chrono_summary: None,
+                            layout_ctx: &layout_ctx,
+                        };
+                        draw_game_overlays(frame, &mut h.ctx(), &extras);
+                    })
+                    .unwrap();
+                let screen = terminal.backend().to_string();
+                let top = screen.lines().next().unwrap();
+                let marker = format!("{n} / {BEAT_COUNT} \u{2014} {}", beat(n).heading);
+                assert!(top.contains(&marker), "{width}x{height}: {top:?}");
+                assert!(top.contains(time.trim()), "{width}x{height}: {top:?}");
+            }
+        }
     }
 }

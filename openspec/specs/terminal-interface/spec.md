@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Quest uses the keyboard and adapts to the terminal. This spec covers the main view during play, shared controls and notifications. Each system describes its own screens. See [`character-roster`](../character-roster/spec.md) for the start screen, [`vessel-act2`](../vessel-act2/spec.md) for the Voyage and [`diagnostics`](../diagnostics/spec.md) for terminal cleanup.
+Quest uses the keyboard and adapts to the terminal. This spec covers the main view during play, shared controls and notifications. Each system describes its own screens. See [`character-roster`](../character-roster/spec.md) for the start screen, [`vessel`](../vessel/spec.md) for the Vessel screen and the departure and [`diagnostics`](../diagnostics/spec.md) for terminal cleanup.
 
 [Layouts](#requirement-fit-the-layout-to-the-terminal-size) · [Minigame sizes](#requirement-fit-a-minigame-into-its-panel) · [Combat](#requirement-show-how-a-fight-is-going) · [DPS](#requirement-estimate-damage-per-second-in-a-fight) · [Shortcuts](#requirement-open-each-screen-with-one-key) · [Messages](#requirement-announce-discoveries-one-at-a-time) · [Ticker](#requirement-report-events-in-the-ticker) · [Save indicators](#requirement-show-when-the-game-was-last-saved)
 
@@ -264,7 +264,7 @@ The main view SHALL accept the shortcuts below in either letter case. A key with
 | D | The Deep | It is discovered |
 | L | The Loom | It is discovered |
 | U | The Ascension dialog | See [`ascension`](../ascension/spec.md) |
-| V | The Vessel | Act 2 is switched on and the signal is found (see [`vessel-act2`](../vessel-act2/spec.md)) |
+| V | The Vessel | The signal is found (see [`vessel`](../vessel/spec.md)) |
 | Tab | The challenge menu | At least one challenge is waiting |
 | A | The achievements | Always |
 | W | The wiki, in the web browser | Always |
@@ -293,8 +293,8 @@ Hints SHALL omit undiscovered systems, flag a possible prestige and, when shown,
 | Layout | Keys left out of the hints |
 |---|---|
 | Small | All but Esc, P, and ! |
-| Medium | Tab, V |
-| Large and extra large | None. Tab stands with the notice about waiting challenges, V with the hero's Prestige Rank |
+| Medium | Tab |
+| Large and extra large | None. Tab stands with the notice about waiting challenges. V also stands with the hero's Prestige Rank |
 
 #### Scenario: Key without a hint
 
@@ -345,7 +345,7 @@ Automatic messages SHALL wait for one of their own keys and consume all others. 
 
 #### Scenario: Open the Vessel from the discovery message
 
-- **WHEN** Act 2 is enabled and the signal message is open
+- **WHEN** the signal message is open
 - **THEN** pressing V opens the Vessel screen without an extra dismissal
 
 ### Requirement: Step back with Esc
@@ -397,7 +397,7 @@ Consecutive achievement messages still in the queue SHALL become one. Show up to
 
 ### Requirement: Report events in the ticker
 
-A single line SHALL report finds and milestones. Keep the balance at the left once the hero discovers Stormglass. Omit individual hits, ordinary kills, XP per kill and Woven Reality rank payouts. Chrono Surge ticks add no messages. With Act 2 enabled the ticker also carries the Vessel's signal and whispers (see [`vessel-act2`](../vessel-act2/spec.md)).
+A single line SHALL report finds and milestones. Keep the balance at the left once the hero discovers Stormglass. Omit individual hits, ordinary kills, XP per kill and Woven Reality rank payouts. Chrono Surge ticks add no messages. The ticker also carries the Vessel's signal and whispers (see [`vessel`](../vessel/spec.md)).
 
 #### Scenario: Item found
 
@@ -436,7 +436,7 @@ The ticker SHALL move right to left with 3 characters between entries. Each tick
 
 ### Requirement: Show when the game was last saved
 
-During ordinary play the upper right SHALL show a placeholder before the first save, a busy indicator for 1 second after a successful save and then its local time. The Voyage omits it. Debug mode has its own mark (see [`diagnostics`](../diagnostics/spec.md)).
+During ordinary play the upper right SHALL show a placeholder before the first save, a busy indicator for 1 second after a successful save and then its local time. It stays in its corner over every screen. Debug mode has its own mark (see [`diagnostics`](../diagnostics/spec.md)).
 
 #### Scenario: Autosave
 
@@ -450,7 +450,7 @@ During ordinary play the upper right SHALL show a placeholder before the first s
 
 ### Requirement: Draw often and use each key press once
 
-With no input, ordinary play SHALL wait up to 50 ms per frame (about 20 per second). The four real-time minigames target 16 ms (about 60 per second), the roster and Voyage 100 ms (about 10 per second). A surge skips the wait. In ordinary play, handle queued presses once and in order, up to 32 before redrawing. Ignore release and repeat events.
+With no input, ordinary play SHALL wait up to 50 ms per frame (about 20 per second). The four real-time minigames target 16 ms (about 60 per second), the roster 100 ms (about 10 per second). A surge skips the wait. In ordinary play, handle queued presses once and in order, up to 32 before redrawing. Ignore release and repeat events.
 
 #### Scenario: Arrow key held down
 

@@ -3,9 +3,7 @@
 //! Displays a browsable list of achievements organized by category,
 //! with a detail panel showing description and unlock status.
 
-use crate::achievements::{
-    get_achievement_def, AchievementCategory, AchievementId, Achievements, Act,
-};
+use crate::achievements::{get_achievement_def, AchievementCategory, AchievementId, Achievements};
 use crate::enhancement::EnhancementProgress;
 use crate::utils::format::format_number;
 use ratatui::{
@@ -19,10 +17,9 @@ use ratatui::{
 /// UI state for the achievement browser overlay.
 pub struct AchievementBrowserState {
     pub showing: bool,
-    pub selected_act: Act,
     pub selected_category: AchievementCategory,
     pub selected_index: usize,
-    /// Set on act/section switches; `main.rs` consumes it to force a full
+    /// Set on category switches; `main.rs` consumes it to force a full
     /// terminal repaint (the wide-scene pattern) — emoji-heavy views like
     /// Stats can desync the terminal's cells from ratatui's diff model,
     /// leaving orphan glyphs when the next view paints fewer rows.
@@ -33,7 +30,6 @@ impl AchievementBrowserState {
     pub fn new() -> Self {
         Self {
             showing: false,
-            selected_act: Act::ActI,
             selected_category: AchievementCategory::Combat,
             selected_index: 0,
             needs_full_repaint: false,
@@ -54,20 +50,9 @@ impl AchievementBrowserState {
         self.showing = false;
     }
 
-    /// Switch to the other act, landing on its first subsection.
-    pub fn toggle_act(&mut self) {
-        self.selected_act = match self.selected_act {
-            Act::ActI => Act::ActII,
-            Act::ActII => Act::ActI,
-        };
-        self.selected_category = self.selected_act.categories()[0];
-        self.selected_index = 0;
-        self.needs_full_repaint = true;
-    }
-
-    /// Cycle subsections within the selected act (wrapping).
+    /// Cycle through the categories (wrapping).
     fn cycle_category(&mut self, delta: isize) {
-        let categories = self.selected_act.categories();
+        let categories = AchievementCategory::ALL;
         let current = categories
             .iter()
             .position(|cat| *cat == self.selected_category)
@@ -135,19 +120,17 @@ pub fn render_achievement_browser(
     let inner =
         super::render_themed_block(frame, area, block, Color::Yellow, super::BorderFxContext);
 
-    // Layout: act selector, the act's subsection tabs, list+detail, help
+    // Layout: category tabs, list+detail, help
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(1), // Act selector row
-            Constraint::Length(2), // Subsection tabs
+            Constraint::Length(2), // Category tabs
             Constraint::Min(0),    // Content
             Constraint::Length(1), // Help
         ])
         .split(inner);
 
-    super::achievement_tabs::render_act_row(frame, chunks[0], achievements, ui_state);
-    super::achievement_tabs::render_category_tabs(frame, chunks[1], achievements, ui_state);
+    super::achievement_tabs::render_category_tabs(frame, chunks[0], achievements, ui_state);
 
     // Content area: stats view or list+detail
     if ui_state.selected_category == AchievementCategory::Stats {
@@ -157,7 +140,7 @@ pub fn render_achievement_browser(
         // before anything moves again.
         ui_state.selected_index = super::achievement_details::render_stats_view(
             frame,
-            chunks[2],
+            chunks[1],
             achievements,
             enhancement,
             ui_state.selected_index,
@@ -166,7 +149,7 @@ pub fn render_achievement_browser(
         let content_chunks = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([Constraint::Percentage(45), Constraint::Percentage(55)])
-            .split(chunks[2]);
+            .split(chunks[1]);
 
         super::achievement_list::render_achievement_list(
             frame,
@@ -182,11 +165,10 @@ pub fn render_achievement_browser(
         );
     }
 
-    let help =
-        Paragraph::new("[Tab] Act  [</>] Section  [Up/Down] Select  [T] Titles  [Esc] Close")
-            .style(Style::default().fg(Color::DarkGray))
-            .alignment(Alignment::Center);
-    frame.render_widget(help, chunks[3]);
+    let help = Paragraph::new("[</>] Category  [Up/Down] Select  [T] Titles  [Esc] Close")
+        .style(Style::default().fg(Color::DarkGray))
+        .alignment(Alignment::Center);
+    frame.render_widget(help, chunks[2]);
 }
 
 /// Render the achievement unlocked celebration modal.
@@ -461,20 +443,16 @@ mod stats_scroll_clamp_tests {
 }
 
 #[cfg(test)]
-mod act_row_render_tests {
+mod layout_tests {
     use super::*;
-    use crate::achievements::Act;
     use ratatui::{backend::TestBackend, Terminal};
 
-    fn render_rows(ui: &mut AchievementBrowserState) -> Vec<String> {
-        render_rows_with(ui, &Achievements::default(), 120)
-    }
-
-    fn render_rows_with(
+    /// The symbol in every cell of the browser, row by row.
+    fn render_cells(
         ui: &mut AchievementBrowserState,
         ach: &Achievements,
         width: u16,
-    ) -> Vec<String> {
+    ) -> Vec<Vec<String>> {
         let enh = crate::enhancement::EnhancementProgress::default();
         let mut t = Terminal::new(TestBackend::new(width, 20)).unwrap();
         t.draw(|f| {
@@ -488,89 +466,54 @@ mod act_row_render_tests {
             .map(|y| {
                 (0..width)
                     .map(|x| buf[(x, y)].symbol().to_string())
-                    .collect::<Vec<_>>()
-                    .join("")
+                    .collect()
             })
             .collect()
     }
 
-    /// Each act shows its count and its points at every size. Narrow windows
-    /// drop the points still to be had first, then the name of the act.
+    /// The title carries the account's points, the categories sit directly
+    /// under it, and the last row names the keys that do something.
     #[test]
-    fn act_selector_shows_the_points_of_each_act() {
-        use crate::achievements::AchievementId;
+    fn the_browser_shows_one_row_of_categories_under_the_title() {
         let mut ach = Achievements::default();
         ach.unlock(AchievementId::SlayerI, None);
-        ach.unlock(AchievementId::Zone1Complete, None);
         let score = ach.achievement_score();
-        assert!(score > 0);
+        let max = format_number(Achievements::max_achievement_score() as u64);
 
-        for (width, act_one, act_two) in [
-            (
-                120,
-                format!("ACT I · The Ascent (2/240) {score}/31,860 pts"),
-                "ACT II · The Crossing (0/14) 0/1,100 pts",
-            ),
-            (
-                80,
-                format!("ACT I · The Ascent (2/240) {score} pts"),
-                "ACT II · The Crossing (0/14) 0 pts",
-            ),
-            (
-                60,
-                format!("ACT I (2/240) {score} pts"),
-                "ACT II (0/14) 0 pts",
-            ),
-        ] {
-            let rows = render_rows_with(&mut AchievementBrowserState::new(), &ach, width);
-            for text in [act_one.as_str(), act_two] {
-                assert!(rows[1].contains(text), "no {text:?} in {:?}", rows[1]);
-            }
+        for width in [160, 120, 80] {
+            let cells = render_cells(&mut AchievementBrowserState::new(), &ach, width);
+            let rows: Vec<String> = cells.iter().map(|row| row.concat()).collect();
+            let title = format!("Achievements ({score}/{max} pts");
+            assert!(rows[0].contains(&title), "{:?}", rows[0]);
+            assert!(rows[1].contains("Combat (1/"), "{:?}", rows[1]);
+            let keys = "[</>] Category  [Up/Down] Select  [T] Titles  [Esc] Close";
+            assert!(rows[18].contains(keys), "{:?}", rows[18]);
+            assert!(rows.iter().all(|row| !row.contains("ACT")), "{rows:#?}");
         }
     }
 
-    /// The act row + act-scoped tabs render, and every content row keeps
-    /// the panel borders vertically aligned (each border column identical
-    /// across rows) — the artifact check for the Option A layout.
+    /// Every content row keeps the borders of the two panels in the same
+    /// columns of the screen.
     #[test]
-    fn act_two_layout_renders_aligned() {
-        let mut ui = AchievementBrowserState::new();
-        ui.toggle_act();
-        assert_eq!(ui.selected_act, Act::ActII);
-        let rows = render_rows(&mut ui);
-        assert!(rows[1].contains("ACT II \u{00b7} The Crossing"));
-        assert!(rows[2].contains("The Voyage"));
-        assert!(rows.iter().any(|r| r.contains("The Burn")));
-        // Border alignment: find the vertical-border columns on the first
-        // list content row and require the same columns on every row of
-        // the panel body.
-        let body: Vec<&String> = rows[4..16]
-            .iter()
-            .filter(|r| !r.contains('\u{250c}') && !r.contains('\u{2514}'))
-            .collect();
-        let border_cols: Vec<usize> = body[0]
-            .chars()
-            .enumerate()
-            .filter(|(_, c)| *c == '\u{2502}')
-            .map(|(i, _)| i)
-            .collect();
-        assert!(
-            border_cols.len() >= 4,
-            "expected panel borders: {:?}",
-            body[0]
+    fn the_list_and_detail_panels_stay_aligned() {
+        let cells = render_cells(
+            &mut AchievementBrowserState::new(),
+            &Achievements::default(),
+            120,
         );
-        for (i, row) in body.iter().enumerate() {
-            let cols: Vec<usize> = row
-                .chars()
-                .enumerate()
-                .filter(|(_, c)| *c == '\u{2502}')
-                .map(|(j, _)| j)
-                .collect();
-            assert_eq!(
-                cols, border_cols,
-                "row {i} borders misaligned:\n{}\nvs\n{}",
-                row, body[0]
-            );
+        let borders = |row: &[String]| -> Vec<usize> {
+            let columns = row.iter().enumerate();
+            let borders = columns.filter(|(_, cell)| cell.as_str() == "\u{2502}");
+            borders.map(|(x, _)| x).collect()
+        };
+        let corners = ["\u{250c}", "\u{2514}"];
+        let body = cells[3..17]
+            .iter()
+            .filter(|row| !row.iter().any(|cell| corners.contains(&cell.as_str())));
+        let expected = borders(&cells[4]);
+        assert!(expected.len() >= 4, "{:?}", cells[4].concat());
+        for row in body {
+            assert_eq!(borders(row), expected, "{}", row.concat());
         }
     }
 }

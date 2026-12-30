@@ -1,4 +1,4 @@
-//! End-to-end test for the Vessel launch gate:
+//! End-to-end test for the Vessel signal:
 //! a real Zone 50 final-boss kill through the full tick pipeline must
 //! discover the Vessel signal exactly once.
 

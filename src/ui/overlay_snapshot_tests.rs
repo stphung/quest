@@ -461,27 +461,75 @@ fn snapshot_new_zone_modals() {
     }
 }
 
-/// The signal that reveals the Vessel, and the question before its launch.
+/// A hero on the Vessel screen: `ranks` held, and whether the departure was
+/// already watched to its end.
+fn vessel_screen(width: u16, height: u16, ranks: u64, seen: bool) -> String {
+    let mut state = fixtures::fresh("Launch", CREATED_AT);
+    state.vessel_signal_discovered = true;
+    state.ascension_level = crate::vessel::LAUNCH_REQUIRED_ASCENSION;
+    state.prestige_rank = ranks;
+    state.vessel_departure_seen = seen;
+    let loom = fixtures::loom_finished(7);
+    render_overlay_sized(width, height, |f| {
+        let (area, ctx) = (f.area(), LayoutContext::from_frame(f));
+        super::vessel_scene::render_vessel_overlay(f, area, &state, &loom, &ctx);
+    })
+}
+
+/// The signal that reveals the Vessel, and the Vessel screen before it is
+/// ready, once it is, and after the departure was watched.
 #[test]
 fn snapshot_vessel_modals() {
-    use super::vessel_scene::{render_vessel_discovery_modal, render_vessel_overlay};
-
     for (width, height) in [(80, 30), (40, 16)] {
         assert_overlay_snapshot(&format!("vessel_discovery_{width}x{height}"), || {
             render_overlay_sized(width, height, |f| {
                 let (area, ctx) = (f.area(), LayoutContext::from_frame(f));
-                render_vessel_discovery_modal(f, area, &ctx);
+                super::vessel_scene::render_vessel_discovery_modal(f, area, &ctx);
             })
         });
-        assert_overlay_snapshot(&format!("vessel_launch_{width}x{height}"), || {
-            let mut state = fixtures::fresh("Launch", CREATED_AT);
-            state.prestige_rank = 300_000;
-            let loom = fixtures::loom_state_with_shuttle();
-            render_overlay_sized(width, height, |f| {
-                let (area, ctx) = (f.area(), LayoutContext::from_frame(f));
-                render_vessel_overlay(f, area, &state, &loom, true, &ctx);
-            })
+        assert_overlay_snapshot(&format!("vessel_waiting_{width}x{height}"), || {
+            vessel_screen(width, height, 120_000, false)
         });
+        assert_overlay_snapshot(&format!("vessel_ready_{width}x{height}"), || {
+            vessel_screen(width, height, 300_000, false)
+        });
+        assert_overlay_snapshot(&format!("vessel_seen_{width}x{height}"), || {
+            vessel_screen(width, height, 300_000, true)
+        });
+    }
+}
+
+/// The words of a frame as one line of text, without its border, so that a
+/// sentence the screen wrapped reads as written.
+fn flowed(frame: &str) -> String {
+    let rows = frame.lines().filter_map(|line| {
+        let row = line.trim().strip_prefix('"')?;
+        row.rsplit_once('"').map(|(text, _)| text)
+    });
+    let text: String = rows.flat_map(|row| [row, " "]).collect();
+    let text = text.replace('\u{2502}', " ");
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The Vessel screen never says that watching costs anything, and says what
+/// the hero keeps, at every size and in every state that offers the departure.
+#[test]
+fn the_vessel_screen_promises_only_what_happens() {
+    for (width, height) in [(160, 45), (80, 30), (60, 24), (40, 16)] {
+        let screen = |ranks, seen| flowed(&vessel_screen(width, height, ranks, seen));
+        let waiting = screen(120_000, false);
+        assert!(!waiting.contains("[Enter]"), "{waiting}");
+        assert!(waiting.contains("[Esc]"), "{waiting}");
+
+        for seen in [false, true] {
+            let frame = screen(250_000, seen);
+            assert!(frame.contains("[Enter] Watch the departure"), "{frame}");
+            assert!(
+                frame.contains("Nothing is spent. Your hero stays here and plays on."),
+                "{frame}"
+            );
+            assert!(frame.contains("[Esc]"), "{frame}");
+        }
     }
 }
 
@@ -923,8 +971,7 @@ fn snapshot_stormglass_overlay_lure_after_encounters() {
     });
 }
 
-/// Renders one overlay frame at an arbitrary size under a frozen clock
-/// (the Act 2 strip layout needs a small tier).
+/// Renders one overlay frame at an arbitrary size under a frozen clock.
 fn render_overlay_sized(width: u16, height: u16, draw: impl FnOnce(&mut Frame)) -> String {
     let _clock = clock::freeze_at_millis(FROZEN_MILLIS);
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
@@ -932,1212 +979,73 @@ fn render_overlay_sized(width: u16, height: u16, draw: impl FnOnce(&mut Frame)) 
     format!("{:?}", terminal.backend().buffer())
 }
 
-#[test]
-fn snapshot_voyage_junction_cards() {
-    assert_overlay_snapshot("voyage_junction_xl_160x45", || {
-        let voyage = fixtures::voyage_at_first_junction(frozen_utc());
-        let ui = crate::vessel::VoyageUiState {
-            view: crate::vessel::VoyageView::Junction { selected: 0 },
-        };
-        render_overlay(|f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, None);
-        })
-    });
-}
-
-#[test]
-fn snapshot_voyage_chart_mid_leg() {
-    assert_overlay_snapshot("voyage_chart_mid_leg_xl_160x45", || {
-        let voyage = fixtures::voyage_mid_leg(frozen_utc());
-        let ui = crate::vessel::VoyageUiState::default();
-        render_overlay(|f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, None);
-        })
-    });
-}
-
-#[test]
-fn snapshot_voyage_chart_dimming_mid_era() {
-    // A ferry run well into the era: the old world has gone dark behind the
-    // Vessel, ⊘ ports scattered across the chart, a lit path still ahead.
-    assert_overlay_snapshot("voyage_chart_dimming_xl_160x45", || {
-        let voyage = fixtures::voyage_mid_leg(frozen_utc());
-        let colony = fixtures::colony_midera();
-        let ui = crate::vessel::VoyageUiState::default();
-        render_overlay(|f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, Some(&colony));
-        })
-    });
-}
-
-#[test]
-fn snapshot_voyage_trim_panel_mid_leg() {
-    assert_overlay_snapshot("voyage_trim_xl_160x45", || {
-        let voyage = fixtures::voyage_mid_leg(frozen_utc());
-        let ui = crate::vessel::VoyageUiState {
-            view: crate::vessel::VoyageView::Trim { selected: 2 },
-        };
-        render_overlay(|f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, None);
-        })
-    });
-}
-
-#[test]
-fn snapshot_voyage_strip_small_tier() {
-    assert_overlay_snapshot("voyage_strip_m_60x24", || {
-        let voyage = fixtures::voyage_mid_leg(frozen_utc());
-        let ui = crate::vessel::VoyageUiState::default();
-        render_overlay_sized(60, 24, |f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, None);
-        })
-    });
-}
-
-#[test]
-fn snapshot_voyage_strip_ferry_run() {
-    // A ferry run (crossing 2+) embarks a counted hold, so the gauge strip
-    // gains a "Carrying N souls — bound for the Tree" line the maiden voyage
-    // does not show.
-    assert_overlay_snapshot("voyage_strip_ferry_m_60x24", || {
-        let mut voyage = fixtures::voyage_mid_leg(frozen_utc());
-        voyage.crossing_number = 2;
-        voyage.passengers = 1238;
-        let colony = fixtures::colony_midera();
-        let ui = crate::vessel::VoyageUiState::default();
-        render_overlay_sized(60, 24, |f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, Some(&colony));
-        })
-    });
-}
-
-#[test]
-fn snapshot_voyage_intro() {
-    assert_overlay_snapshot("voyage_intro_xl_160x45", || {
-        let mut voyage = fixtures::voyage_at_first_junction(frozen_utc());
-        voyage.intro_pending = true;
-        let ui = crate::vessel::VoyageUiState::default();
-        render_overlay(|f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, None);
-        })
-    });
-}
-
-#[test]
-fn snapshot_voyage_souls_panel() {
-    assert_overlay_snapshot("voyage_souls_xl_160x45", || {
-        let mut voyage = fixtures::voyage_at_first_junction(frozen_utc());
-        // Torvald at the helm so the panel shows a post, a paused arc, and
-        // resting souls side by side.
-        voyage.set_station(
-            crate::vessel::souls::SoulId(0),
-            Some(crate::vessel::souls::Station::Helm),
-        );
-        let ui = crate::vessel::VoyageUiState {
-            view: crate::vessel::VoyageView::Souls { selected: 1 },
-        };
-        render_overlay(|f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, None);
-        })
-    });
-}
-
-#[test]
-fn snapshot_voyage_boarding_ask() {
-    assert_overlay_snapshot("voyage_ask_xl_160x45", || {
-        let mut voyage = fixtures::voyage_at_first_junction(frozen_utc());
-        // Stage Sefa's ask so the modal renders over the chart.
-        voyage.pending_ask = Some(crate::vessel::souls::SoulId(4));
-        let ui = crate::vessel::VoyageUiState::default();
-        render_overlay(|f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, None);
-        })
-    });
-}
-
-#[test]
-fn snapshot_voyage_scene_playback() {
-    assert_overlay_snapshot("voyage_scene_playback_xl_160x45", || {
-        let mut voyage = fixtures::voyage_at_first_junction(frozen_utc());
-        // Re-stage the Markets arrival unplayed and read its scene.
-        voyage.phase = crate::vessel::voyage::VoyagePhase::HoldingStation {
-            waypoint: crate::vessel::route::WaypointId(2),
-            arrived_at_min: voyage.processed_minutes,
-            scene_state: crate::vessel::voyage::SceneState::Waiting,
-            arrived_by: Some(crate::vessel::route::RoadId(1)),
-        };
-        let playback = voyage.play_arrival_scene().expect("scene plays");
-        let ui = crate::vessel::VoyageUiState {
-            view: crate::vessel::VoyageView::Chart,
-        };
-        voyage.pages.scene = Some(crate::vessel::ScenePlay { playback, index: 0 });
-        render_overlay(|f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, None);
-        })
-    });
-}
-
-#[test]
-fn snapshot_voyage_refit_door() {
-    assert_overlay_snapshot("voyage_refit_xl_160x45", || {
-        let mut voyage = fixtures::voyage_at_first_junction(frozen_utc());
-        voyage.pending_refit = Some(0);
-        let ui = crate::vessel::VoyageUiState::default();
-        render_overlay(|f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, None);
-        })
-    });
-}
-
-// ── The harbor ──────────────────────────────────────────────────────────────
-
-fn arrived_voyage() -> crate::vessel::voyage::VoyageState {
-    fixtures::voyage_arrived("fixture-voyager".to_string(), frozen_utc())
-}
-
-#[test]
-fn snapshot_voyage_harbor() {
-    assert_overlay_snapshot("voyage_harbor_xl_160x45", || {
-        let voyage = arrived_voyage();
-        let ui = crate::vessel::VoyageUiState::default();
-        render_overlay(|f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, None);
-        })
-    });
-}
-
-#[test]
-fn snapshot_voyage_harbor_strip() {
-    assert_overlay_snapshot("voyage_harbor_strip_m_60x24", || {
-        let voyage = arrived_voyage();
-        let ui = crate::vessel::VoyageUiState::default();
-        render_overlay_sized(60, 24, |f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, None);
-        })
-    });
-}
-
-/// The fourth crossing, moored: a ferry run that carried 810 people.
-fn arrived_ferry_run() -> crate::vessel::voyage::VoyageState {
-    let mut voyage = arrived_voyage();
-    voyage.crossing_number = 4;
-    voyage.passengers = 810;
-    voyage.letters_received = 0;
-    voyage.gone_dark = false;
-    voyage
-}
-
-/// The smallest terminal, a common one, and one with the side column.
-const VOYAGE_SIZES: [(u16, u16); 3] = [(40, 16), (80, 24), (160, 45)];
-
-fn voyage_frame(
-    (cols, rows): (u16, u16),
-    voyage: &crate::vessel::voyage::VoyageState,
-    colony: Option<&crate::vessel::colony::ColonyState>,
-    view: crate::vessel::VoyageView,
-) -> String {
-    let ui = crate::vessel::VoyageUiState { view };
-    render_overlay_sized(cols, rows, |f| {
-        let area = f.area();
-        let ctx = LayoutContext::from_frame(f);
-        super::voyage_scene::render_voyage(f, area, voyage, &ui, &ctx, colony);
-    })
-}
-
-#[test]
-fn the_harbor_says_the_same_in_every_layout() {
-    use crate::vessel::VoyageView;
-    let ferry = arrived_ferry_run();
-    let maiden = arrived_voyage();
-    let mut midera = fixtures::colony_midera();
-    midera.souls_remaining = 49_253;
-    let mut one_left = midera.clone();
-    one_left.souls_remaining = 1;
-    let over = fixtures::colony_era_complete();
-    for (voyage, colony, ashore, waiting) in [
-        (&maiden, &midera, "4 souls came", "49,253 still wait in"),
-        (&ferry, &midera, "810 souls came", "49,253 still wait in"),
-        (
-            &ferry,
-            &one_left,
-            "810 souls came",
-            "\u{2502}1 still waits in",
-        ),
-        (&ferry, &over, "810 souls came", "No one is left in"),
-    ] {
-        for size in VOYAGE_SIZES {
-            let frame = voyage_frame(size, voyage, Some(colony), VoyageView::Chart);
-            for text in [ashore, waiting, "Quit"] {
-                assert!(frame.contains(text), "{text}: {frame}");
-            }
-            for gauge in ["Provisions", "Pace", "Carrying", "\u{25bc}"] {
-                assert!(!frame.contains(gauge), "{gauge}: {frame}");
-            }
-        }
-    }
-    assert_overlay_snapshot("voyage_harbor_ferry_s_40x16", || {
-        voyage_frame((40, 16), &ferry, Some(&midera), VoyageView::Chart)
-    });
-}
-
-#[test]
-fn hull_scars_show_in_every_layout() {
-    use crate::vessel::VoyageView;
-    let mut voyage = fixtures::voyage_mid_leg(frozen_utc());
-    voyage.crossing_number = 2;
-    voyage.passengers = 1238;
-    let colony = fixtures::colony_midera();
-    let mut frame = |scars, size| {
-        voyage.hull_wear = scars;
-        voyage_frame(size, &voyage, Some(&colony), VoyageView::Chart)
-    };
-    for size in VOYAGE_SIZES {
-        assert!(!frame(0, size).contains("scarred"));
-        let scarred = frame(6, size);
-        assert!(
-            scarred.contains("scarred \u{00d7}6 \u{2014} burns 30% more")
-                && scarred.contains("Quit")
-                && !scarred.contains('\u{25bc}'),
-            "{scarred}"
-        );
+/// The departure at beat `n`, entered at the frozen instant.
+fn departure_at(n: u8) -> crate::vessel::departure::Departure {
+    crate::vessel::departure::Departure {
+        beat: n,
+        beat_started_ms: FROZEN_MILLIS as u128,
     }
 }
 
 #[test]
-fn a_ferry_run_shows_no_letters() {
-    use crate::vessel::VoyageView;
-    for (view, letters) in [
-        (VoyageView::Manifest { scroll: 0 }, "Letters kept"),
-        (VoyageView::Record { scroll: 0 }, "The letters, kept"),
-    ] {
-        // Tall enough for the whole page.
-        let size = (160, 120);
-        assert!(voyage_frame(size, &arrived_voyage(), None, view).contains(letters));
-        let ferry = voyage_frame(size, &arrived_ferry_run(), None, view);
-        assert!(!ferry.contains(letters), "{ferry}");
-    }
-}
-
-#[test]
-fn snapshot_voyage_reckoning_early() {
-    // A few crossings in, all three yards still affordable — the state where
-    // the yard comparison is a live decision.
-    assert_overlay_snapshot("voyage_reckoning_early_xl_160x45", || {
-        let voyage = fixtures::voyage_mid_leg(frozen_utc());
-        let colony = fixtures::colony_early();
-        let ui = crate::vessel::VoyageUiState {
-            view: crate::vessel::VoyageView::Reckoning { scroll: 0 },
-        };
+fn snapshot_departure_first_beat() {
+    assert_overlay_snapshot("departure_beat1_xl_160x45", || {
         render_overlay(|f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, Some(&colony));
+            super::vessel_scene::render_departure(f, f.area(), &departure_at(1));
         })
     });
 }
 
+/// The longest sentence of the departure is 59 columns wide.
 #[test]
-fn snapshot_voyage_reckoning() {
-    assert_overlay_snapshot("voyage_reckoning_xl_160x45", || {
-        let voyage = fixtures::voyage_mid_leg(frozen_utc());
-        let colony = fixtures::colony_midera();
-        let ui = crate::vessel::VoyageUiState {
-            view: crate::vessel::VoyageView::Reckoning { scroll: 0 },
-        };
-        render_overlay(|f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, Some(&colony));
-        })
-    });
-}
-
-#[test]
-fn snapshot_voyage_dock_just_docked() {
-    // A crossing just delivered; Riftglass hasn't charged at all yet.
-    assert_overlay_snapshot("voyage_dock_just_docked_xl_160x45", || {
-        let voyage = fixtures::voyage_mid_leg(frozen_utc());
-        let mut colony = fixtures::colony_midera();
-        colony.dock(frozen_utc());
-        let ui = crate::vessel::VoyageUiState {
-            view: crate::vessel::VoyageView::Dock {
-                confirm_pending: false,
-            },
-        };
-        render_overlay(|f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, Some(&colony));
-        })
-    });
-}
-
-#[test]
-fn snapshot_voyage_dock_jump_confirmation() {
-    // The one-way, no-undo jump commitment's second key press.
-    assert_overlay_snapshot("voyage_dock_confirm_xl_160x45", || {
-        let voyage = fixtures::voyage_mid_leg(frozen_utc());
-        let mut colony = fixtures::colony_midera();
-        colony.dock(frozen_utc());
-        let ui = crate::vessel::VoyageUiState {
-            view: crate::vessel::VoyageView::Dock {
-                confirm_pending: true,
-            },
-        };
-        render_overlay(|f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, Some(&colony));
-        })
-    });
-}
-
-#[test]
-fn snapshot_voyage_manifest() {
-    assert_overlay_snapshot("voyage_manifest_xl_160x45", || {
-        let voyage = arrived_voyage();
-        let ui = crate::vessel::VoyageUiState {
-            view: crate::vessel::VoyageView::Manifest { scroll: 0 },
-        };
-        render_overlay(|f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, None);
-        })
-    });
-}
-
-#[test]
-fn snapshot_voyage_keepsake_chart() {
-    assert_overlay_snapshot("voyage_keepsake_xl_160x45", || {
-        let voyage = arrived_voyage();
-        let (x, y) = crate::vessel::route::waypoint(crate::vessel::route::ROUTE_SINK).chart_pos;
-        let ui = crate::vessel::VoyageUiState {
-            view: crate::vessel::VoyageView::Keepsake { x, y },
-        };
-        render_overlay(|f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, None);
-        })
-    });
-}
-
-/// Every voyage panel at the smallest M terminal (60×24) and at the smallest
-/// supported one (40×16): the release-polish small-terminal net. A panel that
-/// can't fit must degrade deliberately (compact layout or an explicit notice),
-/// never overflow or panic — these snapshots are what pin that.
-#[test]
-fn snapshot_voyage_panels_small_terminal() {
-    use crate::vessel::{VoyageUiState, VoyageView};
-    let at_junction = || fixtures::voyage_at_first_junction(frozen_utc());
-    let docked = VoyageView::Dock {
-        confirm_pending: false,
-    };
-    let cases = [
-        (
-            "junction",
-            VoyageView::Junction { selected: 0 },
-            at_junction(),
-        ),
-        ("trim", VoyageView::Trim { selected: 1 }, at_junction()),
-        (
-            "rumors",
-            VoyageView::Rumors { scroll: 0 },
-            voyage_with_a_full_log(),
-        ),
-        ("souls", VoyageView::Souls { selected: 0 }, at_junction()),
-        ("watch", VoyageView::Watch { selected: 0 }, at_junction()),
-        (
-            "souls_last",
-            VoyageView::Souls { selected: 6 },
-            voyage_with_a_full_crew_and_no_ask(),
-        ),
-        (
-            "junction_last",
-            VoyageView::Junction { selected: 1 },
-            voyage_at_the_last_lantern(),
-        ),
-        (
-            "farewell",
-            VoyageView::Farewell { selected: 0 },
-            voyage_with_a_full_crew(),
-        ),
-        (
-            "reckoning",
-            VoyageView::Reckoning { scroll: 0 },
-            arrived_voyage(),
-        ),
-        ("dock", docked, arrived_voyage()),
-        (
-            "dock_confirm",
-            VoyageView::Dock {
-                confirm_pending: true,
-            },
-            arrived_voyage(),
-        ),
-        (
-            "manifest",
-            VoyageView::Manifest { scroll: 0 },
-            arrived_voyage(),
-        ),
-        (
-            "keepsake",
-            VoyageView::Keepsake { x: 40, y: 40 },
-            arrived_voyage(),
-        ),
-        ("record", VoyageView::Record { scroll: 0 }, arrived_voyage()),
-    ];
-    for (name, view, voyage) in cases {
-        let mut colony = fixtures::colony_midera();
-        if name.starts_with("dock") {
-            colony.dock(frozen_utc());
-        }
-        let ui = VoyageUiState { view };
-        for (tier, cols, rows) in [("m", 60, 24), ("s", 40, 16)] {
-            assert_overlay_snapshot(&format!("voyage_{name}_{tier}_{cols}x{rows}"), || {
-                render_overlay_sized(cols, rows, |f| {
-                    let area = f.area();
-                    let ctx = LayoutContext::from_frame(f);
-                    super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, Some(&colony));
-                })
-            });
-        }
-    }
-}
-
-/// Seven aboard, which is a full crew, and the last soul asking.
-fn voyage_with_a_full_crew() -> crate::vessel::voyage::VoyageState {
-    use crate::vessel::souls::SoulId;
-    let mut voyage = fixtures::voyage_at_first_junction(frozen_utc());
-    let strangers = (0..8).map(SoulId).filter(|id| !voyage.met(*id));
-    for id in strangers.collect::<Vec<_>>() {
-        voyage.pending_ask = Some(id);
-        voyage.accept_ask();
-    }
-    assert!(voyage.pending_ask.is_some());
-    voyage
-}
-
-fn voyage_with_a_full_crew_and_no_ask() -> crate::vessel::voyage::VoyageState {
-    let mut voyage = voyage_with_a_full_crew();
-    voyage.pending_ask = None;
-    voyage
-}
-
-/// The longest card there is, below another one: the whole crew has something to
-/// say about the road.
-fn voyage_at_the_last_lantern() -> crate::vessel::voyage::VoyageState {
-    let mut voyage = voyage_with_a_full_crew_and_no_ask();
-    voyage.phase = crate::vessel::voyage::VoyagePhase::HoldingStation {
-        waypoint: crate::vessel::route::WaypointId(24),
-        arrived_at_min: voyage.processed_minutes,
-        scene_state: crate::vessel::voyage::SceneState::Played,
-        arrived_by: None,
-    };
-    voyage
-}
-
-/// More in the log than a small terminal can show.
-fn voyage_with_a_full_log() -> crate::vessel::voyage::VoyageState {
-    use crate::vessel::route::{RumorId, WaypointId};
-    let mut voyage = arrived_voyage();
-    voyage.rumors = [0, 1]
-        .map(|n| crate::vessel::voyage::LearnedRumor {
-            rumor: RumorId(n),
-            learned_at: WaypointId(4),
-        })
-        .to_vec();
-    voyage
-}
-
-/// What covers the chart in the smallest supported terminal: the strip, and
-/// the windows that open on it.
-#[test]
-fn snapshot_voyage_windows_smallest_terminal() {
-    use crate::vessel::{SceneModal, ScenePlay};
-    let at_junction = || fixtures::voyage_at_first_junction(frozen_utc());
-    let under_way = fixtures::voyage_mid_leg(frozen_utc());
-    let mut ferry = under_way.clone();
-    ferry.crossing_number = 2;
-    ferry.passengers = 1238;
-    // Everything a port can offer at once: roads, a rumor, and the way on.
-    let mut port = at_junction();
-    port.phase = crate::vessel::voyage::VoyagePhase::HoldingStation {
-        waypoint: crate::vessel::route::WaypointId(12),
-        arrived_at_min: port.processed_minutes,
-        scene_state: crate::vessel::voyage::SceneState::Played,
-        arrived_by: None,
-    };
-    port.crossing_number = 2;
-    port.passengers = 1238;
-    let mut intro = at_junction();
-    intro.intro_pending = true;
-    let mut ask = at_junction();
-    ask.pending_ask = Some(crate::vessel::souls::SoulId(4));
-    let mut refit = at_junction();
-    refit.pending_refit = Some(0);
-    let mut mend = refit.clone();
-    mend.hull_wear = 2;
-    let mut message = at_junction();
-    message.pages.message = Some(SceneModal {
-        title: "Lio is strained".to_string(),
-        body: "Stood three nights running \u{2014} their kind hands falter until they rest."
-            .to_string(),
-    });
-    // The longest letter there is, and the longest page of a scene.
-    let last = &crate::vessel::letters::LAST_LETTER;
-    let mut letter = at_junction();
-    letter.pages.message = Some(SceneModal {
-        title: format!("A letter from {}", last.sender),
-        body: last.text.to_string(),
-    });
-    let mut scene = at_junction();
-    scene.pages.scene = Some(ScenePlay {
-        playback: crate::vessel::voyage::ScenePlayback {
-            title: "The Shallows Gate".to_string(),
-            paragraphs: vec![crate::vessel::scenes::chapter_close_beat(
-                crate::vessel::route::Chapter::Shallows,
-            )
-            .to_string()],
-            payout_note: "the hold gains 15 \u{00b7} a rumor learned".to_string(),
-        },
-        index: 0,
-    });
-    for (name, voyage) in [
-        ("strip", under_way),
-        ("strip_ferry", ferry),
-        ("strip_port", port),
-        ("harbor_strip", arrived_voyage()),
-        ("intro", intro),
-        ("ask", ask),
-        ("ask_full", voyage_with_a_full_crew()),
-        ("refit", refit),
-        ("refit_mend", mend),
-        ("message", message),
-        ("letter", letter),
-        ("scene_playback", scene),
-    ] {
-        assert_overlay_snapshot(&format!("voyage_{name}_s_40x16"), || {
-            let ui = crate::vessel::VoyageUiState::default();
-            let colony = fixtures::colony_midera();
-            render_overlay_sized(40, 16, |f| {
-                let area = f.area();
-                let ctx = LayoutContext::from_frame(f);
-                super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, Some(&colony));
-            })
-        });
-    }
-}
-
-/// A window can't be scrolled, so all of its text has to be there, with the title
-/// it has in the game. Letters used to lose their end, in a terminal of any size.
-#[test]
-fn every_scene_letter_and_refit_fits_the_smallest_terminal() {
-    use crate::vessel::{
-        letters, refits::REFIT_PAIRS, route, scenes, souls::SOULS, SceneModal, ScenePlay,
-    };
-    let assert_fits = |voyage: &crate::vessel::voyage::VoyageState, texts: &[&str]| {
-        let ui = crate::vessel::VoyageUiState::default();
-        let rows = render_overlay_rows_sized(40, 16, |f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, voyage, &ui, &ctx, None);
-        });
-        let frame = rows.join("\n");
-        // As a reader sees it: without the border, and with lines run together.
-        let read = frame.replace(
-            |c| "\u{250c}\u{2510}\u{2514}\u{2518}\u{2500}\u{2502}".contains(c),
-            " ",
-        );
-        let read = read.split_whitespace().collect::<Vec<_>>().join(" ");
-        for text in texts {
-            let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-            assert!(read.contains(&text), "lost {text:?}:\n{frame}");
-        }
-        assert!(!frame.contains('\u{25bc}'), "{frame}");
-    };
-
-    let mut pages: Vec<(&str, String)> = Vec::new();
-    for port in &route::WAYPOINTS {
-        let scene = scenes::scene_def(port.id);
-        let colors = scene.colors.iter().map(|(_, line)| line);
-        let lines = scene.beats.iter().chain(colors);
-        pages.extend(lines.map(|line| (port.name, line.to_string())));
-        if route::is_chapter_gateway(port.id) {
-            let close = scenes::chapter_close_beat(port.chapter);
-            pages.push((port.name, close.to_string()));
-        }
-    }
-    let tree = route::waypoint(route::ROUTE_SINK).name;
-    let rail = SOULS.iter().map(|soul| soul.rail_line);
-    let finale = rail.chain([scenes::FINALE_HARBOR, scenes::FINALE_LAMP]);
-    pages.extend(finale.map(|text| (tree, text.to_string())));
-    let account = scenes::epilogue_account_beat(88_600, 11_400, 22, 300, 6);
-    let epilogue = [
-        scenes::EPILOGUE_LANDFALL,
-        account.as_str(),
-        scenes::EPILOGUE_SHIP_AT_REST,
-        scenes::EPILOGUE_VERITY,
-        scenes::EPILOGUE_DOOR_AJAR,
-    ];
-    pages.extend(epilogue.map(|text| (scenes::EPILOGUE_TITLE, text.to_string())));
-
-    let mut voyage = fixtures::voyage_at_first_junction(frozen_utc());
-    let payout_note = "the hold gains 15 \u{00b7} a rumor learned";
-    for (title, page) in pages {
-        voyage.pages.scene = Some(ScenePlay {
-            playback: crate::vessel::voyage::ScenePlayback {
-                title: title.to_string(),
-                paragraphs: vec![page.clone()],
-                payout_note: payout_note.to_string(),
-            },
-            index: 0,
-        });
-        assert_fits(&voyage, &[title, &page, payout_note, "[Enter] Close"]);
-    }
-
-    voyage.pages.scene = None;
-    let mut messages: Vec<SceneModal> = (0..letters::LETTERS.len() as u8)
-        .chain([letters::LAST_LETTER_EVENT, letters::MAIL_FAILS_EVENT])
-        .map(|event| letters::letter_page(event, |_| true).expect("a page to read"))
-        .collect();
-    let recoveries = [
-        route::Chapter::Shallows,
-        route::Chapter::DriftRoads,
-        route::Chapter::StarlessDeep,
-        route::Chapter::RootsOfLight,
-    ]
-    .map(scenes::recovery_scene);
-    let arcs = SOULS.iter().flat_map(|soul| soul.arc);
-    let moments = arcs.map(|beat| (beat.title, beat.text)).chain(recoveries);
-    messages.extend(moments.map(|(title, body)| SceneModal {
-        title: title.to_string(),
-        body: body.to_string(),
-    }));
-    for message in messages {
-        voyage.pages.message = Some(message.clone());
-        assert_fits(&voyage, &[&message.title, &message.body, "[Esc] Close"]);
-    }
-
-    voyage.pages.message = None;
-    voyage.hull_wear = 6;
-    for pair in 0..REFIT_PAIRS.len() {
-        voyage.pending_refit = Some(pair as u8);
-        let title = "The yard makes an offer";
-        assert_fits(&voyage, &[title, "[M] Mend her", "choice."]);
-    }
-}
-
-/// The voyage screen as rows of text, without a colony.
-fn voyage_rows(
-    voyage: &crate::vessel::voyage::VoyageState,
-    view: crate::vessel::VoyageView,
-    width: u16,
-    height: u16,
-) -> Vec<String> {
-    let ui = crate::vessel::VoyageUiState { view };
-    render_overlay_rows_sized(width, height, |f| {
-        let area = f.area();
-        let ctx = LayoutContext::from_frame(f);
-        super::voyage_scene::render_voyage(f, area, voyage, &ui, &ctx, None);
-    })
-}
-
-#[test]
-fn a_postscript_stands_on_its_own() {
-    let mut voyage = fixtures::voyage_at_first_junction(frozen_utc());
-    voyage.pages.message = crate::vessel::letters::letter_page(4, |_| true);
-    for (width, height) in [(80, 24), (40, 16)] {
-        let rows = voyage_rows(&voyage, Default::default(), width, height);
-        // The window is the widest thing between two borders.
-        let text: Vec<&str> = rows
-            .iter()
-            .filter_map(|row| row.split('\u{2502}').max_by_key(|part| part.len()))
-            .map(str::trim)
-            .collect();
-        let at = text.iter().position(|row| row.starts_with("P.S. Is"));
-        let at = at.unwrap_or_else(|| panic!("{}", rows.join("\n")));
-        assert!(text[at - 1].is_empty(), "{}", rows.join("\n"));
-    }
-}
-
-/// No key is parted from its label, on any screen with a line of key hints.
-#[test]
-fn key_hints_stay_whole_at_any_width() {
-    use crate::vessel::VoyageView;
-    let at_junction = || fixtures::voyage_at_first_junction(frozen_utc());
-    let under_way = || fixtures::voyage_mid_leg(frozen_utc());
-    let port = [
-        "[Enter] Course",
-        "[S] Souls",
-        "[W] Watch",
-        "[T] Pace",
-        "[R] Log",
-        "[L] Reckoning",
-        "[Q] Quit",
-    ];
-    let harbor = [
-        "[N] Dock",
-        "[M] Manifest",
-        "[K] Chart",
-        "[R] Record",
-        "[L] Reckoning",
-        "[Q] Quit",
-    ];
-    let dock = VoyageView::Dock {
-        confirm_pending: false,
-    };
-    let chart = VoyageView::Chart;
-    let cases = [
-        (at_junction(), chart, port.as_slice()),
-        (under_way(), chart, &port[1..]),
-        (arrived_voyage(), chart, &harbor),
-        (
-            at_junction(),
-            VoyageView::Junction { selected: 0 },
-            &["[Enter] commit", "[Esc] back"],
-        ),
-        (
-            at_junction(),
-            VoyageView::Trim { selected: 0 },
-            &["[Enter] set", "[Esc] back"],
-        ),
-        (
-            at_junction(),
-            VoyageView::Souls { selected: 0 },
-            &["[Enter] cycle post", "[Esc] back"],
-        ),
-        (
-            at_junction(),
-            VoyageView::Watch { selected: 0 },
-            &["[Enter] cycle stander", "[Esc] back"],
-        ),
-        (
-            voyage_with_a_full_crew(),
-            VoyageView::Farewell { selected: 0 },
-            &["[Enter] farewell", "[Esc] back to the ask"],
-        ),
-        (
-            arrived_voyage(),
-            dock,
-            &[
-                "[J] / [Enter] Jump",
-                "[L] Reckoning",
-                "[R] Record",
-                "[Esc] Chart",
-            ],
-        ),
-    ];
-    for (voyage, view, hints) in cases {
-        for (width, height) in (40..=80).map(|w| (w, 24)).chain([(120, 40), (160, 45)]) {
-            let rows = if view == dock {
-                let mut colony = fixtures::colony_midera();
-                colony.dock(frozen_utc());
-                let ui = crate::vessel::VoyageUiState { view };
-                render_overlay_rows_sized(width, height, |f| {
-                    let area = f.area();
-                    let ctx = LayoutContext::from_frame(f);
-                    super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, Some(&colony));
-                })
-            } else {
-                voyage_rows(&voyage, view, width, height)
-            };
-            for hint in hints {
-                assert!(
-                    rows.iter().any(|row| row.contains(hint)),
-                    "{hint:?} is broken at {width}x{height}:\n{}",
-                    rows.join("\n")
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn a_rumor_is_offered_only_when_it_can_be_bought() {
-    let screen = |voyage: &crate::vessel::voyage::VoyageState| {
-        voyage_rows(voyage, Default::default(), 40, 16).join("\n")
-    };
-    let mut voyage = fixtures::voyage_at_first_junction(frozen_utc());
-    assert!(screen(&voyage).contains("[B] Buy a rumor (6 provisions)"));
-
-    voyage.provisions = 5.0;
-    let poor = screen(&voyage);
-    assert!(!poor.contains("[B]"), "{poor}");
-    assert!(
-        poor.contains("A rumor costs 6: too few provisions"),
-        "{poor}"
-    );
-
-    voyage.provisions = 50.0;
-    voyage.rumors = crate::vessel::route::RUMORS
-        .iter()
-        .map(|rumor| crate::vessel::voyage::LearnedRumor {
-            rumor: rumor.id,
-            learned_at: crate::vessel::route::ROUTE_START,
-        })
-        .collect();
-    assert!(!screen(&voyage).contains("umor"), "{}", screen(&voyage));
-}
-
-/// The next key opens a message, so the chart says that instead of its keys.
-#[test]
-fn the_chart_tells_of_waiting_messages() {
-    let note = |n: usize| crate::vessel::SceneModal {
-        title: format!("Message {n}"),
-        body: "Read me.".to_string(),
-    };
-    for (width, height) in [(160, 45), (80, 24), (40, 16)] {
-        for mut voyage in [
-            fixtures::voyage_mid_leg(frozen_utc()),
-            fixtures::voyage_at_first_junction(frozen_utc()),
-            arrived_voyage(),
-        ] {
-            let mut screen = |waiting: usize, open: bool| {
-                voyage.pages.waiting = (0..waiting).map(note).collect();
-                voyage.pages.message = open.then(|| note(9));
-                voyage_rows(&voyage, Default::default(), width, height).join("\n")
-            };
-            let three = screen(3, false);
-            assert!(three.contains("3 messages waiting"), "{three}");
-            assert!(three.contains("any key reads them"), "{three}");
-            assert!(!three.contains("[Q] Quit"), "{three}");
-            let one = screen(1, false);
-            assert!(one.contains("1 message waiting"), "{one}");
-            assert!(one.contains("any key reads it"), "{one}");
-            assert!(!screen(3, true).contains("waiting"));
-            assert!(screen(0, false).contains("[Q] Quit"));
-        }
-    }
-}
-
-/// The messages about lost save files are the longest: they name the files.
-#[test]
-fn every_message_about_a_lost_file_fits_the_smallest_terminal() {
-    use crate::vessel::persistence::{save_colony_in, save_voyage_in};
-    const ID: &str = "00000000-0000-4000-8000-000000000001";
-    let mut colony = fixtures::colony_midera();
-    colony.character_id = ID.to_string();
-    let mut era_over = fixtures::colony_era_complete();
-    era_over.character_id = ID.to_string();
-    let maiden = crate::vessel::voyage::VoyageState::begin(ID.to_string(), 1, frozen_utc());
-    let mut landed = fixtures::voyage_arrived(ID.to_string(), frozen_utc());
-    let first_landed = landed.clone();
-    landed.crossing_number = 17;
-    landed.passengers = 12_460;
-    let mut at_sea = maiden.clone();
-    at_sea.crossing_number = 17;
-
-    let mut hero = crate::core::game_state::GameState::new("Hero".to_string(), 0);
-    hero.character_id = ID.to_string();
-    hero.vessel_arrived = true;
-    let mut ended = hero.clone();
-    ended.last_crossing_complete = true;
-    // `None` is a damaged file.
-    let cases = [
-        ("tree", &hero, None, Some(&colony)),
-        ("harbor", &ended, None, Some(&era_over)),
-        ("both", &hero, None, None),
-        ("maiden", &hero, Some(&maiden), None),
-        ("first landfall", &hero, Some(&first_landed), None),
-        ("landfall", &hero, Some(&landed), None),
-        ("at sea", &hero, Some(&at_sea), None),
-        ("ended", &ended, Some(&landed), None),
-    ];
-    for (name, hero, voyage, colony) in cases {
-        for may_save in [true, false] {
-            let dir = tempfile::tempdir().unwrap();
-            let damage = |kind: &str| {
-                std::fs::write(dir.path().join(format!("{kind}-{ID}.json")), "{{").unwrap();
-            };
-            match voyage {
-                Some(voyage) => save_voyage_in(dir.path(), voyage).unwrap(),
-                None => damage("voyage"),
-            }
-            match colony {
-                Some(colony) => save_colony_in(dir.path(), colony).unwrap(),
-                None => damage("colony"),
-            }
-            let mut open =
-                crate::vessel::recovery::open_crossing(dir.path(), hero, 1, frozen_utc(), may_save);
-            open.voyage.intro_pending = false;
-            let ui = crate::vessel::VoyageUiState::default();
-            let frame = render_overlay_sized(40, 16, |f| {
-                let area = f.area();
-                let ctx = LayoutContext::from_frame(f);
-                super::voyage_scene::render_voyage(f, area, &open.voyage, &ui, &ctx, None);
-            });
-            assert!(
-                frame.contains("save.")
-                    && frame.contains("backups")
-                    && frame.contains("[Esc] Close")
-                    && !frame.contains('\u{25bc}'),
-                "{name}: {frame}"
-            );
-        }
-    }
-}
-
-/// After the Last Crossing nothing is for sale: no prices and no keys (#902).
-#[test]
-fn snapshot_voyage_reckoning_era_over() {
-    let mut voyage = arrived_voyage();
-    let colony = fixtures::colony_era_complete();
-    let ui = crate::vessel::VoyageUiState {
-        view: crate::vessel::VoyageView::Reckoning { scroll: 0 },
-    };
-    let draw = |cols, rows, voyage: &crate::vessel::voyage::VoyageState, colony| {
-        render_overlay_sized(cols, rows, |f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, voyage, &ui, &ctx, colony);
-        })
-    };
-    for (tier, cols, rows) in [("xl", 160, 45), ("s", 40, 16)] {
-        assert_overlay_snapshot(
-            &format!("voyage_reckoning_era_over_{tier}_{cols}x{rows}"),
-            || draw(cols, rows, &voyage, Some(&colony)),
-        );
-    }
-    voyage.colony_lost = true;
-    assert_overlay_snapshot("voyage_reckoning_lost_s_40x16", || {
-        draw(40, 16, &voyage, None)
-    });
-}
-
-#[test]
-fn snapshot_voyage_dock_era_over() {
-    // After the Last Crossing: the quiet harbor — no charge bar, no jump
-    // affordance, the door in the root-wall ajar.
-    assert_overlay_snapshot("voyage_dock_era_over_xl_160x45", || {
-        let voyage = arrived_voyage();
-        let colony = fixtures::colony_era_complete();
-        let ui = crate::vessel::VoyageUiState {
-            view: crate::vessel::VoyageView::Dock {
-                confirm_pending: false,
-            },
-        };
-        render_overlay(|f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, Some(&colony));
-        })
-    });
-}
-
-#[test]
-fn snapshot_voyage_dock_era_over_small_terminal() {
-    let view = crate::vessel::VoyageView::Dock {
-        confirm_pending: false,
-    };
-    let colony = fixtures::colony_era_complete();
-    assert_overlay_snapshot("voyage_dock_era_over_s_40x16", || {
-        voyage_frame((40, 16), &arrived_ferry_run(), Some(&colony), view)
-    });
-    assert_overlay_snapshot("voyage_dock_era_over_m_80x24", || {
-        voyage_frame((80, 24), &arrived_ferry_run(), Some(&colony), view)
-    });
-}
-
-#[test]
-fn snapshot_voyage_record_era_closed() {
-    // The Record with the era's settled account pinned above the log.
-    assert_overlay_snapshot("voyage_record_era_closed_xl_160x45", || {
-        let voyage = arrived_voyage();
-        let colony = fixtures::colony_era_complete();
-        let ui = crate::vessel::VoyageUiState {
-            view: crate::vessel::VoyageView::Record { scroll: 0 },
-        };
-        render_overlay(|f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, Some(&colony));
-        })
-    });
-}
-
-#[test]
-fn snapshot_voyage_record() {
-    assert_overlay_snapshot("voyage_record_xl_160x45", || {
-        let voyage = arrived_voyage();
-        let ui = crate::vessel::VoyageUiState {
-            view: crate::vessel::VoyageView::Record { scroll: 0 },
-        };
-        render_overlay(|f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, None);
-        })
-    });
-}
-
-/// No Right Path, rule 3, as a test: pan the keepsake chart across the
-/// whole canvas and assert no unvisited, un-crossed-out waypoint's name
-/// ever reaches the frame. The fog outlives the crossing.
-#[test]
-fn keepsake_chart_never_reveals_the_fog() {
-    use crate::vessel::route;
-    let _clock = clock::freeze_at_millis(FROZEN_MILLIS);
-    let voyage = arrived_voyage();
-    let visited: std::collections::HashSet<_> = voyage.visited.iter().copied().collect();
-    let untaken_dests: std::collections::HashSet<_> =
-        voyage.untaken.iter().map(|r| route::road(*r).to).collect();
-
-    for (cx, cy) in [(0u16, 0u16), (30, 22), (60, 45), (90, 67), (119, 89)] {
-        let lines = super::voyage_scene::chart_lines_centered(
-            &voyage,
-            100,
-            44,
-            cx,
-            cy,
-            &std::collections::HashSet::new(),
-        );
-        let text: String = lines
-            .iter()
-            .flat_map(|l| l.spans.iter().map(|s| s.content.clone()))
-            .collect();
-        for wp in &route::WAYPOINTS {
-            if !visited.contains(&wp.id) && !untaken_dests.contains(&wp.id) {
-                assert!(
-                    !text.contains(wp.name),
-                    "the fog broke at ({cx},{cy}): {} was never seen and \
-                     must never be named",
-                    wp.name
-                );
-            }
-        }
-    }
-}
-
-/// Every line of the whole chart as one string.
-fn whole_chart(voyage: &crate::vessel::voyage::VoyageState) -> String {
-    let dark = std::collections::HashSet::new();
-    super::voyage_scene::chart_lines_centered(voyage, 160, 90, 60, 45, &dark)
-        .iter()
-        .flat_map(|l| l.spans.iter().map(|s| s.content.clone()))
-        .collect()
-}
-
-#[test]
-fn the_lantern_mast_names_one_road_further() {
-    use crate::vessel::route;
-    let _clock = clock::freeze_at_millis(FROZEN_MILLIS);
-    let mut voyage = fixtures::voyage_mid_leg(frozen_utc());
-    let next = voyage.current_road().unwrap().to;
-    let beyond: Vec<_> = route::roads_from(next)
-        .map(|r| route::waypoint(r.to))
-        .collect();
-    let after: Vec<_> = beyond
-        .iter()
-        .flat_map(|w| route::roads_from(w.id).map(|r| route::waypoint(r.to)))
-        .filter(|w| !beyond.iter().any(|b| b.id == w.id))
-        .collect();
-    let chart = whole_chart(&voyage);
-    assert!(beyond.iter().any(|w| !chart.contains(w.name)));
-    voyage
-        .refits
-        .push(crate::vessel::refits::RefitId::LanternMast);
-    let chart = whole_chart(&voyage);
-    assert!(beyond.iter().all(|w| chart.contains(w.name)));
-    assert!(after.iter().all(|w| !chart.contains(w.name)));
-}
-
-#[test]
-fn the_chart_keeps_the_names_of_earlier_crossings() {
-    let _clock = clock::freeze_at_millis(FROZEN_MILLIS);
-    let before = arrived_voyage();
-    let colony = crate::vessel::colony::ColonyState::found("chart".to_string());
-    let next =
-        crate::vessel::voyage::VoyageState::begin_ferry(&before, 5, frozen_utc(), &colony, 1.0);
-    let (old, new) = (whole_chart(&before), whole_chart(&next));
-    for port in &before.visited {
-        let name = crate::vessel::route::waypoint(*port).name;
-        assert!(!old.contains(name) || new.contains(name), "{name} is gone");
-    }
-}
-
-#[test]
-fn snapshot_voyage_watch_panel() {
-    assert_overlay_snapshot("voyage_watch_xl_160x45", || {
-        let mut voyage = fixtures::voyage_mid_leg(frozen_utc());
-        voyage.set_station(
-            crate::vessel::souls::SoulId(2),
-            Some(crate::vessel::souls::Station::Watch),
-        );
-        let ui = crate::vessel::VoyageUiState {
-            view: crate::vessel::VoyageView::Watch { selected: 1 },
-        };
-        render_overlay(|f| {
-            let area = f.area();
-            let ctx = LayoutContext::from_frame(f);
-            super::voyage_scene::render_voyage(f, area, &voyage, &ui, &ctx, None);
-        })
-    });
-}
-
-#[test]
-fn snapshot_launch_transition_first_beat() {
-    assert_overlay_snapshot("launch_transition_beat1_xl_160x45", || {
-        render_overlay(|f| {
-            let area = f.area();
-            super::vessel_scene::render_launch_transition(f, area, 1, FROZEN_MILLIS as u128);
-        })
-    });
-}
-
-/// The longest sentence of the launch is 59 columns wide.
-#[test]
-fn launch_transition_keeps_every_word_on_the_smallest_terminal() {
-    use crate::vessel::transition::{beat, BEAT_COUNT};
-    for n in 1..BEAT_COUNT {
+fn departure_keeps_every_word_and_key_on_the_smallest_terminal() {
+    use crate::vessel::departure::{beat, BEAT_COUNT};
+    for n in 1..=BEAT_COUNT {
         let frame = render_overlay_sized(40, 16, |f| {
-            super::vessel_scene::render_launch_transition(f, f.area(), n, FROZEN_MILLIS as u128);
+            super::vessel_scene::render_departure(f, f.area(), &departure_at(n));
         });
-        for word in beat(n).lines.iter().flat_map(|line| line.split(' ')) {
+        // The last beat is a picture.
+        let lines = if n == BEAT_COUNT {
+            &[][..]
+        } else {
+            beat(n).lines
+        };
+        for word in lines.iter().flat_map(|line| line.split(' ')) {
             assert!(frame.contains(word), "beat {n} lost {word:?}:\n{frame}");
         }
         assert!(frame.contains("[Enter]"), "{frame}");
+        assert!(frame.contains("[Esc]"), "{frame}");
     }
 }
 
 #[test]
-fn snapshot_launch_transition_final_beat() {
-    assert_overlay_snapshot("launch_transition_beat5_xl_160x45", || {
+fn snapshot_departure_final_beat() {
+    assert_overlay_snapshot("departure_beat5_xl_160x45", || {
         render_overlay(|f| {
-            let area = f.area();
-            super::vessel_scene::render_launch_transition(
+            super::vessel_scene::render_departure(
                 f,
-                area,
-                crate::vessel::transition::BEAT_COUNT,
-                FROZEN_MILLIS as u128,
+                f.area(),
+                &departure_at(crate::vessel::departure::BEAT_COUNT),
             );
         })
     });
+}
+
+/// The departure is drawn over the running game, so it must leave nothing of
+/// the screen beneath it.
+#[test]
+fn the_departure_covers_the_whole_screen() {
+    use ratatui::widgets::{Block, Borders, Paragraph};
+    for n in 1..=crate::vessel::departure::BEAT_COUNT {
+        let frame = render_overlay_sized(80, 24, |f| {
+            let area = f.area();
+            let noise = "#".repeat(usize::from(area.width) * usize::from(area.height));
+            let block = Block::default().borders(Borders::ALL);
+            f.render_widget(Paragraph::new(noise).block(block), area);
+            super::vessel_scene::render_departure(f, area, &departure_at(n));
+        });
+        for under in ['#', '\u{2502}', '\u{250c}'] {
+            assert!(!frame.contains(under), "beat {n} shows {under:?}:\n{frame}");
+        }
+    }
 }

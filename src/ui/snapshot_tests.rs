@@ -363,6 +363,7 @@ fn health_is_in_sight_in_every_layout() {
 fn key_hints_are_whole_and_a_waiting_update_is_in_sight() {
     let mut state = fixtures::endgame("Hints", CREATED_AT, &mut gear_rng());
     state.character_level = 400; // enough for the next prestige
+    state.vessel_signal_discovered = true;
     let mut scene = Scene::everything_discovered(&state);
     scene.achievements.pending_notifications = vec![AchievementId::SlayerI; 12];
     for height in [16, 24, 30, 31, 32, 33, 40] {
@@ -372,7 +373,7 @@ fn key_hints_are_whole_and_a_waiting_update_is_in_sight() {
             assert!(!hints.contains("[T]"), "{width}x{height}\n{hints}");
             assert!(hints.contains("Update"), "{width}x{height}\n{hints}");
             if width >= 80 && height >= 30 {
-                for key in "PHSGDLUAW!".chars() {
+                for key in "PHSGDLVUAW!".chars() {
                     assert!(
                         hints.contains(&format!("[{key}]")),
                         "{key} {width}x{height}"

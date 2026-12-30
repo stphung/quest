@@ -249,82 +249,54 @@ fn fuzz_active_minigames_never_panic() {
     );
 }
 
-// ── Act 2: the Voyage (release-polish net) ────────────────────────────────
-//
-// The Crossing screen has its own dispatcher (`voyage_input`) outside
-// `handle_game_input`, so the Act 1 fuzz above never reaches it. Same
-// contract: hammer random keys across the voyage's key states and assert
-// dispatch + rendering never panic. `Quit` results are ignored (the loop
-// keeps mashing); the frame is rendered after every key like main.rs would.
-#[test]
-fn fuzz_voyage_input_never_panics() {
-    use crate::input::voyage_input::handle_voyage_input;
-    use crate::ui::responsive::LayoutContext;
-    use crate::vessel::{VoyageUiState, VoyageView};
-    use ratatui::{backend::TestBackend, Terminal};
+/// The Vessel ready, so that [V] and Enter reach the departure.
+fn scenario_vessel_ready(seed: u64) -> InputHarness {
+    let mut h = scenario_discovered(seed);
+    h.state.vessel_signal_discovered = true;
+    h.state.ascension_level = crate::vessel::LAUNCH_REQUIRED_ASCENSION;
+    h.state.prestige_rank = crate::vessel::LAUNCH_PR_COST;
+    h.loom_state = fixtures::loom_finished(7);
+    // Already watched on every other seed.
+    h.state.vessel_departure_seen = seed % 2 == 1;
+    h
+}
 
-    type VoyageBuilder = Box<dyn Fn() -> crate::vessel::voyage::VoyageState>;
-    let now = UtcTime::from_millis(1_750_000_000_123).unwrap();
-    let scenarios: Vec<(&str, VoyageBuilder)> = vec![
-        ("mid-leg", Box::new(move || fixtures::voyage_mid_leg(now))),
-        (
-            "junction",
-            Box::new(move || fixtures::voyage_at_first_junction(now)),
-        ),
-        (
-            "arrived",
-            Box::new(move || fixtures::voyage_arrived("fuzz".to_string(), now)),
-        ),
-    ];
-    for (label, build) in &scenarios {
-        for seed in 0..SEEDS_PER_SCENARIO {
-            let mut rng = ChaCha8Rng::seed_from_u64(seed);
-            let pool = key_pool();
-            let mut voyage = build();
-            // Era-over colony on the arrived scenario stresses the
-            // dock/reckoning/record post-era branches too.
-            let colony = if *label == "arrived" && seed % 2 == 1 {
-                let mut c = fixtures::colony_era_complete();
-                c.character_id = "fuzz".to_string();
-                Some(c)
+/// Whatever the keys do on the Vessel screen and in the departure, nothing is
+/// spent and the hero never leaves.
+#[test]
+fn fuzz_the_vessel_never_panics_or_spends() {
+    use super::GameOverlay;
+    let pool = key_pool();
+    for seed in 0..SEEDS_PER_SCENARIO {
+        let mut h = scenario_vessel_ready(seed);
+        let mut rng = ChaCha8Rng::seed_from_u64(seed);
+        let mut departures = 0;
+        for _ in 0..KEYS_PER_RUN {
+            // Only keys that stay on the two screens, so the run goes deep.
+            let key = if matches!(h.overlay, GameOverlay::None) {
+                KeyCode::Char('v')
             } else {
-                let mut c = fixtures::colony_midera();
-                c.character_id = "fuzz".to_string();
-                Some(c)
+                pool[rng.random_range(0..pool.len())]
             };
-            let mut ui = VoyageUiState {
-                view: VoyageView::Chart,
-            };
-            let result = panic::catch_unwind(AssertUnwindSafe(|| {
-                let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
-                for _ in 0..KEYS_PER_RUN {
-                    let key = pool[rng.random_range(0..pool.len())];
-                    let _ = handle_voyage_input(
-                        ratatui::crossterm::event::KeyEvent::from(key),
-                        &mut voyage,
-                        &mut ui,
-                        colony.as_ref(),
-                    );
-                    terminal
-                        .draw(|f| {
-                            let area = f.area();
-                            let ctx = LayoutContext::from_frame(f);
-                            crate::ui::voyage_scene::render_voyage(
-                                f,
-                                area,
-                                &voyage,
-                                &ui,
-                                &ctx,
-                                colony.as_ref(),
-                            );
-                        })
-                        .unwrap();
-                }
-            }));
-            assert!(
-                result.is_ok(),
-                "voyage fuzz panicked: scenario '{label}', seed {seed} — rerun with this seed"
-            );
+            h.press(key);
+            if let GameOverlay::VesselDeparture(departure) = &h.overlay {
+                departures += 1;
+                assert!((1..=crate::vessel::departure::BEAT_COUNT).contains(&departure.beat));
+            }
+            if !matches!(
+                h.overlay,
+                GameOverlay::None | GameOverlay::Vessel | GameOverlay::VesselDeparture(_)
+            ) {
+                h.overlay = GameOverlay::None;
+            }
         }
+        assert!(departures > 0, "seed {seed} never reached the departure");
+        assert_eq!(h.state.ascension_level, 10, "seed {seed}");
+        assert_eq!(
+            h.state.prestige_rank,
+            crate::vessel::LAUNCH_PR_COST,
+            "seed {seed}"
+        );
     }
+    run_fuzz_suite("vessel", scenario_vessel_ready);
 }

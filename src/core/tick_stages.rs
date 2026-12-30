@@ -669,10 +669,10 @@ pub(super) fn track_passive_prestige_gain(
 }
 
 /// Emit an atmospheric Vessel whisper roughly every 60 seconds of play time
-/// once the signal is discovered, until the Vessel launches. Rotates through
-/// the whisper list deterministically (no RNG).
+/// once the signal is discovered, until the departure has been watched.
+/// Rotates through the whisper list deterministically (no RNG).
 pub fn tick_vessel_whispers(state: &mut GameState, result: &mut TickResult) {
-    if !state.vessel_signal_discovered || state.vessel_launched {
+    if !state.vessel_signal_discovered || crate::vessel::departure_done(state) {
         return;
     }
     let elapsed = state
@@ -2584,10 +2584,10 @@ mod tests {
     }
 
     #[test]
-    fn tick_vessel_whispers_noop_when_vessel_already_launched() {
+    fn tick_vessel_whispers_stop_once_the_departure_was_seen() {
         let mut state = GameState::new("Hero".to_string(), 0);
         state.vessel_signal_discovered = true;
-        state.vessel_launched = true;
+        state.vessel_departure_seen = true;
         state.play_time_seconds = 10_000;
         let mut result = TickResult::default();
 

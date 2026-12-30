@@ -109,7 +109,7 @@ pub fn draw_stats_panel(
             if game_state.ascension_level > 0 {
                 hero_height += 1; // Ascension row
             }
-            if game_state.vessel_signal_discovered && crate::vessel::act2_enabled() {
+            if game_state.vessel_signal_discovered {
                 hero_height += 1; // Vessel signal row
             }
             let deep_panel_height: u16 = if deep.persistent.discovered { 13 } else { 0 };
@@ -289,8 +289,8 @@ fn draw_hero_panel(
         ]));
     }
 
-    // Prestige row 2b (optional): Vessel signal (Act 2 kill-switch gated)
-    if game_state.vessel_signal_discovered && crate::vessel::act2_enabled() {
+    // Prestige row 2b (optional): the Vessel, once its signal was discovered
+    if game_state.vessel_signal_discovered {
         let violet = Color::Rgb(150, 120, 200);
         let hint_bright = super::clock::now_millis() % 1600 < 800;
         let hint_style = if hint_bright {
@@ -298,7 +298,7 @@ fn draw_hero_panel(
         } else {
             Style::default().fg(Color::Rgb(100, 75, 135))
         };
-        let label = if game_state.vessel_launched {
+        let label = if crate::vessel::departure_done(game_state) {
             "\u{2726} The Vessel awaits "
         } else {
             "\u{2726} The branch withers... "

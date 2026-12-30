@@ -59,8 +59,8 @@ which buys a jump forward in time, permanent bonuses, or another challenge.
 Achievements and titles count across all heroes. Milestones save immediately.
 
 The act ends in Zone 50. Beating it brings a signal from a dying branch of the
-world tree, and with it the way into Act 2: 250,000 Prestige Ranks, burned in a
-single action. That act is built, but switched off for now.
+world tree. With 250,000 Prestige Ranks in hand the player can watch the Vessel
+leave. Nothing is spent, and the hero plays on.
 
 ## Design Intent
 
@@ -108,9 +108,8 @@ The motifs that [`world-and-narrative.md`](world-and-narrative.md) names
 
 ### Time
 The game moves in small fixed steps, ten a second, and most systems count
-those steps. Four follow the real clock instead: the Deep, the Power Cores, the
-Loom, and the Act 2 voyage. That split decides what happens while the player is
-away:
+those steps. Three follow the real clock instead: the Deep, the Power Cores and
+the Loom. That split decides what happens while the player is away:
 
 - Closed, the hero earns XP at a quarter of the normal rate, for at most seven
   days. No items, no zones, no discoveries.
@@ -303,7 +302,7 @@ get one: the way to forge them was designed and is on hold (#235).
                                                             └─► Loom zones 31–50
                                                                 (and Ascension, Prestige Rank)
 
- Zone 50 + 28 patterns + Ascension X + 250,000 Prestige Ranks ─► the Vessel (Act 2)
+ Zone 50 + 28 patterns + Ascension X + 250,000 Prestige Ranks ─► the Vessel's departure
 ```
 
 - **Prestige Rank is the hub.** Almost every system earns it, spends it or asks
@@ -320,8 +319,8 @@ get one: the way to forge them was designed and is on hold (#235).
   would be thrown away, and most of what it buys decides when something happens.
 - **God Items are a dead end for now.** They work in combat, but nothing in
   the game leads to them.
-- **Out to Act 2**: the launch of the Vessel is the only way out. What happens
-  after it is in `openspec/specs/vessel-act2/spec.md`.
+- **The Vessel is the end**: its departure closes the act and takes nothing.
+  `openspec/specs/vessel/spec.md` has the rules. Nothing follows it yet.
 
 ## Balance Evidence
 
@@ -402,12 +401,11 @@ score has changed since the last time.
 | 3 | Discovery cadence | 5/5 | Eight systems are found in their own ways, at different ranks, and each plays differently. No other part of the game opens so much. |
 | 4 | Cross-system braiding | 5/5 | The strongest in the game. Prestige Rank connects nearly everything, and Stormbreaker, the Gateway and the gates of the late zones make systems open each other on purpose. |
 | 5 | Decision density | 2/5 | Idle by design. The hero fights, retreats, explores, fishes and changes equipment without a question. The real decisions are what to spend ranks on, what to send into the Deep, how to wire the Loom, and the minigames. |
-| 6 | Anticipation instruments | 2/5 | There are countdowns (missions, Power Cores, patterns) but little that builds up to a moment. The hunt for the Storm Leviathan, in ten steps, comes closest. Act 2 was designed to be strong here instead. |
+| 6 | Anticipation instruments | 2/5 | There are countdowns (missions, Power Cores, patterns) but little that builds up to a moment. The hunt for the Storm Leviathan, in ten steps, comes closest. |
 | 7 | Stakes and texture | 2/5 | A death costs nearly nothing, and a prestige is the player's choice. Only the Deep can take something for good, a mercenary. The world is rich in names and pictures, but they carry no consequences. |
 
 Low scores on 5 to 7 are deliberate. Act 1 is about power: growth without end,
-engines and loot. Act 2 was designed as its opposite, a bounded journey with
-people, choices and losses.
+engines and loot. Whatever follows it can be its opposite.
 
 ## Open Questions & Decision History
 
@@ -437,6 +435,8 @@ paragraphs in the specs. The ones here come from looking across Act 1.
 
 ## Refresh History
 
+- **2026-12-29**: the end of the act. The Vessel's departure can be watched at
+  250,000 Prestige Ranks and spends nothing. Nothing else was rechecked.
 - **2026-12-24 @ 7dacfb8**: rewritten in plainer words after all Act 1 specs
   were checked against the code. New balance numbers, including the finding
   about equipment that makes a hero weaker. Corrected: a Prestige Rank is spent

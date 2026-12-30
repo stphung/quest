@@ -8,7 +8,7 @@ During ordinary play, ticks move the hero through the world without input. This 
 
 ### Requirement: Advance play in 100 ms ticks
 
-Ordinary play SHALL process at most one tick every 100 ms, about 10 per second. Each advances game time by exactly 0.1 seconds. Start the wait after the previous tick and never replay missed ticks. A Chrono Surge runs ticks in batches (see [`stormglass`](../stormglass/spec.md)). The Loom, Deep missions, Power Cores and Voyage also follow the real clock.
+Ordinary play SHALL process at most one tick every 100 ms, about 10 per second. Each advances game time by exactly 0.1 seconds. Start the wait after the previous tick and never replay missed ticks. A Chrono Surge runs ticks in batches (see [`stormglass`](../stormglass/spec.md)). The Loom, Deep missions and Power Cores also follow the real clock.
 
 #### Scenario: Steady progression at ten ticks per second
 
@@ -47,7 +47,7 @@ Quest SHALL resolve each tick in the order below. Changes from an earlier step c
 10. Check Haven discovery, then Soulforge discovery. Defeating a boss can discover the Deep during combat.
 11. Resolve Deep missions, apply pending Fracture and Woven Pattern unlocks, then refresh the visible zone limits.
 12. Pay Power Cores and count passive Prestige Rank gains toward achievements.
-13. If Act 2 is enabled, check for a Vessel whisper (see [`vessel-act2`](../vessel-act2/spec.md)).
+13. Check for a Vessel whisper (see [`vessel`](../vessel/spec.md)).
 14. Release the achievement message for display if it is due (see [`achievements`](../achievements/spec.md)).
 
 #### Scenario: Bonuses stay current
@@ -119,7 +119,7 @@ When fishing is active at the fishing step, Quest SHALL process the session, cou
 
 ### Requirement: What stops the ticks
 
-Ordinary ticks SHALL continue behind menus, system screens, challenges and messages. There is no pause key. The two Storm Leviathan messages (encounter and failed catch) SHALL stop ticks until Enter, while autosaves continue. No Act 1 ticks run on the roster or its forms, during an enabled Act 2 voyage, or while the computer or program is suspended.
+Ordinary ticks SHALL continue behind menus, system screens, challenges and messages. There is no pause key. The two Storm Leviathan messages (encounter and failed catch) SHALL stop ticks until Enter, while autosaves continue. No ticks run on the roster or its forms, or while the computer or program is suspended.
 
 #### Scenario: Fighting goes on behind a screen
 
@@ -134,7 +134,7 @@ Ordinary ticks SHALL continue behind menus, system screens, challenges and messa
 
 ### Requirement: Autosave every 30 seconds
 
-Start a 30-second autosave timer when play begins. Quest SHALL restart the timer at each interval and refresh the time used to detect suspension, even if a previous background save is still running. Ordinary event saves do not postpone it. See [`persistence`](../persistence/spec.md) for the files and debug exception. During a Voyage only the crossing autosaves. Crediting a suspension also restarts the timer.
+Start a 30-second autosave timer when play begins. Quest SHALL restart the timer at each interval and refresh the time used to detect suspension, even if a previous background save is still running. Ordinary event saves do not postpone it. See [`persistence`](../persistence/spec.md) for the files and debug exception. Crediting a suspension also restarts the timer.
 
 #### Scenario: Autosave fires every thirty seconds
 
@@ -148,7 +148,7 @@ Start a 30-second autosave timer when play begins. Quest SHALL restart the timer
 
 ### Requirement: Check for a new release
 
-Quest SHALL start a background release check at startup and another on opening a hero. During Act 1 choose a new, uniformly random wait of 600–1,200 whole seconds (15 minutes ±5) from each check's start. A failure does not shorten it. Never overlap recurring checks. Finding an update stops them until the next hero opens. No further checks start on a Voyage. See [`self-update`](../self-update/spec.md) for the result.
+Quest SHALL start a background release check at startup and another on opening a hero. During play choose a new, uniformly random wait of 600–1,200 whole seconds (15 minutes ±5) from each check's start. A failure does not shorten it. Never overlap recurring checks. Finding an update stops them until the next hero opens. See [`self-update`](../self-update/spec.md) for the result.
 
 #### Scenario: Jittered background check
 
@@ -162,7 +162,7 @@ Quest SHALL start a background release check at startup and another on opening a
 
 ### Requirement: Recognize time away
 
-On opening an Act 1 hero, Quest SHALL credit offline XP only after more than 60 seconds since the last save, including time on the roster or with another hero. Cap credited time at 7 days (604,800 seconds). Reset the hero's in-memory time to now.
+On opening a hero, Quest SHALL credit offline XP only after more than 60 seconds since the last save, including time on the roster or with another hero. Cap credited time at 7 days (604,800 seconds). Reset the hero's in-memory time to now.
 
 #### Scenario: Reopening immediately grants nothing
 
@@ -214,7 +214,7 @@ The offline rate SHALL use the hero's saved rank, attributes, equipment and sigi
 
 ### Requirement: What moves on while the game is closed
 
-On opening an Act 1 hero, Quest SHALL also process real elapsed time for Power Cores, Deep missions, mercenaries and offers, and the Loom under each system's rules. Offline kills yield no items, Stormglass, zone victories or discoveries. An active dungeon waits. For a launched hero with Act 2 enabled, only the voyage moves forward, with no Act 1 offline XP (see [`vessel-act2`](../vessel-act2/spec.md)).
+On opening a hero, Quest SHALL also process real elapsed time for Power Cores, Deep missions, mercenaries and offers, and the Loom under each system's rules. Offline kills yield no items, Stormglass, zone victories or discoveries. An active dungeon waits.
 
 #### Scenario: Back after a night
 
@@ -224,7 +224,7 @@ On opening an Act 1 hero, Quest SHALL also process real elapsed time for Power C
 
 ### Requirement: Time the computer spends asleep
 
-In Act 1, a gap of more than 60 seconds since the last autosave time check SHALL count in full as time away. Accumulate such gaps while the welcome is open. On credit, award offline XP, reset tick and autosave timers and save immediately outside debug mode. Queue the welcome during a real-time minigame. Power Cores and Deep missions catch up on the next eligible tick. The Loom and Voyage use their own clocks.
+A gap of more than 60 seconds since the last autosave time check SHALL count in full as time away. Accumulate such gaps while the welcome is open. On credit, award offline XP, reset tick and autosave timers and save immediately outside debug mode. Queue the welcome during a real-time minigame. Power Cores and Deep missions catch up on the next eligible tick. The Loom uses its own clock.
 
 #### Scenario: Laptop closed for two hours
 

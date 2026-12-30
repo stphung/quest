@@ -47,18 +47,11 @@ if command -v python3 &> /dev/null; then
 else
     skip "game driver self-tests (python3 is not installed; GitHub doesn't run these)"
 fi
-# Act 2 flag-ON smoke tests: the flag_on_* tests self-skip while
-# dark-shipped, so this fresh process (OnceLock caches the flag ON) is
-# what actually runs them. Mirrored in .github/workflows/ci.yml (test job).
-QUEST_ACT2=1 cargo test --quiet flag_on
 echo "✅ Tests passed"
 echo ""
 
 echo "🎮 4/6 Running progression check (simulator)..."
 cargo run --release --quiet --bin simulator -- --check-progression
-# Act 2 voyage balance gate: every strategy reaches the Tree inside the
-# pacing envelope. Mirrored in .github/workflows/ci.yml (balance job).
-cargo run --release --quiet --bin voyage_simulator
 echo "✅ Progression check passed"
 echo ""
 

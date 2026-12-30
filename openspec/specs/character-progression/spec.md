@@ -424,7 +424,6 @@ A purchase SHALL require the full price and reduce current rank immediately. Rec
 | Forge the Stormbreaker | 25 | [`haven`](../haven/spec.md) |
 | Attempt a Soulforge enhancement | by target level | [`enhancement`](../enhancement/spec.md) |
 | Gain an Ascension level | by level | [`ascension`](../ascension/spec.md) |
-| Launch the Vessel (Act 2, normally off) | 250,000 | [`vessel-act2`](../vessel-act2/spec.md) |
 
 #### Scenario: Spending lowers the bonuses
 

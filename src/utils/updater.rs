@@ -758,19 +758,14 @@ mod tests {
         assert_eq!(short_commit("abc"), "abc");
     }
 
-    /// #888: a hero's crossing has its own file, beside the hero's.
+    /// A backup holds every `.json` file in the folder, also one the game
+    /// does not know, and leaves out the old credentials.
     #[test]
-    fn a_backup_holds_the_crossing_and_colony_of_every_hero() {
-        use crate::vessel::{colony::ColonyState, persistence::*, voyage::VoyageState};
+    fn a_backup_holds_every_json_file_but_the_old_credentials() {
         let dir = crate::core::paths::test_support::QuestDirGuard::new();
-        for id in ["a", "b"] {
-            save_voyage(&VoyageState::begin(
-                id.into(),
-                1,
-                crate::core::clock::UtcTime::now(),
-            ))
-            .unwrap();
-            save_colony(&ColonyState::found(id.into())).unwrap();
+        let files = ["hero.json", "achievements.json", "loom.json", "notes.json"];
+        for name in files {
+            fs::write(dir.path().join(name), name).unwrap();
         }
         let legacy = dir.path().join(".cloud.json");
         fs::write(&legacy, "legacy").unwrap();
@@ -778,9 +773,9 @@ mod tests {
         assert!(!backup.join(".cloud.json").exists());
         assert_eq!(fs::read_to_string(legacy).unwrap(), "legacy");
         assert!(backup.starts_with(dir.path()));
-        for id in ["a", "b"] {
-            assert!(load_voyage_in(&backup, id).is_some(), "{id}");
-            assert!(load_colony_in(&backup, id).is_some(), "{id}");
+        for name in files {
+            assert_eq!(fs::read_to_string(backup.join(name)).unwrap(), name);
+            assert_eq!(fs::read_to_string(dir.path().join(name)).unwrap(), name);
         }
     }
 

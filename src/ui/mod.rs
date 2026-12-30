@@ -72,9 +72,8 @@ pub(crate) mod throbber;
 pub mod ticker;
 pub mod title_browser_scene;
 pub mod vault_warden_scene;
+mod vessel_departure_fx;
 pub mod vessel_scene;
-mod vessel_transition_fx;
-pub mod voyage_scene;
 mod zone_bg;
 
 use crate::challenges::ActiveMinigame;

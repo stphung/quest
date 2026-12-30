@@ -331,7 +331,7 @@ mod tests {
             boss(BossDefeatResult::StormsEnd),
             TickEvent::StormLeviathanCaught,
             TickEvent::AchievementUnlocked {
-                name: "The Burn".into(),
+                name: "Slayer I".into(),
             },
         ] {
             tick.events.push(event);
