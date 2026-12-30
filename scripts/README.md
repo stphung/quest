@@ -31,7 +31,7 @@ Run matching rows from the repository root, then `make check`. The progression c
 | Loom | `cargo test --test loom_tests`, `cargo test overlay_snapshot` and the progression check |
 | Gear or drops | `cargo test --test item_tests` and `cargo test snapshot` |
 | GameState, serialization or saves | `cargo test --test save_compat_tests --test character_tests`. Fix old saves with defaults, aliases or migration. Account files that fail to load can silently reset. |
-| Minigames | Affected unit tests and `cargo test snapshot_all_minigames`. Follow `add-challenge` for a new game. |
+| Minigames | Affected unit tests and `cargo test snapshot_all_minigames`. Follow `add-challenge` for a new game. After changing how the Morris or Gomoku computer plays, compare the table from `cargo test --release --test board_game_tiers -- --ignored --nocapture`. |
 | Vessel | `cargo test --test vessel_launch_gate_test`, `cargo test overlay_snapshot` and `cargo test input::replay_tests`. Drive the Vessel screen and the departure with `drive-game`. |
 | Keyboard input | Extend [replay tests](../src/input/replay_tests.rs) and run `cargo test input::replay_tests`. Assert the returned result for consequential actions. |
 | Haven, fishing, Stormglass, enhancement or achievements | `cargo test --test <name>_tests` with `haven`, `fishing`, `stormglass`, `enhancement` or `achievement` |

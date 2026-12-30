@@ -357,6 +357,18 @@ Chess, Nine Men's Morris and Gomoku look ahead move by move. Go plays out random
 ahead doesn't work. Chess uses the `chess-engine` crate, which saves writing the rules for
 castling, en passant and draws, and has no dependencies of its own.
 
+### Board game difficulty is set by dials
+
+A Morris or Gomoku tier says how many positions the computer looks at and how often it slips.
+It used to say how many moves to look ahead.
+
+**Why**: each extra move made the search several times slower and changed the difficulty by an
+unknown amount. Counting positions keeps every move quick and allows small steps. The slips
+keep the top tiers beatable, since a fast search left alone hardly ever loses to a casual player.
+
+**Turned down**: the strongest opponent we could build, which nobody would enjoy, and a time
+limit, which would make the computer play worse on a slow machine.
+
 ### Containment Breach gives three lives
 
 A hazard hitting a growing wall costs a life and the wall, but not the ground already won. When a

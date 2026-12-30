@@ -1,6 +1,6 @@
 //! Legal chess moves, filling the holes in the `chess-engine` crate's own list.
 
-use chess_engine::{Board, Color, Evaluate, Move, Piece, Position};
+use chess_engine::{Board, Evaluate, Move, Piece, Position};
 
 /// Every legal move for the side to move.
 ///
@@ -43,38 +43,30 @@ pub fn legal_moves(board: &Board) -> Vec<Move> {
     moves
 }
 
-/// The best move for the side to move, looking `depth` moves past its own.
-pub fn best_move(board: &Board, depth: i32) -> Move {
-    SearchBoard(*board).get_best_next_move(depth).0
-}
-
-/// Runs the crate's search on `legal_moves()`.
-struct SearchBoard(Board);
-
-impl Evaluate for SearchBoard {
-    fn value_for(&self, color: Color) -> f64 {
-        self.0.value_for(color)
-    }
-
-    fn get_current_player_color(&self) -> Color {
-        self.0.get_current_player_color()
-    }
-
-    fn get_legal_moves(&self) -> Vec<Move> {
-        legal_moves(&self.0)
-    }
-
-    fn apply_eval_move(&self, m: Move) -> Self {
-        Self(self.0.apply_eval_move(m))
-    }
+/// `legal_moves()` with the biggest captures by the smallest pieces in front,
+/// which lets a search skip far more of the rest.
+pub(super) fn captures_first(board: &Board) -> Vec<Move> {
+    let mut moves = legal_moves(board);
+    moves.sort_by_cached_key(|m| {
+        let Move::Piece(from, to) = *m else { return 0 };
+        let Some(taken) = board.get_piece(to) else {
+            return 0;
+        };
+        // A king counts as 99,999, so cap what the capturing piece can take off.
+        let taker = board
+            .get_piece(from)
+            .map_or(0, |p| p.get_material_value().min(50));
+        taker - 100 * taken.get_material_value()
+    });
+    moves
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
-    use chess_engine::BoardBuilder;
+    use chess_engine::{BoardBuilder, Color};
 
-    fn board_from(rows: [&str; 8]) -> Board {
+    pub(in crate::challenges::chess) fn board_from(rows: [&str; 8]) -> Board {
         let mut builder = BoardBuilder::default();
         for (from_top, row) in rows.iter().enumerate() {
             for (col, symbol) in row.chars().enumerate() {

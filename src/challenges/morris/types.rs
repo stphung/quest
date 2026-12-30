@@ -115,20 +115,28 @@ pub enum MorrisDifficulty {
 
 difficulty_enum_impl!(MorrisDifficulty);
 
-impl MorrisDifficulty {
-    pub fn search_depth(&self) -> i32 {
-        match self {
-            Self::Novice => 2,
-            Self::Apprentice => 3,
-            Self::Journeyman => 4,
-            Self::Master => 5,
-        }
-    }
+/// How well the computer plays. Change these to make a difficulty easier or harder.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MorrisDials {
+    /// How many positions it looks at before each move. More is stronger, and
+    /// takes longer.
+    pub positions: u32,
+    /// How often it makes a random move instead
+    pub random_move_chance: f64,
+}
 
-    pub fn random_move_chance(&self) -> f64 {
-        match self {
-            Self::Novice => 0.5,
-            _ => 0.0,
+impl MorrisDifficulty {
+    pub fn dials(&self) -> MorrisDials {
+        let (positions, random_move_chance) = match self {
+            Self::Novice => (50, 0.65),
+            Self::Apprentice => (100, 0.0),
+            Self::Journeyman => (500, 0.0),
+            // The slips keep Master beatable.
+            Self::Master => (5_000, 0.05),
+        };
+        MorrisDials {
+            positions,
+            random_move_chance,
         }
     }
 }
@@ -205,6 +213,9 @@ pub struct MorrisGame {
     pub ai_pending_move: Option<MorrisMove>,
     /// Last move made (for highlighting on game over)
     pub last_move: Option<MorrisMove>,
+    /// The latest positions since a piece was placed or taken, so the computer
+    /// doesn't go around in circles
+    pub(super) seen: Vec<u64>,
 }
 
 /// Grid coordinates (x, y) of each board position, for cursor movement
@@ -262,6 +273,7 @@ impl MorrisGame {
             ai_think_target: 0,
             ai_pending_move: None,
             last_move: None,
+            seen: Vec::new(),
         }
     }
 
@@ -401,17 +413,12 @@ mod tests {
 
     #[test]
     fn test_difficulty_properties() {
-        // Search depth (optimized with make/unmake pattern)
-        assert_eq!(MorrisDifficulty::Novice.search_depth(), 2);
-        assert_eq!(MorrisDifficulty::Apprentice.search_depth(), 3);
-        assert_eq!(MorrisDifficulty::Journeyman.search_depth(), 4);
-        assert_eq!(MorrisDifficulty::Master.search_depth(), 5);
-
-        // Random move chance
-        assert_eq!(MorrisDifficulty::Novice.random_move_chance(), 0.5);
-        assert_eq!(MorrisDifficulty::Apprentice.random_move_chance(), 0.0);
-        assert_eq!(MorrisDifficulty::Journeyman.random_move_chance(), 0.0);
-        assert_eq!(MorrisDifficulty::Master.random_move_chance(), 0.0);
+        let dials = MorrisDifficulty::ALL.map(|difficulty| difficulty.dials());
+        assert_eq!(dials.map(|dials| dials.positions), [50, 100, 500, 5_000]);
+        assert_eq!(
+            dials.map(|dials| dials.random_move_chance),
+            [0.65, 0.0, 0.0, 0.05]
+        );
 
         // Names
         assert_eq!(MorrisDifficulty::Novice.name(), "Novice");

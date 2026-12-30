@@ -1,5 +1,6 @@
 //! Go (Territory Control) minigame.
 
+mod board;
 pub mod logic;
 pub mod mcts;
 pub mod types;

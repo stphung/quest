@@ -1,7 +1,7 @@
 //! Monte Carlo Tree Search AI for Go.
 
-use super::logic::{get_legal_moves, is_legal_move, make_move};
-use super::types::{GoGame, GoMove, GoResult, Stone, BOARD_SIZE};
+use super::board::{point, to_move, Board, Point, PASS};
+use super::types::{GoGame, GoMove, Stone, BOARD_SIZE};
 use rand::{Rng, RngExt};
 use std::sync::{Arc, OnceLock};
 
@@ -13,37 +13,33 @@ const MAX_SIMULATION_MOVES: u32 = 120;
 
 /// MCTS tree node
 struct MctsNode {
-    /// Move that led to this node
-    move_taken: Option<GoMove>,
+    /// Move that led to this node. The root's is never read.
+    move_taken: Point,
     /// Parent node index
     parent: Option<usize>,
     /// Child node indices
-    children: Vec<usize>,
+    children: Vec<u32>,
     /// Number of visits
     visits: u32,
     /// Number of wins (from perspective of player who made the move)
     wins: f32,
     /// Moves not yet expanded
-    untried_moves: Vec<GoMove>,
+    untried_moves: Vec<Point>,
     /// Player who just moved (to reach this state)
     player_just_moved: Stone,
 }
 
 impl MctsNode {
-    fn new(
-        parent: Option<usize>,
-        move_taken: Option<GoMove>,
-        player_just_moved: Stone,
-        legal_moves: Vec<GoMove>,
-    ) -> Self {
+    /// A node for `board`, right after `move_taken`.
+    fn new(parent: Option<usize>, move_taken: Point, board: &Board) -> Self {
         Self {
             move_taken,
             parent,
             children: Vec::new(),
             visits: 0,
             wins: 0.0,
-            untried_moves: legal_moves,
-            player_just_moved,
+            untried_moves: board.legal_moves(),
+            player_just_moved: board.to_play().opponent(),
         }
     }
 
@@ -99,51 +95,37 @@ fn search<R: Rng>(
     simulations: u32,
     mut cancelled: impl FnMut() -> bool,
 ) -> Option<GoMove> {
-    let mut nodes: Vec<MctsNode> = Vec::with_capacity(simulations as usize);
-
-    // Create root node
-    let legal_moves = get_legal_moves(game);
-    let root = MctsNode::new(
-        None,
-        None,
-        game.current_player.opponent(), // Opponent "just moved" to create current state
-        legal_moves,
-    );
-    nodes.push(root);
+    let start = Board::new(game);
+    let mut nodes: Vec<MctsNode> = Vec::with_capacity(simulations as usize + 1);
+    nodes.push(MctsNode::new(None, PASS, &start));
 
     for _ in 0..simulations {
         if cancelled() {
             return None;
         }
-        let mut game_clone = game.clone();
+        let mut board = start.clone();
 
         // Selection: traverse tree using UCT
         let mut node_idx = 0;
         while nodes[node_idx].untried_moves.is_empty() && !nodes[node_idx].children.is_empty() {
             node_idx = select_child(&nodes, node_idx);
-            if let Some(mv) = nodes[node_idx].move_taken {
-                make_move(&mut game_clone, mv);
-            }
+            board.play(nodes[node_idx].move_taken);
         }
 
         // Expansion: add a new child if possible
-        if !nodes[node_idx].untried_moves.is_empty() && game_clone.game_result.is_none() {
+        if !nodes[node_idx].untried_moves.is_empty() && !board.is_over() {
             let mv_idx = rng.random_range(0..nodes[node_idx].untried_moves.len());
             let mv = nodes[node_idx].untried_moves.swap_remove(mv_idx);
+            board.play(mv);
 
-            let current_player = game_clone.current_player;
-            make_move(&mut game_clone, mv);
-
-            let child_legal_moves = get_legal_moves(&game_clone);
-            let child = MctsNode::new(Some(node_idx), Some(mv), current_player, child_legal_moves);
             let child_idx = nodes.len();
-            nodes.push(child);
-            nodes[node_idx].children.push(child_idx);
+            nodes.push(MctsNode::new(Some(node_idx), mv, &board));
+            nodes[node_idx].children.push(child_idx as u32);
             node_idx = child_idx;
         }
 
         // Simulation: random playout
-        let winner = simulate_random_game(&mut game_clone, rng);
+        let winner = simulate_random_game(&mut board, rng);
 
         // Backpropagation: update statistics
         backpropagate(&mut nodes, node_idx, winner);
@@ -159,97 +141,49 @@ fn select_child(nodes: &[MctsNode], parent_idx: usize) -> usize {
     nodes[parent_idx]
         .children
         .iter()
-        .max_by(|&&a, &&b| {
+        .map(|&child| child as usize)
+        .max_by(|&a, &b| {
             nodes[a]
                 .uct_value(parent_log_visits)
-                .partial_cmp(&nodes[b].uct_value(parent_log_visits))
-                .unwrap()
+                .total_cmp(&nodes[b].uct_value(parent_log_visits))
         })
-        .copied()
         .unwrap_or(parent_idx)
 }
 
-/// Simulate a random game to completion using fast random playouts.
-/// Uses a lightweight move selection that avoids full legal move generation.
-fn simulate_random_game<R: Rng>(game: &mut GoGame, rng: &mut R) -> Option<Stone> {
+/// Play random moves to the end of the game, or for `MAX_SIMULATION_MOVES`, and
+/// return the winner.
+fn simulate_random_game<R: Rng>(board: &mut Board, rng: &mut R) -> Option<Stone> {
     let mut moves_made = 0;
-    let mut consecutive_passes = 0;
-
-    while game.game_result.is_none() && moves_made < MAX_SIMULATION_MOVES {
-        // Fast random move selection: try random empty positions
-        if let Some(mv) = fast_random_move(game, rng) {
-            make_move(game, mv);
-            consecutive_passes = 0;
-        } else {
-            // No valid move found after attempts, pass
-            make_move(game, GoMove::Pass);
-            consecutive_passes += 1;
-            if consecutive_passes >= 2 {
-                break;
-            }
-        }
+    while !board.is_over() && moves_made < MAX_SIMULATION_MOVES {
+        let mv = random_move(board, rng);
+        board.play(mv);
         moves_made += 1;
     }
-
-    // Determine winner from final position
-    if let Some(result) = game.game_result {
-        match result {
-            GoResult::Win => Some(Stone::Black),
-            GoResult::Loss => Some(Stone::White),
-            GoResult::Draw => None,
-        }
-    } else {
-        // Score the position
-        let (black, white) = super::logic::calculate_score(&game.board);
-        if black > white {
-            Some(Stone::Black)
-        } else if white > black {
-            Some(Stone::White)
-        } else {
-            None
-        }
-    }
+    board.leader()
 }
 
-/// Fast random move selection for simulations.
-/// Tries random empty positions without generating full legal move list.
-fn fast_random_move<R: Rng>(game: &GoGame, rng: &mut R) -> Option<GoMove> {
-    // Count empty positions first
-    let mut empty_count = 0;
-    for row in &game.board {
-        for cell in row {
-            if cell.is_none() {
-                empty_count += 1;
-            }
-        }
-    }
-
-    if empty_count == 0 {
-        return None;
-    }
-
+/// A random legal move, or a pass if there is none.
+/// Tries random points instead of listing the legal moves first.
+fn random_move<R: Rng>(board: &Board, rng: &mut R) -> Point {
     // Try up to 10 random positions, or fewer if board is mostly full
-    let max_attempts = empty_count.min(10);
-
-    for _ in 0..max_attempts {
+    for _ in 0..board.empty_points().min(10) {
         let row = rng.random_range(0..BOARD_SIZE);
         let col = rng.random_range(0..BOARD_SIZE);
-
-        if game.board[row][col].is_none() && is_legal_move(game, row, col) {
-            return Some(GoMove::Place(row, col));
+        if board.is_legal(point(row, col)) {
+            return point(row, col);
         }
     }
 
     // Fallback: linear scan for any legal move (rare case)
     for row in 0..BOARD_SIZE {
         for col in 0..BOARD_SIZE {
-            if game.board[row][col].is_none() && is_legal_move(game, row, col) {
-                return Some(GoMove::Place(row, col));
+            if board.is_legal(point(row, col)) {
+                return point(row, col);
             }
         }
     }
 
-    None
+    PASS
 }
 
 /// Backpropagate result through the tree.
@@ -278,9 +212,8 @@ fn select_best_move(nodes: &[MctsNode]) -> GoMove {
     nodes[0]
         .children
         .iter()
-        .max_by_key(|&&idx| nodes[idx].visits)
-        .and_then(|&idx| nodes[idx].move_taken)
-        .unwrap_or(GoMove::Pass)
+        .max_by_key(|&&idx| nodes[idx as usize].visits)
+        .map_or(GoMove::Pass, |&idx| to_move(nodes[idx as usize].move_taken))
 }
 
 #[cfg(test)]
@@ -300,6 +233,29 @@ mod tests {
         });
         assert_eq!(checks, 2);
         assert_eq!(result, None);
+    }
+
+    /// The replies of the search from before it had its own board. A faster board
+    /// must not change what the computer plays.
+    #[test]
+    fn replies_match_the_search_on_the_rules_board() {
+        use super::super::logic::make_move;
+        use rand::SeedableRng;
+        let mut game = GoGame::new(GoDifficulty::Novice);
+        let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(7);
+        let mut played = Vec::new();
+        for _ in 0..24 {
+            let mv = mcts_best_move_with_limit(&game, &mut rng, 60);
+            let GoMove::Place(row, col) = mv else {
+                panic!("no reason to pass yet")
+            };
+            played.push(format!("{}{}", (b'a' + col as u8) as char, row + 1));
+            make_move(&mut game, mv);
+        }
+        assert_eq!(
+            played.join(" "),
+            "b7 h7 c8 b6 a1 i6 g2 i1 c6 h1 c7 a7 h2 d5 g9 a6 i4 f3 e9 f2 i9 d8 g3 b9"
+        );
     }
 
     #[test]
@@ -337,7 +293,7 @@ mod tests {
     #[test]
     fn test_uct_value() {
         let node = MctsNode {
-            move_taken: Some(GoMove::Place(4, 4)),
+            move_taken: point(4, 4),
             parent: Some(0),
             children: vec![],
             visits: 10,
@@ -356,7 +312,7 @@ mod tests {
     #[test]
     fn test_unvisited_node_has_infinite_uct() {
         let node = MctsNode {
-            move_taken: Some(GoMove::Place(4, 4)),
+            move_taken: point(4, 4),
             parent: Some(0),
             children: vec![],
             visits: 0,

@@ -158,6 +158,7 @@ pub fn is_legal_move(game: &GoGame, row: usize, col: usize) -> bool {
 }
 
 /// Get all legal moves for the current player.
+#[allow(dead_code)] // the Unreal client's Go playtest reads it; here only tests do
 pub fn get_legal_moves(game: &GoGame) -> Vec<GoMove> {
     let mut moves = Vec::new();
     for row in 0..BOARD_SIZE {
@@ -220,8 +221,12 @@ pub fn make_move(game: &mut GoGame, mv: GoMove) -> bool {
                             // if replaying there would recapture our stone
                             let mut test_board = game.board;
                             test_board[nr][nc] = Some(game.current_player.opponent());
+                            // The ban covers a lone stone only: taking back a
+                            // longer chain can't repeat the position.
                             let test_group = get_group(&test_board, row, col);
-                            if count_liberties(&test_board, &test_group) == 0 {
+                            if test_group.len() == 1
+                                && count_liberties(&test_board, &test_group) == 0
+                            {
                                 ko = Some((nr, nc));
                                 break;
                             }
@@ -802,6 +807,32 @@ mod tests {
 
         // Ko point should be set
         assert!(game.ko_point.is_some());
+    }
+
+    #[test]
+    fn test_no_ko_when_a_longer_chain_takes_one_stone() {
+        let mut game = GoGame::new(GoDifficulty::Novice);
+        // . B W .      White takes the stone at (0, 1) by playing (0, 0). That
+        // W W B .  ->  joins three stones whose only free point is (0, 1), so
+        // B B . .      Black may take all three back at once.
+        game.board[0][1] = Some(Stone::Black);
+        game.board[0][2] = Some(Stone::White);
+        game.board[1][0] = Some(Stone::White);
+        game.board[1][1] = Some(Stone::White);
+        game.board[1][2] = Some(Stone::Black);
+        game.board[0][3] = Some(Stone::Black);
+        game.board[2][0] = Some(Stone::Black);
+        game.board[2][1] = Some(Stone::Black);
+        game.current_player = Stone::White;
+
+        assert!(make_move(&mut game, GoMove::Place(0, 0)));
+        assert!(game.board[0][1].is_none());
+        assert_eq!(game.captured_by_white, 1);
+        assert_eq!(game.ko_point, None);
+
+        assert!(make_move(&mut game, GoMove::Place(0, 1)));
+        assert!(game.board[0][0].is_none());
+        assert!(game.captured_by_black >= 3);
     }
 
     #[test]
