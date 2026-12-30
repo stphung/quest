@@ -9,7 +9,7 @@ Full-frame snapshot tests render `draw_ui_with_update()` into a ratatui `TestBac
 - **Determinism**: the UI clock is frozen via `clock::freeze_at_millis()`, fixtures come from `crate::fixtures` with a fixed timestamp and seeded RNG, and `BUILD_COMMIT` in the key hints is masked by an insta filter. `snapshot_rendering_is_deterministic` guards against regressions — if it fails, a wall-clock read, thread RNG, or unordered iteration leaked into the render path; fix that, never re-bless around it.
 - **After an intentional UI change**: run `cargo test snapshot`, review the diff insta prints, then re-bless with `INSTA_UPDATE=always cargo test snapshot` (or `cargo insta review`) and commit the updated `.snap` files. For visual changes, also screenshot the real game with the `drive-game` skill.
 - **Adding coverage**: build a state with `crate::fixtures` (or extend it), then call `assert_frame_snapshot("name", &state, w, h)`. One representative size per tier is enough.
-- **Full-screen overlays** (`overlay_snapshot_tests.rs`): scenes (Haven, Deep, Loom, Soulforge, Stormglass, Time Vault, Vessel launch transition, Voyage) are snapshotted by calling their render entry points directly. Most are dispatched from `main_helpers/overlay.rs`'s `draw_game_overlays()`, but `vessel_scene::render_launch_transition` and `voyage_scene::render_voyage` are instead called directly from `main.rs`. Each assertion renders twice from independently built state and requires byte-identical frames first — this catches hidden mutable animation state (e.g. the Loom scene advances `throbber_frame` during render).
+- **Full-screen overlays** (`overlay_snapshot_tests.rs`): scenes (Haven, Deep, Loom, Soulforge, Stormglass, Vessel launch transition, Voyage) are snapshotted by calling their render entry points directly. Most are dispatched from `main_helpers/overlay.rs`'s `draw_game_overlays()`, but `vessel_scene::render_launch_transition` and `voyage_scene::render_voyage` are instead called directly from `main.rs`. Each assertion renders twice from independently built state and requires byte-identical frames first — this catches hidden mutable animation state (e.g. the Loom scene advances `throbber_frame` during render).
 
 ### UI Clock (`clock.rs`)
 
@@ -22,7 +22,7 @@ src/ui/
 ├── mod.rs                      # Main draw_ui_with_update(), layout coordinator
 ├── clock.rs                    # Freezable UI animation clock — sole source of wall-clock time for rendering
 ├── snapshot_tests.rs           # Full-frame insta snapshot tests of the main layout (committed snapshots/ dir)
-├── overlay_snapshot_tests.rs   # Snapshot tests for full-screen overlays (Haven/Deep/Loom/Soulforge/Stormglass/Time Vault/Vessel/Voyage)
+├── overlay_snapshot_tests.rs   # Snapshot tests for full-screen overlays (Haven/Deep/Loom/Soulforge/Stormglass/Vessel/Voyage)
 ├── small_window_tests.rs       # Draws list screens at many small sizes: selected row in sight, no text past a frame
 ├── list_scroll.rs              # Shared list scrolling: scroll_offset() keeps the selected row in sight, arrows mark hidden rows
 ├── responsive.rs               # Responsive layout: SizeTier enum, LayoutContext, size thresholds
@@ -85,14 +85,13 @@ src/ui/
 ├── loom_graph.rs               # Canvas-based Loom DAG graph renderer (edges with glow/particle animation, resource-colored nodes, selection highlighting)
 ├── ascension_scene.rs          # Ascension overlay UI (level display, cost/gate info, ascend confirmation)
 ├── stormglass_scene.rs         # Stormglass Exchange overlay with animations (Invoke Trial rolling, Chrono Surge speed ramp/fast-forward, Storm Sigils daily rotation, Storm Lure)
-├── time_vault_scene.rs         # Time Vault overlay (branch/commit browser, restore, fork, GitHub cloud sync)
 ├── vessel_scene.rs             # Vessel discovery modal and construction/launch-confirmation overlay (Act 2 kill-switch gated)
 ├── vessel_transition_fx.rs     # 5-beat launch transition animation (Act 2 kill-switch gated)
 ├── voyage_scene.rs             # Act 2 "Crossing" main screen (chart/junction/trim/souls/watch/farewell/rumors views, and the harbor's manifest/keepsake/record/reckoning/dock); imports vessel_scene::VESSEL_VIOLET
 ├── scene_fx.rs                 # Shared utilities for layered ASCII scene rendering (wide char support, SceneCell::new(), put_text_centered(), display_width())
 ├── zone_bg.rs                  # Stylized zone background scenes (6-layer compositing; zones 1-30 have their own, Loom zones 31-50 share the fallback)
 │
-├── character_select.rs         # Selection state of the start screen, the cloud restore prompt, and the wait for a cloud download or upload; the hero list itself is drawn in `main_helpers/update.rs`
+├── character_select.rs         # Hero selection and first-launch state
 ├── character_creation.rs       # Name input with real-time validation
 ├── character_delete.rs         # Delete confirmation (type name to confirm)
 ├── character_rename.rs         # Rename with validation

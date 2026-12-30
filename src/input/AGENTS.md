@@ -15,7 +15,6 @@ Keyboard input routing for the Game screen, dispatching to overlay handlers, min
 | `soulforge_input.rs` | Soulforge enhancement overlay: slot selection, confirm (checks level and cost again)/cancel, Soul Tithe toggle, hammering animation phase |
 | `deep_input.rs` | The Deep overlay: the Layers, Active, Deploy (mission list and squad staging), Roster, and Recruit tabs, and the event response modal |
 | `stormglass_input.rs` | Stormglass Exchange overlay: menu navigation, Invoke Trial (rolling animation + pick), Chrono Surge, Storm Sigils (etch/reroll/pick), Storm Lure |
-| `time_vault_input.rs` | Time Vault overlay: branch/commit browsing, restore, fork, delete; GitHub cloud sync (token entry, repo selection, push/pull, divergence resolution) |
 | `voyage_input.rs` | Act 2 "Crossing" screen input (`handle_voyage_input()` / `VoyageInputResult`): intro/scene/moment playback, boarding-ask and refit prompts, chart/junction/trim/souls/watch/farewell/rumors/manifest/keepsake/record/reckoning/dock view navigation. `VoyageInputResult` variants: `Handled`, `HandledNeedsSave`, `Quit`, `Jump` (Dock: commits the next crossing), `BuyDrive`/`BuyCapacity`/`BuyWard` (Reckoning: spend Salvage), `Ignored` |
 | `harness.rs` | `#[cfg(test)]`-only headless input-replay harness (`InputHarness`) driving `handle_game_input`; see "Testing" below |
 | `replay_tests.rs` | `#[cfg(test)]`-only replay test suite exercising key input paths via `InputHarness`; see "Testing" below |
@@ -23,8 +22,8 @@ Keyboard input routing for the Game screen, dispatching to overlay handlers, min
 
 ## Key Types
 
-- **`GameOverlay`**: Enum representing the active modal/overlay. At most one is active at a time. Includes discovery modals, achievement browser, Time Vault, bug report, quit confirm, `VesselDiscovery` (signal discovery celebration), `Vessel { confirm_pending }` (construction overlay and launch confirmation), `PatternMilestoneUnlock { milestone }` (Loom pattern milestone celebration), and more.
-- **`InputResult`**: Enum describing what happened after processing input. Variants range from `Continue` (no-op) to `NeedsSaveWithEvent` (save + git commit) to cloud sync actions like `PushCloud` and `ResolveConflict`. A new variant that can replace the save files must be added to `replaces_save_files()`.
+- **`GameOverlay`**: Enum representing the active modal/overlay. At most one is active at a time. Includes discovery modals, achievement browser, bug report, quit confirm, `VesselDiscovery` (signal discovery celebration), `Vessel { confirm_pending }` (construction overlay and launch confirmation), `PatternMilestoneUnlock { milestone }` (Loom pattern milestone celebration), and more.
+- **`InputResult`** tells the game loop to continue, save, return to the roster or start a Chrono Surge.
 - **`HavenUiState`**: Tracks Haven overlay visibility, selected room index, confirmation state, and open timestamp for animations.
 - **`HavenConfirmation`**: Three-state enum (`None`, `Build`, `Forge`) for Haven build/forge confirmation dialogs.
 
@@ -35,25 +34,24 @@ Keyboard input routing for the Game screen, dispatching to overlay handlers, min
 1. **Step 0**: Dismiss-on-any-key modals (offline welcome); Enter-dismiss modals (Leviathan encounter at step 0.25, Leviathan catch-miss at step 0.26)
 2. **Step 0.5**: Achievement browser overlay (with nested title browser)
 3. **Step 0.8**: Bug report overlay and browser link fallback modal
-4. **Step 0.85**: Time Vault overlay (delegates to `time_vault_input`)
-5. **Step 1**: Discovery/celebration modals (Haven, Soulforge, Stormglass, Deep, Loom, Vessel signal, fracture region, pattern milestone) -- Enter/Esc dismisses. In the Vessel signal, `[V]` opens the Vessel screen (step 0.9)
+4. **Step 1**: Discovery/celebration modals (Haven, Soulforge, Stormglass, Deep, Loom, Vessel signal, fracture region, pattern milestone) -- Enter/Esc dismisses. In the Vessel signal, `[V]` opens the Vessel screen (step 0.9)
    - **Step 1c**: Achievement unlock modal -- Enter, Esc, or Space dismisses
    - **Step 1f**: Ascension confirm dialog -- Y confirms, N/Esc cancels
-6. **Step 2**: Haven screen (delegates to `haven_input`)
-7. **Step 2.5**: Soulforge overlay (delegates to `soulforge_input`)
-8. **Step 2.7**: Stormglass Exchange overlay (delegates to `stormglass_input`)
-9. **Step 2.8**: The Deep overlay (delegates to `deep_input`)
-10. **Step 2.9**: Loom of Worlds overlay (delegates to `loom_input::handle_loom` when `loom_ui.open`)
-11. **Step 2.95**: The Vessel overlay -- `if matches!(overlay, GameOverlay::Vessel { .. }) { return handle_vessel_overlay(...) }`
-12. **Step 3**: Vault item selection (prestige equipment preservation)
-13. **Step 4**: Prestige confirmation dialog
-14. **Step 4.5**: Quit confirmation (pending challenges warning)
-15. **Step 5**: Debug menu (backtick toggles, Tab/arrows navigate, Enter triggers)
-16. **Step 6**: Active minigame (delegates to `minigame_input`)
-17. **Step 7**: Challenge menu (open/navigate/select)
-18. **Step 8**: Tab opens challenge menu
-19. **Step 8.5**: Loom of Worlds toggle (`l`/`L` opens the Loom overlay, gated on `loom_state.persistent.discovered`)
-20. **Step 9**: Base game hotkeys (P=prestige, H=haven, S=soulforge, G=stormglass, D=deep, A=achievements, T=time vault, U=ascension, W=wiki, V=vessel, !=bug report)
+5. **Step 2**: Haven screen (delegates to `haven_input`)
+6. **Step 2.5**: Soulforge overlay (delegates to `soulforge_input`)
+7. **Step 2.7**: Stormglass Exchange overlay (delegates to `stormglass_input`)
+8. **Step 2.8**: The Deep overlay (delegates to `deep_input`)
+9. **Step 2.9**: Loom of Worlds overlay (delegates to `loom_input::handle_loom` when `loom_ui.open`)
+10. **Step 2.95**: The Vessel overlay -- `if matches!(overlay, GameOverlay::Vessel { .. }) { return handle_vessel_overlay(...) }`
+11. **Step 3**: Vault item selection (prestige equipment preservation)
+12. **Step 4**: Prestige confirmation dialog
+13. **Step 4.5**: Quit confirmation (pending challenges warning)
+14. **Step 5**: Debug menu (backtick toggles, Tab/arrows navigate, Enter triggers)
+15. **Step 6**: Active minigame (delegates to `minigame_input`)
+16. **Step 7**: Challenge menu (open/navigate/select)
+17. **Step 8**: Tab opens challenge menu
+18. **Step 8.5**: Loom of Worlds toggle (`l`/`L` opens the Loom overlay, gated on `loom_state.persistent.discovered`)
+19. **Step 9**: Base game hotkeys (P=prestige, H=haven, S=soulforge, G=stormglass, D=deep, A=achievements, U=ascension, W=wiki, V=vessel, !=bug report)
 
 **Key pattern**: Overlays intercept before game input. Higher-numbered steps only execute if all earlier overlays/modals are inactive. This ensures modals always block background input.
 
@@ -93,9 +91,9 @@ assert!(!h.haven_ui.showing);
 
 **Add coverage** for any input change by extending `replay_tests.rs` — cover the discovery gate, the modal-interception order (higher-priority overlays must swallow keys first), and Enter-only vs any-key dismissal.
 
-**Assert the `InputResult`, not just the state.** Consequential presses return a variant that `main_helpers/input_routing.rs` turns into a save (`NeedsSave*`) or a save-with-git-commit (`NeedsSave*WithEvent(SaveEvent)`). A wrong variant persists nothing — silent data loss with no other tripwire — so pin the returned variant alongside the state change (e.g. prestige returns `NeedsSaveWithEvent(SaveEvent::PrestigeRank(n))`, title selection returns `NeedsSave`). The `InputResult: PartialEq` derive makes this an `assert_eq!`.
+**Assert the returned `InputResult` alongside the state.** For example, prestige and title selection return `NeedsSave`. A missing save can silently lose progress.
 
-**Key press to save file.** The tests in `main_helpers/input_routing.rs` go one layer further: their `Session` sends keys through `InputHarness`, passes each `InputResult` to `dispatch_time_vault_action()` or `route_game_input()` as `main.rs` does, and reads the save files and git history back from a temp directory. Extend them when an action must persist something new.
+**Key press to save file.** The tests in `main_helpers/input_routing.rs` go one layer further: their `Session` sends keys through `InputHarness`, passes each `InputResult` to `route_game_input()` as `main.rs` does, and reads the save files back from a temp directory. Extend them when an action must persist something new.
 
 **Per-handler tests** for `soulforge_input.rs`, `stormglass_input.rs`, `haven_input.rs`, and `minigame_input.rs` live in each file's own `mod tests` and also drive `InputHarness`. Handlers that read the time use `ui::clock::now_millis()`, so tests pin animation boundaries with `ui::clock::freeze_at_millis`. Any test that reaches disk must hold `core::paths::test_support::QuestDirGuard`, which points `QUEST_DIR` at a temp dir and serializes every test that sets it.
 
@@ -119,6 +117,6 @@ Scenarios cover the key states of Act 1 plus a dedicated Act 2 net (Act 2/Vessel
 
 ## Integration Points
 
-- **Imports from**: `challenges/` (menu processing, all 14 minigame input handlers), `character/prestige` (can_prestige, perform_prestige), `haven/` (try_build_room, can_forge_stormbreaker), `enhancement/` (roll_enhancement, costs), `deep/` (mission management, guild rank), `stormglass/` (sigils, spending), `achievements/` (browser, titles, sync), `ascension/` (ascend), `zones/` (sync_account_zone_unlocks), `loom/` (Loom of Worlds state), `vessel/` (functions: `can_launch`, `perform_launch`; types: `route`, `voyage::*`, `SceneModal`, `VoyageUiState`, `VoyageView`), `utils/debug_menu` (DebugMenu), `utils/bug_report` (open the browser, copy to the clipboard), `core/constants` (the wiki address), `main_helpers/game_context` (GameContext), `history/` (SaveEvent)
+- **Imports from**: `challenges/` (menu processing, all 14 minigame input handlers), `character/prestige` (can_prestige, perform_prestige), `haven/` (try_build_room, can_forge_stormbreaker), `enhancement/` (roll_enhancement, costs), `deep/` (mission management, guild rank), `stormglass/` (sigils, spending), `achievements/` (browser, titles, sync), `ascension/` (ascend), `zones/` (sync_account_zone_unlocks), `loom/` (Loom of Worlds state), `vessel/` (functions: `can_launch`, `perform_launch`; types: `route`, `voyage::*`, `SceneModal`, `VoyageUiState`, `VoyageView`), `utils/debug_menu` (DebugMenu), `utils/bug_report` (open the browser, copy to the clipboard), `core/constants` (the wiki address), `main_helpers/game_context` (GameContext)
 - **Consumed by**: `main.rs` calls `handle_game_input()`; `main_helpers/input_routing.rs::route_game_input()` consumes the returned `InputResult`
-- **UI coupling**: Uses the state types of `ui::achievement_browser_scene`, `ui::title_browser_scene`, and `ui::time_vault_scene`, the Roman numerals of `ui::stats_prestige::to_roman()`, and the clock `ui::clock::now_millis()` (no rendering)
+- **UI coupling**: Uses the state types of `ui::achievement_browser_scene`, `ui::title_browser_scene`, the Roman numerals of `ui::stats_prestige::to_roman()`, and the clock `ui::clock::now_millis()` (no rendering)

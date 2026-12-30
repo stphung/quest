@@ -8,7 +8,7 @@ use std::fs::{self, File};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-// Covered by TEMP_IGNORE_RULE. Unlike scratch files this must never age out.
+// Unlike scratch files the recovery journal must never age out.
 pub(super) const JOURNAL: &str = ".quest-save-rollback";
 
 #[derive(Serialize, Deserialize)]
@@ -54,7 +54,7 @@ impl Rollback {
                 use std::os::unix::fs::PermissionsExt;
                 file.set_permissions(fs::Permissions::from_mode(0o600))?;
             }
-            writeln!(file, "{}", checksum(&bytes)?)?;
+            writeln!(file, "{}", checksum(&bytes))?;
             file.write_all(&bytes)
         })
     }
@@ -64,7 +64,7 @@ impl Rollback {
         let Some((expected, body)) = data.split_once('\n') else {
             return Err(io::Error::other("incomplete recovery file"));
         };
-        if checksum(body.as_bytes())? != expected {
+        if checksum(body.as_bytes()) != expected {
             return Err(io::Error::other("damaged recovery file"));
         }
         Ok(serde_json::from_str(body)?)
@@ -88,11 +88,20 @@ impl Rollback {
     }
 }
 
-// Detect damage before touching any save. Hashing a blob needs no repository.
-fn checksum(bytes: &[u8]) -> io::Result<String> {
-    git2::Oid::hash_object(git2::ObjectType::Blob, bytes)
-        .map(|oid| oid.to_string())
-        .map_err(io::Error::other)
+// Keep the blob checksum used by older builds so interrupted saves can
+// still be recovered. This detects accidental damage, not tampering.
+fn checksum(bytes: &[u8]) -> String {
+    use sha1::{Digest, Sha1};
+    use std::fmt::Write;
+
+    let mut hash = Sha1::new();
+    hash.update(format!("blob {}\0", bytes.len()));
+    hash.update(bytes);
+    let mut hex = String::with_capacity(40);
+    for byte in hash.finalize() {
+        write!(&mut hex, "{byte:02x}").unwrap();
+    }
+    hex
 }
 
 // A second game must not mistake a running autosave for a crashed one.
@@ -112,8 +121,7 @@ fn pending(dir: &Path) -> io::Result<bool> {
     }
 }
 
-/// Hold this guard while taking or replacing a snapshot. Only startup and
-/// a regular save may roll back a failed write, never a history operation.
+/// Hold the directory lock while reading a complete save or making a backup.
 pub fn complete_save(dir: &Path) -> io::Result<File> {
     let folder = lock(dir)?;
     if pending(dir)? {
@@ -191,6 +199,22 @@ pub fn save_group(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interrupted_save_from_a_previous_build_recovers() {
+        let dir = tempfile::tempdir().unwrap();
+        let hero = dir.path().join("hero.json");
+        fs::write(&hero, "partial").unwrap();
+        // The first line is the old writer's Git blob ID for the JSON below.
+        let journal = concat!(
+            "13f7c4b117667e176e1e65262e4f4d58a6fc667f\n",
+            r#"{"hero":"hero","files":["Missing","Unchanged","Unchanged","Unchanged","Unchanged","Unchanged"]}"#
+        );
+        fs::write(dir.path().join(JOURNAL), journal).unwrap();
+        recover(dir.path()).unwrap();
+        assert!(!hero.exists());
+        assert!(!dir.path().join(JOURNAL).exists());
+    }
 
     #[test]
     fn failure_to_publish_the_journal_leaves_every_destination_untouched() {

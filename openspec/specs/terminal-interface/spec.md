@@ -267,7 +267,6 @@ The main view SHALL accept the shortcuts below in either letter case. A key with
 | V | The Vessel | Act 2 is switched on and the signal is found (see [`vessel-act2`](../vessel-act2/spec.md)) |
 | Tab | The challenge menu | At least one challenge is waiting |
 | A | The achievements | Always |
-| T | The Time Vault | The save history works (see [`time-vault`](../time-vault/spec.md)) |
 | W | The wiki, in the web browser | Always |
 | ! | The bug report (see [`diagnostics`](../diagnostics/spec.md)) | Always |
 | Esc | Return to the roster or confirm leaving with challenges waiting (see [`character-roster`](../character-roster/spec.md)) | Always |
@@ -437,7 +436,7 @@ The ticker SHALL move right to left with 3 characters between entries. Each tick
 
 ### Requirement: Show when the game was last saved
 
-During ordinary play the upper right SHALL show the last save, last snapshot if history works, and last upload for a linked cloud. Use a placeholder before the first, a busy indicator for 1 second and then local time. A queued snapshot can replace the save indicator after 0.5 seconds (see [`time-vault`](../time-vault/spec.md)). The Voyage omits them. Debug mode has its own mark (see [`diagnostics`](../diagnostics/spec.md)).
+During ordinary play the upper right SHALL show a placeholder before the first save, a busy indicator for 1 second after a successful save and then its local time. The Voyage omits it. Debug mode has its own mark (see [`diagnostics`](../diagnostics/spec.md)).
 
 #### Scenario: Autosave
 
@@ -488,7 +487,7 @@ Quest SHALL clip or wrap long text within its panel, leaving neighboring panels 
 
 ### Requirement: Keep selected rows and mission details visible
 
-Lists SHALL scroll to keep the selected row visible in achievements, titles, challenges, Haven, timelines, snapshots and the Deep's Layers, offers, missions and roster. Haven room names SHALL fit from 50 columns. Each Deep offer SHALL show name, time and price. Shorten the price unit first, then omit the risk label while keeping its marker, and shorten the name last.
+Lists SHALL scroll to keep the selected row visible in achievements, titles, challenges, Haven and the Deep's Layers, offers, missions and roster. Haven room names SHALL fit from 50 columns. Each Deep offer SHALL show name, time and price. Shorten the price unit first, then omit the risk label while keeping its marker, and shorten the name last.
 
 #### Scenario: Haven in a small window
 

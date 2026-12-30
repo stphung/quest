@@ -166,9 +166,6 @@ pub fn draw_game_overlays(
                 layout_ctx,
             );
         }
-        GameOverlay::TimeVault { ref browser } => {
-            ui::time_vault_scene::draw_time_vault(frame, area, browser, layout_ctx);
-        }
         GameOverlay::Vessel { confirm_pending } => {
             ui::vessel_scene::render_vessel_overlay(
                 frame,
@@ -381,26 +378,11 @@ pub fn draw_game_overlays(
         let is_saving = last_save_instant
             .map(|t| ui::clock::elapsed(t) < Duration::from_secs(1))
             .unwrap_or(false);
-        let is_committing = extras
-            .last_commit_instant
-            .map(|t| ui::clock::elapsed(t) < Duration::from_secs(1))
-            .unwrap_or(false);
-        let is_pushing = extras
-            .last_push_instant
-            .map(|t| ui::clock::elapsed(t) < Duration::from_secs(1))
-            .unwrap_or(false);
         ui::debug_menu_scene::render_save_indicator(
             frame,
             area,
             is_saving,
             last_save_time,
-            is_committing,
-            extras.last_commit_time,
-            is_pushing,
-            extras.last_push_time,
-            extras.has_history_repo,
-            extras.has_cloud_config,
-            extras.vault_needs_attention,
             layout_ctx,
         );
     }
@@ -414,8 +396,6 @@ mod tests {
     use crate::ui::clock;
     use ratatui::{backend::TestBackend, Terminal};
 
-    /// The corner shows a save, a snapshot, and an upload as busy for one
-    /// second, and it takes that second from the clock that tests can stop.
     #[test]
     fn save_status_is_busy_for_one_second() {
         const SAVED_AT: u64 = 1_750_000_000_000;
@@ -433,13 +413,6 @@ mod tests {
                     let extras = OverlayExtras {
                         last_save_instant: Some(saved_at),
                         last_save_time: Some(saved_time),
-                        last_commit_instant: Some(saved_at),
-                        last_commit_time: Some(saved_time),
-                        last_push_instant: Some(saved_at),
-                        last_push_time: Some(saved_time),
-                        has_history_repo: true,
-                        has_cloud_config: true,
-                        vault_needs_attention: false,
                         chrono_surge: None,
                         chrono_summary: None,
                         layout_ctx: &layout_ctx,
@@ -453,7 +426,7 @@ mod tests {
         let time = time.trim();
 
         assert!(!corner(999).contains(time), "{}", corner(999));
-        assert_eq!(corner(1000).matches(time).count(), 3, "{}", corner(1000));
+        assert_eq!(corner(1000).matches(time).count(), 1, "{}", corner(1000));
         assert_eq!(corner(400), corner(400));
     }
 }

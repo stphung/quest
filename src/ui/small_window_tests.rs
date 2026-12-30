@@ -3,8 +3,7 @@
 
 use super::game_common::RewardTerms;
 use super::responsive::LayoutContext;
-use super::time_vault_scene::TimeVaultState;
-use super::{challenge_menu_scene, clock, deep_scene, haven_scene, time_vault_scene};
+use super::{challenge_menu_scene, clock, deep_scene, haven_scene};
 use crate::achievements::Achievements;
 use crate::challenges::menu::{create_challenge, ChallengeMenu, ChallengeType};
 use crate::core::clock::{SignedDuration, UtcTime};
@@ -16,7 +15,6 @@ use crate::deep::{
 };
 use crate::fixtures;
 use crate::haven::{Haven, HavenRoomId};
-use crate::history::types::TimelineInfo;
 use rand::SeedableRng;
 use ratatui::{backend::TestBackend, buffer::Buffer, layout::Rect, Frame, Terminal};
 
@@ -288,30 +286,6 @@ fn challenge_menu_shows_the_selected_challenge() {
                 challenge_menu_scene::render_challenge_menu(f, area, &menu, ctx, terms);
             });
             assert_row(&screen, &["> ", &challenge.title], "challenges");
-        }
-    }
-}
-
-#[test]
-fn time_vault_shows_the_selected_timeline() {
-    let branches: Vec<_> = (0..30)
-        .map(|i| TimelineInfo {
-            name: format!("timeline-{i:02}"),
-            is_active: i == 0,
-            head_commit: None,
-        })
-        .collect();
-    let mut vault = TimeVaultState::new(branches, Vec::new());
-    for height in HEIGHTS {
-        for i in 0..30 {
-            vault.selected_branch = i;
-            let screen = draw(80, height, |f, area, ctx| {
-                time_vault_scene::draw_time_vault(f, area, &vault, ctx);
-            });
-            // The title of the snapshots names the timeline too.
-            let marker = if i == 0 { "\u{25cf}" } else { "\u{25cb}" };
-            let name = format!(" timeline-{i:02}");
-            assert_row(&screen, &[marker, &name], "timelines");
         }
     }
 }

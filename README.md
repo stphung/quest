@@ -19,6 +19,8 @@ curl -sSf https://raw.githubusercontent.com/stphung/quest/main/install.sh | sh
 
 The installer downloads the latest release for your platform, installs to `~/.local/bin/quest`, and tells you how to add it to your `PATH` if needed. Then run `quest` to start your adventure. Your saves are kept in `~/.quest/`.
 
+Quest now saves locally. If you used Time Vault, make sure the latest files you want are on this computer before upgrading. Quest leaves existing Git history and GitHub repositories alone. It no longer syncs them. Revoke any GitHub token you used only for Quest and keep old `.cloud.json` files and backups private.
+
 ### Updating
 
 ```bash
@@ -37,7 +39,7 @@ Grab a binary for your platform from the [releases page](https://github.com/stph
 
 ### Building from Source
 
-**Prerequisites:** the latest stable Rust and a C compiler. On Linux, also Perl and `make`, which build the bundled OpenSSL.
+**Prerequisites:** the latest stable Rust and a C compiler.
 
 ```bash
 git clone https://github.com/stphung/quest.git
@@ -111,7 +113,6 @@ src/
 ├── challenges/        # Challenge minigames
 ├── haven/             # Account-level base building
 ├── achievements/      # Achievement tracking system
-├── history/           # Git-based save versioning (Time Vault)
 ├── main_helpers/      # Orchestration between main.rs and domain modules
 ├── utils/             # Build info, updater, debug menu, bug reports
 ├── bin/               # Simulator and fixture-generator binaries

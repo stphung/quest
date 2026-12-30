@@ -55,7 +55,7 @@ pub fn open_crossing(
             .map(|path| keep::<ColonyState>(quest_dir, id, &path, may_save)),
     ];
     text.extend(where_they_are(files.into_iter().flatten().collect()));
-    text.push("The Time Vault on the start screen may have an earlier save.".to_string());
+    text.push("Check backups for an earlier save.".to_string());
     let message = SceneModal {
         title: loss.title.to_string(),
         body: text.join(" "),
@@ -350,7 +350,7 @@ mod tests {
         fn open_and_read(&self, damaged: bool) -> (Crossing, String) {
             let mut first = self.open();
             let message = first.voyage.pages.message.take().expect("a message");
-            assert!(message.body.contains("Time Vault"), "{}", message.body);
+            assert!(message.body.ends_with("Check backups for an earlier save."));
             assert_eq!(
                 message.body.contains(".json.damaged"),
                 damaged,

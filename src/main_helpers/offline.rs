@@ -129,7 +129,7 @@ mod tests {
     }
 
     /// The next autosave used to overwrite the time asleep while the
-    /// welcome-back message or the Time Vault was open.
+    /// welcome-back message was open.
     #[test]
     fn time_asleep_waits_for_an_open_message() {
         let start = 1_000_000;

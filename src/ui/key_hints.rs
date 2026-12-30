@@ -41,7 +41,6 @@ enum Weight {
     /// Nothing to act on: a running check, or the latest build.
     Status,
     Help,
-    TimeVault,
     Achievements,
     Prestige,
     Ascend,
@@ -229,14 +228,6 @@ fn key_hints(game_state: &GameState, ctx: &HintContext) -> Vec<Hint> {
     };
     achievements.starts_group = true;
     hints.push(achievements);
-    hints.push(Hint::new(
-        'T',
-        "Time Vault",
-        "Vault",
-        "[T]Vault",
-        plain(Color::Cyan),
-        Weight::TimeVault,
-    ));
     for (key, name, tight) in [('W', "Wiki", "[W]Wiki"), ('!', "Bug", "[!]Bug")] {
         hints.push(Hint::new(
             key,
@@ -464,14 +455,14 @@ mod tests {
         for rows in 1..=2 {
             let counts: Vec<usize> = (0..200).map(|w| keys(&fitted(w, rows)).len()).collect();
             assert!(counts.windows(2).all(|w| w[0] <= w[1]), "{counts:?}");
-            assert_eq!(counts.last(), Some(&11));
+            assert_eq!(counts.last(), Some(&10));
         }
     }
 
     #[test]
     fn least_important_keys_go_first() {
-        assert_eq!(keys(&fitted(98, 1)), "PHSGDLUATW!");
-        assert_eq!(keys(&fitted(97, 1)), "PHSGDLUATW");
+        assert_eq!(keys(&fitted(89, 1)), "PHSGDLUAW!");
+        assert_eq!(keys(&fitted(88, 1)), "PHSGDLUAW");
         assert_eq!(keys(&fitted(70, 1)), "PHSGDLU");
         // The Deep has news, so its key outlasts the others
         assert_eq!(keys(&fitted(8, 1)), "D");
@@ -481,6 +472,6 @@ mod tests {
     fn game_systems_and_the_rest_get_a_line_each() {
         let lines = fitted(180, 2);
         assert_eq!(keys(&lines[..1]), "PHSGDLU");
-        assert_eq!(keys(&lines[1..]), "ATW!");
+        assert_eq!(keys(&lines[1..]), "AW!");
     }
 }

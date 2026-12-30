@@ -8,7 +8,6 @@ mod minigame_input;
 mod prestige_input;
 mod soulforge_input;
 mod stormglass_input;
-pub mod time_vault_input;
 pub mod types;
 pub mod voyage_input;
 
@@ -24,7 +23,7 @@ mod replay_tests;
 pub use types::*;
 
 // Re-export soulforge UI types from enhancement module
-pub use crate::enhancement::{SoulforgePhase, SoulforgeUiState};
+pub use crate::enhancement::SoulforgeUiState;
 
 use crate::achievements::{get_achievements_by_category, AchievementCategory};
 use crate::challenges::menu::{process_input as process_menu_input, MenuInput};
@@ -151,81 +150,6 @@ pub fn handle_game_input(key: KeyEvent, ctx: &mut GameContext<'_>) -> InputResul
     if matches!(overlay, GameOverlay::BrowserLink { .. }) {
         if matches!(key.code, KeyCode::Esc) {
             *overlay = GameOverlay::None;
-        }
-        return InputResult::Continue;
-    }
-
-    // 0.85. Time Vault overlay
-    if let GameOverlay::TimeVault { ref mut browser } = overlay {
-        use time_vault_input::{handle_time_vault_input, TimeVaultAction};
-        match handle_time_vault_input(key, browser) {
-            TimeVaultAction::Close => {
-                *overlay = GameOverlay::None;
-            }
-            TimeVaultAction::Continue => {}
-            TimeVaultAction::Restore { commit_id } => {
-                // Overlay stays open — main loop refreshes browser state.
-                return InputResult::RestoreSave { commit_id };
-            }
-            TimeVaultAction::RefreshCommits { branch_name } => {
-                return InputResult::RefreshSaveHistoryCommits { branch_name };
-            }
-            TimeVaultAction::Fork {
-                commit_id,
-                branch_name,
-            } => {
-                // Overlay stays open — main loop refreshes browser state.
-                return InputResult::ForkSave {
-                    commit_id,
-                    branch_name,
-                };
-            }
-            TimeVaultAction::SwitchBranch { branch_name } => {
-                // Overlay stays open — main loop refreshes browser state.
-                return InputResult::SwitchSaveBranch { branch_name };
-            }
-            TimeVaultAction::DeleteBranch { branch_name } => {
-                // Overlay stays open for delete — just refresh.
-                return InputResult::DeleteSaveBranch { branch_name };
-            }
-            TimeVaultAction::ValidateToken { token } => {
-                return InputResult::ValidateToken { token };
-            }
-            TimeVaultAction::ChangeRepo => {
-                return InputResult::ChangeRepo;
-            }
-            TimeVaultAction::LinkCloud {
-                token,
-                repo_name,
-                private,
-            } => {
-                return InputResult::LinkCloud {
-                    token,
-                    repo_name,
-                    private,
-                };
-            }
-            TimeVaultAction::PushCloud => {
-                return InputResult::PushCloud;
-            }
-            TimeVaultAction::PullCloud => {
-                return InputResult::PullCloud;
-            }
-            TimeVaultAction::UnlinkCloud => {
-                return InputResult::UnlinkCloud;
-            }
-            TimeVaultAction::ResolveConflict {
-                choice,
-                branch_name,
-            } => {
-                return InputResult::ResolveConflict {
-                    choice,
-                    branch_name,
-                };
-            }
-            TimeVaultAction::UpdateToken { token } => {
-                return InputResult::UpdateToken { token };
-            }
         }
         return InputResult::Continue;
     }
@@ -462,9 +386,7 @@ fn handle_vessel_overlay(
                 *confirm_pending = false;
                 if crate::vessel::perform_launch(state, completed_patterns) {
                     achievements.on_vessel_launched(Some(&state.character_name));
-                    return InputResult::NeedsSaveWithEvent(
-                        crate::history::SaveEvent::VesselLaunched,
-                    );
+                    return InputResult::NeedsSave;
                 }
             } else if crate::vessel::can_launch(state, completed_patterns) {
                 *confirm_pending = true;
@@ -517,9 +439,7 @@ fn handle_ascension_confirm(
                         state.ascension_level,
                     );
                     *overlay = GameOverlay::None;
-                    InputResult::NeedsSaveWithEvent(crate::history::SaveEvent::AchievementUnlocked(
-                        format!("Ascension {roman}"),
-                    ))
+                    InputResult::NeedsSave
                 }
                 _ => InputResult::Continue,
             }
@@ -727,10 +647,6 @@ fn handle_base_game(
                 title_browser: crate::ui::title_browser_scene::TitleBrowserState::new(),
             };
             InputResult::Continue
-        }
-        KeyCode::Char('t') | KeyCode::Char('T') => {
-            // Time Vault — main.rs populates state from HistoryRepo
-            InputResult::OpenTimeVault
         }
         KeyCode::Char('u') | KeyCode::Char('U') => {
             if deep_state.persistent.discovered

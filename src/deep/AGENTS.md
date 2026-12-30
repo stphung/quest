@@ -126,8 +126,8 @@ A tick returns before stage 11c while the hero is fishing, and the main loop doe
 - **`input/deep_input.rs`**: Deep overlay input handler (navigation, mission selection, collecting results). Launches with `launch_mission()`
 - **`input/types.rs`**: `GameOverlay::DeepDiscovery` variant; the Deep overlay itself is tracked via `DeepUiState.open` (set by `open_at_frontier()`), not a `GameOverlay` variant
 - **`input/prestige_input.rs`**: Calls `deep.on_prestige()` after `perform_prestige()`
-- **`main.rs`**: Loads/saves Deep state alongside Haven and Enhancement. Passes the Deep state to `game_tick_with_context()` (through `TickContext`) and `save_all()`
-- **`main_helpers/persistence.rs`**: `save_all()` includes `deep` parameter, calls `save_deep()` when discovered
+- **`main.rs`**: Loads/saves Deep state alongside Haven and Enhancement. Passes the Deep state to `game_tick_with_context()` (through `TickContext`) and `save_files()`
+- **`main_helpers/persistence.rs`**: `save_files()` includes `deep` parameter, calls `save_deep()` when discovered
 - **`main_helpers/offline.rs`**: `resolve_deep_offline()` completes missions that finished while game was closed
 - **`ui/deep_scene.rs`** and the other `ui/deep_*.rs` files: Deep overlay rendering (Active, NewMission, Roster, Infrastructure, EventResponse, Recruit views)
 - **`ui/deep_help.rs`**: The `?` help pages. Tables come from the constants in this module; update the text around them when a rule changes

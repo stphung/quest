@@ -13,7 +13,6 @@ use crate::core::clock::UtcTime;
 use crate::core::offline::OfflineReport;
 use crate::fixtures;
 use crate::haven::HavenRoomId;
-use crate::history::SaveEvent;
 use crate::items::{EquipmentSlot, Rarity};
 use crate::ui::achievement_browser_scene::AchievementBrowserState;
 use crate::ui::title_browser_scene::TitleBrowserState;
@@ -202,13 +201,11 @@ fn render_shows_the_base_game_screen() {
 // -- InputResult → persistence contract -----------------------------------
 //
 // Every consequential key press returns a specific `InputResult` variant that
-// `main_helpers::input_routing` turns into a save (and, for `*WithEvent`, a git
-// history commit). A wrong variant means the action *appears* to work but never
-// persists — silent data loss with no other tripwire. These tests pin that
+// the game loop turns into a save. Check both halves of the
 // contract: they assert both the returned variant and the state mutation.
 
 #[test]
-fn prestige_confirm_prestiges_and_signals_a_save_with_event() {
+fn prestige_confirm_prestiges_and_signals_a_save() {
     let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
     h.state.character_level = 999; // eligible for the next prestige tier
     h.overlay = GameOverlay::PrestigeConfirm;
@@ -219,8 +216,8 @@ fn prestige_confirm_prestiges_and_signals_a_save_with_event() {
 
     assert_eq!(
         result,
-        InputResult::NeedsSaveWithEvent(SaveEvent::PrestigeRank(1)),
-        "prestige must signal a save-with-git-event carrying the new rank"
+        InputResult::NeedsSave,
+        "prestige must signal an immediate save"
     );
     assert_eq!(h.state.prestige_rank, 1, "prestige rank should increment");
     assert_eq!(h.state.character_level, 1, "prestige resets the character");
@@ -310,9 +307,8 @@ fn vault_prestige_preserves_selected_item_and_signals_save() {
         "unselected gear must be wiped by prestige"
     );
     assert!(
-        h.results()
-            .contains(&InputResult::NeedsSaveWithEvent(SaveEvent::PrestigeRank(1))),
-        "the vault prestige must signal a save-with-event; got {:?}",
+        h.results().contains(&InputResult::NeedsSave),
+        "the vault prestige must signal a save; got {:?}",
         h.results()
     );
 }
@@ -545,21 +541,12 @@ fn browser_link_fallback_modal_closes_on_esc_only() {
     assert_eq!(result, InputResult::Continue);
 }
 
-// -- Time Vault hotkey -------------------------------------------------------
-
 #[test]
-fn time_vault_hotkey_signals_open_without_touching_the_overlay() {
+fn t_does_nothing_during_play() {
     let mut h = InputHarness::new(fixtures::fresh("Hero", 0));
     let result = h.char('t');
-    assert_eq!(
-        result,
-        InputResult::OpenTimeVault,
-        "[T] should signal main.rs to populate and open the Time Vault"
-    );
-    assert!(
-        h.overlay_is_none(),
-        "the dispatcher itself must not set the TimeVault overlay -- main.rs does, from HistoryRepo"
-    );
+    assert_eq!(result, InputResult::Continue);
+    assert!(h.overlay_is_none());
 }
 
 // -- Discovery / celebration modal family -----------------------------------
@@ -908,7 +895,7 @@ fn ascension_hotkey_is_gated_on_deep_discovery_and_layer_gate() {
 }
 
 #[test]
-fn ascension_confirm_ascends_and_signals_a_save_with_event() {
+fn ascension_confirm_ascends_and_signals_a_save() {
     let mut h = ascension_ready();
     h.overlay = GameOverlay::AscensionConfirm;
 
@@ -924,11 +911,8 @@ fn ascension_confirm_ascends_and_signals_a_save_with_event() {
     );
     assert!(h.overlay_is_none());
     assert!(
-        matches!(
-            result,
-            InputResult::NeedsSaveWithEvent(SaveEvent::AchievementUnlocked(_))
-        ),
-        "ascending must signal a save-with-event; got {result:?}"
+        matches!(result, InputResult::NeedsSave),
+        "ascending must signal a save; got {result:?}"
     );
 }
 
@@ -1275,8 +1259,8 @@ fn flag_on_vessel_hotkey_opens_overlay_and_enter_burns_the_launch() {
     );
     assert_eq!(
         result,
-        InputResult::NeedsSaveWithEvent(crate::history::SaveEvent::VesselLaunched),
-        "the burn is a vault moment — a wrong variant would skip the history commit"
+        InputResult::NeedsSave,
+        "the launch must be saved immediately"
     );
 }
 

@@ -11,14 +11,14 @@
 set -euo pipefail
 
 LIB_MIN=90
-LIB_SKIP='ui/|utils/updater|utils/build_info|tick_events|history/|deep/persistence|enhancement/persistence'
+LIB_SKIP='ui/|utils/updater|utils/build_info|tick_events|deep/persistence|enhancement/persistence'
 
 # The minimum sits just under the real number, so a drop fails. Raise it when
 # coverage improves.
 BIN_MIN=88
 # Skips the library modules, which the binary compiles again, and the files that
 # draw screens or run a screen's own loop.
-BIN_SKIP='src/(achievements|ascension|challenges|character|combat|core|deep|dungeon|enhancement|fishing|god_items|haven|history|items|loom|power_cores|stormglass|ui|utils|vessel|zones)/|src/(main|fixtures)\.rs|main_helpers/(achievements|character_screens|chrono_surge|overlay|scene|update)\.rs'
+BIN_SKIP='src/(achievements|ascension|challenges|character|combat|core|deep|dungeon|enhancement|fishing|god_items|haven|items|loom|power_cores|stormglass|ui|utils|vessel|zones)/|src/(main|fixtures)\.rs|main_helpers/(achievements|character_screens|chrono_surge|overlay|scene|update)\.rs'
 
 check() { # <what> <minimum> <files to skip> <cargo target flags...>
     local what=$1 min=$2 skip=$3

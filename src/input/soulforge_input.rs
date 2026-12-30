@@ -69,9 +69,7 @@ pub(super) fn handle_soulforge(
                 let current_level = enhancement.level(slot_index);
                 let target_level = current_level + 1;
 
-                // A cloud pull can change the level or the ranks while this screen
-                // is open. If the shown attempt is no longer possible, go back to
-                // the menu, which shows what is.
+                // Recheck the cost and level before starting the attempt.
                 let cost = if soulforge_ui.soul_tithe {
                     soul_tithe_cost(target_level)
                 } else {
@@ -239,11 +237,10 @@ mod tests {
         }
     }
 
-    /// A cloud pull can replace the hero and the account while the confirmation is
-    /// open. Each case confirms an attempt that was possible when it opened.
+    /// Each case confirms an attempt that was possible when the dialog opened.
     #[test]
     fn confirming_checks_the_attempt_again() {
-        // (keys to confirm, level and ranks after the pull, attempt starts)
+        // (keys to confirm, level and ranks at confirmation, attempt starts)
         for (keys, level, prestige, starts) in [
             ("Enter", 4, enhancement_cost(5), true),
             ("Enter", 4, enhancement_cost(5) - 1, false),

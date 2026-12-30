@@ -984,7 +984,7 @@ impl DeepSession {
 pub struct DeepState {
     pub persistent: DeepPersistent,
     /// Serialized as `prestige`, its original name, so `deep.json` stays readable
-    /// by older builds and Time Vault snapshots.
+    /// by older builds.
     #[serde(rename = "prestige")]
     pub session: DeepSession,
 }

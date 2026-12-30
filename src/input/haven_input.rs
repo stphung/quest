@@ -32,7 +32,7 @@ pub(super) fn handle_haven(
                         );
 
                         haven_ui.confirmation = HavenConfirmation::None;
-                        return InputResult::NeedsSaveAll;
+                        return InputResult::NeedsSave;
                     }
                     haven_ui.confirmation = HavenConfirmation::None;
                 }
@@ -50,9 +50,7 @@ pub(super) fn handle_haven(
             match key.code {
                 KeyCode::Enter => {
                     let room = haven::HavenRoomId::ALL[haven_ui.selected_room];
-                    if let Some((tier, _)) =
-                        haven::try_build_room(room, haven, &mut state.prestige_rank)
-                    {
+                    if haven::try_build_room(room, haven, &mut state.prestige_rank).is_some() {
                         state.invalidate_bonuses();
                         // Check Haven tier achievements after upgrade
                         achievements.sync_from_haven(
@@ -60,15 +58,8 @@ pub(super) fn handle_haven(
                             &haven.rooms,
                             Some(&state.character_name),
                         );
-                        // Haven saved via NeedsSaveAllWithEvent (skipped in debug mode)
-                        let room_name = room.name().to_string();
                         haven_ui.confirmation = HavenConfirmation::None;
-                        let event = if tier > 1 {
-                            crate::history::SaveEvent::HavenRoomUpgraded(room_name, tier)
-                        } else {
-                            crate::history::SaveEvent::HavenRoomBuilt(room_name)
-                        };
-                        return InputResult::NeedsSaveAllWithEvent(event);
+                        return InputResult::NeedsSave;
                     }
                     haven_ui.confirmation = HavenConfirmation::None;
                 }
@@ -122,7 +113,6 @@ mod tests {
     use crate::achievements::AchievementId;
     use crate::fixtures;
     use crate::haven::{tier_cost, HavenRoomId};
-    use crate::history::SaveEvent;
     use crate::input::harness::InputHarness;
     use crate::input::{HavenConfirmation, InputResult};
 
@@ -176,21 +166,12 @@ mod tests {
         assert_eq!(h.haven_ui.confirmation, HavenConfirmation::Build);
         assert_eq!(h.haven.room_tier(room), 0, "built before confirmation");
 
-        assert_eq!(
-            h.replay("Enter"),
-            InputResult::NeedsSaveAllWithEvent(SaveEvent::HavenRoomBuilt("Hearthstone".into()))
-        );
+        assert_eq!(h.replay("Enter"), InputResult::NeedsSave);
         assert_eq!(h.haven.room_tier(room), 1);
         assert_eq!(h.state.prestige_rank, t2 + 7);
         assert_eq!(h.haven_ui.confirmation, HavenConfirmation::None);
 
-        assert_eq!(
-            h.replay("Enter Enter"),
-            InputResult::NeedsSaveAllWithEvent(SaveEvent::HavenRoomUpgraded(
-                "Hearthstone".into(),
-                2
-            ))
-        );
+        assert_eq!(h.replay("Enter Enter"), InputResult::NeedsSave);
         assert_eq!(h.haven.room_tier(room), 2);
         assert_eq!(h.state.prestige_rank, 7);
     }
@@ -221,7 +202,7 @@ mod tests {
     fn forging_stormbreaker_spends_25_prestige_and_signals_a_full_save() {
         let mut h = forge_at(25);
         h.achievements.unlock(AchievementId::StormLeviathan, None);
-        assert_eq!(h.replay("Enter Enter"), InputResult::NeedsSaveAll);
+        assert_eq!(h.replay("Enter Enter"), InputResult::NeedsSave);
         assert!(h.achievements.is_unlocked(AchievementId::TheStormbreaker));
         assert_eq!(h.state.prestige_rank, 0);
         assert_eq!(h.haven_ui.confirmation, HavenConfirmation::None);

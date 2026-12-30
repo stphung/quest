@@ -604,6 +604,237 @@ pub fn apply_tick_events(game_state: &mut GameState, events: &[TickEvent]) -> Ti
 mod tests {
     use super::*;
 
+    // The screen and the save decision consume the same events. A prominent
+    // announcement alone does not mean the hero needs an immediate write.
+    fn announcement(event: TickEvent, expected: &str, save: bool) {
+        let mut state = GameState::new("Hero".into(), 0);
+        let mut tick = crate::core::tick::TickResult::default();
+        tick.events.push(event);
+        apply_tick_events(&mut state, &tick.events);
+        assert_eq!(tick.needs_save(), save, "{expected}");
+        assert_eq!(state.ticker.len(), 1, "{expected}");
+        for _ in 0..10 {
+            state.ticker.tick();
+        }
+        let text = &state.ticker.visible_entries(80)[0].0.text;
+        assert!(
+            text.contains(expected),
+            "{text:?} should contain {expected:?}"
+        );
+    }
+
+    #[test]
+    fn boss_announcements_distinguish_advancement_from_gates_and_cycles() {
+        use BossDefeatResult::*;
+        let boss = |result, text, save| {
+            announcement(
+                TickEvent::SubzoneBossDefeated {
+                    result,
+                    xp_gained: 10,
+                },
+                text,
+                save,
+            );
+        };
+        boss(SubzoneComplete { new_subzone_id: 2 }, "New Area!", false);
+        boss(
+            ZoneComplete {
+                old_zone: "Meadow",
+                old_zone_id: 1,
+                new_zone_id: 2,
+            },
+            "Zone: ",
+            true,
+        );
+        boss(
+            ZoneCompleteButGated {
+                zone_name: "Forest",
+                old_zone_id: 2,
+                required_prestige: 5,
+            },
+            "Forest cleared! P5 needed",
+            false,
+        );
+        boss(StormsEnd, "Storm Citadel cleared!", true);
+        boss(ExpanseCycle, "Expanse Cycles!", false);
+        boss(
+            FrontierBackoff {
+                zone_id: 2,
+                blocked_zone_id: 3,
+            },
+            "Regrouping before",
+            false,
+        );
+    }
+
+    #[test]
+    fn only_the_dungeon_boss_and_achievement_request_a_save_on_their_own() {
+        use TickEvent::*;
+        announcement(
+            DungeonDiscovered {
+                message: String::new(),
+            },
+            "Dungeon Found!",
+            false,
+        );
+        announcement(DungeonKeyFound, "Key found!", false);
+        announcement(
+            DungeonEliteDefeated {
+                xp_gained: 10,
+                enemy_name: "Guard".into(),
+            },
+            "Elite!",
+            false,
+        );
+        announcement(
+            DungeonBossDefeated {
+                xp_gained: 10,
+                bonus_xp: 2,
+                total_xp: 12,
+                items_collected: 1,
+                enemy_name: "King".into(),
+            },
+            "Dungeon Boss!",
+            true,
+        );
+        announcement(
+            AchievementUnlocked {
+                name: "Conqueror".into(),
+            },
+            "Conqueror",
+            true,
+        );
+        announcement(
+            StormglassDungeonCache { amount: 50 },
+            "Found 50 Stormglass!",
+            false,
+        );
+        announcement(PlayerDiedInDungeon, "Slain!", false);
+        announcement(DungeonFailed, "Dungeon failed", false);
+    }
+
+    #[test]
+    fn ordinary_catches_wait_for_autosave_but_the_leviathan_does_not() {
+        use TickEvent::*;
+        let message = String::new;
+        announcement(
+            FishingSpotDiscovered { message: message() },
+            "Fishing Spot Found!",
+            false,
+        );
+        announcement(
+            FishCaught {
+                fish_name: "Carp".into(),
+                rarity: Rarity::Magic,
+                message: message(),
+            },
+            "Carp Uncommon",
+            false,
+        );
+        announcement(
+            FishingItemFound {
+                item_name: "Ring".into(),
+                equipped: false,
+                message: message(),
+            },
+            "Ring",
+            false,
+        );
+        announcement(FishingRankUp { message: message() }, "Rank Up!", false);
+        announcement(StormLeviathanCaught, "Storm Leviathan", true);
+    }
+
+    #[test]
+    fn account_notices_rely_on_the_changed_flags_for_saving() {
+        use TickEvent::*;
+        let message = String::new;
+        announcement(
+            DeepMissionComplete {
+                message: "📜 Returned".into(),
+            },
+            "Returned",
+            false,
+        );
+        announcement(
+            DeepEventPending { message: message() },
+            "Deep Event!",
+            false,
+        );
+        announcement(
+            DeepMercInjured { message: message() },
+            "Merc Injured",
+            false,
+        );
+        announcement(DeepMercLost { message: message() }, "Merc Lost!", false);
+        announcement(
+            DeepBreakthrough { message: message() },
+            "Breakthrough!",
+            false,
+        );
+        announcement(
+            DeepGuildRankUp { message: message() },
+            "Guild Rank Up!",
+            false,
+        );
+        announcement(
+            StormglassSalvaged {
+                item_name: "Ring".into(),
+                rarity: Rarity::Magic,
+                amount: 12,
+            },
+            "Ring → +12 SG",
+            false,
+        );
+        announcement(
+            PowerCoreGranted { core_name: "Frost" },
+            "Frost Core!",
+            false,
+        );
+        announcement(Ascended { level: 2 }, "Ascension 2!", false);
+
+        let mut tick = crate::core::tick::TickResult::default();
+        tick.events.push(DeepGuildRankUp { message: message() });
+        tick.deep_changed = true;
+        assert!(tick.needs_save());
+    }
+
+    #[test]
+    fn an_immediate_save_leaves_discovery_prompts_intact() {
+        use crate::{loom::PatternMilestone, zones::FractureRegion};
+        use TickEvent::*;
+        let mut state = GameState::new("Hero".into(), 0);
+        let mut tick = crate::core::tick::TickResult::default();
+        tick.events.extend([
+            HavenDiscovered,
+            SoulforgeDiscovered,
+            StormglassDiscovered,
+            DeepDiscovered,
+            LoomDiscovered,
+            FractureRegionUnlocked {
+                region: FractureRegion::RedFault,
+                message: String::new(),
+            },
+            PatternMilestoneReached {
+                milestone: PatternMilestone::ThreadWilds,
+                message: String::new(),
+            },
+        ]);
+        tick.loom_changed = true;
+        assert!(tick.needs_save());
+        let flags = apply_tick_events(&mut state, &tick.events);
+        assert!(flags.haven_discovered && flags.soulforge_discovered);
+        assert!(flags.stormglass_discovered && flags.deep_discovered && flags.loom_discovered);
+        assert_eq!(
+            flags.fracture_region_unlocked,
+            Some(FractureRegion::RedFault)
+        );
+        assert_eq!(
+            flags.pattern_milestone_reached,
+            Some(PatternMilestone::ThreadWilds)
+        );
+        assert_eq!(state.ticker.len(), 2);
+    }
+
     fn vessel_events() -> Vec<TickEvent> {
         vec![
             TickEvent::VesselSignalDiscovered,

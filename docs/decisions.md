@@ -445,10 +445,9 @@ into Prestige Ranks.
 **Turned down**: switching combat off when the Loom opens, and permanent flat bonuses from the
 older systems, which would distort the Loom's own balance.
 
-## Saves, history and updates
+## Saves and updates
 
 Specs: [`persistence`](../openspec/specs/persistence/spec.md),
-[`time-vault`](../openspec/specs/time-vault/spec.md),
 [`self-update`](../openspec/specs/self-update/spec.md)
 
 ### Each hero is one readable JSON file
@@ -477,43 +476,18 @@ file is saved. If no hero has the ID, or the file is damaged, it stays where it 
 
 **Why**: the ID never changes, so a rename moves nothing, and heroes with similar names can't meet
 in one file (#838). Loading changes nothing on disk, so debug mode and a game with Act 2 switched
-off leave old files alone. The files lie next to the others in the save folder, where the Time
-Vault, the cloud and the backups before an update already pick them up.
+off leave old files alone. Update backups include both files.
 
 **Turned down**: hero names in the file names, which must follow every rename. One file with all
 crossings, where one damaged spot loses them all. The crossing inside the hero's file, which would
 put a hero at risk whenever the format of the Voyage changes. Giving an old file without a known
 owner to the hero that is played next, which could hand it to the wrong one.
 
-### Save history is a git repository
+### Keep progress in local files
 
-The Time Vault commits the save files when something important happens. Players can look back,
-restore, and branch.
-
-**Why**: players put months into a hero. Git already does history, branches and comparison.
-
-### Restoring adds a snapshot
-
-A restore puts the old state on top of the timeline as a new snapshot (#843). Later snapshots stay
-in the list, and the restore can itself be undone.
-
-**Why**: restoring used to rewind the timeline. It then looked older than the cloud copy, and the
-next automatic pull undid the restore.
-
-**Turned down**: overwriting the cloud with the rewound timeline, which deletes history there and
-leaves other computers in conflict.
-
-### Cloud saves use the player's own GitHub repository
-
-There is no Quest server. The repository is private unless the player makes it public. The access
-token stays on the computer in a file git ignores. A pull never throws progress away by itself:
-when two computers have both moved on, the player chooses, and "Keep both" loses nothing. Network
-trouble never stops play.
-
-**Why**: it reuses the save history, so there is nothing new to run or trust. Every machine starts
-the same way, with a local history that is then connected, so there is one path to get right.
-
-**Turned down**: a server of our own, uploading on a timer, and always settling a conflict one way.
+Quest saves milestones and keeps a rollback journal for interrupted writes. It no longer
+versions saves or connects them to GitHub. Existing repositories and settings belong to
+the player. The game leaves them alone, including during an update.
 
 ### Updates install only when asked
 

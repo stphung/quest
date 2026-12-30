@@ -70,7 +70,6 @@ pub mod stormglass_scene;
 pub mod sudoku_scene;
 pub(crate) mod throbber;
 pub mod ticker;
-pub mod time_vault_scene;
 pub mod title_browser_scene;
 pub mod vault_warden_scene;
 pub mod vessel_scene;

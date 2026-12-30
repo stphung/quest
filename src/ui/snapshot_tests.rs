@@ -369,9 +369,10 @@ fn key_hints_are_whole_and_a_waiting_update_is_in_sight() {
         for width in 40..=200 {
             let rows = render_rows(&scene, width, height);
             let hints = rows[rows.len() - 2..].join("\n");
+            assert!(!hints.contains("[T]"), "{width}x{height}\n{hints}");
             assert!(hints.contains("Update"), "{width}x{height}\n{hints}");
             if width >= 80 && height >= 30 {
-                for key in "PHSGDLUATW!".chars() {
+                for key in "PHSGDLUAW!".chars() {
                     assert!(
                         hints.contains(&format!("[{key}]")),
                         "{key} {width}x{height}"

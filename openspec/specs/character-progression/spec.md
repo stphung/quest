@@ -318,7 +318,7 @@ P SHALL ask only when eligible. Show losses and compare rank names, base XP mult
 
 - **WHEN** a P0 hero opens the question at level 10, receives a Power Core rank and confirms while still at level 10
 - **THEN** the hero stays at P1 and level 10 with no manual prestige because P2 requires level 25
-- **AND** the Deep generation, Time Vault history and remembered Vault choices should stay unchanged
+- **AND** the Deep generation and remembered Vault choices should stay unchanged
 
 ### Requirement: Choose the items the Vault keeps
 

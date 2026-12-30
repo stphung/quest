@@ -27,7 +27,7 @@ Pressing `!` in the main view SHALL copy the save data to the clipboard and show
 
 ### Requirement: Content of a bug report
 
-The issue form SHALL contain a summary. The clipboard SHALL hold four separate JSON blocks for the hero, Haven, Soulforge and achievements, each folded when pasted into the issue. These include the hero's Vessel flags and account achievement counters. The report SHALL omit the Deep, Loom, voyage and colony files and the cloud settings, including the GitHub token.
+The issue form SHALL contain a summary. The clipboard SHALL hold four separate JSON blocks for the hero, Haven, Soulforge and achievements, each folded when pasted into the issue. These include the hero's Vessel flags and account achievement counters. The report SHALL omit the Deep, Loom, voyage and colony files and any credentials.
 
 #### Scenario: Data in the summary
 
@@ -42,7 +42,7 @@ The issue form SHALL contain a summary. The clipboard SHALL hold four separate J
 
 ### Requirement: Let the player decide what to share
 
-Quest SHALL keep the timing log local. It SHALL send no report on its own. Opening the issue form with Enter puts the summary, including the hero's name, in the address sent to GitHub. The player can add the save data by pasting it into the form before submitting. The [`time-vault`](../time-vault/spec.md) capability covers cloud transfers separately.
+Quest SHALL keep the timing log local. It SHALL send no report on its own. Opening the issue form with Enter puts the summary, including the hero's name, in the address sent to GitHub. The player can add the save data by pasting it into the form before submitting.
 
 #### Scenario: Player cancels
 
@@ -85,7 +85,7 @@ With `QUEST_PERF_LOG` set to a writable path, Quest SHALL replace the file when 
 
 ### Requirement: Enable the debug menu at startup
 
-Only `quest --debug` SHALL enable the debug menu. A debug run announces at startup that saves are disabled, replaces the main view's save status with a debug mark and disables the Time Vault. The player cannot switch modes during a run. See [`persistence`](../persistence/spec.md) for what the start screen can still write.
+Only `quest --debug` SHALL enable the debug menu. A debug run announces at startup that saves are disabled, replaces the main view's save status with a debug mark. The player cannot switch modes during a run. See [`persistence`](../persistence/spec.md) for what the start screen can still write.
 
 #### Scenario: Normal run
 
@@ -145,9 +145,9 @@ When the game ends, Quest SHALL leave the full screen view and restore normal te
 
 ### Requirement: Background failures do not end the game
 
-An update check or cloud transfer that crashes in the background SHALL leave the game running and the terminal display intact. Quest SHALL report the failed check as described in [`self-update`](../self-update/spec.md) or show a cloud error as described in [`time-vault`](../time-vault/spec.md).
+An update check that crashes in the background SHALL leave the game running and the terminal display intact. Quest SHALL report the failed check as described in [`self-update`](../self-update/spec.md).
 
-#### Scenario: Cloud transfer crashes
+#### Scenario: An update check crashes
 
-- **WHEN** a cloud transfer crashes while a hero is fighting
-- **THEN** the cloud status shows an error, and the fight goes on
+- **WHEN** an update check crashes while a hero is fighting
+- **THEN** the fight continues and the game can check again later

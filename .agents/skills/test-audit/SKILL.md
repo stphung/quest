@@ -31,7 +31,7 @@ Scope: `tests/fishing_tests/`, `tests/deep_tests/`, `tests/haven_tests/`, `tests
 
 **Agent 3 — Items, Achievements & Misc**
 
-Scope: `tests/item_tests/`, `tests/achievement_tests/`, `tests/history_tests/`, `tests/misc_tests/`
+Scope: `tests/item_tests/`, `tests/achievement_tests/`, `tests/misc_tests/`
 
 ### Flakiness Patterns
 

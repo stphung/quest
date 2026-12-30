@@ -196,7 +196,7 @@ The Loom uses **wall-clock time** rather than tick-based time, and has a clock o
 
 - `advance_to(loom, now_ms)` credits everything since then, at most 7 days, in steps of at most 10 seconds, and moves the clock. A tick, a night asleep, a closed game, and a switch to another hero all go through it, so nothing is credited twice and nothing is left out. Add a new stage of the Loom in `step()` there, never next to it.
 - `catch_up()` wraps it for the hero in play: achievements, milestones and zone unlocks. `tick_loom()` calls it on every tick, and `main.rs` when a hero is loaded.
-- The clock is saved with the Loom, so whatever is on disk is a Loom and the moment it belongs to. After a crash or a restore on the start screen, the time since then is credited to that older Loom. `restart_at()` skips it when save files are replaced during play.
+- The clock is saved with the Loom. After a crash, the time since the last complete save is credited to that Loom.
 - A computer clock that was set backwards credits nothing, and the Loom goes on from the new time. Setting it forward again credits the difference once more, as offline XP does.
 - Files from before the clock have no `advanced_to_ms`. `load_loom()` then takes the latest save of any hero that was played, because those versions saved both together, or the time the file was written if that is earlier (renaming a hero used to count as saving it). Older versions ignore the field and drop it.
 - Chrono Surge (the game's tick-acceleration mechanic) does **not** accelerate Loom timers: the Loom is skipped during a surge, and the tick after it credits the real seconds that passed.

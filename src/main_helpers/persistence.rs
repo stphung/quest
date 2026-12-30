@@ -1,23 +1,19 @@
-//! Game state persistence (save files & commit).
+//! Local saves and autosave coordination.
 
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use crate::achievements;
 use crate::character::manager::CharacterManager;
 use crate::core::game_state::GameState;
-use crate::core::tick::TickEvent;
 use crate::deep;
 use crate::enhancement;
 use crate::haven;
-use crate::history::{CommitMetadata, HistoryError, HistoryRepo, SaveEvent};
 use crate::loom;
-use crate::zones::BossDefeatResult;
 
-/// Save the regular files as one recoverable group, without a git commit.
+/// Save the regular files as one recoverable group.
 ///
 /// Writes character, achievements, haven, enhancement, deep, and loom state.
-/// Call [`commit_save`] separately to create a git commit.
 pub fn save_files(
     character_manager: &CharacterManager,
     state: &GameState,
@@ -81,176 +77,6 @@ pub fn record_save(
         });
     }
     saved
-}
-
-/// Name the snapshot that is about to be made after `event`.
-///
-/// A snapshot holds the whole save folder, so events that meet share one, and
-/// only one of them can name it. The latest does: a launch must keep its name
-/// whatever came just before it, and nothing follows a launch. An achievement
-/// comes along with the event that earned it, so it never takes another's name.
-pub fn name_next_commit(pending: &mut Option<SaveEvent>, event: SaveEvent) {
-    if pending.is_none() || !matches!(event, SaveEvent::AchievementUnlocked(_)) {
-        *pending = Some(event);
-    }
-}
-
-/// The milestone in these events that is worth a snapshot, if there is one.
-/// [`name_next_commit`] picks it if there are several. The game saves at once
-/// for it.
-pub fn extract_save_event(events: &[TickEvent]) -> Option<SaveEvent> {
-    let mut milestone = None;
-    for event in events.iter().filter_map(save_event) {
-        name_next_commit(&mut milestone, event);
-    }
-    milestone
-}
-
-fn save_event(event: &TickEvent) -> Option<SaveEvent> {
-    match event {
-        TickEvent::SubzoneBossDefeated { result, .. } => match result {
-            BossDefeatResult::ZoneComplete { old_zone, .. } => {
-                Some(SaveEvent::ZoneBossDefeated(old_zone.to_string()))
-            }
-            BossDefeatResult::StormsEnd => {
-                Some(SaveEvent::ZoneBossDefeated("Storm Citadel".to_string()))
-            }
-            _ => None,
-        },
-        // This is what completes a dungeon. `DungeonCompleted` is never sent.
-        TickEvent::DungeonBossDefeated { .. } => Some(SaveEvent::DungeonCompleted),
-        TickEvent::StormLeviathanCaught => Some(SaveEvent::StormLeviathanCaught),
-        TickEvent::AchievementUnlocked { name } => {
-            Some(SaveEvent::AchievementUnlocked(name.clone()))
-        }
-        _ => None,
-    }
-}
-
-/// Create a git commit for the current save state.
-///
-/// Returns `true` if the commit was created successfully.
-pub fn commit_save(state: &GameState, save_event: &SaveEvent, history_repo: &HistoryRepo) -> bool {
-    commit_state(state, save_event, history_repo).is_ok()
-}
-
-/// Whether a commit that follows a save may start.
-///
-/// The save spinner shows for half a second first, or it would be set and
-/// cleared between two frames. A failed write clears the spinner, so a queued
-/// milestone must wait for another successful save before it can be uploaded.
-/// The Voyage shows no spinner, so nothing waits there.
-pub fn commit_is_due(last_save: Option<Instant>, on_voyage: bool) -> bool {
-    on_voyage || last_save.is_some_and(|t| t.elapsed() >= Duration::from_millis(500))
-}
-
-fn commit_state(
-    state: &GameState,
-    save_event: &SaveEvent,
-    history_repo: &HistoryRepo,
-) -> Result<(), HistoryError> {
-    let meta = CommitMetadata {
-        level: state.character_level,
-        prestige: state.prestige_rank,
-        zone_id: state.zone_progression.current_zone_id,
-        subzone_id: state.zone_progression.current_subzone_id,
-        play_time_seconds: state.play_time_seconds,
-        character_name: state.character_name.clone(),
-    };
-    history_repo.commit(save_event, &meta)
-}
-
-/// Save the running game and make sure a snapshot holds it.
-///
-/// Succeeds when the last snapshot already matches. On an error the current
-/// progress is not in the history, so don't replace the save files.
-#[allow(clippy::too_many_arguments)]
-pub fn snapshot_current(
-    character_manager: &CharacterManager,
-    state: &GameState,
-    global_achievements: &achievements::Achievements,
-    haven: &haven::Haven,
-    enhancement: &enhancement::EnhancementProgress,
-    deep: &deep::DeepState,
-    loom_state: &loom::LoomState,
-    history_repo: &HistoryRepo,
-) -> Result<(), HistoryError> {
-    if !save_files(
-        character_manager,
-        state,
-        global_achievements,
-        haven,
-        enhancement,
-        deep,
-        loom_state,
-    ) {
-        return Err(HistoryError::SaveFailed);
-    }
-    match commit_state(state, &SaveEvent::AutoSave, history_repo) {
-        Err(HistoryError::NothingToCommit) => Ok(()),
-        result => result,
-    }
-}
-
-/// Make sure a snapshot holds the save files as they are on disk, for the start
-/// screen, where no hero is in play.
-///
-/// The snapshot's label in the Time Vault names the hero saved last.
-pub fn snapshot_files(
-    character_manager: &CharacterManager,
-    history_repo: &HistoryRepo,
-) -> Result<(), HistoryError> {
-    let heroes = character_manager
-        .list_characters()
-        .map_err(|_| HistoryError::SaveFailed)?;
-    let last_saved = heroes
-        .iter()
-        .filter(|hero| !hero.is_corrupted)
-        .max_by_key(|hero| hero.last_save_time)
-        .and_then(|hero| character_manager.load_character(&hero.filename).ok());
-    let result = match last_saved {
-        Some(hero) => commit_state(&hero, &SaveEvent::AutoSave, history_repo),
-        None => history_repo.commit_raw("Auto-save"),
-    };
-    match result {
-        Err(HistoryError::NothingToCommit) => Ok(()),
-        result => result,
-    }
-}
-
-/// Save all game state files and optionally create a git commit.
-///
-/// Returns whether all requested work succeeded. Without both an event and
-/// a repository only the file writes are requested, as when leaving a hero.
-#[allow(clippy::too_many_arguments)]
-pub fn save_all(
-    character_manager: &CharacterManager,
-    state: &GameState,
-    global_achievements: &achievements::Achievements,
-    haven: &haven::Haven,
-    enhancement: &enhancement::EnhancementProgress,
-    deep: &deep::DeepState,
-    loom_state: &loom::LoomState,
-    save_event: Option<&SaveEvent>,
-    history_repo: Option<&HistoryRepo>,
-) -> bool {
-    if !save_files(
-        character_manager,
-        state,
-        global_achievements,
-        haven,
-        enhancement,
-        deep,
-        loom_state,
-    ) {
-        return false;
-    }
-
-    if let (Some(event), Some(repo)) = (save_event, history_repo) {
-        commit_save(state, event, repo)
-    } else {
-        true
-    }
 }
 
 /// Spawn a background thread to save all game state files to disk.
@@ -343,7 +169,7 @@ mod tests {
             }
         }
 
-        fn save_files(&self) {
+        fn save_files(&self) -> bool {
             save_files(
                 &self.manager,
                 &self.state,
@@ -352,20 +178,6 @@ mod tests {
                 &self.enhancement,
                 &self.deep,
                 &self.loom,
-            );
-        }
-
-        fn save_all(&self, event: Option<&SaveEvent>, repo: Option<&HistoryRepo>) -> bool {
-            save_all(
-                &self.manager,
-                &self.state,
-                &self.achievements,
-                &self.haven,
-                &self.enhancement,
-                &self.deep,
-                &self.loom,
-                event,
-                repo,
             )
         }
 
@@ -405,69 +217,6 @@ mod tests {
         "loom.json",
     ];
 
-    #[test]
-    fn a_commit_waits_for_the_save_spinner_only_where_there_is_one() {
-        let just_saved = Some(Instant::now());
-        assert!(!commit_is_due(just_saved, false));
-        assert!(commit_is_due(just_saved, true), "the launch, at once");
-        assert!(
-            !commit_is_due(None, false),
-            "a failed write cleared the spinner"
-        );
-        assert!(commit_is_due(
-            Some(Instant::now() - Duration::from_secs(1)),
-            false
-        ));
-    }
-
-    /// Launching unlocks "The Burn". The next tick can report that before the
-    /// launch is in the history, and it took the snapshot's name (#902).
-    #[test]
-    fn an_achievement_never_takes_the_name_of_another_event() {
-        let achievement = |name: &str| SaveEvent::AchievementUnlocked(name.into());
-        let named_after = |events: &[SaveEvent]| {
-            let mut pending = None;
-            for event in events {
-                name_next_commit(&mut pending, event.clone());
-            }
-            pending.unwrap()
-        };
-        for event in [
-            SaveEvent::VesselLaunched,
-            SaveEvent::PrestigeRank(7),
-            SaveEvent::SoulforgeEnhanced("Weapon".into(), 5),
-            SaveEvent::ChronoSurge {
-                levels_gained: 1,
-                kills: 2,
-                ticks: 3,
-            },
-            // How gaining an Ascension level is reported.
-            achievement("Ascension II"),
-        ] {
-            let burn = achievement("The Burn");
-            assert_eq!(named_after(&[event.clone(), burn.clone()]), event);
-            if !matches!(event, SaveEvent::AchievementUnlocked(_)) {
-                assert_eq!(named_after(&[burn, event.clone()]), event);
-            }
-        }
-        assert_eq!(
-            named_after(&[SaveEvent::DungeonCompleted, SaveEvent::VesselLaunched]),
-            SaveEvent::VesselLaunched,
-            "the latest of two named events"
-        );
-
-        let unlocked = TickEvent::AchievementUnlocked {
-            name: "Dungeon Diver".into(),
-        };
-        let caught = TickEvent::StormLeviathanCaught;
-        for events in [[unlocked.clone(), caught.clone()], [caught, unlocked]] {
-            assert_eq!(
-                extract_save_event(&events),
-                Some(SaveEvent::StormLeviathanCaught)
-            );
-        }
-    }
-
     fn fail_replacement(account: &Account, file: &str) {
         *crate::core::save_file::FAIL_RENAME.lock().unwrap() = Some(account.dir.path().join(file));
     }
@@ -477,16 +226,39 @@ mod tests {
     }
 
     #[test]
+    fn local_progress_leaves_legacy_metadata_alone() {
+        let a = Account::new(true);
+        let dir = a.dir.path();
+        assert!(a.save_files());
+        assert!(!dir.join(".git").exists());
+        assert!(!dir.join(".gitignore").exists());
+        std::fs::create_dir(dir.join(".git")).unwrap();
+        let head = dir.join(".git/HEAD");
+        let config = dir.join(".cloud.json");
+        std::fs::write(&head, "ref: refs/heads/main").unwrap();
+        // Even a legacy config with hero-like fields must never reach the roster.
+        let legacy = r#"{"character_name":"private"}"#;
+        std::fs::write(&config, legacy).unwrap();
+        let manager = CharacterManager::new().unwrap();
+        let heroes = manager.list_characters().unwrap();
+        assert_eq!(heroes.len(), 1);
+        assert_eq!(heroes[0].filename, "hero.json");
+        assert!(a.save_files());
+        assert_eq!(
+            std::fs::read_to_string(head).unwrap(),
+            "ref: refs/heads/main"
+        );
+        assert_eq!(std::fs::read_to_string(config).unwrap(), legacy);
+    }
+
+    #[test]
     fn restart_after_each_failed_replacement_recovers_the_last_complete_autosave() {
         for file in ALL_FILES {
             let mut a = Account::new(true);
-            let repo = HistoryRepo::init(a.dir.path()).unwrap();
-            assert!(a.save_all(Some(&SaveEvent::AutoSave), Some(&repo)));
-            let snapshot = repo.head_id().unwrap();
-            let original = contents(&a);
+            assert!(a.save_files());
             a.state.prestige_rank = 10;
             a.haven.rooms.clear();
-            assert!(a.save_all(None, None));
+            assert!(a.save_files());
             let before = contents(&a);
 
             assert_eq!(
@@ -502,8 +274,7 @@ mod tests {
             a.deep.persistent.deepest_layer_reached += 1;
             a.loom.persistent.nodes[0].level += 1;
             fail_replacement(&a, file);
-            assert!(!a.save_all(Some(&SaveEvent::AutoSave), Some(&repo)));
-            assert_eq!(repo.head_id().unwrap(), snapshot);
+            assert!(!a.save_files());
             let reopened = CharacterManager::new().unwrap();
             assert_eq!(
                 reopened.load_character("hero.json").unwrap().prestige_rank,
@@ -516,13 +287,6 @@ mod tests {
                 "{file}"
             );
             assert!(contents(&a) == before, "{file}");
-            snapshot_files(&reopened, &repo).unwrap();
-            let recovered = repo.head_id().unwrap();
-            assert_ne!(recovered, snapshot);
-            repo.restore_to(&snapshot).unwrap();
-            assert!(contents(&a) == original);
-            repo.restore_to(&recovered).unwrap();
-            assert!(contents(&a) == before);
         }
     }
 
@@ -537,7 +301,7 @@ mod tests {
                 .persistent
                 .power_core_last_granted
                 .insert(core, crate::core::clock::now_secs() - 12 * 3600 - 2);
-            assert!(a.save_all(None, None));
+            assert!(a.save_files());
             assert_eq!(
                 apply_offline_power_cores(&mut a.state, &mut a.deep, &a.achievements),
                 1
@@ -575,8 +339,7 @@ mod tests {
     fn retry_uses_live_progress_after_each_failed_replacement() {
         for file in ALL_FILES {
             let mut a = Account::new(true);
-            let repo = HistoryRepo::init(a.dir.path()).unwrap();
-            assert!(a.save_all(None, None));
+            assert!(a.save_files());
             a.state.prestige_rank = 6;
             a.achievements.total_kills += 1;
             a.haven.build_room(HavenRoomId::Hearthstone);
@@ -584,19 +347,15 @@ mod tests {
             a.deep.persistent.deepest_layer_reached += 1;
             a.loom.persistent.nodes[0].level += 1;
             fail_replacement(&a, file);
-            assert!(!a.save_all(None, None));
-            assert!(snapshot_files(&a.manager, &repo).is_err());
-            assert!(repo.commit_raw("partial").is_err());
+            assert!(!a.save_files());
             a.state.character_level += 1;
-            assert!(a.save_all(Some(&SaveEvent::AutoSave), Some(&repo)));
+            assert!(a.save_files());
             let saved = contents(&a);
             let reopened = CharacterManager::new().unwrap();
             let hero = reopened.load_character("hero.json").unwrap();
             assert_eq!((hero.character_level, hero.prestige_rank), (43, 6));
             assert_eq!(haven::load_haven().room_tier(HavenRoomId::Hearthstone), 2);
             assert!(contents(&a) == saved);
-            snapshot_files(&reopened, &repo).unwrap();
-            assert_eq!(repo.list_commits("main").unwrap().len(), 2);
         }
     }
 
@@ -606,31 +365,28 @@ mod tests {
         let other = fixtures::fresh("Other", 0);
         a.manager.save_character(&other).unwrap();
         fail_replacement(&a, "loom.json");
-        assert!(!a.save_all(None, None));
+        assert!(!a.save_files());
         assert!(a.dir.path().join("deep.json").exists());
-        assert!(HistoryRepo::init(a.dir.path()).is_err());
         let manager = CharacterManager::new().unwrap();
         assert_eq!(a.files(), ["other.json"]);
         assert_eq!(
             manager.load_character("other.json").unwrap().character_id,
             other.character_id
         );
-        assert!(a.save_all(None, None));
+        assert!(a.save_files());
         a.assert_everything_loads_back();
     }
 
     #[test]
     fn a_failed_rollback_can_restart_without_exposing_partial_progress() {
         let mut a = Account::new(true);
-        let repo = HistoryRepo::init(a.dir.path()).unwrap();
-        assert!(a.save_all(Some(&SaveEvent::AutoSave), Some(&repo)));
-        let snapshot = repo.head_id().unwrap();
+        assert!(a.save_files());
         let old = contents(&a);
         a.state.prestige_rank += 1;
         a.achievements.total_kills += 1;
         a.haven.build_room(HavenRoomId::Hearthstone);
         fail_replacement(&a, "haven.json");
-        assert!(!a.save_all(None, None));
+        assert!(!a.save_files());
 
         // The hero is restored, then the second replacement fails twice.
         for _ in 0..2 {
@@ -639,15 +395,9 @@ mod tests {
             assert!(error.to_string().contains("recover"));
             assert!(a.manager.load_character("hero.json").is_err());
             assert!(a.manager.list_characters().is_err());
-            assert!(repo.restore_to(&snapshot).is_err());
-            assert!(repo.fork_timeline("mixed", &snapshot).is_err());
-            assert!(repo.commit_raw("mixed").is_err());
-            assert_eq!(repo.head_id().unwrap(), snapshot);
         }
         CharacterManager::new().unwrap();
         assert!(contents(&a) == old);
-        snapshot_files(&a.manager, &repo).unwrap();
-        assert_eq!(repo.head_id().unwrap(), snapshot);
     }
 
     #[test]
@@ -746,20 +496,6 @@ mod tests {
         // An unreadable previous hero stops the group before any replacements.
         assert!(!account.dir.path().join("achievements.json").exists());
         assert!(!finish_background_save(&mut save));
-        let repo = HistoryRepo::init(account.dir.path()).unwrap();
-        assert!(matches!(
-            snapshot_current(
-                &account.manager,
-                &account.state,
-                &account.achievements,
-                &account.haven,
-                &account.enhancement,
-                &account.deep,
-                &account.loom,
-                &repo
-            ),
-            Err(HistoryError::SaveFailed)
-        ));
     }
 
     #[test]
@@ -782,120 +518,18 @@ mod tests {
     }
 
     #[test]
-    fn save_all_commits_the_saved_files_with_the_event_and_snapshot() {
-        let account = Account::new(true);
-        let repo = HistoryRepo::init(account.dir.path()).unwrap();
-
-        let event = SaveEvent::PrestigeRank(7);
-        assert!(account.save_all(Some(&event), Some(&repo)));
-
-        account.assert_everything_loads_back();
-        let commits = repo.list_commits("main").unwrap();
-        assert_eq!(commits.len(), 2, "initial commit plus this one");
-        let git = git2::Repository::open(account.dir.path()).unwrap();
-        let head = git.head().unwrap().peel_to_commit().unwrap();
-        assert_eq!(
-            head.message().unwrap(),
-            "Prestige to rank 7 | Lv42 P7 Z1-1 2h15m @Hero"
-        );
-        let tree = head.tree().unwrap();
-        for file in ALL_FILES {
-            assert!(tree.get_name(file).is_some(), "{file} was not committed");
-        }
-    }
-
-    /// A killed game can leave one behind, and an autosave can be writing one.
-    #[test]
-    fn a_temporary_save_file_is_neither_a_hero_nor_a_change_to_commit() {
+    fn a_temporary_save_file_is_not_a_hero() {
         let account = Account::new(true);
         account.save_files();
         let hero = account.dir.path().join("hero.json");
         let temp = account.dir.path().join(".quest-save-1-0.tmp");
         std::fs::copy(hero, &temp).unwrap();
         assert_eq!(account.manager.list_characters().unwrap().len(), 1);
-
-        // Both a new history and an existing one.
-        for _ in 0..2 {
-            let repo = HistoryRepo::init(account.dir.path()).unwrap();
-            repo.commit_raw("Auto-save").unwrap_err();
-        }
-        let repo = HistoryRepo::init(account.dir.path()).unwrap();
-        std::fs::write(account.dir.path().join("haven.json"), "{}").unwrap();
-        repo.commit_raw("Auto-save").unwrap();
-        let git = git2::Repository::open(account.dir.path()).unwrap();
-        let tree = git.head().unwrap().peel_to_tree().unwrap();
-        assert!(tree.get_name(".quest-save-1-0.tmp").is_none());
-        assert!(tree.get_name("hero.json").is_some());
     }
-
-    #[test]
-    fn save_all_without_both_an_event_and_a_repo_saves_but_does_not_commit() {
-        let account = Account::new(true);
-        let repo = HistoryRepo::init(account.dir.path()).unwrap();
-        assert!(account.save_all(None, Some(&repo)));
-        assert!(account.save_all(Some(&SaveEvent::ManualSave), None));
-        assert_eq!(account.files(), ALL_FILES);
-        assert_eq!(repo.list_commits("main").unwrap().len(), 1);
-    }
-
-    #[test]
-    fn commit_save_reports_failure_when_nothing_changed() {
-        let account = Account::new(true);
-        account.save_files();
-        let repo = HistoryRepo::init(account.dir.path()).unwrap();
-        assert!(!commit_save(&account.state, &SaveEvent::ManualSave, &repo));
-        assert_eq!(repo.list_commits("main").unwrap().len(), 1);
-    }
-
-    /// Each hero is the latest in turn: the order in which the system lists
-    /// the files must not matter.
-    #[test]
-    fn a_snapshot_of_the_files_describes_the_hero_saved_last() {
-        let account = Account::new(true);
-        let repo = HistoryRepo::init(account.dir.path()).unwrap();
-        account.save_files();
-        let other = fixtures::fresh("Another", 0);
-        account.manager.save_character(&other).unwrap();
-        let set_saved_at = |file: &str, time: i64| {
-            let path = account.dir.path().join(file);
-            let json = std::fs::read_to_string(&path).unwrap();
-            let mut json: serde_json::Value = serde_json::from_str(&json).unwrap();
-            json["last_save_time"] = time.into();
-            std::fs::write(&path, json.to_string()).unwrap();
-        };
-        let commits = || repo.list_commits("main").unwrap();
-
-        set_saved_at("another.json", 1_000);
-        set_saved_at("hero.json", 2_000);
-        snapshot_files(&account.manager, &repo).unwrap();
-        let hero = "Auto-save | Lv42 P7 Z1-1 2h15m @Hero";
-        assert_eq!(commits()[0].message, hero);
-
-        snapshot_files(&account.manager, &repo).unwrap();
-        assert_eq!(commits().len(), 2, "nothing new to snapshot");
-
-        set_saved_at("another.json", 3_000);
-        snapshot_files(&account.manager, &repo).unwrap();
-        let another = "Auto-save | Lv1 P0 Z1-1 0h00m @Another";
-        assert_eq!(commits()[0].message, another);
-    }
-
-    #[test]
-    fn the_files_can_be_snapshotted_without_a_hero() {
-        let account = Account::new(true);
-        let repo = HistoryRepo::init(account.dir.path()).unwrap();
-        account.save_files();
-        account.manager.delete_character("hero.json").unwrap();
-        snapshot_files(&account.manager, &repo).unwrap();
-        assert_eq!(repo.list_commits("main").unwrap()[0].message, "Auto-save");
-    }
-
-    /// The boss's death ends a dungeon run. It used to make no snapshot.
     #[test]
     fn a_completed_dungeon_is_a_milestone() {
         use crate::core::{tick::game_tick_with_context, tick_context::TickContext};
         let mut account = Account::new(true);
-        let repo = HistoryRepo::init(account.dir.path()).unwrap();
         account.state = fixtures::fresh("Hero", 0);
         let mut dungeon = fixtures::dungeon_in_progress(1);
         let position = dungeon.player_position;
@@ -922,12 +556,15 @@ mod tests {
             };
             let result = game_tick_with_context(&mut ctx, &mut rng);
             let finished = account.state.active_dungeon.is_none();
-            finished.then(|| extract_save_event(&result.events))
+            finished.then(|| result.needs_save())
         });
-        let event = event.expect("the boss dies").expect("a milestone");
-        assert_eq!(event, SaveEvent::DungeonCompleted);
-        assert!(account.save_all(Some(&event), Some(&repo)));
-        let label = &repo.list_commits("main").unwrap()[0].message;
-        assert!(label.starts_with("Completed a dungeon | "), "{label}");
+        assert!(event.expect("the boss dies"));
+        assert!(account.save_files());
+        assert!(account
+            .manager
+            .load_character("hero.json")
+            .unwrap()
+            .active_dungeon
+            .is_none());
     }
 }

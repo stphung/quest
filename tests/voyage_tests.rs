@@ -224,3 +224,53 @@ fn chapter_gateways_close_their_chapters() {
         "the Tree's chapter close plays inside the finale"
     );
 }
+
+#[test]
+fn a_damaged_crossing_stays_with_its_hero() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut hero = quest::GameState::new("Hero".to_string(), 0);
+    hero.character_id = "hero".to_string();
+    let manager = quest::character::CharacterManager::with_dir(dir.path().to_path_buf()).unwrap();
+    manager.save_character(&hero).unwrap();
+    std::fs::write(dir.path().join("voyage-hero.json"), "{{").unwrap();
+    let open = quest::vessel::recovery::open_crossing(dir.path(), &hero, 8, t0(), true);
+    assert_eq!(open.voyage.voyage_seed, 8);
+    assert_eq!(manager.list_characters().unwrap().len(), 1);
+    let aside = dir.path().join("voyage-hero.json.damaged");
+    assert_eq!(std::fs::read_to_string(&aside).unwrap(), "{{");
+    manager.delete_character("hero.json").unwrap();
+    assert!(!aside.exists());
+}
+
+/// Fixtures for the `drive-game` skill: a second hero leaves the first one's
+/// files alone, and making a hero again replaces its old ones.
+#[test]
+fn mkstate_gives_each_hero_its_own_files() {
+    use quest::vessel::persistence::{load_colony_in, load_voyage_in};
+    use quest::vessel::route::WaypointId;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mkstate = |args: &[&str]| {
+        let run = std::process::Command::new(env!("CARGO_BIN_EXE_mkstate"))
+            .arg("custom")
+            .args(args)
+            .env("QUEST_DIR", dir.path())
+            .output()
+            .unwrap();
+        assert!(run.status.success(), "{run:?}");
+    };
+    mkstate(&["--name", "Astrid", "--voyage", "3"]);
+    mkstate(&["--name", "Bjorn", "--voyage-arrived", "--colony"]);
+    mkstate(&["--name", "Astrid", "--voyage", "7"]);
+
+    let manager = quest::character::CharacterManager::with_dir(dir.path().to_path_buf()).unwrap();
+    let id = |file: &str| manager.load_character(file).unwrap().character_id;
+    let astrid = load_voyage_in(dir.path(), &id("astrid.json")).unwrap();
+    assert_eq!(astrid.visited.last(), Some(&WaypointId(7)));
+    assert!(load_colony_in(dir.path(), &astrid.character_id).is_none());
+    let bjorn = id("bjorn.json");
+    assert!(load_voyage_in(dir.path(), &bjorn).unwrap().arrived());
+    assert!(load_colony_in(dir.path(), &bjorn).is_some());
+    // Two heroes, two crossings, one colony.
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 5);
+}

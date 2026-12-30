@@ -70,7 +70,6 @@ Power Cores state is persisted as part of the Deep system. `DeepState.persistent
 - **Deep** (`deep/`): Deep layer breakthroughs unlock the corresponding Power Core achievements
 - **Core** (`core/tick.rs`): Calls `tick_power_cores()` each tick inside `game_tick_with_context()`
 - **Main Helpers** (`main_helpers/update.rs`): Calls `apply_offline_power_cores()` on character load, before the Deep's offline missions are resolved. A core unlocked by one of those missions starts its clock on the first tick
-- **Main Helpers** (`main_helpers/cloud_ops.rs`): `finish_in_game_reload()` restarts running clocks when save files are replaced during play, so an older snapshot pays nothing
 - **Main** (`main.rs`): Saves state on change
 - **UI** (`ui/stats_prestige.rs`): Lists all six cores in the Deep panel. Unlocked ones show progress (`fill_ratio()`) and a countdown, locked ones the layer they need
 - **UI** (`ui/combat_scene.rs`, `ui/achievement_details.rs`): Name the core and its PR/day in the region-unlock window and in the achievement details

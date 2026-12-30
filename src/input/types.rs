@@ -102,10 +102,6 @@ pub enum GameOverlay {
         clipboard_ready: bool,
         error: Option<String>,
     },
-    /// Time Vault (save history browser)
-    TimeVault {
-        browser: Box<crate::ui::time_vault_scene::TimeVaultState>,
-    },
     /// Loom of Worlds discovery celebration modal
     LoomDiscovery,
     /// Vessel signal discovery celebration modal (Zone 50 final boss)
@@ -122,18 +118,6 @@ pub enum GameOverlay {
 }
 
 /// Result of handling a game input event.
-///
-/// Variants are dispatched in priority order in the main game loop:
-///
-/// 1. **Chrono Surge** -- `dispatch_chrono_surge()` handles `StartChronoSurge`
-/// 2. **Time Vault** -- `dispatch_time_vault_action()` handles `OpenTimeVault`,
-///    `RefreshSaveHistoryCommits`, `RestoreSave`, `ForkSave`, `SwitchSaveBranch`,
-///    `DeleteSaveBranch`, `PushCloud`
-/// 3. **Cloud sync** -- `dispatch_cloud_action()` / `apply_cloud_resolve()` handle
-///    `ValidateToken`, `ChangeRepo`, `LinkCloud`, `PullCloud`,
-///    `UnlinkCloud`, `ResolveConflict`, `UpdateToken`
-/// 4. **Game routing** -- `route_game_input()` handles `Continue`, `QuitToSelect`,
-///    `NeedsSave`, `NeedsSaveAll`, `NeedsSaveWithEvent`, `NeedsSaveAllWithEvent`
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InputResult {
     /// Continue the game loop normally.
@@ -142,94 +126,6 @@ pub enum InputResult {
     QuitToSelect,
     /// State was modified (haven build, etc.) and should be saved.
     NeedsSave,
-    /// State was modified and should be saved with a git history commit.
-    NeedsSaveWithEvent(crate::history::SaveEvent),
-    /// Haven was modified along with state -- save both.
-    NeedsSaveAll,
-    /// Haven was modified and should be saved with a git history commit.
-    NeedsSaveAllWithEvent(crate::history::SaveEvent),
     /// Start a Chrono Surge with the given number of ticks.
     StartChronoSurge { ticks: u64 },
-    /// Open the Time Vault (main.rs populates state from HistoryRepo).
-    OpenTimeVault,
-    /// Restore game state to a specific commit in save history.
-    RestoreSave { commit_id: String },
-    /// Reload commits for a different branch in the save history browser.
-    RefreshSaveHistoryCommits { branch_name: String },
-    /// Fork a new save branch at a specific commit.
-    ForkSave {
-        commit_id: String,
-        branch_name: String,
-    },
-    /// Switch the active save branch.
-    SwitchSaveBranch { branch_name: String },
-    /// Delete a save branch.
-    DeleteSaveBranch { branch_name: String },
-    /// Validate a PAT and fetch repos for selection.
-    ValidateToken { token: String },
-    /// Change the linked cloud repo (re-use existing PAT from config).
-    ChangeRepo,
-    /// Link a GitHub account for cloud sync.
-    LinkCloud {
-        token: String,
-        repo_name: String,
-        private: bool,
-    },
-    /// Push all save branches to the cloud.
-    PushCloud,
-    /// Pull save branches from the cloud.
-    PullCloud,
-    /// Unlink the GitHub cloud account.
-    UnlinkCloud,
-    /// Settle a cloud conflict on the named timeline.
-    ResolveConflict {
-        choice: crate::history::cloud::ConflictChoice,
-        branch_name: String,
-    },
-    /// Update the stored PAT with a new token.
-    UpdateToken { token: String },
-}
-
-impl InputResult {
-    /// True for actions that can replace the save files with another version.
-    pub fn replaces_save_files(&self) -> bool {
-        matches!(
-            self,
-            Self::RestoreSave { .. }
-                | Self::ForkSave { .. }
-                | Self::SwitchSaveBranch { .. }
-                | Self::ResolveConflict { .. }
-        )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::history::cloud::ConflictChoice;
-
-    /// The main loop waits for a running autosave before it handles these.
-    #[test]
-    fn every_action_that_can_replace_the_save_files_says_so() {
-        let (commit_id, branch_name) = ("abc".to_string(), "side".to_string());
-        for action in [
-            InputResult::RestoreSave {
-                commit_id: commit_id.clone(),
-            },
-            InputResult::ForkSave {
-                commit_id,
-                branch_name: branch_name.clone(),
-            },
-            InputResult::SwitchSaveBranch {
-                branch_name: branch_name.clone(),
-            },
-            InputResult::ResolveConflict {
-                choice: ConflictChoice::KeepLocal,
-                branch_name,
-            },
-        ] {
-            assert!(action.replaces_save_files(), "{action:?}");
-        }
-        assert!(!InputResult::PullCloud.replaces_save_files());
-    }
 }

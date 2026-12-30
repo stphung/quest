@@ -14,7 +14,6 @@ mod fixtures;
 #[allow(dead_code)]
 mod god_items;
 mod haven;
-mod history;
 mod input;
 mod items;
 mod loom;
@@ -39,16 +38,12 @@ use main_helpers::character_screens::{
 };
 use main_helpers::chrono_surge::{finish_chrono_surge, run_chrono_surge_batch};
 use main_helpers::game_screen::GameScreen;
-use main_helpers::input_routing::{
-    dispatch_chrono_surge, dispatch_time_vault_action, route_game_input, InputAction,
-    TimeVaultAction,
-};
+use main_helpers::input_routing::{dispatch_chrono_surge, route_game_input, InputAction};
 use main_helpers::messages::open_next_message;
 use main_helpers::offline::{apply_offline_xp, TimeAsleep};
 use main_helpers::overlay::draw_game_overlays;
 use main_helpers::persistence::{
-    commit_save, extract_save_event, finish_background_save, name_next_commit, record_save,
-    save_files, spawn_background_save,
+    finish_background_save, record_save, save_files, spawn_background_save,
 };
 use main_helpers::scene::{current_scene_kind, is_realtime_minigame, is_wide_scene};
 use main_helpers::update::{
@@ -154,14 +149,6 @@ fn main() -> io::Result<()> {
         }
     }
 
-    // SAFETY: no other thread is running yet.
-    unsafe {
-        history::cloud::set_git_timeouts(
-            history::cloud::GIT_CONNECT_TIMEOUT,
-            history::cloud::GIT_SERVER_TIMEOUT,
-        );
-    }
-
     // Check for updates in background and feed startup splash when ready.
     let mut update_available = Some(std::thread::spawn(utils::updater::check_update_info));
     let mut update_status = None;
@@ -172,19 +159,6 @@ fn main() -> io::Result<()> {
     // Quest data directory
     let quest_dir = core::paths::get_quest_dir()?;
     core::save_file::remove_leftovers(&quest_dir);
-
-    // Initialize Time Vault (non-fatal — game works without it)
-    let history_repo = if !debug_mode {
-        history::HistoryRepo::init(&quest_dir).ok()
-    } else {
-        None
-    };
-
-    // Cloud sync state. The start screen downloads and uploads.
-    let mut cloud = match history_repo {
-        Some(_) => main_helpers::cloud_sync::CloudSyncState::new(&quest_dir),
-        None => main_helpers::cloud_sync::CloudSyncState::offline(),
-    };
 
     // Load account-level Haven state
     let mut haven = haven::load_haven();
@@ -219,33 +193,24 @@ fn main() -> io::Result<()> {
     let mut terminal = Terminal::new(backend)?;
 
     // Main loop: splash screen → sub-screens → game → back to splash
-    let note = 'main_loop: loop {
+    'main_loop: loop {
         let splash_result = show_startup_splash_screen(
             &mut terminal,
             &mut update_available,
             &mut update_status,
-            history_repo.as_ref(),
             &mut haven,
             &mut enhancement,
             &mut global_achievements,
-            &mut cloud.status,
-            &mut cloud.username,
-            &quest_dir,
             &character_manager,
             &mut select_screen,
             &mut achievement_browser,
             &mut title_browser,
-            &mut cloud.config,
-            &cloud.tx,
-            &cloud.rx,
-            &mut cloud.op_in_flight,
             &mut deep_state,
-            &mut loom_state,
         )?;
 
         match splash_result {
-            StartupSplashResult::Quit { note } => {
-                break 'main_loop note;
+            StartupSplashResult::Quit => {
+                break 'main_loop;
             }
             StartupSplashResult::GoToCreation => {
                 play_screen_transition(&mut terminal)?;
@@ -311,8 +276,6 @@ fn main() -> io::Result<()> {
             } => {
                 let mut state = *state;
 
-                // A cloud pull can remove the hero mid-hammering or mid-roll. The
-                // next hero must not pay for the attempt, or pick from the roll.
                 soulforge_ui.close();
                 exchange_ui.close();
 
@@ -379,14 +342,6 @@ fn main() -> io::Result<()> {
                     // Save indicator state (for non-debug mode)
                     let mut last_save_instant: Option<Instant> = None;
                     let mut last_save_time: Option<UtcTime> = None;
-                    let mut last_commit_instant: Option<Instant> = None;
-                    let mut last_commit_time: Option<UtcTime> = None;
-                    let mut last_push_instant: Option<Instant> = None;
-                    let mut last_push_time: Option<UtcTime> = None;
-                    // Deferred commit: save completes first, commit fires next tick
-                    // so the save indicator resolves before the commit spinner starts.
-                    // Every commit also triggers a cloud push (if configured).
-                    let mut pending_commit: Option<history::SaveEvent> = None;
 
                     // Update check state - start initial background check immediately
                     let mut update_info: Option<UpdateInfo> = None;
@@ -418,86 +373,6 @@ fn main() -> io::Result<()> {
                                 &mut last_save_time,
                             );
                         }
-                        // Apply finished cloud operations. This comes before the
-                        // voyage branch so that both loops do it, and it reloads
-                        // before anything can save.
-                        if let Some(cloud_result) = main_helpers::cloud_sync::poll_cloud_result(
-                            &mut cloud,
-                            &mut overlay,
-                            &quest_dir,
-                            &character_manager,
-                            &state.character_name,
-                            &enhancement,
-                            &mut autosave_handle,
-                            history_repo.as_ref(),
-                            || match &history_repo {
-                                Some(repo) => main_helpers::persistence::snapshot_current(
-                                    &character_manager,
-                                    &state,
-                                    &global_achievements,
-                                    &haven,
-                                    &enhancement,
-                                    &deep_state,
-                                    &loom_state,
-                                    repo,
-                                ),
-                                None => Ok(()),
-                            },
-                        ) {
-                            if cloud_result.pushed {
-                                last_push_instant = Some(Instant::now());
-                                last_push_time = Some(UtcTime::now());
-                            }
-                            if cloud_result.account_state_reloaded {
-                                time_asleep = TimeAsleep::default();
-                                // The voyage branch loads these again from disk.
-                                voyage = None;
-                                voyage_ui = vessel::VoyageUiState::default();
-                            }
-                            if !main_helpers::cloud_ops::apply_cloud_action(
-                                cloud_result,
-                                &mut state,
-                                &mut haven,
-                                &mut enhancement,
-                                &mut global_achievements,
-                                &mut deep_state,
-                                &mut loom_state,
-                                &mut exchange_ui,
-                                &mut chrono_surge,
-                                &mut chrono_summary,
-                                clock::now_secs(),
-                            ) {
-                                break 'game_loop;
-                            }
-                        }
-
-                        // Process deferred commit. This comes before the voyage
-                        // branch, which would otherwise keep the launch out of
-                        // the history.
-                        if pending_commit.is_some()
-                            && autosave_handle.is_none()
-                            && main_helpers::persistence::commit_is_due(
-                                last_save_instant,
-                                vessel::on_voyage(&state),
-                            )
-                        {
-                            if let Some(event) = pending_commit.take() {
-                                if let Some(ref repo) = history_repo {
-                                    // Save spinner done — show timestamp, start commit
-                                    last_save_instant = None;
-                                    if commit_save(&state, &event, repo) {
-                                        last_commit_instant = Some(Instant::now());
-                                        last_commit_time = Some(UtcTime::now());
-                                    }
-                                    main_helpers::cloud_sync::start_upload(
-                                        &mut cloud,
-                                        &mut overlay,
-                                        &quest_dir,
-                                    );
-                                }
-                            }
-                        }
-
                         // ── Act 2: The Crossing ─────────────────────────────
                         // After the launch burn, the loop belongs to the
                         // voyage: chart, holds, junctions. This branch ends in
@@ -756,27 +631,6 @@ fn main() -> io::Result<()> {
                                         &deep_state,
                                         &loom_state,
                                     );
-                                    // Act milestones are vault moments: the
-                                    // first arrival and the Last Crossing
-                                    // each commit to history exactly once
-                                    // (this delivery block cannot re-run for
-                                    // an ended era — no crossings follow it).
-                                    if let Some(ref repo) = history_repo {
-                                        if first_arrival {
-                                            main_helpers::persistence::commit_save(
-                                                &state,
-                                                &history::SaveEvent::VesselArrived,
-                                                repo,
-                                            );
-                                        }
-                                        if col.era_over() {
-                                            main_helpers::persistence::commit_save(
-                                                &state,
-                                                &history::SaveEvent::LastCrossing,
-                                                repo,
-                                            );
-                                        }
-                                    }
                                 }
                             }
                             // Achievements unlocked at sea (launch/arrival/
@@ -971,10 +825,8 @@ fn main() -> io::Result<()> {
                         // fullscreen overlay. The game UI uses emoji/wide characters
                         // that can desync ratatui's internal buffer from the actual
                         // terminal state; clearing resyncs them.
-                        let overlay_is_fullscreen = matches!(
-                            overlay,
-                            GameOverlay::Achievements { .. } | GameOverlay::TimeVault { .. }
-                        );
+                        let overlay_is_fullscreen =
+                            matches!(overlay, GameOverlay::Achievements { .. });
                         if overlay_is_fullscreen != prev_overlay_was_fullscreen {
                             terminal.clear()?;
                             prev_overlay_was_fullscreen = overlay_is_fullscreen;
@@ -1046,15 +898,6 @@ fn main() -> io::Result<()> {
                                 let extras = main_helpers::game_context::OverlayExtras {
                                     last_save_instant,
                                     last_save_time,
-                                    last_commit_instant,
-                                    last_commit_time,
-                                    last_push_instant,
-                                    last_push_time,
-                                    has_history_repo: history_repo.is_some(),
-                                    has_cloud_config: cloud.config.is_some(),
-                                    vault_needs_attention: history_repo
-                                        .as_ref()
-                                        .is_some_and(|repo| repo.needs_attention()),
                                     chrono_surge: chrono_surge.as_ref(),
                                     chrono_summary: chrono_summary.as_ref(),
                                     layout_ctx: &ctx,
@@ -1112,7 +955,7 @@ fn main() -> io::Result<()> {
                                 // ticks headlessly), all other keys ignored during surge.
                                 if chrono_surge.is_some() {
                                     if key_event.code == ratatui::crossterm::event::KeyCode::Esc {
-                                        let (summary, surge_event) = finish_chrono_surge(
+                                        let summary = finish_chrono_surge(
                                             chrono_surge.as_mut().unwrap(),
                                             &mut state,
                                             &mut tick_counter,
@@ -1137,14 +980,12 @@ fn main() -> io::Result<()> {
                                                 &deep_state,
                                                 &loom_state,
                                             );
-                                            if record_save(
+                                            record_save(
                                                 saved,
                                                 &mut state,
                                                 &mut last_save_instant,
                                                 &mut last_save_time,
-                                            ) {
-                                                name_next_commit(&mut pending_commit, surge_event);
-                                            }
+                                            );
                                         }
                                     }
                                     continue;
@@ -1194,125 +1035,12 @@ fn main() -> io::Result<()> {
                                     continue;
                                 }
 
-                                // An autosave still being written would land on top
-                                // of the files these actions put in place.
-                                if result.replaces_save_files()
-                                    || matches!(
-                                        result,
-                                        InputResult::PushCloud
-                                            | InputResult::NeedsSave
-                                            | InputResult::NeedsSaveAll
-                                            | InputResult::NeedsSaveWithEvent(_)
-                                            | InputResult::NeedsSaveAllWithEvent(_)
-                                            | InputResult::QuitToSelect
-                                    )
-                                {
+                                // Finish the older background write before a foreground save.
+                                if matches!(
+                                    result,
+                                    InputResult::NeedsSave | InputResult::QuitToSelect
+                                ) {
                                     finish_background_save(&mut autosave_handle);
-                                }
-
-                                // Handle Time Vault actions before routing
-                                match dispatch_time_vault_action(
-                                    &result,
-                                    &state,
-                                    &mut overlay,
-                                    history_repo.as_ref(),
-                                    &mut cloud,
-                                    &quest_dir,
-                                    &character_manager,
-                                    &global_achievements,
-                                    &haven,
-                                    &enhancement,
-                                    &deep_state,
-                                    &loom_state,
-                                    debug_mode,
-                                    &mut last_save_instant,
-                                    &mut last_save_time,
-                                    &mut last_commit_instant,
-                                    &mut last_commit_time,
-                                ) {
-                                    TimeVaultAction::StateReloaded(reloaded) => {
-                                        main_helpers::cloud_ops::reload_account_state(
-                                            &mut haven,
-                                            &mut enhancement,
-                                            &mut global_achievements,
-                                            &mut deep_state,
-                                            &mut loom_state,
-                                        );
-                                        state = *reloaded;
-                                        time_asleep = TimeAsleep::default();
-                                        main_helpers::cloud_ops::finish_in_game_reload(
-                                            &mut state,
-                                            &mut deep_state,
-                                            &mut loom_state,
-                                            &mut exchange_ui,
-                                            &mut chrono_surge,
-                                            &mut chrono_summary,
-                                            clock::now_secs(),
-                                        );
-                                        continue;
-                                    }
-                                    TimeVaultAction::HeroMissing => {
-                                        main_helpers::cloud_ops::reload_account_state(
-                                            &mut haven,
-                                            &mut enhancement,
-                                            &mut global_achievements,
-                                            &mut deep_state,
-                                            &mut loom_state,
-                                        );
-                                        break 'game_loop;
-                                    }
-                                    TimeVaultAction::Handled => {
-                                        continue;
-                                    }
-                                    TimeVaultAction::NotHandled => {}
-                                }
-
-                                // Handle async cloud sync actions before routing
-                                if main_helpers::cloud_sync::dispatch_cloud_action(
-                                    &result,
-                                    &mut cloud,
-                                    &mut overlay,
-                                    &quest_dir,
-                                ) {
-                                    continue;
-                                }
-
-                                // Handle blocking resolve cloud actions
-                                if let Some(resolve_result) =
-                                    main_helpers::cloud_sync::apply_cloud_resolve(
-                                        &result,
-                                        &mut cloud,
-                                        &mut overlay,
-                                        &quest_dir,
-                                        &character_manager,
-                                        &state,
-                                        &global_achievements,
-                                        &haven,
-                                        &enhancement,
-                                        &deep_state,
-                                        &loom_state,
-                                        history_repo.as_ref(),
-                                    )
-                                {
-                                    if resolve_result.account_state_reloaded {
-                                        time_asleep = TimeAsleep::default();
-                                    }
-                                    if !main_helpers::cloud_ops::apply_cloud_action(
-                                        resolve_result,
-                                        &mut state,
-                                        &mut haven,
-                                        &mut enhancement,
-                                        &mut global_achievements,
-                                        &mut deep_state,
-                                        &mut loom_state,
-                                        &mut exchange_ui,
-                                        &mut chrono_surge,
-                                        &mut chrono_summary,
-                                        clock::now_secs(),
-                                    ) {
-                                        break 'game_loop;
-                                    }
-                                    continue;
                                 }
 
                                 let route_action = {
@@ -1343,9 +1071,6 @@ fn main() -> io::Result<()> {
                                 match route_action {
                                     InputAction::QuitToSelect => {
                                         break 'game_loop;
-                                    }
-                                    InputAction::DeferCommit(event) => {
-                                        name_next_commit(&mut pending_commit, event);
                                     }
                                     InputAction::Continue => {}
                                 }
@@ -1406,10 +1131,8 @@ fn main() -> io::Result<()> {
                         {
                             let now = clock::now_secs();
                             time_asleep.notice(&mut state, now);
-                            let welcome_can_open = !matches!(
-                                overlay,
-                                GameOverlay::OfflineWelcome { .. } | GameOverlay::TimeVault { .. }
-                            );
+                            let welcome_can_open =
+                                !matches!(overlay, GameOverlay::OfflineWelcome { .. });
                             if welcome_can_open && time_asleep.hand_over(&mut state, now) {
                                 if let Some(report) =
                                     apply_offline_xp(&mut state, &haven, &mut global_achievements)
@@ -1463,7 +1186,13 @@ fn main() -> io::Result<()> {
                                 debug_mode,
                             );
 
-                            if batch_result.needs_save && !debug_mode {
+                            let save = batch_result.needs_save || batch_result.completed.is_some();
+                            if let Some(summary) = batch_result.completed {
+                                state.chrono_surge_active = false;
+                                chrono_surge = None;
+                                chrono_summary = Some(summary);
+                            }
+                            if save && !debug_mode {
                                 finish_background_save(&mut autosave_handle);
                                 let saved = save_files(
                                     &character_manager,
@@ -1480,32 +1209,6 @@ fn main() -> io::Result<()> {
                                     &mut last_save_instant,
                                     &mut last_save_time,
                                 );
-                            }
-
-                            if let Some((summary, surge_event)) = batch_result.completed {
-                                state.chrono_surge_active = false;
-                                chrono_surge = None;
-                                chrono_summary = Some(summary);
-                                if !debug_mode {
-                                    finish_background_save(&mut autosave_handle);
-                                    let saved = save_files(
-                                        &character_manager,
-                                        &state,
-                                        &global_achievements,
-                                        &haven,
-                                        &enhancement,
-                                        &deep_state,
-                                        &loom_state,
-                                    );
-                                    if record_save(
-                                        saved,
-                                        &mut state,
-                                        &mut last_save_instant,
-                                        &mut last_save_time,
-                                    ) {
-                                        name_next_commit(&mut pending_commit, surge_event);
-                                    }
-                                }
                             }
 
                             last_tick = Instant::now();
@@ -1542,19 +1245,7 @@ fn main() -> io::Result<()> {
                                 }
                                 state.ticker.tick();
 
-                                // Extract milestone save event for git history
-                                let save_event = extract_save_event(&tick_result.events);
-
-                                // Persist all state if anything changed
-                                if (tick_result.achievements_changed
-                                    || tick_result.haven_changed
-                                    || tick_result.enhancement_changed
-                                    || tick_result.god_items_changed
-                                    || tick_result.deep_changed
-                                    || tick_result.loom_changed
-                                    || save_event.is_some())
-                                    && !debug_mode
-                                {
+                                if !debug_mode && tick_result.needs_save() {
                                     finish_background_save(&mut autosave_handle);
                                     let saved = save_files(
                                         &character_manager,
@@ -1565,16 +1256,12 @@ fn main() -> io::Result<()> {
                                         &deep_state,
                                         &loom_state,
                                     );
-                                    if record_save(
+                                    record_save(
                                         saved,
                                         &mut state,
                                         &mut last_save_instant,
                                         &mut last_save_time,
-                                    ) {
-                                        if let Some(event) = save_event {
-                                            name_next_commit(&mut pending_commit, event);
-                                        }
-                                    }
+                                    );
                                 }
 
                                 // Queue discovery/encounter overlays so they
@@ -1637,54 +1324,29 @@ fn main() -> io::Result<()> {
                             }
                             last_tick = Instant::now();
 
-                            // Advance soulforge animation
-                            if soulforge_ui.open {
-                                match soulforge_ui.phase {
-                                    input::SoulforgePhase::Hammering => {
-                                        soulforge_ui.animation_tick =
-                                            soulforge_ui.animation_tick.saturating_add(1);
-                                        if soulforge_ui.animation_tick >= 50 {
-                                            let settled = main_helpers::soulforge::finish_hammering(
-                                                &mut soulforge_ui,
-                                                &mut state,
-                                                &mut enhancement,
-                                                &mut global_achievements,
-                                            );
-                                            // Persist changes and commit
-                                            if let Some(event) = settled.filter(|_| !debug_mode) {
-                                                finish_background_save(&mut autosave_handle);
-                                                let saved = save_files(
-                                                    &character_manager,
-                                                    &state,
-                                                    &global_achievements,
-                                                    &haven,
-                                                    &enhancement,
-                                                    &deep_state,
-                                                    &loom_state,
-                                                );
-                                                if record_save(
-                                                    saved,
-                                                    &mut state,
-                                                    &mut last_save_instant,
-                                                    &mut last_save_time,
-                                                ) {
-                                                    name_next_commit(&mut pending_commit, event);
-                                                }
-                                            }
-                                        }
-                                    }
-                                    input::SoulforgePhase::ResultSuccess
-                                        if soulforge_ui.animation_tick < 20 =>
-                                    {
-                                        soulforge_ui.animation_tick += 1;
-                                    }
-                                    input::SoulforgePhase::ResultFailure
-                                        if soulforge_ui.animation_tick < 15 =>
-                                    {
-                                        soulforge_ui.animation_tick += 1;
-                                    }
-                                    _ => {}
-                                }
+                            let settled = main_helpers::soulforge::advance(
+                                &mut soulforge_ui,
+                                &mut state,
+                                &mut enhancement,
+                                &mut global_achievements,
+                            );
+                            if settled && !debug_mode {
+                                finish_background_save(&mut autosave_handle);
+                                let saved = save_files(
+                                    &character_manager,
+                                    &state,
+                                    &global_achievements,
+                                    &haven,
+                                    &enhancement,
+                                    &deep_state,
+                                    &loom_state,
+                                );
+                                record_save(
+                                    saved,
+                                    &mut state,
+                                    &mut last_save_instant,
+                                    &mut last_save_time,
+                                );
                             }
                         }
 
@@ -1723,16 +1385,7 @@ fn main() -> io::Result<()> {
                         }
                     }
 
-                    // The start screen can pull new files as soon as it opens.
                     finish_background_save(&mut autosave_handle);
-                    // Quitting has saved the files. The start screen uploads
-                    // this snapshot, so other computers get the whole session.
-                    if let Some(repo) = &history_repo {
-                        let event = pending_commit
-                            .take()
-                            .unwrap_or(history::SaveEvent::AutoSave);
-                        commit_save(&state, &event, repo);
-                    }
                 } // end of game block
 
                 // After game loop exits (QuitToSelect), transition back to splash
@@ -1741,14 +1394,11 @@ fn main() -> io::Result<()> {
                 continue 'main_loop;
             }
         }
-    };
+    }
 
     // Cleanup terminal
     drop(screen);
 
-    if let Some(note) = note {
-        println!("{note}");
-    }
     println!("Goodbye!");
 
     Ok(())

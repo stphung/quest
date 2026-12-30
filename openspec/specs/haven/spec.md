@@ -148,7 +148,7 @@ The hero in play SHALL pay for each build from the hero’s own Prestige Rank, e
 
 ### Requirement: Confirm and save a build
 
-Enter SHALL ask for confirmation only if the selected room can be built or upgraded and paid for now. Enter again SHALL complete the purchase if still possible. Esc SHALL cancel it for free and H SHALL close the Haven. The game SHALL save a successful build or upgrade immediately with a Time Vault snapshot (see [`time-vault`](../time-vault/spec.md)).
+Enter SHALL ask for confirmation only if the selected room can be built or upgraded and paid for now. Enter again SHALL complete the purchase if still possible. Esc SHALL cancel it for free and H SHALL close the Haven. The game SHALL save a successful build or upgrade immediately.
 
 #### Scenario: Cancel a build
 
@@ -159,7 +159,7 @@ Enter SHALL ask for confirmation only if the selected room can be built or upgra
 
 - **WHEN** a hero with 1 PR selects an unbuilt Hearthstone and presses Enter twice
 - **THEN** Hearthstone rises to Tier 1 and the hero has 0 PR
-- **AND** the build is saved with a snapshot
+- **AND** the build is saved immediately
 
 ### Requirement: Room costs by depth and tier
 

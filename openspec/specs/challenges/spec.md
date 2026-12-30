@@ -208,7 +208,7 @@ A win SHALL show the reward the hero gets, with Stormglass in place of Fishing R
 
 ### Requirement: Pay out when the player closes the result screen
 
-The result SHALL stay open until dismissed. The first key press starts a two-second wait, during which the game ignores more presses. The next key after the wait SHALL close the result. Only then does the game pay the reward, save a win to disk immediately and request a snapshot (see [`time-vault`](../time-vault/spec.md)). Closing the program first loses the reward.
+The result SHALL stay open until dismissed. The first key press starts a two-second wait, during which the game ignores more presses. The next key after the wait SHALL close the result. Only then does the game pay the reward and save a win to disk immediately. Closing the program first loses the reward.
 
 #### Scenario: Stray keys do not skip the result
 

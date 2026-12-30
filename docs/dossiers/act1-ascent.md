@@ -56,8 +56,7 @@ Around the climb there is always something else. Dungeons and fishing spots
 interrupt the fighting by themselves. Fourteen challenge minigames wait in a
 menu for a player who wants to use skill. Spare items turn into Stormglass,
 which buys a jump forward in time, permanent bonuses, or another challenge.
-Achievements and titles count across all heroes, and the Time Vault takes a
-snapshot at every milestone, so a hero can always go back.
+Achievements and titles count across all heroes. Milestones save immediately.
 
 The act ends in Zone 50. Beating it brings a signal from a dying branch of the
 world tree, and with it the way into Act 2: 250,000 Prestige Ranks, burned in a
@@ -257,13 +256,11 @@ prestige. It buys four things:
   key on the elite, and leaves the boss for last.
 - Treasure rooms can hold Legendary items.
 
-### Challenges, achievements, Time Vault
+### Challenges and achievements
 - Fourteen minigames, each in four difficulties. Quick ones turn up more often
   than long ones, and giving up always takes two presses of Esc.
 - Achievements and titles belong to the account. A player picks one title to
   show.
-- The Time Vault keeps every snapshot in a git repository and can sync with one
-  on GitHub, which is private unless the player makes it public.
 
 ### God Items
 Three artifacts from Norse myth, each with one strong passive. No player can
@@ -458,7 +455,7 @@ paragraphs in the specs. The ones here come from looking across Act 1.
 - Specs in `openspec/specs/`: `game-loop`, `combat`, `character-progression`,
   `zones`, `items`, `enhancement`, `ascension`, `deep`, `loom`, `power-cores`,
   `fishing`, `dungeon`, `haven`, `stormglass`, `challenges`, `achievements`,
-  `god-items`, `time-vault`, `balance-verification`
+  `god-items`, `balance-verification`
 - `src/*/AGENTS.md`, and `docs/decisions.md`
 - `openspec/changes/archive/` for the designs behind the decisions
 - Balance: `cargo run --release --bin simulator -- --check-progression`; the

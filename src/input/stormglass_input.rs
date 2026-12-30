@@ -2,7 +2,6 @@
 
 use crate::challenges::menu::create_challenge;
 use crate::core::game_state::GameState;
-use crate::history::SaveEvent;
 use crate::input::InputResult;
 use crate::stormglass::sigils::ETCH_COST;
 use crate::stormglass::spending::{
@@ -425,16 +424,11 @@ fn handle_sigil_pick(
             let idx = exchange_ui.sigil_pick_selected;
             if let Some(sigil) = exchange_ui.sigil_choices[idx].take() {
                 let slot = exchange_ui.sigil_target_slot;
-                let event = SaveEvent::StormSigilActivated(format!(
-                    "{} ({})",
-                    sigil.effect.short_name(),
-                    sigil.grade.label()
-                ));
                 exchange_ui.sigil_result = Some(sigil.clone());
                 state.storm_sigils.sigils[slot] = Some(sigil);
                 state.invalidate_bonuses();
                 exchange_ui.set_phase(ExchangePhase::SigilResult);
-                return InputResult::NeedsSaveWithEvent(event);
+                return InputResult::NeedsSave;
             }
             InputResult::Continue
         }
@@ -854,11 +848,7 @@ mod tests {
         h.replay("Up");
         let picked = h.exchange_ui.sigil_choices[1].clone().unwrap();
 
-        let name = format!("{} ({})", picked.effect.short_name(), picked.grade.label());
-        assert_eq!(
-            h.replay("Enter"),
-            InputResult::NeedsSaveWithEvent(SaveEvent::StormSigilActivated(name))
-        );
+        assert_eq!(h.replay("Enter"), InputResult::NeedsSave);
         let etched = h.state.storm_sigils.sigils[0].as_ref().unwrap();
         assert_eq!((etched.effect, etched.value), (picked.effect, picked.value));
         assert_eq!(h.exchange_ui.phase, ExchangePhase::SigilResult);
@@ -912,7 +902,7 @@ mod tests {
         assert_eq!(h.state.stormglass, 0);
     }
 
-    /// A cloud pull can swap in a poorer hero while a confirmation is open.
+    /// Recheck affordability when the player confirms.
     #[test]
     fn a_purchase_that_became_too_expensive_is_refused_and_not_saved() {
         for (script, cost) in [
