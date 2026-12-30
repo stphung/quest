@@ -4,7 +4,7 @@
 #
 #   follow.sh pr <number>    0 merged       2 closed unmerged   3 conflicts with base
 #                            4 check failed 5 timed out         6 green but not merging
-#   follow.sh release        0 published    4 build failed      5 timed out
+#   follow.sh release        0 published    4 CI/build failed      5 timed out
 #
 # POLL (seconds, default 30) and MAX_MINUTES (default 90) can be overridden.
 set -uo pipefail
@@ -52,15 +52,24 @@ follow_pr() {
     done
 }
 
-# Follows the newest Release run on main. A newer merge cancels older waiting runs,
-# and its release contains their commits too.
+# Start with main CI so a previous release cannot look like success while checks run.
 follow_release() {
     local id sha status conclusion bad unassigned reruns=0
     while true; do
-        if ! read -r id sha status conclusion < <(gh run list --branch main --workflow release.yml --event push \
+        if ! read -r id sha status conclusion < <(gh run list --branch main --workflow ci.yml --event push \
             --limit 1 --json databaseId,headSha,status,conclusion \
             --jq '.[] | "\(.databaseId) \(.headSha) \(.status) \(.conclusion)"' 2>/dev/null); then
-            say "could not read main's Release runs, retrying"; wait_or_stop; continue
+            say "could not read main's CI runs, retrying"; wait_or_stop; continue
+        fi
+        if [ "$status" != completed ]; then
+            say "waiting for main CI run $id for ${sha:0:7}"; wait_or_stop; continue
+        fi
+        [ "$conclusion" = success ] || finish 4 "main CI run $id for ${sha:0:7} ended as $conclusion"
+        # A superseded CI run can also trigger a skipped workflow on this main tip.
+        if ! read -r id status conclusion < <(gh run list --workflow release.yml --event workflow_run \
+            --commit "$sha" --json databaseId,status,conclusion,displayTitle,headSha \
+            --jq 'map(select(.displayTitle == ("Release " + .headSha))) | .[:1][] | "\(.databaseId) \(.status) \(.conclusion)"' 2>/dev/null); then
+            say "waiting for Release for ${sha:0:7}"; wait_or_stop; continue
         fi
         if [ "$status" = completed ]; then
             if [ "$conclusion" = success ]; then
