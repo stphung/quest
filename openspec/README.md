@@ -76,7 +76,7 @@ directly, for example `$openspec-propose "improve the fishing panel"` in Codex o
 | [`openspec-explore`](../.agents/skills/openspec-explore/SKILL.md) | Investigate an idea before proposing it |
 | [`openspec-propose`](../.agents/skills/openspec-propose/SKILL.md) | Create a proposal, design, tasks and delta specs in `changes/` |
 | [`openspec-update-change`](../.agents/skills/openspec-update-change/SKILL.md) | Revise an existing plan |
-| [`openspec-apply-change`](../.agents/skills/openspec-apply-change/SKILL.md) | Implement the tasks, run the [targeted checks](../AGENTS.md#how-to-verify-your-change) and finish with `make check` |
+| [`openspec-apply-change`](../.agents/skills/openspec-apply-change/SKILL.md) | Implement the tasks, run the [targeted checks](../scripts/README.md#checks-by-change) and finish with `make check` |
 | [`openspec-sync-specs`](../.agents/skills/openspec-sync-specs/SKILL.md) | Fold the delta specs into `specs/` and keep the change open |
 | [`openspec-archive-change`](../.agents/skills/openspec-archive-change/SKILL.md) | Sync the specs and move a finished change to `changes/archive/` |
 

@@ -71,6 +71,8 @@ Contributions welcome. The wiki covers gameplay; this section and [AGENTS.md](AG
 
 ### Setup
 
+For dependencies and a disposable game session, follow [quest-bootstrap](.agents/skills/quest-bootstrap/SKILL.md) or invoke `$quest-bootstrap` in Codex or `/quest-bootstrap` in Claude Code.
+
 ```bash
 make setup             # Configure Git hooks and set up the pinned OpenSpec CLI
 cargo build            # Build
@@ -87,7 +89,7 @@ make check-full        # Run every PR check; installs nothing outside target/
 make fmt               # Auto-fix formatting
 ```
 
-Run `make check` before pushing — it mirrors the PR checks. See [AGENTS.md](AGENTS.md) for the targeted verification steps that match what you touched (snapshot tests, simulators, save-compat tests, and more).
+Run `make check` before pushing — it mirrors the PR checks. See [checks by change](scripts/README.md#checks-by-change) for the targeted verification steps that match what you touched (snapshot tests, simulators, save-compat tests, and more).
 
 ### Project Structure
 
@@ -119,7 +121,7 @@ src/
 └── ui/                # Terminal UI components
 ```
 
-Larger modules have their own `AGENTS.md` with implementation patterns and extension guides. Start from the root [AGENTS.md](AGENTS.md) for the full architecture map.
+Larger modules have their own `AGENTS.md` with implementation patterns and extension guides. Start with the [shared development rules](AGENTS.md).
 
 ### Tech Stack
 

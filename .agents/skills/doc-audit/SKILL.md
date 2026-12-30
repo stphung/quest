@@ -1,23 +1,15 @@
 ---
 name: doc-audit
-description: Multi-agent developer documentation audit — finds stale constants, missing files, and outdated types across AGENTS.md files, README.md, and docs/. Use when docs are stale, after adding features, or before releases.
+description: Audit agent guidance, README and design docs against source. Use when docs are stale, after features or before releases.
 ---
 
-<!-- meta-audit scope-universe: AGENTS.md docs/*.md docs/dossiers/*.md src/*/AGENTS.md README.md -->
+<!-- meta-audit scope-universe: AGENTS.md scripts/README.md openspec/README.md openspec/config.yaml .agents/skills/quest-bootstrap/SKILL.md docs/*.md docs/dossiers/*.md src/*/AGENTS.md README.md -->
 
-# Audit Developer Documentation
+# Audit developer documentation
 
-Multi-agent audit of developer documentation. Finds stale content, missing files, and outdated types across AGENTS.md files, README.md, and docs/, then auto-fixes safe patterns.
+Check [audit permissions](../../../scripts/README.md#audit-permissions) first. Apply the publishing steps below only to an authorized run.
 
-## When to Use
-
-- After landing new features, modules, or challenges
-- When constants, types, or signatures have changed
-- Before a release
-- New modules exist without AGENTS.md files
-- When asked to audit or update docs
-
-**For the player-facing wiki (a separate repository):** Use the `wiki-audit` skill instead. The repo `README.md` is covered *here* (Agent 6), not by wiki-audit.
+Check current claims, links, commands and integration advice against the code. Use `wiki-audit` for the separate player wiki.
 
 ## Phase 1: Parallel Audit (6 Agents, Read-Only)
 
@@ -25,9 +17,9 @@ Start 6 read-only subagents at the same time. Each agent cross-references docume
 
 **Agent 1 — Root & Architecture**
 
-Scope: `AGENTS.md`, `docs/*.md` (README, decisions, open-questions), `docs/dossiers/*.md`
+Scope: `AGENTS.md`, `scripts/README.md`, `openspec/README.md`, `openspec/config.yaml`, `.agents/skills/quest-bootstrap/SKILL.md`, `docs/*.md` (README, decisions, open-questions), `docs/dossiers/*.md`
 
-Check: Module navigation table completeness, key constants accuracy, what it says about dependencies, architecture descriptions.
+Verify that the root points to the right workflow, module map and checks. Check ownership boundaries, setup commands and dependency claims. Keep OpenSpec and test guidance pointed at the same sources.
 
 Dossier caveat (`docs/dossiers/*.md`, living docs refreshed manually; the
 `README.md` there is exempt): only the **Mechanics & Constants** and **Interrelations**
@@ -60,63 +52,30 @@ Scope: `README.md`
 
 Check every player-facing claim against source, not against other docs: the intro (zone count, system roster), the "Playing the Game" section (offline rate and limit, and any key it names, verified against the handlers in `src/input/`), install/update/platform claims (`install.sh`, `src/utils/updater.rs`, the build job in `ci.yml`), the `make` commands, and the project-structure tree. The README leaves the details of each system to the wiki, so a system it doesn't describe is not a gap. Two README-specific rules: (1) do NOT advertise dark-shipped / kill-switched features (e.g. anything gated behind `vessel::ACT2_ENABLED`) — players can't see them yet; (2) prefer removing a precise-but-wrong number over inventing a new unverified one.
 
-### Anti-Patterns
+### What counts as a finding
 
-Each agent searches for:
+Verify each module against the [guide template](agents-md-template.md). Follow the links to the spec and real caller. Confirm that an agent can identify the deciding function, callers, traps and targeted tests. A new file or enum variant alone needs no documentation. Keep balance values in the specs and code.
 
-| Pattern | Severity | Example | Fix |
-|---------|----------|---------|-----|
-| Missing file in inventory | HIGH | New `.rs` file not listed in AGENTS.md | Add to file table |
-| Stale constant value | HIGH | AGENTS.md says 1800 but code says 900 | Update to match source |
-| Missing module AGENTS.md | HIGH | `src/foo/` exists with no AGENTS.md | Create from template |
-| Listed file doesn't exist | MEDIUM | AGENTS.md lists `bar.rs` but it was deleted/renamed | Remove or rename |
-| Stale type/enum variant | MEDIUM | New enum variant not documented | Add to types table |
-| Stale dependency version | LOW | `Cargo.toml` says 0.30 but docs say 0.28 | Update version |
-| Stale README gameplay claim | HIGH | README says "10 zones" / "30 ranks" but code has 50 / 40 | Update to match source |
-| Wrong key binding in README | MEDIUM | README says "Q: Quit" but handler binds Esc | Update to actual handler |
-| Dark-shipped feature advertised in README | HIGH | Kill-switched content described as playable | Remove from README (keep in AGENTS.md) |
-| README tree row for a dark-shipped module | MEDIUM | The `vessel/` row churned across three runs: removed as dark-ship (#728), re-added naming Act 2 content (#736), re-neutralized (#741) | Keep the module's row with a neutral, non-advertising description (e.g. "Feature-flagged module (disabled by default)") — that satisfies both the inventory rule and the dark-ship rule; do not delete the row, and never name the gated content |
+| Severity | Report |
+| --- | --- |
+| High | Missing module guide, misleading safety or gameplay advice, stale README gameplay claims, advertised disabled features |
+| Medium | Broken paths, incorrect type or binding, missing integration step or test, stale dossier |
+| Low | Stale dependency version, redundant lists or duplicated rules |
 
-Each agent produces a ranked report: file, pattern, severity (HIGH/MEDIUM/LOW), current value vs correct value, whether auto-fixable.
+For a disabled module in the README tree, keep a neutral entry such as “Feature-flagged module (disabled by default)”. Never advertise gated content.
 
-## Phase 2: Fix (Sequential)
+Each agent reports the file, pattern, severity, current and verified behavior, and whether the fix is safe.
 
-Spawn fix agents based on audit findings.
+## Phase 2 — Fix in sequence
 
-### Auto-fix (no user approval needed)
+Assign fix agents from the findings. Auto-fix verified renames, dead references, stale versions, types and factual errors. If specs and code disagree, establish intent before fixing either. Flag section removals, architecture rewrites, new guides and dossier refreshes for review. Preserve work in progress.
 
-- Add missing files to inventory tables
-- Update constant values to match source
-- Fix stale dependency versions
-- Add missing enum variants to type docs
-- Remove entries for deleted/renamed files
+## Phase 3 — Verify
 
-### Flag for user review
-
-- Removing documented sections (might be intentional WIP)
-- Rewriting architectural descriptions
-- Creating new AGENTS.md files from scratch
-
-## Phase 3: Verify
-
-1. `make check` must pass
-2. Every `src/*/` directory has an AGENTS.md (except `bin/`), and `git ls-files '*CLAUDE*.md'` prints nothing
-3. Every file listed in any AGENTS.md exists on disk
-4. README.md contains no dark-shipped features and every number in it was verified against source this run
-5. Report summary of: findings, auto-fixes applied, items flagged for review
-
-## Module AGENTS.md Template
-
-See `agents-md-template.md` in this skill directory. Key required sections:
-
-| Section | Required |
-|---------|----------|
-| Files (table) | Yes |
-| Key Types | Yes |
-| How It Works | Yes |
-| Integration Points | Yes |
-| Key Constants | If applicable |
-| Adding / Extending | If applicable |
+1. Run `make check` and report skips.
+2. Check that each `src/*/` except `bin/` has an AGENTS.md, all linked paths and commands resolve, and `git ls-files '*CLAUDE*.md'` prints nothing.
+3. Check every README number against source and ensure disabled content stays hidden.
+4. Summarize findings, automatic fixes and items needing review.
 
 ## Output
 

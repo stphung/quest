@@ -291,7 +291,8 @@ Tests that list every minigame:
 
 Docs that list or count the minigames:
 - `openspec/specs/challenges/spec.md` (the roster, the weight table with its percentages, and a requirement with the game's rules and rewards), and the counts in the `achievements`, `stormglass`, and `diagnostics` specs. If the game needs an unusually large area, also the sizes in `terminal-interface`
-- `AGENTS.md` in the repo root, `src/challenges/`, `src/achievements/`, `src/ui/`, and `src/utils/`
+
+Update affected module guides only if integration points, traps or verification change. Keep the roster and counts in the specs.
 
 ## Verification
 

@@ -1,8 +1,7 @@
 # Codex settings for this project. Codex reads them once you trust the project,
 # and asks you to review the hook before it first runs.
 
-# The root AGENTS.md and a module's together are longer than the default 32 KiB,
-# and Codex cuts off the rest.
+# Allow room for inherited instructions in nested modules.
 project_doc_max_bytes = 131072
 
 # Same hook as .claude/settings.json

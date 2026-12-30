@@ -5,6 +5,8 @@ description: Evaluates the accuracy and scope coverage of the other audit skills
 
 # Meta-Audit: Evaluating the Audit Skills
 
+Check [audit permissions](../../../scripts/README.md#audit-permissions) first. Apply the publishing steps below only to an authorized run.
+
 Re-verifies past findings from the five domain audit skills against source (as of the
 commit each finding was made against) and checks whether each skill's declared scope has
 fallen behind the current codebase. Auto-fixes safe improvements; flags anything that

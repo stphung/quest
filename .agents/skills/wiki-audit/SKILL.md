@@ -7,6 +7,8 @@ description: Multi-agent wiki audit — finds stale numbers, missing systems, an
 
 # Audit Player-Facing Wiki
 
+Check [audit permissions](../../../scripts/README.md#audit-permissions) first. Apply the publishing steps below only to an authorized run.
+
 Multi-agent audit of the [GitHub wiki](https://github.com/stphung/quest/wiki). The wiki is its own Git repository. This skill clones it into `quest.wiki/`, which this repo ignores. Finds stale content, missing systems, and broken links, then auto-fixes safe patterns.
 
 ## When to Use

@@ -5,6 +5,8 @@ description: Multi-agent dependency health audit — finds outdated versions, un
 
 # Dependency Audit
 
+Check [audit permissions](../../../scripts/README.md#audit-permissions) first. Apply the publishing steps below only to an authorized run.
+
 Full dependency health check: outdated versions, unused dependencies, security advisories, and feature hygiene.
 
 ## When to Use
