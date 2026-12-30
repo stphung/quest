@@ -26,21 +26,48 @@ impl Player {
 /// AI difficulty levels
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GomokuDifficulty {
-    Novice,     // depth 2
-    Apprentice, // depth 3
-    Journeyman, // depth 4
-    Master,     // depth 5
+    Novice,
+    Apprentice,
+    Journeyman,
+    Master,
 }
 
 difficulty_enum_impl!(GomokuDifficulty);
 
+/// How well the computer plays. Change these to make a difficulty easier or harder.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GomokuDials {
+    /// How many positions it looks at before each move. More is stronger, and
+    /// takes longer.
+    pub positions: u32,
+    /// How many fours in a row it plans to force a win. 0 turns this off.
+    pub fours_ahead: u32,
+    /// How often it plays any promising square instead. It never misses a five.
+    pub random_move_chance: f64,
+}
+
 impl GomokuDifficulty {
-    pub fn search_depth(&self) -> i32 {
+    pub fn dials(&self) -> GomokuDials {
+        let (positions, fours_ahead, random_move_chance) = match self {
+            Self::Novice => (100, 0, 0.2),
+            Self::Apprentice => (200, 0, 0.1),
+            Self::Journeyman => (1_000, 2, 0.06),
+            Self::Master => (5_000, 8, 0.04),
+        };
+        GomokuDials {
+            positions,
+            fours_ahead,
+            random_move_chance,
+        }
+    }
+
+    /// Ticks before the computer replies, so that it seems to think
+    pub fn think_ticks(&self) -> u32 {
         match self {
-            Self::Novice => 2,
-            Self::Apprentice => 3,
-            Self::Journeyman => 4,
-            Self::Master => 5,
+            Self::Novice => 9,
+            Self::Apprentice => 11,
+            Self::Journeyman => 13,
+            Self::Master => 15,
         }
     }
 }
@@ -147,11 +174,18 @@ mod tests {
     }
 
     #[test]
-    fn test_difficulty_depths() {
-        assert_eq!(GomokuDifficulty::Novice.search_depth(), 2);
-        assert_eq!(GomokuDifficulty::Apprentice.search_depth(), 3);
-        assert_eq!(GomokuDifficulty::Journeyman.search_depth(), 4);
-        assert_eq!(GomokuDifficulty::Master.search_depth(), 5);
+    fn test_difficulty_dials() {
+        let dials = GomokuDifficulty::ALL.map(|difficulty| difficulty.dials());
+        assert_eq!(dials.map(|dials| dials.positions), [100, 200, 1_000, 5_000]);
+        assert_eq!(dials.map(|dials| dials.fours_ahead), [0, 0, 2, 8]);
+        assert_eq!(
+            dials.map(|dials| dials.random_move_chance),
+            [0.2, 0.1, 0.06, 0.04]
+        );
+        assert_eq!(
+            GomokuDifficulty::ALL.map(|difficulty| difficulty.think_ticks()),
+            [9, 11, 13, 15]
+        );
     }
 
     #[test]

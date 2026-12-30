@@ -64,7 +64,7 @@ pub fn process_input(game: &mut GomokuGame, input: GomokuInput) -> bool {
 }
 
 /// Directions to check for lines: (row_delta, col_delta)
-pub(super) const DIRECTIONS: [(i32, i32); 4] = [
+const DIRECTIONS: [(i32, i32); 4] = [
     (0, 1),  // Horizontal
     (1, 0),  // Vertical
     (1, 1),  // Diagonal down-right
@@ -244,10 +244,8 @@ pub fn process_ai_thinking<R: Rng>(game: &mut GomokuGame, rng: &mut R) {
         return;
     }
 
-    // Add small delay for visual feedback (9-15 ticks = 0.9-1.5 seconds)
     game.ai_think_ticks += 1;
-    let min_ticks = 5 + game.difficulty.search_depth() as u32 * 2;
-    if game.ai_think_ticks < min_ticks {
+    if game.ai_think_ticks < game.difficulty.think_ticks() {
         return;
     }
 

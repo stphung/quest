@@ -39,6 +39,7 @@ main decisions are collected in [`docs/decisions.md`](../../../docs/decisions.md
 
 ### `challenges`
 
+- [`2026-12-30-dial-board-game-opponents/`](2026-12-30-dial-board-game-opponents/) makes the computer opponents quick on every tier, and sets Morris and Gomoku difficulty with dials.
 - [`chess-minigame/`](chess-minigame/)
 - [`flappy-bird/`](flappy-bird/)
 - [`go-challenge/`](go-challenge/)

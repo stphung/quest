@@ -1,6 +1,7 @@
 //! Chess game logic: AI moves, and game resolution.
 
-use super::rules::{best_move, legal_moves};
+use super::rules::legal_moves;
+use super::search::best_move;
 use super::{ChessDifficulty, ChessGame, ChessResult};
 use crate::challenges::ActiveMinigame;
 use crate::core::game_state::GameState;

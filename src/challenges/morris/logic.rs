@@ -5,6 +5,10 @@ use super::{
 };
 
 pub use super::ai::process_ai_thinking;
+use super::search::position_key;
+
+/// Enough to notice going back and forth without checking a whole long game
+const POSITIONS_REMEMBERED: usize = 40;
 
 /// Input actions for the Morris game (UI-agnostic).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -295,12 +299,25 @@ fn end_turn(game: &mut MorrisGame) {
     // Check win condition
     check_win_condition(game);
 
+    remember_position(game);
+
     // Start AI thinking if it's AI's turn and game is not over
     if game.current_player == Player::Ai && game.game_result.is_none() {
         game.ai_thinking = true;
         game.ai_think_ticks = 0;
         game.ai_pending_move = None;
     }
+}
+
+/// Remember the position so the computer can tell when the game repeats. Placing or
+/// taking a piece changes the counts for good, so nothing before that comes back.
+fn remember_position(game: &mut MorrisGame) {
+    if !matches!(game.last_move, Some(MorrisMove::Move { .. })) {
+        game.seen.clear();
+    } else if game.seen.len() == POSITIONS_REMEMBERED {
+        game.seen.remove(0);
+    }
+    game.seen.push(position_key(game));
 }
 
 /// Check if the game has ended
