@@ -14,8 +14,8 @@ context: |
     - src/lib.rs exposes the game logic, so tests and simulators run the same rules as the
       game. The code that draws the screen (Ratatui) is private to the game.
     - Saves are JSON files. Every save ever written must keep loading.
-    - Each larger module has an AGENTS.md with its patterns and how to extend it. The root
-      AGENTS.md lists the checks to run for each kind of change, and what `make check` runs.
+    - Read each affected module’s AGENTS.md for entry points and traps. Match changes to
+      targeted verification in scripts/README.md under "Checks by change".
 
   Randomness and time:
     - The tick takes its random number generator as a parameter. Pass it on, so that tests
@@ -33,8 +33,8 @@ rules:
     - Name the specs in openspec/specs/ that the change affects.
     - Include a "Non-goals" section, and say what the change does to balance and pacing.
   design:
-    - Name the modules it touches, and the commands from "How to Verify Your Change" in the
-      root AGENTS.md that will check it.
+    - Name the modules it touches, and the commands from "Checks by change" in
+      scripts/README.md that will check it.
     - >-
       Record what the spec can't hold: other options and why they were turned down, how it
       should feel to play, a sketch of the screen, and risks or open questions. The design is
@@ -43,13 +43,13 @@ rules:
       Put design that spans several systems, or the world and its story, in docs/dossiers/
       and link to it.
   tasks:
-    - End with the matching checks from "How to Verify Your Change", and then `make check`.
+    - End with the matching checks from "Checks by change" in scripts/README.md, and then `make check`.
   specs:
     - Say SHALL or MUST in every requirement, and give it at least one WHEN/THEN scenario.
     - Keep the text before the first scenario within 500 characters, including any known gap.
     - >-
-      Give exact numbers (drop rates, costs, multipliers, limits). When a number is also in
-      "Key Constants" in the root AGENTS.md, change it there too.
+      Give exact numbers (drop rates, costs, multipliers, limits). Verify them against
+      the deciding Rust code. Link to the spec and code from agent guides without copying values.
     - Describe what a player or maintainer sees. Leave out names from the code.
     - Keep each fact in one spec, and link to that capability elsewhere.
     - >-

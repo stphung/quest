@@ -7,6 +7,8 @@ description: Multi-agent test health audit — finds flaky tests and performance
 
 # Test Health Audit
 
+Check [audit permissions](../../../scripts/README.md#audit-permissions) first. Apply the publishing steps below only to an authorized run.
+
 Multi-agent audit of test suite health. Finds flakiness and performance issues, auto-fixes safe patterns, and verifies with 10x consecutive runs.
 
 ## When to Use

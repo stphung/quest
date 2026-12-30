@@ -14,11 +14,9 @@ arithmetic, every claim verified against source even where the prose
 doesn't show its receipts, and every balance claim backed by a real run,
 not a guess.
 
-**The concept-first rule.** A dossier is not a second copy of
-`constants.rs` or a module's `AGENTS.md` — those already hold the precise
-numbers, and restating them here is redundant and buries the thing a
-dossier actually exists to explain: what a mechanic *means* and how it
-*relates* to everything else. Describe shape and relationship ("roughly
+**Start with the concept.** Leave precise values in the owning spec and Rust
+implementation. Explain what a mechanic means to players and how it connects to
+other systems. Describe shape and relationship ("roughly
 doubles each tier," "the same discovery-chance formula as Haven, just
 shifted to a higher floor," "an order of magnitude rarer than the tier
 below it") rather than transcribing formulas, percentage tables, or cost
@@ -101,8 +99,7 @@ comparable set, not N one-off documents.
      specific wrong-vs-right number is the substance of the finding.
 
    Everything else — formula coefficients, full percentage tables, cost
-   curves, exhaustive per-tier breakdowns — belongs in `constants.rs` and
-   the module's `AGENTS.md`, not here.
+   curves, exhaustive per-tier breakdowns — belongs in the owning spec and Rust implementation.
 7. `## Interrelations` — an ASCII diagram plus bullets: what flows *in* from other Acts/systems, what's mechanically isolated ("during"), what flows *out* (the hooks a future Act/system keys off), and any internal closed loops worth naming. Call out every named hook/flag explicitly (e.g. two different Act-3-hook flags, not just "the Act 3 hook") — by name, not by file path.
 8. `## Balance Evidence` — dated, sourced numbers from an actual run you performed this session (simulator, targeted test, `--check-progression`), not a re-statement of a design doc's aspirational numbers. Tables over prose. Note when thresholds carry intentional headroom.
 9. `## Fun Assessment` — score against the same seven heuristics every dossier uses (below). Dated. Cite concrete evidence per row, not vibes — evidence means what a player would observe or what a measured run showed, not a code reference.
@@ -246,13 +243,13 @@ generic and doesn't enumerate files by name.
 ## Anti-Patterns
 
 - **Numeric transcription.** Restating every constant, formula
-  coefficient, and percentage table from `constants.rs`/`AGENTS.md` is
+  coefficient, and percentage table from the owning spec and code is
   redundant with those sources and buries the concept underneath
   arithmetic. If a paragraph reads like a copy of a constants file with
   prose stitched between the numbers, cut the arithmetic and keep the
   sentence that says what it *means* — see "When a number belongs in the
   prose" above. This is the single most common way a dossier drifts from
-  "player-eye synthesis" into "second AGENTS.md."
+  "player-eye synthesis" into a duplicate balance reference.
 - **Code references sprinkled through prose.** `(src/zones/progression.rs)`
   after every claim, `compute_power_rating()` mid-sentence, "`colony.rs`'s
   own module doc says" — these read like a code review, not a design

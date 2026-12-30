@@ -5,6 +5,8 @@ description: Run all audit skills — perf-audit, test-audit, doc-audit, wiki-au
 
 # Full Audit
 
+Check [audit permissions](../../../scripts/README.md#audit-permissions) first. Apply the publishing steps below only to an authorized run.
+
 Run all 5 audit skills in parallel on isolated git worktrees for a comprehensive project health check.
 
 ## When to Use
@@ -16,7 +18,7 @@ Run all 5 audit skills in parallel on isolated git worktrees for a comprehensive
 
 ## Process
 
-Launch all 5 audit skills simultaneously, each on its own worktree. Each skill creates its own branch, PR, and merges independently via the `ship` skill.
+Launch all 5 audit skills simultaneously, each on its own worktree. Ship each repository fix independently. For `wiki-audit`, follow its direct wiki push and separate run log PR instructions throughout.
 
 ### Parallel Launch
 
@@ -44,7 +46,7 @@ Agent 4 — wiki-audit   → Read .agents/skills/wiki-audit/SKILL.md, execute it
 Agent 5 — dependency-audit → Read .agents/skills/dependency-audit/SKILL.md, execute it fully
 ```
 
-**Important**: Since agents run on isolated worktrees, they won't conflict with each other even if they touch overlapping files. Each PR merges independently.
+**Important**: Resolve overlapping edits before each PR merges. Worktrees isolate local changes only.
 
 ### Agent Prompt Template
 

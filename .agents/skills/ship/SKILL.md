@@ -1,9 +1,11 @@
 ---
 name: ship
-description: Push branch, create PR with automerge, and watch until merged. Only use when explicitly asked to "ship" or invoked by name. Do NOT trigger on generic phrases like "push", "merge", or "land".
+description: Push branch, create PR with automerge, and watch until merged. Use for explicit ship requests or the scoped fixes and logs of a user-requested named audit. Generic push, merge or land requests do not invoke this skill.
 ---
 
 # Ship
+
+Check [audit permissions](../../../scripts/README.md#audit-permissions) before shipping audit work.
 
 Push the current branch, create a squash-merge PR, enable automerge, and watch CI until it merges. Fix any issues that arise.
 

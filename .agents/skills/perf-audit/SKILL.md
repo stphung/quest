@@ -7,6 +7,8 @@ description: Multi-agent performance audit — finds and fixes hot-path bottlene
 
 # Performance Audit
 
+Check [audit permissions](../../../scripts/README.md#audit-permissions) first. Apply the publishing steps below only to an authorized run.
+
 Multi-agent audit of runtime performance. Finds bottlenecks, auto-fixes safe patterns, and adds benchmarks.
 
 ## When to Use
